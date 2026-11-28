@@ -1,4 +1,4 @@
-Microsoft Visual Studio Solution File, Format Version 12.00
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.5.2.0
 MinimumVisualStudioVersion = 10.0.40219.1
@@ -9,6 +9,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zipper.Analyzers", "src\Zipper.Analyzers\Zipper.Analyzers.csproj", "{C5F8B9D0-E1A2-4A3B-8C6D-7E0F9A1B2C3D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zipper.Analyzers.Tests", "src\Zipper.Analyzers.Tests\Zipper.Analyzers.Tests.csproj", "{D6A9C0E1-F2B3-4B5C-9D7E-8F0A1B2C3D4E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "artifact-metadata", "tools\artifact-metadata\artifact-metadata.csproj", "{65BBCC29-581C-4EE2-A50F-63A1B4113A12}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -32,6 +34,10 @@ Global
 		{D6A9C0E1-F2B3-4B5C-9D7E-8F0A1B2C3D4E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D6A9C0E1-F2B3-4B5C-9D7E-8F0A1B2C3D4E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D6A9C0E1-F2B3-4B5C-9D7E-8F0A1B2C3D4E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{65BBCC29-581C-4EE2-A50F-63A1B4113A12}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{65BBCC29-581C-4EE2-A50F-63A1B4113A12}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{65BBCC29-581C-4EE2-A50F-63A1B4113A12}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{65BBCC29-581C-4EE2-A50F-63A1B4113A12}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
