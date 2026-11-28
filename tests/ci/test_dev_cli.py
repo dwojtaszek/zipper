@@ -97,7 +97,20 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("Verify code formatting", editorconfig_res.stdout)
         self.assertIn("Run Roslyn analyzer tests", editorconfig_res.stdout)
 
-        py_res = self._run_dev("check", "--dry-run", "--files", "tests/test_validate_load_file_format.py")
+        with tempfile.TemporaryDirectory() as fake_bin:
+            ruff_stub = Path(fake_bin) / "ruff"
+            ruff_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            ruff_stub.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+            py_res = subprocess.run(
+                ["bash", str(ROOT / "dev.sh"), "check", "--dry-run", "--files", "tests/test_validate_load_file_format.py"],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
         self.assertEqual(py_res.returncode, 0, py_res.stderr)
         self.assertIn("Run Python lint (ruff)", py_res.stdout)
 
