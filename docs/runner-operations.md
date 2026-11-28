@@ -43,7 +43,7 @@ A request to prepare a PR ends with the branch, review result, checks, and any p
 
 ## CI monitoring
 
-Start one watcher after publishing each PR head. Allow 20 minutes for Windows and goldens, with at least 1250 seconds in the outer launcher.
+Keep one monitoring owner per PR head (the parent runner owns monitoring for runner missions). Start one watcher after publishing each PR head; after a push, replace stale monitoring with the new head's watcher rather than running both. Allow 20 minutes for Windows and goldens, with at least 1250 seconds in the outer launcher.
 
 ```bash
 python3 .github/scripts/watch-pr.py 1421 --snapshot /tmp/zipper-pr-1421.json --timeout 1200
