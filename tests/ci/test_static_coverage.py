@@ -2,9 +2,11 @@
 """Contract tests ensuring every tracked C# project and Python file is covered by static gates."""
 
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import tomllib
 import unittest
+import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,6 +51,28 @@ class StaticCoverageContractTests(unittest.TestCase):
             [],
             f"Tracked .csproj files are not in zipper.sln (missed by build/format gates): {missing}",
         )
+
+    def test_solution_project_guids_are_valid_and_mapped(self) -> None:
+        sln_text = (ROOT / "zipper.sln").read_text(encoding="utf-8")
+        project_entries = re.findall(
+            r'^Project\("[^"]+"\)\s*=\s*"([^"]+)",\s*"[^"]+\.csproj",\s*"\{([^}]+)\}"',
+            sln_text,
+            flags=re.MULTILINE,
+        )
+        self.assertTrue(project_entries, "No .csproj entries found in zipper.sln")
+
+        for name, raw_guid in project_entries:
+            try:
+                uuid.UUID(raw_guid)
+            except ValueError as exc:
+                self.fail(f"Project {name} in zipper.sln has invalid GUID {{{raw_guid}}}: {exc}")
+            for config in ("Debug|Any CPU", "Release|Any CPU"):
+                expected_line = f"{{{raw_guid}}}.{config}.Build.0 = {config}"
+                self.assertIn(
+                    expected_line,
+                    sln_text,
+                    f"Project {name} missing {config} build mapping in zipper.sln",
+                )
 
 
 if __name__ == "__main__":

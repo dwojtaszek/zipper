@@ -124,10 +124,32 @@ run_step() {
     python3 .github/scripts/run-check.py --log "$(mktemp "$log_dir/check.XXXXXX")" -- "$@"
 }
 
+check_dotnet_sdk() {
+    if [[ "$DRY_RUN" -eq 1 || ! -f "$REPO_ROOT/global.json" ]]; then
+        return 0
+    fi
+    local required_sdk
+    required_sdk=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("sdk", {}).get("version", ""))' "$REPO_ROOT/global.json" 2>/dev/null || true)
+    if [[ -z "$required_sdk" ]]; then
+        return 0
+    fi
+    if ! command -v dotnet >/dev/null 2>&1; then
+        echo "Error: dotnet CLI not found. Required .NET SDK ${required_sdk} (from global.json)." >&2
+        echo "Install it with: curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh && bash /tmp/dotnet-install.sh --version ${required_sdk} --install-dir \"\$HOME/.dotnet\"" >&2
+        return 1
+    fi
+    if ! dotnet --list-sdks 2>/dev/null | grep -Fq "${required_sdk} "; then
+        echo "Error: Required .NET SDK ${required_sdk} (from global.json) is not installed." >&2
+        echo "Install it with: curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh && bash /tmp/dotnet-install.sh --version ${required_sdk} --install-dir \"\$HOME/.dotnet\"" >&2
+        return 1
+    fi
+}
+
 ensure_release_build() {
     if [[ "${_DEV_BUILT_RELEASE:-0}" -eq 1 ]]; then
         return 0
     fi
+    check_dotnet_sdk
     run_step "Build solution (Release)" dotnet build zipper.sln -c Release
     _DEV_BUILT_RELEASE=1
 }
