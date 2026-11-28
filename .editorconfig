@@ -281,6 +281,10 @@ dotnet_diagnostic.MA0178.severity = error
 dotnet_diagnostic.MA0188.severity = error
 dotnet_diagnostic.MA0074.severity = error
 
+# Keep application behavior explicit and reject impossible null comparisons.
+dotnet_diagnostic.MA0193.severity = error     # Require explicit midpoint rounding
+dotnet_diagnostic.RCS1166.severity = error    # Value type object is never equal to null
+
 # RCS1139: Add summary element to documentation comment (disabled - codebase uses /// <remarks> without <summary>)
 dotnet_diagnostic.RCS1139.severity = none
 
