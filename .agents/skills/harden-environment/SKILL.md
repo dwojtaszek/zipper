@@ -67,8 +67,8 @@ analyzer, not a test.
 | Prose | judgment that no check can express | `AGENTS.md`, `docs/` |
 
 Existing analyzer IDs: ZIP001 Load File seam, ZIP002 deterministic formattable,
-ZIP003 exact stream read, ZIP004 sealed domain types. ZIP001–ZIP004 are all build
-errors (`.editorconfig`). Extend one only when its rule is
+ZIP003 exact stream read, ZIP004 sealed domain types. Rule severities are pinned
+in `.editorconfig` (verified by `EditorConfigTests`). Extend one only when its rule is
 actually about the same invariant. Do not contort an unrelated analyzer, and do
 not add a fifth for a rule a single test can hold.
 

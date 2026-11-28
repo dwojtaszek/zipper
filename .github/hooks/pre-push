@@ -239,7 +239,7 @@ if [[ "$RUN_UNIT_TESTS" == "true" ]]; then
         else
             echo ""
             echo "▶ Documentation/runner/CI-only branch diff detected; running DocsDriftTests..."
-            DRIFT_ARGS=(dotnet test src/Zipper.Tests/Zipper.Tests.csproj --filter "FullyQualifiedName~DocsDriftTests" --logger "console;verbosity=quiet" --nologo)
+            DRIFT_ARGS=(dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter "FullyQualifiedName~DocsDriftTests" --logger "console;verbosity=quiet" --nologo)
             if ! "${DRIFT_ARGS[@]}"; then
                 echo ""
                 echo "❌ DocsDriftTests failed. Push aborted."
@@ -270,7 +270,7 @@ fi
 if [[ "$RUN_UNIT_TESTS" == "true" ]]; then
     echo ""
     echo "▶ Running unit tests..."
-    UNIT_ARGS=(dotnet test src/Zipper.Tests/Zipper.Tests.csproj --logger "console;verbosity=quiet" --nologo)
+    UNIT_ARGS=(dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --logger "console;verbosity=quiet" --nologo)
     if ! "${UNIT_ARGS[@]}"; then
         echo ""
         echo "❌ Unit tests failed. Push aborted."
@@ -278,7 +278,7 @@ if [[ "$RUN_UNIT_TESTS" == "true" ]]; then
         echo "   To bypass: git push --no-verify"
         exit 1
     fi
-    ANALYZER_ARGS=(dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj --logger "console;verbosity=quiet" --nologo)
+    ANALYZER_ARGS=(dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj -c Release --logger "console;verbosity=quiet" --nologo)
     if ! "${ANALYZER_ARGS[@]}"; then
         echo ""
         echo "❌ Analyzer unit tests failed. Push aborted."

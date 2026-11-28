@@ -67,7 +67,7 @@ Do not silently skip blocked work or switch to adjacent tasks. A stuck report is
 Prefer `./dev.sh` (`./dev.sh --help` for flags, `dev.bat` on Windows); it builds Release once and selects only diff-affected gates (`check`, `test`, `e2e`, `mutation`, `lint`, `sonar`, `all`).
 
 Non-discoverable gate conventions:
-- **Git hook reuse:** `dotnet build` syncs `.github/hooks/*` automatically. `pre-commit` validates staged formatting + unit tests (short-circuiting on docs-only, runner-only, and CI-script-only commits); `pre-push` reuses fresh `pre-commit.ok` markers, skips baseline re-runs in `run-mutation-smoke.sh`, and skips E2E smoke when no CLI/E2E files changed. Never forge markers.
+- **Git hook reuse:** `dotnet build` syncs `.github/hooks/*` automatically. `pre-commit` validates staged formatting + Release unit tests (reusing the `dev.sh` Release build; short-circuiting on docs-only, runner-only, and CI-script-only commits); `pre-push` reuses fresh `pre-commit.ok` markers, skips baseline re-runs in `run-mutation-smoke.sh`, and skips E2E smoke when no CLI/E2E files changed. Never forge markers.
 - **Mutation cache:** `tests/run-mutation-smoke.sh` caches killed/compile-error mutants under `.git/zipper-hooks/mutation-cache/` (bypass with `--no-cache` or `MUTATION_SMOKE_CACHE=0`).
 - **Python multi-suite logs:** Wrap `.zipper-runner/tests`, `tests/ci`, or `tools/typesafe-audit/tests` with `.github/scripts/run-check.py --log <path> -- ...` so output stays bounded.
 - **Coverage gate:** `ci.yml` enforces ≥80% aggregate line, ≥85% aggregate branch, and ≥50% per-file line coverage (≥20 lines) via `.github/actions/coverage-gate/check-per-file-coverage.py`.
