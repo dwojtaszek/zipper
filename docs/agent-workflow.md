@@ -30,6 +30,7 @@ Read the section selected by [AGENTS.md](../AGENTS.md). Shared Git policy govern
 - Follow a user-named workflow first; otherwise choose one primary workflow matching the task: diagnosis for an unknown failure, implementation for a bounded change, or review for a requested review. Load supporting skills only for distinct requirements, not synonymous versions of the same workflow. Required host skill triggers and repository gates still apply.
 - Use Wayfinder for uncertain work spanning multiple sessions, and Retro after repeated corrections or a costly session. Neither is a mandatory step for routine patches. Keep Wayfinder decision tickets outside runner intake; resolve decisions before handing implementation issues to the runner.
 - Caveman and Ponytail behavior comes from the shared host rules. Reuse discovered skills rather than installing additional copies or loading equivalent guidance from multiple sources.
+- Reuse loaded guidance and captured evidence while their inputs remain unchanged. Re-read changed sources, not the whole reference set. Stop retrying an unavailable source unless access or service state changes.
 
 ### Runtime Capabilities
 

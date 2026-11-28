@@ -2,6 +2,20 @@
 
 This file supplements [AGENTS.md](AGENTS.md). The Principles hierarchy in AGENTS.md applies — Critical Rules here may be overridden by Principles when flagged.
 
+## Hosted integration diagnosis
+
+- Collect execution evidence before proposing a cause: PR/head, event, run URL, workflow source ref/SHA, actor, and failed step or review output. Distinguish the PR head, workflow source, and actual checkout SHA; they can differ. A workflow deletion in an unmerged PR does not remove the workflow on main.
+- Start with the read-only GitHub records below, substituting the PR number and run ID. Fetch the failed job log once if needed; do not rerun workflows or post review commands merely to investigate.
+
+```bash
+gh pr view NNN --repo dwojtaszek/zipper --json headRefOid,baseRefName,isDraft,statusCheckRollup
+gh api repos/dwojtaszek/zipper/actions/runs/RUN_ID --jq '{id, event, head_sha, head_branch, path, run_attempt, conclusion, actor: .actor.login, triggering_actor: .triggering_actor.login}'
+```
+
+- For hosted reviews, match the app identity, trigger comment/event, output timestamp, and reviewed SHA. A successful manual command proves that route only, not automatic PR or push delivery. Public eligibility rules and missing repository configuration are hypotheses, not evidence of a backend rejection.
+- When installation/settings or delivery logs are inaccessible, record the denied endpoint and status. Do not treat a permission-denied or private-resource response as proof of absence. Public documentation cannot reveal private settings: identify the exact owner-controlled setting or support request needed, then stop that branch of investigation. Do not add duplicate review-trigger Actions to bypass an unknown cause.
+- Keep one current-state block in the task's evidence record: head, delivered state, verified checks, blocker/unknown, and next action. Link retained logs and historical runs below it rather than appending conflicting status summaries; progress replies report changes only.
+
 ## SonarCloud
 
 SonarCloud issues are NOT surfaced as GitHub check failures — query them after CI completes on your PR (see [docs/issue-workflow.md](docs/issue-workflow.md)):
