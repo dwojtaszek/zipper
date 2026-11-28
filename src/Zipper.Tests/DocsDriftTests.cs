@@ -53,23 +53,7 @@ public class DocsDriftTests
         }
     }
 
-    private static string FindRepoRoot()
-    {
-        var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
-        while (dir is not null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "README.md"))
-                && File.Exists(Path.Combine(dir.FullName, "Requirements.md"))
-                && File.Exists(Path.Combine(dir.FullName, "docs", "architecture.md")))
-            {
-                return dir.FullName;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new FileNotFoundException("Could not locate repo root from current working directory.");
-    }
+    private static string FindRepoRoot() => RepoRootFinder.Find();
 
     [Fact]
     public void README_LoadFileFormat_IncludesXmlAlias()

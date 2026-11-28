@@ -1,5 +1,8 @@
+using Xunit;
+
 namespace Zipper.Tests;
 
+[Collection("ConsoleTests")]
 public abstract class WorkingDirectoryTestBase : TempDirectoryTestBase
 {
     private readonly string originalCurrentDirectory = Directory.GetCurrentDirectory();
@@ -7,10 +10,8 @@ public abstract class WorkingDirectoryTestBase : TempDirectoryTestBase
     protected WorkingDirectoryTestBase()
     {
         // Keep path-validation tests inside their owned temp directory, not the repository.
-        // NOTE: Directory.SetCurrentDirectory is process-global, so this base class is only
-        // safe while test parallelization stays disabled assembly-wide (see the
-        // Zipper.Tests.csproj comment, issue #433): re-enabling it would race every
-        // Directory.GetCurrentDirectory consumer against these CWD switches.
+        // Serialized via [Collection("ConsoleTests")] so Directory.SetCurrentDirectory never
+        // races with other CWD-sensitive tests while unrelated test collections run in parallel.
         Directory.SetCurrentDirectory(this.TempDir);
     }
 

@@ -421,19 +421,10 @@ public class CancellationTests : WorkingDirectoryTestBase
         cts.Cancel();
 
         var mode = new TokenCheckingMode();
-        var originalError = Console.Error;
-        using var errWriter = new StringWriter();
-        Console.SetError(errWriter);
-        try
-        {
-            await GenerationRunner.RunAsync(mode, BuildStandardRequest(Path.GetTempPath()), cts.Token);
-        }
-        finally
-        {
-            Console.SetError(originalError);
-        }
+        var (_, _, errOutput) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            GenerationRunner.RunAsync(mode, BuildStandardRequest(Path.GetTempPath()), cts.Token));
 
-        Assert.Contains("Operation cancelled.", errWriter.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Operation cancelled.", errOutput, StringComparison.Ordinal);
     }
 
     [Fact(Timeout = 15000)]
@@ -469,23 +460,13 @@ public class CancellationTests : WorkingDirectoryTestBase
                     : writer;
             }
 
-            var originalError = Console.Error;
-            using var errWriter = new StringWriter();
-            Console.SetError(errWriter);
-            int exitCode;
-            try
-            {
-                var mode = new LoadFileOnlyMode((req, ct) => LoadFileOnlyGenerator.GenerateAsync(req, CreateWriter, ct));
-                exitCode = await GenerationRunner.RunAsync(mode, request, cts.Token);
-            }
-            finally
-            {
-                Console.SetError(originalError);
-            }
+            var mode = new LoadFileOnlyMode((req, ct) => LoadFileOnlyGenerator.GenerateAsync(req, CreateWriter, ct));
+            var (exitCode, _, errOutput) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+                GenerationRunner.RunAsync(mode, request, cts.Token));
 
             Assert.True(generationStarted, "Active cancellation requires proof that generation started before cancellation.");
             Assert.Equal(130, exitCode);
-            Assert.Contains("Operation cancelled.", errWriter.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Operation cancelled.", errOutput, StringComparison.Ordinal);
             Assert.Empty(Directory.GetFiles(outputPath, "*.dat"));
             Assert.Empty(Directory.GetFiles(outputPath, "*.opt"));
             Assert.Empty(Directory.GetFiles(outputPath, "*.json"));
@@ -532,23 +513,13 @@ public class CancellationTests : WorkingDirectoryTestBase
                 },
             };
 
-            var originalError = Console.Error;
-            using var errWriter = new StringWriter();
-            Console.SetError(errWriter);
-            int exitCode;
-            try
-            {
-                var mode = new ProductionSetMode((req, ct) => ProductionSetGenerator.GenerateAsync(req, decorator, ct));
-                exitCode = await GenerationRunner.RunAsync(mode, request, cts.Token);
-            }
-            finally
-            {
-                Console.SetError(originalError);
-            }
+            var mode = new ProductionSetMode((req, ct) => ProductionSetGenerator.GenerateAsync(req, decorator, ct));
+            var (exitCode, _, errOutput) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+                GenerationRunner.RunAsync(mode, request, cts.Token));
 
             Assert.True(generationStarted, "Active cancellation requires proof that generation started before cancellation.");
             Assert.Equal(130, exitCode);
-            Assert.Contains("Operation cancelled.", errWriter.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Operation cancelled.", errOutput, StringComparison.Ordinal);
             Assert.Empty(Directory.GetDirectories(outputPath, "PRODUCTION_*"));
             Assert.Empty(Directory.GetFiles(outputPath, "*.zip"));
             Assert.True(File.Exists(sentinelPath), "Pre-existing sentinel file must be preserved.");

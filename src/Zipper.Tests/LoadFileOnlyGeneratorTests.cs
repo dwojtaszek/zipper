@@ -5,8 +5,6 @@ using Zipper.Config;
 using Zipper.LoadFiles;
 using Zipper.Validation;
 
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
-
 namespace Zipper.Tests;
 
 [Collection("Sequential")]
@@ -695,15 +693,14 @@ public class LoadFileOnlyGeneratorTests : IDisposable
         await writer.WriteAsync(warmupMs, warmupRequest, new List<FileData>(), null);
 
         var request = this.CreateRequest(format: LoadFileFormat.Dat, count: 50000);
-        using var ms = new MemoryStream();
-        using var assertionStream = new StreamingAssertionStream(ms, maxWriteSize: 16384);
+        using var assertionStream = new StreamingAssertionStream(Stream.Null, maxWriteSize: 16384);
 
         await writer.WriteAsync(assertionStream, request, new List<FileData>(), null);
         await assertionStream.FlushAsync();
 
-        Assert.True(assertionStream.WriteSizes.Count > 0, "No bytes were written to the stream.");
+        Assert.True(assertionStream.WriteSizes.Count >= 100, $"Expected incremental streaming writes (>=100), got {assertionStream.WriteSizes.Count}.");
         Assert.All(assertionStream.WriteSizes, size => Assert.True(size <= 16384, $"Write size {size} exceeds 16KB buffer limit."));
-        Assert.True(assertionStream.PeakMemoryUsage < 35 * 1024 * 1024, $"Peak memory usage {assertionStream.PeakMemoryUsage} bytes exceeded the 35MB streaming limit.");
+        Assert.True(assertionStream.PeakWriteAllocationBytes < 35 * 1024 * 1024, $"Peak allocation between writes {assertionStream.PeakWriteAllocationBytes} bytes exceeded the 35MB streaming limit.");
     }
 
     [Fact]
@@ -717,15 +714,14 @@ public class LoadFileOnlyGeneratorTests : IDisposable
         await writer.WriteAsync(warmupMs, warmupRequest, new List<FileData>(), null);
 
         var request = this.CreateRequest(format: LoadFileFormat.Opt, count: 50000);
-        using var ms = new MemoryStream();
-        using var assertionStream = new StreamingAssertionStream(ms, maxWriteSize: 16384);
+        using var assertionStream = new StreamingAssertionStream(Stream.Null, maxWriteSize: 16384);
 
         await writer.WriteAsync(assertionStream, request, new List<FileData>(), null);
         await assertionStream.FlushAsync();
 
-        Assert.True(assertionStream.WriteSizes.Count > 0, "No bytes were written to the stream.");
+        Assert.True(assertionStream.WriteSizes.Count >= 100, $"Expected incremental streaming writes (>=100), got {assertionStream.WriteSizes.Count}.");
         Assert.All(assertionStream.WriteSizes, size => Assert.True(size <= 16384, $"Write size {size} exceeds 16KB buffer limit."));
-        Assert.True(assertionStream.PeakMemoryUsage < 35 * 1024 * 1024, $"Peak memory usage {assertionStream.PeakMemoryUsage} bytes exceeded the 35MB streaming limit.");
+        Assert.True(assertionStream.PeakWriteAllocationBytes < 35 * 1024 * 1024, $"Peak allocation between writes {assertionStream.PeakWriteAllocationBytes} bytes exceeded the 35MB streaming limit.");
     }
 
     [Fact]
@@ -847,22 +843,20 @@ public class LoadFileOnlyGeneratorTests : IDisposable
     {
         private readonly Stream inner;
         private readonly int maxWriteSize;
-        private readonly long startMemory;
+        private int lastThreadId;
+        private long lastAllocatedBytes;
 
         public StreamingAssertionStream(Stream inner, int maxWriteSize)
         {
             this.inner = inner;
             this.maxWriteSize = maxWriteSize;
-
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            this.startMemory = GC.GetTotalMemory(true);
+            this.lastThreadId = Environment.CurrentManagedThreadId;
+            this.lastAllocatedBytes = GC.GetAllocatedBytesForCurrentThread();
         }
 
         public List<int> WriteSizes { get; } = new List<int>();
 
-        public long PeakMemoryUsage { get; private set; }
+        public long PeakWriteAllocationBytes { get; private set; }
 
         public override bool CanRead => this.inner.CanRead;
 
@@ -923,15 +917,19 @@ public class LoadFileOnlyGeneratorTests : IDisposable
 
         private void TrackMemory()
         {
-            if (this.WriteSizes.Count % 500 == 0)
+            int currentThreadId = Environment.CurrentManagedThreadId;
+            long currentAllocated = GC.GetAllocatedBytesForCurrentThread();
+            if (currentThreadId == this.lastThreadId)
             {
-                GC.Collect();
-                long currentMemory = GC.GetTotalMemory(true) - this.startMemory;
-                if (currentMemory > this.PeakMemoryUsage)
+                long delta = currentAllocated - this.lastAllocatedBytes;
+                if (delta > this.PeakWriteAllocationBytes)
                 {
-                    this.PeakMemoryUsage = currentMemory;
+                    this.PeakWriteAllocationBytes = delta;
                 }
             }
+
+            this.lastThreadId = currentThreadId;
+            this.lastAllocatedBytes = currentAllocated;
         }
     }
 

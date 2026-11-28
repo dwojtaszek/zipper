@@ -6,13 +6,9 @@
     <IsTestProject>true</IsTestProject>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!--
-      Tests must run serially: ProgramTests.RunWithRedirectedConsole performs a
-      process-global Console.SetOut/SetError, which races if collections run in
-      parallel (rare, load-dependent flake in Main_WithSeedAndTargetZipSize...,
-      issue #433). The assembly attribute [CollectionBehavior(DisableTest-
-      Parallelization = true)] in LoadFileOnlyGeneratorTests.cs enforces this;
-      do NOT re-add <ParallelizeTestCollections> here — under the MTP runner it
-      can override that attribute and re-enable the race.
+      xUnit test collections run in parallel by default. ConsoleOutputCapture
+      isolates Console.Out/Console.Error per async execution context via
+      AsyncLocal<TextWriter?>, and CWD-mutating tests share [Collection("ConsoleTests")].
     -->
     <!-- Test performance: emit detailed timing via JUnit logger -->
     <VSTestResultsDirectory>$(MSBuildProjectDirectory)/TestResults</VSTestResultsDirectory>

@@ -384,21 +384,17 @@ public class ProductionManifestComparerTests
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"test_console_summary_{Guid.NewGuid()}");
         Directory.CreateDirectory(tempDir);
-        var originalConsoleOut = Console.Out;
-        using var sw = new StringWriter();
         try
         {
-            Console.SetOut(sw);
-
             var p1 = CreateTestProductionSet(tempDir, "PROD001", "VOL001", new[] { "ABC00000001", "ABC00000002" });
             var p2 = CreateTestProductionSet(tempDir, "PROD002", "VOL001", new[] { "ABC00000005" });
             var outputPath = Path.Combine(tempDir, "report.json");
 
-            var success = await ProductionManifestComparer.CompareAndReportAsync($"{p1},{p2}", "supplemental", outputPath);
+            var (success, consoleOutput, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+                ProductionManifestComparer.CompareAndReportAsync($"{p1},{p2}", "supplemental", outputPath));
 
             Assert.True(success);
 
-            var consoleOutput = sw.ToString();
             Assert.Contains("PRODUCTION MANIFEST COMPARISON SUMMARY", consoleOutput, StringComparison.Ordinal);
             Assert.Contains("Mode: SUPPLEMENTAL", consoleOutput, StringComparison.Ordinal);
             Assert.Contains("Total Prior Records: 2", consoleOutput, StringComparison.Ordinal);
@@ -409,7 +405,6 @@ public class ProductionManifestComparerTests
         }
         finally
         {
-            Console.SetOut(originalConsoleOut);
             CleanupDirectory(tempDir);
         }
     }
@@ -475,27 +470,23 @@ public class ProductionManifestComparerTests
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"test_unknown_encoding_{Guid.NewGuid()}");
         Directory.CreateDirectory(tempDir);
-        var originalConsoleError = Console.Error;
-        using var sw = new StringWriter();
         try
         {
             var p1 = CreateTestProductionSetWithEncoding(tempDir, "PROD001", "VOL001", new[] { "ABC00000001" }, "GARBAGE-ENCODING-XYZ");
             var p2 = CreateTestProductionSetWithEncoding(tempDir, "PROD002", "VOL001", new[] { "ABC00000002" }, "GARBAGE-ENCODING-XYZ");
             var outputPath = Path.Combine(tempDir, "report.json");
 
-            Console.SetError(sw);
-            var success = await ProductionManifestComparer.CompareAndReportAsync($"{p1},{p2}", "replacement", outputPath);
+            var (success, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+                ProductionManifestComparer.CompareAndReportAsync($"{p1},{p2}", "replacement", outputPath));
 
             Assert.True(success, "Comparison should succeed even with unrecognized encoding");
             Assert.True(File.Exists(outputPath), "Output JSON should still be written");
 
-            var stderr = sw.ToString();
             Assert.Contains("GARBAGE-ENCODING-XYZ", stderr, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("UTF-8", stderr, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
-            Console.SetError(originalConsoleError);
             CleanupDirectory(tempDir);
         }
     }
