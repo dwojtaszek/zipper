@@ -101,25 +101,8 @@ public class GenerationRunnerTests
         Assert.False(generatorCalled);
     }
 
-    private static async Task<(int exitCode, string stdout, string stderr)> RunWithCapture(IGenerationMode mode, FileGenerationRequest request, CancellationToken token = default)
-    {
-        var originalOut = Console.Out;
-        var originalError = Console.Error;
-        try
-        {
-            using var outWriter = new StringWriter();
-            using var errWriter = new StringWriter();
-            Console.SetOut(outWriter);
-            Console.SetError(errWriter);
-            int exit = await GenerationRunner.RunAsync(mode, request, token).ConfigureAwait(false);
-            return (exit, outWriter.ToString(), errWriter.ToString());
-        }
-        finally
-        {
-            Console.SetOut(originalOut);
-            Console.SetError(originalError);
-        }
-    }
+    private static Task<(int exitCode, string stdout, string stderr)> RunWithCapture(IGenerationMode mode, FileGenerationRequest request, CancellationToken token = default)
+        => ConsoleOutputCapture.RunWithCapturedOutputAsync(() => GenerationRunner.RunAsync(mode, request, token));
 
     private static FileGenerationRequest DefaultRequest()
     {

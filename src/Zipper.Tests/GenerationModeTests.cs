@@ -126,10 +126,6 @@ public class GenerationModeTests : WorkingDirectoryTestBase
         var tempDir = Path.Combine(this.TempDir, $"zipper_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
-        var originalOut = Console.Out;
-        using var sw = new StringWriter();
-        Console.SetOut(sw);
-
         try
         {
             var args = new[]
@@ -137,10 +133,9 @@ public class GenerationModeTests : WorkingDirectoryTestBase
                 "--loadfile-only", "--count", "5", "--output-path", tempDir,
                 "--chaos-mode", "--chaos-scenario", "structured-import-failures", "--seed", "42",
             };
-            var result = await Program.Main(args);
+            var (result, output, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() => Program.Main(args));
 
             Assert.Equal(0, result);
-            var output = sw.ToString();
 
             // structured-import-failures has a default amount of 3%
             Assert.Contains("Chaos Mode: Enabled (amount: 3%)", output, StringComparison.Ordinal);
@@ -148,7 +143,6 @@ public class GenerationModeTests : WorkingDirectoryTestBase
         }
         finally
         {
-            Console.SetOut(originalOut);
             if (Directory.Exists(tempDir))
             {
                 Directory.Delete(tempDir, true);

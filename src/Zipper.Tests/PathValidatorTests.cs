@@ -3,6 +3,7 @@ using Xunit;
 
 namespace Zipper.Tests;
 
+[Collection("ConsoleTests")]
 public class PathValidatorTests
 {
     // Expected values for resolved paths are derived from Path.GetFullPath rather than from

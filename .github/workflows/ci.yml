@@ -40,6 +40,13 @@ on:
           none = publish nothing.
         type: string
         default: none
+      e2e_scope:
+        description: >-
+          all = run full E2E suite on every OS leg (main/release default);
+          linux-only = run full E2E suite on Linux only while Windows/macOS
+          still run Release build and unit tests (PR fast path).
+        type: string
+        default: all
 
 permissions:
   contents: read
@@ -212,11 +219,8 @@ jobs:
 
   build-and-test:
     if: ${{ !inputs.runner_only && !inputs.scripts_only }}
-    # `runner-tests` is deliberately NOT a dependency: a flaky runner suite must
-    # not skip the build, unit tests, coverage gate, and E2E legs behind it.
-    # The caller's `ci` job already requires every job here to succeed, so
-    # gate strength is unchanged.
-    needs: lint
+    # Run in parallel with `lint` and `runner-tests` so PR wall-clock stays
+    # under 10 minutes; `ci-gate` still requires every job in `ci` to pass.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     strategy:
@@ -408,18 +412,18 @@ jobs:
         if: matrix.coverage != true
         run: dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
 
-      # Full E2E suite runs on every OS (no shortcuts). Each leg gets the native
-      # shell for its runner: a .bat executed from Git Bash is a silent no-op,
-      # so the Windows leg used to "pass" without running anything.
+      # Full E2E suite runs on every OS on main/releases (`e2e_scope: all`),
+      # and on Linux only on PRs (`e2e_scope: linux-only`) to keep PR feedback
+      # under 10 minutes while Windows/macOS still run Release build + unit tests.
       - name: Run full E2E suite (Unix)
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && (inputs.e2e_scope != 'linux-only' || matrix.coverage == true)
         shell: bash
         env:
           BUILD_VERSION: ${{ inputs.version }}
         run: ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" bash ./tests/run-tests.sh
 
       - name: Run full E2E suite (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && inputs.e2e_scope != 'linux-only'
         shell: cmd
         env:
           BUILD_VERSION: ${{ inputs.version }}
@@ -427,9 +431,10 @@ jobs:
           set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
           call tests\run-tests.bat
 
-      # Publish self-contained per platform, for the release job on main.
+      # Publish self-contained per platform for releases (`self-contained`), or
+      # Linux only when staging the PR `goldens` candidate.
       - name: Publish self-contained binaries
-        if: inputs.publish_mode != 'none'
+        if: inputs.publish_mode == 'self-contained' || (inputs.publish_mode == 'goldens' && matrix.coverage == true)
         shell: bash
         run: |
           set -euo pipefail
@@ -459,11 +464,11 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
 
       - name: Build independent artifact metadata reader
-        if: inputs.publish_mode != 'none'
+        if: inputs.publish_mode == 'self-contained' || (inputs.publish_mode == 'goldens' && matrix.coverage == true)
         run: dotnet build tools/artifact-metadata -c Release
 
       - name: Accept exact self-contained executable (Unix)
-        if: inputs.publish_mode != 'none' && runner.os != 'Windows'
+        if: (inputs.publish_mode == 'self-contained' || (inputs.publish_mode == 'goldens' && matrix.coverage == true)) && runner.os != 'Windows'
         shell: bash
         env:
           EXPECTED_VERSION: ${{ inputs.release_version || inputs.version || '2.0.0' }}
@@ -473,7 +478,7 @@ jobs:
           bash tests/test-published-artifact.sh
 
       - name: Accept exact self-contained executable (Windows)
-        if: inputs.publish_mode != 'none' && runner.os == 'Windows'
+        if: inputs.publish_mode == 'self-contained' && runner.os == 'Windows'
         shell: cmd
         env:
           EXPECTED_VERSION: ${{ inputs.release_version || inputs.version || '2.0.0' }}

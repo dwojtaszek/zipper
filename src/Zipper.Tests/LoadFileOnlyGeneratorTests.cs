@@ -5,9 +5,13 @@ using Zipper.Config;
 using Zipper.LoadFiles;
 using Zipper.Validation;
 
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
-
 namespace Zipper.Tests;
+
+// The streaming tests measure process-wide live memory.
+[CollectionDefinition("Sequential", DisableParallelization = true)]
+public class LoadFileOnlyGeneratorCollection
+{
+}
 
 [Collection("Sequential")]
 public class LoadFileOnlyGeneratorTests : IDisposable
@@ -695,15 +699,14 @@ public class LoadFileOnlyGeneratorTests : IDisposable
         await writer.WriteAsync(warmupMs, warmupRequest, new List<FileData>(), null);
 
         var request = this.CreateRequest(format: LoadFileFormat.Dat, count: 50000);
-        using var ms = new MemoryStream();
-        using var assertionStream = new StreamingAssertionStream(ms, maxWriteSize: 16384);
+        using var assertionStream = new StreamingAssertionStream(Stream.Null, maxWriteSize: 16384);
 
         await writer.WriteAsync(assertionStream, request, new List<FileData>(), null);
         await assertionStream.FlushAsync();
 
-        Assert.True(assertionStream.WriteSizes.Count > 0, "No bytes were written to the stream.");
+        Assert.True(assertionStream.WriteSizes.Count >= 100, $"Expected incremental streaming writes (>=100), got {assertionStream.WriteSizes.Count}.");
         Assert.All(assertionStream.WriteSizes, size => Assert.True(size <= 16384, $"Write size {size} exceeds 16KB buffer limit."));
-        Assert.True(assertionStream.PeakMemoryUsage < 35 * 1024 * 1024, $"Peak memory usage {assertionStream.PeakMemoryUsage} bytes exceeded the 35MB streaming limit.");
+        Assert.True(assertionStream.PeakLiveMemoryBytes < 35 * 1024 * 1024, $"Peak live memory growth {assertionStream.PeakLiveMemoryBytes} bytes exceeded the 35MB streaming limit.");
     }
 
     [Fact]
@@ -717,15 +720,14 @@ public class LoadFileOnlyGeneratorTests : IDisposable
         await writer.WriteAsync(warmupMs, warmupRequest, new List<FileData>(), null);
 
         var request = this.CreateRequest(format: LoadFileFormat.Opt, count: 50000);
-        using var ms = new MemoryStream();
-        using var assertionStream = new StreamingAssertionStream(ms, maxWriteSize: 16384);
+        using var assertionStream = new StreamingAssertionStream(Stream.Null, maxWriteSize: 16384);
 
         await writer.WriteAsync(assertionStream, request, new List<FileData>(), null);
         await assertionStream.FlushAsync();
 
-        Assert.True(assertionStream.WriteSizes.Count > 0, "No bytes were written to the stream.");
+        Assert.True(assertionStream.WriteSizes.Count >= 100, $"Expected incremental streaming writes (>=100), got {assertionStream.WriteSizes.Count}.");
         Assert.All(assertionStream.WriteSizes, size => Assert.True(size <= 16384, $"Write size {size} exceeds 16KB buffer limit."));
-        Assert.True(assertionStream.PeakMemoryUsage < 35 * 1024 * 1024, $"Peak memory usage {assertionStream.PeakMemoryUsage} bytes exceeded the 35MB streaming limit.");
+        Assert.True(assertionStream.PeakLiveMemoryBytes < 35 * 1024 * 1024, $"Peak live memory growth {assertionStream.PeakLiveMemoryBytes} bytes exceeded the 35MB streaming limit.");
     }
 
     [Fact]
@@ -853,16 +855,12 @@ public class LoadFileOnlyGeneratorTests : IDisposable
         {
             this.inner = inner;
             this.maxWriteSize = maxWriteSize;
-
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            this.startMemory = GC.GetTotalMemory(true);
+            this.startMemory = GC.GetTotalMemory(forceFullCollection: true);
         }
 
         public List<int> WriteSizes { get; } = new List<int>();
 
-        public long PeakMemoryUsage { get; private set; }
+        public long PeakLiveMemoryBytes { get; private set; }
 
         public override bool CanRead => this.inner.CanRead;
 
@@ -923,14 +921,10 @@ public class LoadFileOnlyGeneratorTests : IDisposable
 
         private void TrackMemory()
         {
-            if (this.WriteSizes.Count % 500 == 0)
+            if (this.WriteSizes.Count == 1 || this.WriteSizes.Count % 100 == 0)
             {
-                GC.Collect();
-                long currentMemory = GC.GetTotalMemory(true) - this.startMemory;
-                if (currentMemory > this.PeakMemoryUsage)
-                {
-                    this.PeakMemoryUsage = currentMemory;
-                }
+                long liveMemoryGrowth = GC.GetTotalMemory(forceFullCollection: true) - this.startMemory;
+                this.PeakLiveMemoryBytes = Math.Max(this.PeakLiveMemoryBytes, liveMemoryGrowth);
             }
         }
     }
