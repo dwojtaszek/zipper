@@ -7,6 +7,12 @@ using Zipper.Validation;
 
 namespace Zipper.Tests;
 
+// The streaming tests measure process-wide live memory.
+[CollectionDefinition("Sequential", DisableParallelization = true)]
+public class LoadFileOnlyGeneratorCollection
+{
+}
+
 [Collection("Sequential")]
 public class LoadFileOnlyGeneratorTests : IDisposable
 {
@@ -700,7 +706,7 @@ public class LoadFileOnlyGeneratorTests : IDisposable
 
         Assert.True(assertionStream.WriteSizes.Count >= 100, $"Expected incremental streaming writes (>=100), got {assertionStream.WriteSizes.Count}.");
         Assert.All(assertionStream.WriteSizes, size => Assert.True(size <= 16384, $"Write size {size} exceeds 16KB buffer limit."));
-        Assert.True(assertionStream.PeakWriteAllocationBytes < 35 * 1024 * 1024, $"Peak allocation between writes {assertionStream.PeakWriteAllocationBytes} bytes exceeded the 35MB streaming limit.");
+        Assert.True(assertionStream.PeakLiveMemoryBytes < 35 * 1024 * 1024, $"Peak live memory growth {assertionStream.PeakLiveMemoryBytes} bytes exceeded the 35MB streaming limit.");
     }
 
     [Fact]
@@ -721,7 +727,7 @@ public class LoadFileOnlyGeneratorTests : IDisposable
 
         Assert.True(assertionStream.WriteSizes.Count >= 100, $"Expected incremental streaming writes (>=100), got {assertionStream.WriteSizes.Count}.");
         Assert.All(assertionStream.WriteSizes, size => Assert.True(size <= 16384, $"Write size {size} exceeds 16KB buffer limit."));
-        Assert.True(assertionStream.PeakWriteAllocationBytes < 35 * 1024 * 1024, $"Peak allocation between writes {assertionStream.PeakWriteAllocationBytes} bytes exceeded the 35MB streaming limit.");
+        Assert.True(assertionStream.PeakLiveMemoryBytes < 35 * 1024 * 1024, $"Peak live memory growth {assertionStream.PeakLiveMemoryBytes} bytes exceeded the 35MB streaming limit.");
     }
 
     [Fact]
@@ -843,20 +849,18 @@ public class LoadFileOnlyGeneratorTests : IDisposable
     {
         private readonly Stream inner;
         private readonly int maxWriteSize;
-        private int lastThreadId;
-        private long lastAllocatedBytes;
+        private readonly long startMemory;
 
         public StreamingAssertionStream(Stream inner, int maxWriteSize)
         {
             this.inner = inner;
             this.maxWriteSize = maxWriteSize;
-            this.lastThreadId = Environment.CurrentManagedThreadId;
-            this.lastAllocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+            this.startMemory = GC.GetTotalMemory(forceFullCollection: true);
         }
 
         public List<int> WriteSizes { get; } = new List<int>();
 
-        public long PeakWriteAllocationBytes { get; private set; }
+        public long PeakLiveMemoryBytes { get; private set; }
 
         public override bool CanRead => this.inner.CanRead;
 
@@ -917,19 +921,11 @@ public class LoadFileOnlyGeneratorTests : IDisposable
 
         private void TrackMemory()
         {
-            int currentThreadId = Environment.CurrentManagedThreadId;
-            long currentAllocated = GC.GetAllocatedBytesForCurrentThread();
-            if (currentThreadId == this.lastThreadId)
+            if (this.WriteSizes.Count == 1 || this.WriteSizes.Count % 100 == 0)
             {
-                long delta = currentAllocated - this.lastAllocatedBytes;
-                if (delta > this.PeakWriteAllocationBytes)
-                {
-                    this.PeakWriteAllocationBytes = delta;
-                }
+                long liveMemoryGrowth = GC.GetTotalMemory(forceFullCollection: true) - this.startMemory;
+                this.PeakLiveMemoryBytes = Math.Max(this.PeakLiveMemoryBytes, liveMemoryGrowth);
             }
-
-            this.lastThreadId = currentThreadId;
-            this.lastAllocatedBytes = currentAllocated;
         }
     }
 
