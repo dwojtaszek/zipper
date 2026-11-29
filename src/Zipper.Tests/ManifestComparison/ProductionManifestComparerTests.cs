@@ -1213,8 +1213,9 @@ public class ProductionManifestComparerTests
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifestData));
 
             var outputPath = Path.Combine(tempDir, "report.json");
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 ProductionManifestComparer.CompareAndReportAsync($"{manifestPath},{manifestPath}", "replacement", outputPath));
+            Assert.Contains("Invalid DAT load file path", ex.Message, StringComparison.Ordinal);
         }
         finally
         {
