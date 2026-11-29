@@ -203,32 +203,66 @@ public static class ProductionManifestComparer
         return true;
     }
 
-    private static async Task<List<ComparisonRecord>> LoadRecordsAsync(string manifestPath, LoadedManifest manifest)
+    private static string ResolveDatPath(string manifestPath, LoadedManifest manifest)
     {
-        var records = new List<ComparisonRecord>();
-        var manifestDir = Path.GetDirectoryName(manifestPath) ?? string.Empty;
+        // Resolve the manifest first: a bare filename has an empty Path.GetDirectoryName,
+        // and Path.GetFullPath("") throws ArgumentException.
+        var fullManifestPath = Path.GetFullPath(manifestPath);
+        var manifestDir = Path.GetDirectoryName(fullManifestPath) ?? Directory.GetCurrentDirectory();
 
         var datRelPath = manifest.LoadFiles?.Dat ?? "DATA/loadfile.dat";
+        var normalizedDatRelPath = datRelPath.Replace('\\', '/');
 
-        // Prevent path traversal and rooted paths
-        if (Path.IsPathRooted(datRelPath) || datRelPath.Contains("..", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"Invalid DAT load file path: {datRelPath}");
-        }
-
-        var datPath = Path.Combine(manifestDir, datRelPath);
-        var fullDatPath = Path.GetFullPath(datPath);
-        var fullManifestDir = Path.GetFullPath(manifestDir);
-
-        if (!fullDatPath.StartsWith(fullManifestDir, StringComparison.OrdinalIgnoreCase))
+        // Prevent path traversal and rooted paths before probing the filesystem.
+        if (IsUnsafeDatRelativePath(normalizedDatRelPath))
         {
             throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
         }
 
-        if (!File.Exists(datPath))
+        var fullDatPath = Path.GetFullPath(Path.Combine(manifestDir, normalizedDatRelPath));
+        var fullManifestDir = Path.GetFullPath(manifestDir);
+        var fullManifestDirWithSeparator = fullManifestDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        if (!fullDatPath.StartsWith(fullManifestDirWithSeparator, comparison)
+            || !PathValidator.IsPathSafe(fullDatPath, fullManifestDir))
         {
-            throw new FileNotFoundException($"DAT load file not found: {datPath}", datPath);
+            throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
         }
+
+        if (!File.Exists(fullDatPath))
+        {
+            throw new FileNotFoundException($"DAT load file not found: {fullDatPath}", fullDatPath);
+        }
+
+        return fullDatPath;
+    }
+
+    private static bool IsUnsafeDatRelativePath(string normalizedDatRelPath)
+    {
+        if (Path.IsPathRooted(normalizedDatRelPath))
+        {
+            return true;
+        }
+
+        if (normalizedDatRelPath.Length >= 3
+            && char.IsAsciiLetter(normalizedDatRelPath[0])
+            && normalizedDatRelPath[1] == ':'
+            && normalizedDatRelPath[2] == '/')
+        {
+            return true;
+        }
+
+        return normalizedDatRelPath.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(p => p == "..");
+    }
+
+    private static async Task<List<ComparisonRecord>> LoadRecordsAsync(string manifestPath, LoadedManifest manifest)
+    {
+        var records = new List<ComparisonRecord>();
+        var fullDatPath = ResolveDatPath(manifestPath, manifest);
 
         var encodingStr = manifest.Settings?.Encoding ?? "UTF-8";
         System.Text.Encoding encoding;
@@ -246,7 +280,7 @@ public static class ProductionManifestComparer
         var colDelim = ParseDelimiter(manifest.Settings?.ColumnDelimiter, '\x14');
         var quoteDelim = ParseDelimiter(manifest.Settings?.QuoteDelimiter, '\xfe');
 
-        var lines = File.ReadLines(datPath, encoding);
+        var lines = File.ReadLines(fullDatPath, encoding);
         using var enumerator = lines.GetEnumerator();
         if (!enumerator.MoveNext())
         {

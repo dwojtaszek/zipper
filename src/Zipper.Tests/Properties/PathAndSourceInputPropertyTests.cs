@@ -255,6 +255,14 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
             Assert.Equal(linkPointsInsideBase, symSafe);
             Assert.Equal(linkPointsInsideBase, symResolved is not null);
         }
+
+        // A dangling link still resolves its target: an outside target must not pass containment.
+        var danglingLink = Path.Combine(baseDir, string.Concat("dangling_", safeName));
+        if (TryCreateDirectorySymlink(danglingLink, Path.Combine(outsideDir, "nonexistent")))
+        {
+            Assert.False(PathValidator.IsPathSafe(danglingLink, baseDir));
+            Assert.Null(ReceiveQuietly(() => PathValidator.ResolveSecurePath(danglingLink, baseDir)));
+        }
     }
 
     [Property]

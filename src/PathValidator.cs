@@ -141,7 +141,7 @@ public static class PathValidator
 
         while (current is not null)
         {
-            if (current.Exists && current.LinkTarget is not null)
+            if (current.LinkTarget is not null)
             {
                 var resolved = current.ResolveLinkTarget(true);
                 if (resolved is not null)

@@ -579,6 +579,75 @@ public class PathValidatorTests
     }
 
     [Fact]
+    public void ResolveSecurePath_DanglingSymlinkEscapingBase_ReturnsNull()
+    {
+        string baseDir = Path.Combine(Path.GetTempPath(), "ZipperBaseDanglingTest_" + Guid.NewGuid().ToString("N"));
+        string outsideTarget = Path.Combine(Path.GetTempPath(), "ZipperDanglingTarget_" + Guid.NewGuid().ToString("N"), "missing");
+
+        try
+        {
+            Directory.CreateDirectory(baseDir);
+            string linkPath = Path.Combine(baseDir, "out");
+
+            try
+            {
+                Directory.CreateSymbolicLink(linkPath, outsideTarget);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                return;
+            }
+
+            Assert.Null(PathValidator.ResolveSecurePath(linkPath, baseDir));
+            Assert.False(PathValidator.IsPathSafe(linkPath, baseDir));
+            Assert.Null(PathValidator.ResolveSecurePath(Path.Combine(linkPath, "child"), baseDir));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [Fact]
+    public void ResolveSecurePath_DanglingSymlinkInsideBase_ReturnsDirectoryInfo()
+    {
+        string baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperBaseDanglingInsideTest_" + Guid.NewGuid().ToString("N")));
+        string insideTarget = Path.Combine(baseDir, "missing");
+
+        try
+        {
+            Directory.CreateDirectory(baseDir);
+            string linkPath = Path.Combine(baseDir, "out");
+
+            try
+            {
+                Directory.CreateSymbolicLink(linkPath, insideTarget);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                return;
+            }
+
+            var result = PathValidator.ResolveSecurePath(linkPath, baseDir);
+
+            Assert.NotNull(result);
+            Assert.Equal(insideTarget, result.FullName);
+            Assert.True(PathValidator.IsPathSafe(linkPath, baseDir));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [Fact]
     public void IsPathSafe_CircularSymlinkDepthGuard_ReturnsFalse()
     {
         // Same setup as above but testing IsPathSafe which swallows exceptions

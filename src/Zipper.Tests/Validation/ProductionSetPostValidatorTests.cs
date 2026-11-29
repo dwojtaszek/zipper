@@ -665,6 +665,104 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             && f.Message.Contains("traversal", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData("NATIVE_PATH", true)]
+    [InlineData("NATIVE_PATH", false)]
+    [InlineData("TEXT_PATH", true)]
+    [InlineData("TEXT_PATH", false)]
+    [InlineData("IMAGE_PATH", true)]
+    [InlineData("IMAGE_PATH", false)]
+    [InlineData("REDACTED_IMAGE_PATH", true)]
+    [InlineData("REDACTED_IMAGE_PATH", false)]
+    [InlineData("REDACTED_TEXT_PATH", true)]
+    [InlineData("REDACTED_TEXT_PATH", false)]
+    public void Validate_ReferencedPathOutsideProductionRoot_ReportsPathExistence(string column, bool rooted)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+
+        var prodDir = Path.Combine(this.testOutputPath, $"outside_root_{column}_{rooted}");
+        var request = this.CreateRequest(1);
+        const string validImagePath = "IMAGES\\VOL001\\DOC00000001.tif";
+
+        // A file that exists outside the Production Set root proves the validator does not
+        // simply probe the host filesystem: the reference must be rejected by containment.
+        var outsideFile = Path.Combine(this.testOutputPath, $"outside_{column}_{rooted}.txt");
+        File.WriteAllText(outsideFile, "outside");
+        var referencedPath = rooted ? outsideFile : $"../{Path.GetFileName(outsideFile)}";
+
+        var headers = new List<string> { "DOCID", "BATES_NUMBER", "VOLUME", "IMAGE_PATH" };
+        if (!headers.Contains(column, StringComparer.OrdinalIgnoreCase))
+        {
+            headers.Add(column);
+        }
+
+        var fields = new List<string> { "DOC00000001", "TEST00000001", "VOL001", validImagePath };
+        if (string.Equals(column, "IMAGE_PATH", StringComparison.OrdinalIgnoreCase))
+        {
+            fields[3] = referencedPath;
+        }
+        else
+        {
+            fields.Add(referencedPath);
+        }
+
+        var datRows = new List<string> { JoinDat(headers.ToArray()), JoinDat(fields.ToArray()) };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Equal("failed", report.Status);
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Message.Contains("outside the production set", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_ReferencedPathThroughSymlinkOutsideRoot_ReportsPathExistence()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "symlink_outside_root");
+        var outsideFile = Path.Combine(this.testOutputPath, "symlink_target.txt");
+        File.WriteAllText(outsideFile, "outside");
+        var request = this.CreateRequest(1);
+
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "NATIVE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif", "NATIVES\\outside.txt"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var nativesDir = Path.Combine(prodDir, "NATIVES");
+        Directory.CreateDirectory(nativesDir);
+        var linkPath = Path.Combine(nativesDir, "outside.txt");
+        try
+        {
+            File.CreateSymbolicLink(linkPath, outsideFile);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException
+                                or PlatformNotSupportedException
+                                or System.ComponentModel.Win32Exception
+                                or IOException)
+        {
+            return;
+        }
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Message.Contains("outside the production set", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Validate_PathDesync_DatAndOptImagePathsDisagree_FailsWithActionableMessage()
     {

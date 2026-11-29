@@ -209,7 +209,16 @@ internal sealed class ProductionSetPostValidator
 
     private static void AddReferencedFileFinding(ValidationState state, ReferencedFile reference)
     {
-        var fullPath = Path.Combine(state.ProductionPath, reference.ReferencedPath.Replace('\\', '/'));
+        if (!TryResolveProductionReference(state, reference.ReferencedPath, out var fullPath))
+        {
+            state.Findings.Add(ValidationReportFinding.Error(
+                "PathExistence",
+                reference.RelPath,
+                $"Referenced {reference.KindLabel} file '{reference.ReferencedPath}' is outside the production set.",
+                reference.Line));
+            return;
+        }
+
         if (!File.Exists(fullPath))
         {
             state.Findings.Add(ValidationReportFinding.Error(
@@ -217,6 +226,52 @@ internal sealed class ProductionSetPostValidator
                 reference.RelPath,
                 $"Referenced {reference.KindLabel} file '{reference.ReferencedPath}' does not exist.",
                 reference.Line));
+        }
+    }
+
+    /// <summary>
+    /// Resolves a Load File reference against the Production Set root, rejecting rooted
+    /// paths and directory traversal segments. Returns false when the reference escapes.
+    /// </summary>
+    private static bool TryResolveProductionReference(ValidationState state, string referencedPath, out string fullPath)
+    {
+        fullPath = string.Empty;
+        var normalized = referencedPath.Replace('\\', '/');
+
+        if (Path.IsPathRooted(normalized)
+            || normalized.StartsWith('/')
+            || (normalized.Length >= 3 && char.IsAsciiLetter(normalized[0]) && normalized[1] == ':' && normalized[2] == '/'))
+        {
+            return false;
+        }
+
+        if (normalized.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(p => p == ".."))
+        {
+            return false;
+        }
+
+        try
+        {
+            var productionRoot = Path.GetFullPath(state.ProductionPath);
+            var candidate = Path.GetFullPath(Path.Combine(productionRoot, normalized));
+            var rootWithSeparator = productionRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+
+            if (!candidate.StartsWith(rootWithSeparator, comparison)
+                || !PathValidator.IsPathSafe(candidate, productionRoot))
+            {
+                return false;
+            }
+
+            fullPath = candidate;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
         }
     }
 
@@ -395,7 +450,16 @@ internal sealed class ProductionSetPostValidator
             if (!string.IsNullOrEmpty(imagePath))
             {
                 state.CheckedImagesCount++;
-                var fullImagePath = Path.Combine(state.ProductionPath, imagePath.Replace('\\', '/'));
+                if (!TryResolveProductionReference(state, imagePath, out var fullImagePath))
+                {
+                    state.Findings.Add(ValidationReportFinding.Error(
+                        "PathExistence",
+                        state.DatRelPath,
+                        $"Referenced image file '{imagePath}' is outside the production set.",
+                        lineNumber));
+                    return;
+                }
+
                 if (!File.Exists(fullImagePath))
                 {
                     var dir = Path.GetDirectoryName(fullImagePath) ?? string.Empty;
