@@ -307,6 +307,51 @@ public class ProductionManifestComparerTests
     }
 
     [SkippableFact]
+    public async Task CompareAndReportAsync_WithCircularDatDirectoryLink_ReportsResolutionFailure()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_dat_link_cycle_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var manifestPath = CreateTestProductionSet(tempDir, "PROD001", "VOL001", new[] { "ABC00000001" });
+            var prodDir = Path.GetDirectoryName(manifestPath)!;
+            var loopPath = Path.Combine(prodDir, "LOOP");
+
+            try
+            {
+                Directory.CreateSymbolicLink(loopPath, loopPath);
+            }
+            catch (Exception linkEx) when (linkEx is UnauthorizedAccessException
+                                        or PlatformNotSupportedException
+                                        or System.ComponentModel.Win32Exception
+                                        or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {linkEx.Message}");
+                return;
+            }
+
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                LoadFiles = new { Dat = "LOOP/loadfile.dat", Opt = "DATA/loadfile.opt" }
+            };
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(manifestData));
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync(
+                    $"{manifestPath},{manifestPath}",
+                    "replacement",
+                    Path.Combine(tempDir, "report.json")));
+
+            Assert.Contains("cannot be resolved", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [SkippableFact]
     public async Task CompareAndReportAsync_WithDatPathThroughSymlinkOutsideManifestDirectory_ShouldReject()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"test_dat_symlink_{Guid.NewGuid()}");
