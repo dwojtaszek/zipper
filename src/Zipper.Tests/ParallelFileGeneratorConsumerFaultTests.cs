@@ -89,11 +89,101 @@ public class ParallelFileGeneratorConsumerFaultTests
         }
     }
 
+    [Fact(Timeout = 15000)]
+    public async Task GenerateFilesAsync_ConsumerCompletesEarlyWithoutDraining_DoesNotDeadlock()
+    {
+        var tempDir = Path.GetTempPath();
+        var outputPath = Path.Combine(tempDir, Guid.NewGuid().ToString());
+        Directory.CreateDirectory(outputPath);
+
+        try
+        {
+            var sink = new EarlyExitSink();
+            var generator = new ParallelFileGenerator(sink);
+
+            var generationTask = generator.GenerateFilesAsync(new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputPath,
+                    FileCount = 200,
+                    FileType = "pdf",
+                    Folders = 2,
+                    Concurrency = 4,
+                },
+            });
+
+            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(10)));
+            Assert.True(completed == generationTask, "GenerateFilesAsync deadlocked when consumer completed early without draining.");
+            await generationTask;
+        }
+        finally
+        {
+            if (Directory.Exists(outputPath))
+            {
+                Directory.Delete(outputPath, true);
+            }
+        }
+    }
+
+    [Fact(Timeout = 15000)]
+    public async Task GenerateFilesAsync_ConsumerCancelsEarly_DoesNotDeadlock()
+    {
+        var tempDir = Path.GetTempPath();
+        var outputPath = Path.Combine(tempDir, Guid.NewGuid().ToString());
+        Directory.CreateDirectory(outputPath);
+
+        try
+        {
+            var sink = new ImmediateCancelSink();
+            var generator = new ParallelFileGenerator(sink);
+
+            var generationTask = generator.GenerateFilesAsync(new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputPath,
+                    FileCount = 200,
+                    FileType = "pdf",
+                    Folders = 2,
+                    Concurrency = 4,
+                },
+            });
+
+            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(10)));
+            Assert.True(completed == generationTask, "GenerateFilesAsync deadlocked when consumer canceled early.");
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => generationTask);
+        }
+        finally
+        {
+            if (Directory.Exists(outputPath))
+            {
+                Directory.Delete(outputPath, true);
+            }
+        }
+    }
+
     private sealed class ImmediateFaultSink : IArchiveSink
     {
         public Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
         {
             throw new IOException("Simulated consumer fault");
+        }
+    }
+
+    private sealed class EarlyExitSink : IArchiveSink
+    {
+        public Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(zipFilePath);
+        }
+    }
+
+    private sealed class ImmediateCancelSink : IArchiveSink
+    {
+        public Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            return Task.FromCanceled<string>(new CancellationToken(canceled: true));
         }
     }
 }

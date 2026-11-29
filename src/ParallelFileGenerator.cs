@@ -53,40 +53,7 @@ public class ParallelFileGenerator
 
         try
         {
-            // Validate inputs
-            bool hasEml = request.Output.HasFileType("eml");
-            bool hasTiff = request.Output.HasFileType("tiff");
-            if (!ChaosScenarios.IsGenerationChaosAllowed(
-                    chaosMode: request.Chaos.ChaosMode,
-                    loadfileOnly: request.LoadfileOnly,
-                    productionSetMode: false,
-                    hasEml: hasEml,
-                    hasTiff: hasTiff,
-                    scenario: request.Chaos.ChaosScenario))
-            {
-                throw new InvalidOperationException(ChaosScenarios.GenerationChaosRequirement);
-            }
-
-            if (!ChaosScenarios.IsNativeScenarioAllowed(
-                    scenario: request.Chaos.ChaosScenario,
-                    chaosMode: request.Chaos.ChaosMode,
-                    loadfileOnly: request.LoadfileOnly,
-                    hasEml: hasEml,
-                    hasTiff: hasTiff,
-                    productionSetMode: false))
-            {
-                throw new InvalidOperationException(ChaosScenarios.NativeScenarioRequirement);
-            }
-
-            if (request.Output.FileCount <= 0)
-            {
-                throw new ArgumentException("File count must be positive", nameof(request.Output.FileCount));
-            }
-
-            if (request.Output.Concurrency <= 0)
-            {
-                request.Output = request.Output with { Concurrency = PerformanceConstants.DefaultConcurrency };
-            }
+            ValidateGenerationRequest(request);
 
             ChaosEngine? emailChaosEngine = ChaosEngineBuilder.BuildForStandardEmail(request);
             ChaosEngine? tiffChaosEngine = ChaosEngineBuilder.BuildForStandardTiff(request);
@@ -95,112 +62,41 @@ public class ParallelFileGenerator
 
             Directory.CreateDirectory(request.Output.OutputPath);
 
-            string baseFileName = string.Empty;
-            var baseTime = DateTime.UtcNow;
-            int suffix = 0;
-
-            while (archiveStream is null)
-            {
-                baseFileName = suffix == 0
-                    ? $"archive_{baseTime:yyyyMMdd_HHmmss}"
-                    : $"archive_{baseTime:yyyyMMdd_HHmmss}_{suffix}";
-
-                var candidateZip = Path.Combine(request.Output.OutputPath, $"{baseFileName}.zip");
-                if (HasExistingRunFiles(request.Output.OutputPath, baseFileName))
-                {
-                    suffix++;
-                    continue;
-                }
-
-                try
-                {
-                    archiveStream = new FileStream(candidateZip, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
-                    zipFilePath = candidateZip;
-                    createdFiles.Add(zipFilePath);
-                }
-                catch (IOException)
-                {
-                    suffix++;
-                }
-            }
+            var (createdStream, baseFileName, createdZipPath) = CreateUniqueArchiveStream(request.Output.OutputPath, cancellationToken);
+            archiveStream = createdStream;
+            zipFilePath = createdZipPath;
+            createdFiles.Add(zipFilePath);
 
             var loadFileName = $"{baseFileName}.dat";
             loadFilePath = Path.Combine(request.Output.OutputPath, loadFileName);
 
-            long paddingPerFile = 0;
-            if (request.Output.TargetZipSize.HasValue)
-            {
-                // Baseline is the allocation-weighted average per-file content size across
-                // participating types (placeholder content size, 1024 fallback for the rest).
-                var plan = request.Output.FileTypePlan;
-                Dictionary<string, long>? sourceTypeCounts = null;
-                if (request.SourceRecords is not null)
-                {
-                    sourceTypeCounts = new Dictionary<string, long>(StringComparer.Ordinal);
-                    foreach (var row in request.SourceRecords)
-                    {
-                        sourceTypeCounts[row.FileType] = sourceTypeCounts.TryGetValue(row.FileType, out var c) ? c + 1 : 1;
-                    }
-                }
-
-                long weightedSize = 0;
-                long weightedCount = 0;
-                foreach (var (type, generator) in generators)
-                {
-                    long typeCount = plan?.GetTypeCount(type)
-                        ?? (sourceTypeCounts is not null && sourceTypeCounts.TryGetValue(type, out var sc) ? sc : request.Output.FileCount);
-                    long perFileSize = generator.IsPlaceholderBased ? PlaceholderFiles.GetContent(type).Length : 1024;
-                    weightedSize += perFileSize * typeCount;
-                    weightedCount += typeCount;
-                }
-
-                var baseSize = weightedCount > 0
-                    ? (int)Math.Min(int.MaxValue, weightedSize / weightedCount)
-                    : 1024;
-
-                paddingPerFile = this.CalculatePaddingPerFile(request.Output.TargetZipSize.Value, baseSize, request.Output.FileCount, request.Output.WithText, request.Output.CompressionMethod);
-            }
-
-            int inFlightBound = this.maxInFlight ?? request.Output.MaxInFlight ?? Math.Max(request.Output.Concurrency * 2, 2);
-            if (inFlightBound <= 0)
-            {
-                inFlightBound = Math.Max(request.Output.Concurrency * 2, 2);
-            }
+            long paddingPerFile = this.CalculateTargetPadding(request, generators);
+            int inFlightBound = this.ResolveInFlightBound(request);
 
             var orderingWindow = new OrderingWindow(inFlightBound);
             using var pipelineCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-            // Create channels for work distribution
             var (workChannelReader, workChannelWriter) = CreateWorkChannel(request, pipelineCts.Token);
             var resultChannel = Channel.CreateBounded<FileData>(new BoundedChannelOptions(Math.Max(inFlightBound, request.Output.Concurrency * 2))
             {
                 FullMode = BoundedChannelFullMode.Wait,
             });
 
-            Action<FileData> onItemCommitted = fileData =>
-            {
-                orderingWindow.OnItemCommitted(fileData.WorkItem.Index);
-            };
+            Action<FileData> onItemCommitted = fileData => orderingWindow.OnItemCommitted(fileData.WorkItem.Index);
 
-            // Start the consumer task to write the archive concurrently. The anomaly provider is read by the
-            // consumer after the producers finish, so the audit sees every anomaly.
-            Func<IReadOnlyList<ChaosAnomaly>>? anomalyProvider = emailChaosEngine is null && tiffChaosEngine is null
-                ? null
-                : () => ChaosEngine.NativeAnomalies(emailChaosEngine, tiffChaosEngine);
-            Task<string> consumerTask;
-            if (this.archiveSink is ZipArchiveSink zipSink)
-            {
-                zipSink.ArchiveStream = archiveStream;
-                consumerTask = zipSink.CreateArchiveAsync(zipFilePath, loadFileName, loadFilePath, request, resultChannel.Reader, onItemCommitted, pipelineCts.Token, anomalyProvider);
-            }
-            else
-            {
-                await archiveStream.DisposeAsync();
-                archiveStream = null;
-                consumerTask = this.archiveSink.CreateArchiveAsync(zipFilePath, loadFileName, loadFilePath, request, resultChannel.Reader, onItemCommitted, pipelineCts.Token, anomalyProvider);
-            }
+            var (consumerTask, remainingStream) = await this.StartArchiveConsumerAsync(
+                archiveStream,
+                zipFilePath,
+                loadFileName,
+                loadFilePath,
+                request,
+                resultChannel.Reader,
+                onItemCommitted,
+                emailChaosEngine,
+                tiffChaosEngine,
+                pipelineCts.Token).ConfigureAwait(false);
+            archiveStream = remainingStream;
 
-            // Generate files in parallel (producers)
             try
             {
                 var workerContext = new WorkerContext(
@@ -218,127 +114,331 @@ public class ParallelFileGenerator
                     .Select(i => Task.Run(() => this.ProcessFileWorkAsync(workerContext, cancellationToken), cancellationToken))
                     .ToList();
 
-                // Wait for all producers to complete, wrapped in a task that ensures completion
-                var allProducersTask = Task.WhenAll(producerTasks);
+                var producerException = await AwaitProducersOrEarlyConsumerAsync(
+                    producerTasks,
+                    consumerTask,
+                    pipelineCts,
+                    orderingWindow,
+                    resultChannel.Writer,
+                    workChannelWriter,
+                    cancellationToken).ConfigureAwait(false);
 
-                // Race producers against consumer — if consumer faults, unblock producers
-                Exception? producerException = null;
-                try
-                {
-                    var completed = await Task.WhenAny(allProducersTask, consumerTask).ConfigureAwait(false);
-                    if (completed == consumerTask && consumerTask.IsFaulted)
-                    {
-                        // Consumer died — cancel pipeline CTS and complete channels to unblock producers and the feeder
-                        await pipelineCts.CancelAsync().ConfigureAwait(false);
-                        orderingWindow.CancelAll(consumerTask.Exception);
-                        resultChannel.Writer.TryComplete(consumerTask.Exception);
-                        workChannelWriter.TryComplete(consumerTask.Exception);
-                        await Task.WhenAll(producerTasks).ContinueWith(_ => { }, CancellationToken.None);
-                    }
-                    else
-                    {
-                        // Producers finished first (normal path)
-                        await allProducersTask.ConfigureAwait(false);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    producerException = ex;
-                    if (allProducersTask.IsFaulted && allProducersTask.Exception is not null)
-                    {
-                        var nonCancellation = allProducersTask.Exception.Flatten().InnerExceptions
-                            .FirstOrDefault(e => e is not OperationCanceledException || cancellationToken.IsCancellationRequested);
-                        if (nonCancellation is not null)
-                        {
-                            producerException = nonCancellation;
-                        }
-                    }
-                }
-                finally
-                {
-                    // Signal production done so consumer can drain and exit
-                    resultChannel.Writer.TryComplete(producerException);
-                    workChannelWriter.TryComplete(producerException);
-                }
-
-                // Always wait for consumer (releases zip file handles)
-                string actualLoadFilePath = string.Empty;
-                try
-                {
-                    actualLoadFilePath = await consumerTask.ConfigureAwait(false);
-                }
-                catch when (producerException is not null)
-                {
-                    // If producers faulted first, suppress consumer cancellation/fault and rethrow producerException
-                }
-
-                RethrowIfNotNull(producerException);
+                string actualLoadFilePath = await AwaitConsumerAndRethrowAsync(consumerTask, producerException).ConfigureAwait(false);
 
                 this.performanceMonitor.FinalizeProgress();
                 var performanceMetrics = this.performanceMonitor.Stop();
 
-                long actualZipSize = 0;
-                ZipSizeVerificationResult? zipSizeVerification = null;
-
-                if (zipFilePath is not null && File.Exists(zipFilePath))
-                {
-                    actualZipSize = new FileInfo(zipFilePath).Length;
-                    if (request.Output.TargetZipSize.HasValue)
-                    {
-                        var (isWithinTolerance, deviation) = ZipSizeVerifier.Verify(request.Output.TargetZipSize.Value, actualZipSize);
-                        zipSizeVerification = new ZipSizeVerificationResult(isWithinTolerance, deviation);
-                    }
-                }
-
-                return new FileGenerationResult
-                {
-                    ZipFilePath = zipFilePath ?? string.Empty,
-                    LoadFilePath = actualLoadFilePath ?? string.Empty,
-                    FilesGenerated = request.Output.FileCount,
-                    GenerationTime = TimeSpan.FromMilliseconds(performanceMetrics.ElapsedMilliseconds),
-                    FilesPerSecond = performanceMetrics.FilesPerSecond,
-                    ActualZipSize = actualZipSize,
-                    ZipSizeVerification = zipSizeVerification,
-                };
+                return BuildGenerationResult(zipFilePath, actualLoadFilePath, request, performanceMetrics);
             }
             finally
             {
-                resultChannel.Writer.TryComplete();
-                workChannelWriter.TryComplete();
-                while (resultChannel.Reader.TryRead(out var fileData))
-                {
-                    fileData.MemoryOwner?.Dispose();
-                }
+                DrainChannels(resultChannel, workChannelWriter);
             }
         }
         catch
         {
             this.performanceMonitor.Stop();
-            if (archiveStream is not null)
+            await CleanupFailedRunAsync(archiveStream, createdFiles).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static void ValidateGenerationRequest(FileGenerationRequest request)
+    {
+        bool hasEml = request.Output.HasFileType("eml");
+        bool hasTiff = request.Output.HasFileType("tiff");
+        if (!ChaosScenarios.IsGenerationChaosAllowed(
+                chaosMode: request.Chaos.ChaosMode,
+                loadfileOnly: request.LoadfileOnly,
+                productionSetMode: false,
+                hasEml: hasEml,
+                hasTiff: hasTiff,
+                scenario: request.Chaos.ChaosScenario))
+        {
+            throw new InvalidOperationException(ChaosScenarios.GenerationChaosRequirement);
+        }
+
+        if (!ChaosScenarios.IsNativeScenarioAllowed(
+                scenario: request.Chaos.ChaosScenario,
+                chaosMode: request.Chaos.ChaosMode,
+                loadfileOnly: request.LoadfileOnly,
+                hasEml: hasEml,
+                hasTiff: hasTiff,
+                productionSetMode: false))
+        {
+            throw new InvalidOperationException(ChaosScenarios.NativeScenarioRequirement);
+        }
+
+        if (request.Output.FileCount <= 0)
+        {
+            throw new ArgumentException("File count must be positive", nameof(request.Output.FileCount));
+        }
+
+        if (request.Output.Concurrency <= 0)
+        {
+            request.Output = request.Output with { Concurrency = PerformanceConstants.DefaultConcurrency };
+        }
+    }
+
+    private static (FileStream Stream, string BaseFileName, string ZipFilePath) CreateUniqueArchiveStream(
+        string outputPath,
+        CancellationToken cancellationToken)
+    {
+        const int MaxArchiveCreationAttempts = 10_000;
+        var baseTime = DateTime.UtcNow;
+        int suffix = 0;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (suffix >= MaxArchiveCreationAttempts)
             {
-                await archiveStream.DisposeAsync().ConfigureAwait(false);
+                throw new IOException($"Unable to create a unique archive file in '{outputPath}' after {MaxArchiveCreationAttempts} attempts.");
             }
 
-            foreach (var file in createdFiles)
+            var baseFileName = suffix == 0
+                ? $"archive_{baseTime:yyyyMMdd_HHmmss}"
+                : $"archive_{baseTime:yyyyMMdd_HHmmss}_{suffix}";
+
+            var candidateZip = Path.Combine(outputPath, $"{baseFileName}.zip");
+            if (HasExistingRunFiles(outputPath, baseFileName))
             {
-                if (File.Exists(file))
+                suffix++;
+                continue;
+            }
+
+            try
+            {
+                var stream = new FileStream(candidateZip, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
+                return (stream, baseFileName, candidateZip);
+            }
+            catch (IOException) when (File.Exists(candidateZip))
+            {
+                suffix++;
+            }
+        }
+    }
+
+    private long CalculateTargetPadding(FileGenerationRequest request, IReadOnlyDictionary<string, IFileGenerator> generators)
+    {
+        if (!request.Output.TargetZipSize.HasValue)
+        {
+            return 0;
+        }
+
+        // Baseline is the allocation-weighted average per-file content size across
+        // participating types (placeholder content size, 1024 fallback for the rest).
+        var plan = request.Output.FileTypePlan;
+        Dictionary<string, long>? sourceTypeCounts = null;
+        if (request.SourceRecords is not null)
+        {
+            sourceTypeCounts = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var row in request.SourceRecords)
+            {
+                sourceTypeCounts[row.FileType] = sourceTypeCounts.TryGetValue(row.FileType, out var c) ? c + 1 : 1;
+            }
+        }
+
+        long weightedSize = 0;
+        long weightedCount = 0;
+        foreach (var (type, generator) in generators)
+        {
+            long typeCount = plan?.GetTypeCount(type)
+                ?? (sourceTypeCounts is not null && sourceTypeCounts.TryGetValue(type, out var sc) ? sc : request.Output.FileCount);
+            long perFileSize = generator.IsPlaceholderBased ? PlaceholderFiles.GetContent(type).Length : 1024;
+            weightedSize += perFileSize * typeCount;
+            weightedCount += typeCount;
+        }
+
+        var baseSize = weightedCount > 0
+            ? (int)Math.Min(int.MaxValue, weightedSize / weightedCount)
+            : 1024;
+
+        return this.CalculatePaddingPerFile(request.Output.TargetZipSize.Value, baseSize, request.Output.FileCount, request.Output.WithText, request.Output.CompressionMethod);
+    }
+
+    private int ResolveInFlightBound(FileGenerationRequest request)
+    {
+        int inFlightBound = this.maxInFlight ?? request.Output.MaxInFlight ?? Math.Max(request.Output.Concurrency * 2, 2);
+        return inFlightBound <= 0 ? Math.Max(request.Output.Concurrency * 2, 2) : inFlightBound;
+    }
+
+    private async Task<(Task<string> ConsumerTask, FileStream? RemainingStream)> StartArchiveConsumerAsync(
+        FileStream archiveStream,
+        string zipFilePath,
+        string loadFileName,
+        string loadFilePath,
+        FileGenerationRequest request,
+        ChannelReader<FileData> resultReader,
+        Action<FileData> onItemCommitted,
+        ChaosEngine? emailChaosEngine,
+        ChaosEngine? tiffChaosEngine,
+        CancellationToken cancellationToken)
+    {
+        // Start the consumer task to write the archive concurrently. The anomaly provider is read by the
+        // consumer after the producers finish, so the audit sees every anomaly.
+        Func<IReadOnlyList<ChaosAnomaly>>? anomalyProvider = emailChaosEngine is null && tiffChaosEngine is null
+            ? null
+            : () => ChaosEngine.NativeAnomalies(emailChaosEngine, tiffChaosEngine);
+
+        if (this.archiveSink is ZipArchiveSink zipSink)
+        {
+            zipSink.ArchiveStream = archiveStream;
+            var task = zipSink.CreateArchiveAsync(zipFilePath, loadFileName, loadFilePath, request, resultReader, onItemCommitted, cancellationToken, anomalyProvider);
+            return (task, archiveStream);
+        }
+
+        await archiveStream.DisposeAsync().ConfigureAwait(false);
+        var customTask = this.archiveSink.CreateArchiveAsync(zipFilePath, loadFileName, loadFilePath, request, resultReader, onItemCommitted, cancellationToken, anomalyProvider);
+        return (customTask, null);
+    }
+
+    private static async Task<Exception?> AwaitProducersOrEarlyConsumerAsync(
+        List<Task> producerTasks,
+        Task<string> consumerTask,
+        CancellationTokenSource pipelineCts,
+        OrderingWindow orderingWindow,
+        ChannelWriter<FileData> resultWriter,
+        ChannelWriter<FileWorkItem> workWriter,
+        CancellationToken cancellationToken)
+    {
+        var allProducersTask = Task.WhenAll(producerTasks);
+        Exception? producerException = null;
+        try
+        {
+            var completed = await Task.WhenAny(allProducersTask, consumerTask).ConfigureAwait(false);
+            if (completed == consumerTask)
+            {
+                // Consumer exited before producers finished (faulted, canceled, or completed early) —
+                // cancel pipeline CTS and complete channels to unblock producers and the feeder.
+                await pipelineCts.CancelAsync().ConfigureAwait(false);
+                var consumerFailure = (Exception?)consumerTask.Exception
+                    ?? (consumerTask.IsCanceled ? new OperationCanceledException(cancellationToken) : null);
+                orderingWindow.CancelAll(consumerFailure);
+                resultWriter.TryComplete(consumerFailure);
+                workWriter.TryComplete(consumerFailure);
+                await Task.WhenAll(producerTasks).ContinueWith(_ => { }, CancellationToken.None).ConfigureAwait(false);
+                if (!consumerTask.IsFaulted && allProducersTask.IsFaulted && allProducersTask.Exception is not null)
                 {
-                    try
-                    {
-                        File.Delete(file);
-                    }
-#pragma warning disable CA1031
-#pragma warning disable RCS1075
-                    catch (Exception)
-                    {
-                        // Best-effort cleanup; do not mask the original generation exception.
-                    }
-#pragma warning restore RCS1075
-#pragma warning restore CA1031
+                    producerException = SelectProducerException(allProducersTask.Exception, allProducersTask, cancellationToken);
                 }
             }
+            else
+            {
+                await allProducersTask.ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            producerException = SelectProducerException(ex, allProducersTask, cancellationToken);
+        }
+        finally
+        {
+            // Signal production done so consumer can drain and exit
+            resultWriter.TryComplete(producerException);
+            workWriter.TryComplete(producerException);
+        }
 
-            throw;
+        return producerException;
+    }
+
+    private static Exception SelectProducerException(Exception caught, Task allProducersTask, CancellationToken cancellationToken)
+    {
+        if (allProducersTask.IsFaulted && allProducersTask.Exception is not null)
+        {
+            var nonCancellation = allProducersTask.Exception.Flatten().InnerExceptions
+                .FirstOrDefault(e => e is not OperationCanceledException || cancellationToken.IsCancellationRequested);
+            if (nonCancellation is not null)
+            {
+                return nonCancellation;
+            }
+        }
+
+        return caught;
+    }
+
+    private static async Task<string> AwaitConsumerAndRethrowAsync(Task<string> consumerTask, Exception? producerException)
+    {
+        // Always wait for consumer (releases zip file handles)
+        string actualLoadFilePath = string.Empty;
+        try
+        {
+            actualLoadFilePath = await consumerTask.ConfigureAwait(false);
+        }
+        catch when (producerException is not null)
+        {
+            // If producers faulted first, suppress consumer cancellation/fault and rethrow producerException
+        }
+
+        RethrowIfNotNull(producerException);
+        return actualLoadFilePath;
+    }
+
+    private static FileGenerationResult BuildGenerationResult(
+        string? zipFilePath,
+        string? actualLoadFilePath,
+        FileGenerationRequest request,
+        PerformanceMetrics performanceMetrics)
+    {
+        long actualZipSize = 0;
+        ZipSizeVerificationResult? zipSizeVerification = null;
+
+        if (zipFilePath is not null && File.Exists(zipFilePath))
+        {
+            actualZipSize = new FileInfo(zipFilePath).Length;
+            if (request.Output.TargetZipSize.HasValue)
+            {
+                var (isWithinTolerance, deviation) = ZipSizeVerifier.Verify(request.Output.TargetZipSize.Value, actualZipSize);
+                zipSizeVerification = new ZipSizeVerificationResult(isWithinTolerance, deviation);
+            }
+        }
+
+        return new FileGenerationResult
+        {
+            ZipFilePath = zipFilePath ?? string.Empty,
+            LoadFilePath = actualLoadFilePath ?? string.Empty,
+            FilesGenerated = request.Output.FileCount,
+            GenerationTime = TimeSpan.FromMilliseconds(performanceMetrics.ElapsedMilliseconds),
+            FilesPerSecond = performanceMetrics.FilesPerSecond,
+            ActualZipSize = actualZipSize,
+            ZipSizeVerification = zipSizeVerification,
+        };
+    }
+
+    private static void DrainChannels(Channel<FileData> resultChannel, ChannelWriter<FileWorkItem> workChannelWriter)
+    {
+        resultChannel.Writer.TryComplete();
+        workChannelWriter.TryComplete();
+        while (resultChannel.Reader.TryRead(out var fileData))
+        {
+            fileData.MemoryOwner?.Dispose();
+        }
+    }
+
+    private static async Task CleanupFailedRunAsync(FileStream? archiveStream, List<string> createdFiles)
+    {
+        if (archiveStream is not null)
+        {
+            await archiveStream.DisposeAsync().ConfigureAwait(false);
+        }
+
+        foreach (var file in createdFiles)
+        {
+            if (File.Exists(file))
+            {
+                try
+                {
+                    File.Delete(file);
+                }
+#pragma warning disable CA1031
+#pragma warning disable RCS1075
+                catch (Exception)
+                {
+                    // Best-effort cleanup; do not mask the original generation exception.
+                }
+#pragma warning restore RCS1075
+#pragma warning restore CA1031
+            }
         }
     }
 
