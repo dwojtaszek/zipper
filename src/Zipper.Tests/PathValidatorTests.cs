@@ -699,9 +699,8 @@ public class PathValidatorTests
     }
 
     [SkippableFact]
-    public void IsPathSafe_RawPathParentSegmentAfterSymlink_EscapingBase_ReturnsFalse()
+    public void IsPathSafe_RawPathParentSegmentAfterSymlink_MatchesDotNetResolution()
     {
-        Skip.If(OperatingSystem.IsWindows(), "Windows normalizes parent segments lexically before following the link.");
         string baseDir = TestPaths.Canonicalize(
             Path.Combine(Path.GetTempPath(), "ZipperRawPivotBase_" + Guid.NewGuid().ToString("N")));
         string privateDir = TestPaths.Canonicalize(
@@ -709,11 +708,13 @@ public class PathValidatorTests
         string subDir = Path.Combine(privateDir, "sub");
         string pivotPath = Path.Combine(baseDir, "pivot");
         string rawPath = Path.Combine(baseDir, "pivot", "..", "secret.dat");
-        string secretPath = Path.Combine(privateDir, "secret.dat");
+        string insideSecret = Path.Combine(baseDir, "secret.dat");
+        string outsideSecret = Path.Combine(privateDir, "secret.dat");
 
         Directory.CreateDirectory(baseDir);
         Directory.CreateDirectory(subDir);
-        File.WriteAllText(secretPath, "outside");
+        File.WriteAllText(insideSecret, "inside");
+        File.WriteAllText(outsideSecret, "outside");
 
         try
         {
@@ -730,10 +731,16 @@ public class PathValidatorTests
                 return;
             }
 
-            Assert.True(File.Exists(secretPath));
-            Assert.Equal(secretPath, PathValidator.ResolveRealPath(rawPath));
-            Assert.False(PathValidator.IsPathSafe(rawPath, baseDir));
-            Assert.Null(PathValidator.ResolveSecurePath(rawPath, baseDir));
+            // .NET normalizes the parent segment before opening the path, so the raw
+            // spelling lands on the sibling inside baseDir, not on the link target.
+            Assert.Equal("inside", File.ReadAllText(rawPath));
+            Assert.Equal(insideSecret, PathValidator.ResolveRealPath(rawPath));
+            Assert.True(PathValidator.IsPathSafe(rawPath, baseDir));
+            Assert.NotNull(PathValidator.ResolveSecurePath(rawPath, baseDir));
+
+            var escapingPath = Path.Combine(baseDir, "pivot", "..", "..", "secret.dat");
+            Assert.False(PathValidator.IsPathSafe(escapingPath, baseDir));
+            Assert.Null(PathValidator.ResolveSecurePath(escapingPath, baseDir));
         }
         finally
         {
@@ -762,6 +769,47 @@ public class PathValidatorTests
             try
             {
                 File.CreateSymbolicLink(linkPath, "../not-a-directory/../alternate.dat");
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            var details = PathValidator.ResolvePathDetails(linkPath);
+            Assert.False(details.IsUsable);
+            Assert.Null(PathValidator.ResolveRealPath(linkPath));
+            Assert.ThrowsAny<System.IO.IOException>(() => File.ReadAllText(linkPath));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData("../real.pdf/")]
+    [InlineData("../real.pdf/.")]
+    public void ResolvePathDetails_LinkTargetRequiresDirectory_ThroughRegularFile_IsNotUsable(string linkTarget)
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Link-target spelling follows Unix kernel resolution.");
+        string baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperDirectoryTarget_" + Guid.NewGuid().ToString("N")));
+        string dataDir = Path.Combine(baseDir, "DATA");
+        string linkPath = Path.Combine(dataDir, "loadfile.dat");
+        string regularFile = Path.Combine(baseDir, "real.pdf");
+
+        Directory.CreateDirectory(dataDir);
+        File.WriteAllText(regularFile, "not a directory");
+
+        try
+        {
+            try
+            {
+                File.CreateSymbolicLink(linkPath, linkTarget);
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException

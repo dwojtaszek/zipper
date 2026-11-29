@@ -144,15 +144,11 @@ public static class PathValidator
 
     private static (string Path, bool IsUsable) GetRealPath(string path)
     {
-        // Windows normalizes parent segments lexically before it opens a path, so apply
-        // the same normalization first. On Unix, keep caller-supplied parent segments
-        // intact: resolving them after earlier symlinks is the only way to match what
-        // the filesystem will open.
-        var absolutePath = OperatingSystem.IsWindows()
-            ? Path.GetFullPath(path)
-            : Path.IsPathRooted(path)
-                ? path
-                : Path.Combine(Directory.GetCurrentDirectory(), path);
+        // .NET file APIs normalize "." and ".." lexically before they open a path,
+        // on every platform. Match that normalization, then resolve links. Link
+        // targets keep their spelling on Unix, where the kernel applies parent
+        // segments after following the link.
+        var absolutePath = Path.GetFullPath(path);
         var budget = MaxLinkExpansions;
         return ResolvePathInFilesystemOrder(absolutePath, 0, ref budget);
     }
@@ -167,6 +163,7 @@ public static class PathValidator
         var root = Path.GetPathRoot(path) ?? string.Empty;
         var current = root;
         var usable = true;
+        var requiresDirectory = path.Length > 0 && IsDirectorySeparator(path[^1]);
         var components = path[root.Length..].Split(
             new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);
@@ -175,6 +172,11 @@ public static class PathValidator
         {
             if (component == ".")
             {
+                // A dot segment requires the preceding component to be a directory.
+                if (!Directory.Exists(current))
+                {
+                    usable = false;
+                }
                 continue;
             }
 
@@ -207,8 +209,16 @@ public static class PathValidator
             current = candidate;
         }
 
+        if (requiresDirectory && !Directory.Exists(current))
+        {
+            usable = false;
+        }
+
         return (current, usable);
     }
+
+    private static bool IsDirectorySeparator(char value) =>
+        value == Path.DirectorySeparatorChar || value == Path.AltDirectorySeparatorChar;
 
     private static (string Path, bool IsUsable) ResolveSymlinkTarget(
         string current,
