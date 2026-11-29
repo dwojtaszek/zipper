@@ -68,7 +68,7 @@ public sealed class PostGenerationValidator
                 && finding.Line is { } line && injectedImageLines.Contains(line)
                 && finding.Message.StartsWith("Referenced image file", StringComparison.Ordinal);
             if (!context.IsChaosMode || (!injectedImagePath && finding.Code is
-                "PathExistence" or "MetadataAzureConstraint" or "ManifestSyntax" or "InvalidValue"))
+                "PathExistence" or "PathTraversal" or "MetadataAzureConstraint" or "ManifestSyntax" or "InvalidValue"))
             {
                 result.Add(new ValidationFinding(
                     string.Equals(finding.Severity, "error", StringComparison.OrdinalIgnoreCase)

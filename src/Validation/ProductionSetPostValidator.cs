@@ -222,18 +222,25 @@ internal sealed class ProductionSetPostValidator
             return false;
         }
 
-        var fullRoot = Path.GetFullPath(productionPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        var candidate = Path.GetFullPath(Path.Combine(productionPath, normalized));
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!candidate.StartsWith(fullRoot, comparison))
+        try
+        {
+            var fullRoot = Path.GetFullPath(productionPath)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            var candidate = Path.GetFullPath(Path.Combine(productionPath, normalized));
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!candidate.StartsWith(fullRoot, comparison))
+            {
+                return false;
+            }
+
+            fullPath = candidate;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
             return false;
         }
-
-        fullPath = candidate;
-        return true;
     }
 
     private static void AddReferencedFileFinding(ValidationState state, ReferencedFile reference)
