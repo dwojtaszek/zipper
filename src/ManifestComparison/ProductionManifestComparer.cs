@@ -210,7 +210,10 @@ public static class ProductionManifestComparer
         var fullManifestPath = Path.GetFullPath(manifestPath);
         var manifestDir = Path.GetDirectoryName(fullManifestPath) ?? Directory.GetCurrentDirectory();
 
-        var datRelPath = manifest.LoadFiles?.Dat ?? "DATA/loadfile.dat";
+        var configuredDatPath = manifest.LoadFiles?.Dat;
+        var datRelPath = string.IsNullOrWhiteSpace(configuredDatPath)
+            ? "DATA/loadfile.dat"
+            : configuredDatPath;
         var normalizedDatRelPath = datRelPath.Replace('\\', '/');
 
         // Prevent path traversal and rooted paths before probing the filesystem.

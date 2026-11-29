@@ -722,7 +722,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             && f.Message.Contains("outside the production set", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [SkippableFact]
     public void Validate_ReferencedPathThroughSymlinkOutsideRoot_ReportsPathExistence()
     {
         var prodDir = Path.Combine(this.testOutputPath, "symlink_outside_root");
@@ -753,6 +753,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
                                 or System.ComponentModel.Win32Exception
                                 or IOException)
         {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             return;
         }
 

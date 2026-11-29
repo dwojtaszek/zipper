@@ -148,6 +148,37 @@ public class ProductionManifestComparerTests
     }
 
     [Fact]
+    public async Task CompareAndReportAsync_WithEmptyDatPath_ShouldTreatAsDefaultAndThrowFileNotFound()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_empty_dat_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var manifest1Path = Path.Combine(tempDir, "manifest1.json");
+            var manifest2Path = Path.Combine(tempDir, "manifest2.json");
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                LoadFiles = new { Dat = string.Empty }
+            };
+
+            var json = JsonSerializer.Serialize(manifestData);
+            await File.WriteAllTextAsync(manifest1Path, json);
+            await File.WriteAllTextAsync(manifest2Path, json);
+
+            var ex = await Assert.ThrowsAsync<FileNotFoundException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync(
+                    $"{manifest1Path},{manifest2Path}", "replacement", Path.Combine(tempDir, "output.json")));
+
+            Assert.EndsWith(Path.Combine("DATA", "loadfile.dat"), ex.FileName!, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [Fact]
     public async Task CompareAndReportAsync_WithBareManifestFilenameInCurrentDirectory_ShouldNotThrow()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"test_bare_manifest_{Guid.NewGuid()}");
@@ -273,7 +304,7 @@ public class ProductionManifestComparerTests
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task CompareAndReportAsync_WithDatPathThroughSymlinkOutsideManifestDirectory_ShouldReject()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"test_dat_symlink_{Guid.NewGuid()}");
@@ -295,6 +326,7 @@ public class ProductionManifestComparerTests
                                         or System.ComponentModel.Win32Exception
                                         or IOException)
             {
+                Skip.If(true, $"Symlink creation is not supported: {linkEx.Message}");
                 return;
             }
 

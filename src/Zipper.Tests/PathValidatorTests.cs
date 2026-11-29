@@ -578,7 +578,7 @@ public class PathValidatorTests
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public void ResolveSecurePath_DanglingSymlinkEscapingBase_ReturnsNull()
     {
         string baseDir = Path.Combine(Path.GetTempPath(), "ZipperBaseDanglingTest_" + Guid.NewGuid().ToString("N"));
@@ -598,6 +598,7 @@ public class PathValidatorTests
                                     or System.ComponentModel.Win32Exception
                                     or IOException)
             {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
             }
 
@@ -611,7 +612,7 @@ public class PathValidatorTests
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public void ResolveSecurePath_DanglingSymlinkInsideBase_ReturnsDirectoryInfo()
     {
         string baseDir = TestPaths.Canonicalize(
@@ -632,6 +633,7 @@ public class PathValidatorTests
                                     or System.ComponentModel.Win32Exception
                                     or IOException)
             {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
             }
 
