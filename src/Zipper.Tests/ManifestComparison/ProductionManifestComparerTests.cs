@@ -187,6 +187,8 @@ public class ProductionManifestComparerTests
         try
         {
             CreateTestProductionSet(tempDir, string.Empty, "VOL001", new[] { "ABC00000001" });
+            // Process-global CWD is safe here: the assembly disables test parallelization
+            // (LoadFileOnlyGeneratorTests.cs, issue #433).
             Directory.SetCurrentDirectory(tempDir);
             var outputPath = Path.Combine(tempDir, "report.json");
 

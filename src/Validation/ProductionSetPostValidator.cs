@@ -196,10 +196,10 @@ internal sealed class ProductionSetPostValidator
     /// for the native call site. The others reference an Extracted Text companion, a
     /// redaction derivative, or an OPT image record.
     ///
-    /// The resolved on-disk path is deliberately absent: it is always
-    /// <c>Path.Combine(ProductionPath, ReferencedPath)</c>, so accepting it as a field
-    /// would let a call site pass a path that disagrees with the one the Load File names
-    /// and have the finding blame the wrong file.
+    /// The resolved on-disk path is deliberately absent: it is always derived from
+    /// <see cref="TryResolveProductionReference"/> against the Production Set root, so
+    /// accepting it as a field would let a call site pass a path that disagrees with the
+    /// one the Load File names and have the finding blame the wrong file.
     /// </summary>
     private readonly record struct ReferencedFile(
         string RelPath,
