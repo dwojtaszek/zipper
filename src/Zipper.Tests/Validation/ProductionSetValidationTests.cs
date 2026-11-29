@@ -70,6 +70,31 @@ public class ProductionSetValidationTests : IDisposable
             && finding.FilePath == "DATA/loadfile.opt");
     }
 
+    [Fact]
+    public async Task Validate_AuditedDesyncPathWithParentSegment_ShouldNotBlockCreation()
+    {
+        var request = this.CreateTestRequest(count: 1);
+        var generated = await ProductionSetGenerator.GenerateAsync(request);
+        var optLines = File.ReadAllLines(generated.OptFilePath);
+        var columns = optLines[0].Split(',');
+        columns[2] = "../" + columns[2];
+        optLines[0] = string.Join(',', columns);
+        File.WriteAllLines(generated.OptFilePath, optLines);
+        File.WriteAllText(generated.OptFilePath + "_properties.json",
+            """{"chaosMode":{"injectedAnomalies":[{"file":"loadfile.opt","lineNumber":"1","errorType":"desync-path"}]}}""");
+
+        var result = new PostGenerationValidator().Validate(new ValidationContext
+        {
+            ProductionSetPath = generated.ProductionPath,
+            Request = request,
+            IsChaosMode = true,
+        });
+
+        Assert.DoesNotContain(result.Findings, finding => finding.Category == "PathExistence"
+            && finding.Severity == ValidationSeverity.Error
+            && finding.FilePath == "DATA/loadfile.opt");
+    }
+
     [Theory]
     [InlineData("dat")]
     [InlineData("opt")]

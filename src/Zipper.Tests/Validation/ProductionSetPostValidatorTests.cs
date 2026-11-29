@@ -764,6 +764,77 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             && f.Message.Contains("outside the production set", StringComparison.Ordinal));
     }
 
+    [SkippableFact]
+    public void Validate_DanglingImageSymlinkToOtherName_ChecksReferencePageOneFallback()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "dangling_image_reference_fallback");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "PAGECOUNT"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif", "2"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001_001.tif,Y,,,2",
+            "TEST00000001_002,VOL001,IMAGES\\VOL001\\DOC00000001_002.tif,,,,",
+        };
+        this.SetupProductionSet(
+            prodDir,
+            datRows,
+            optRows,
+            ["IMAGES/VOL001/DOC00000001_001.tif", "IMAGES/VOL001/DOC00000001_002.tif"]);
+
+        var linkPath = Path.Combine(prodDir, "IMAGES", "VOL001", "DOC00000001.tif");
+        try
+        {
+            File.CreateSymbolicLink(linkPath, "DOC00000099.tif");
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException
+                                or PlatformNotSupportedException
+                                or System.ComponentModel.Win32Exception
+                                or IOException)
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        // The missing base path must fall back to the reference spelling's page one
+        // (DOC00000001_001.tif), not the resolved link target's page one.
+        Assert.DoesNotContain(report.Findings, f =>
+            f.Code == "PathExistence" && f.Path == "DATA/loadfile.dat");
+    }
+
+    [Theory]
+    [InlineData("NATIVE_PATH")]
+    [InlineData("IMAGE_PATH")]
+    public void Validate_ReferencedPathEndingInSeparator_ReportsPathExistence(string column)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+
+        var prodDir = Path.Combine(this.testOutputPath, $"directory_terminated_{column}");
+        var request = this.CreateRequest(1);
+        const string validImagePath = "IMAGES\\VOL001\\DOC00000001.tif";
+        var headers = new List<string> { "DOCID", "BATES_NUMBER", "VOLUME", "IMAGE_PATH", "NATIVE_PATH" };
+        var fields = new List<string> { "DOC00000001", "TEST00000001", "VOL001", validImagePath, validImagePath };
+        fields[headers.IndexOf(column)] = validImagePath + "\\";
+        var datRows = new List<string> { JoinDat(headers.ToArray()), JoinDat(fields.ToArray()) };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("does not exist", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Validate_PathDesync_DatAndOptImagePathsDisagree_FailsWithActionableMessage()
     {

@@ -237,6 +237,7 @@ internal sealed class ProductionSetPostValidator
     {
         fullPath = string.Empty;
         var normalized = referencedPath.Replace('\\', '/');
+        var directoryTerminated = normalized.EndsWith('/');
 
         if (Path.IsPathRooted(normalized)
             || normalized.StartsWith('/')
@@ -254,19 +255,32 @@ internal sealed class ProductionSetPostValidator
         {
             var productionRoot = Path.GetFullPath(state.ProductionPath);
             var candidate = Path.GetFullPath(Path.Combine(productionRoot, normalized));
-            var rootWithSeparator = productionRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            var (resolvedCandidate, usable) = PathValidator.ResolvePathDetails(candidate);
+            var (resolvedRoot, _) = PathValidator.ResolvePathDetails(productionRoot);
+            if (string.IsNullOrEmpty(resolvedCandidate) || string.IsNullOrEmpty(resolvedRoot))
+            {
+                return false;
+            }
+
+            var rootWithSeparator = resolvedRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
             var comparison = OperatingSystem.IsWindows()
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal;
 
-            if (!candidate.StartsWith(rootWithSeparator, comparison)
-                || !PathValidator.IsPathSafe(candidate, productionRoot))
+            if (!resolvedCandidate.StartsWith(rootWithSeparator, comparison))
             {
                 return false;
             }
 
-            fullPath = candidate;
+            // Use the resolved path for existence checks so a later link retarget cannot
+            // redirect the open. An unusable projection stays on the original spelling.
+            // A directory-terminated reference is invalid for a file: keep a form the
+            // platform's file probe rejects instead of the normalized existing file.
+            fullPath = directoryTerminated
+                ? candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar
+                : usable ? resolvedCandidate : candidate;
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
@@ -462,12 +476,16 @@ internal sealed class ProductionSetPostValidator
 
                 if (!File.Exists(fullImagePath))
                 {
-                    var dir = Path.GetDirectoryName(fullImagePath) ?? string.Empty;
-                    var fileNameWithoutExt = Path.GetFileNameWithoutExtension(fullImagePath);
-                    var ext = Path.GetExtension(fullImagePath);
-                    var pageOnePath = Path.Combine(dir, $"{fileNameWithoutExt}_001{ext}");
+                    // The page-one convention follows the Load File's reference spelling,
+                    // not the resolved target of a link.
+                    var normalizedReference = imagePath.Replace('\\', '/');
+                    var referenceDir = Path.GetDirectoryName(normalizedReference) ?? string.Empty;
+                    var fileNameWithoutExt = Path.GetFileNameWithoutExtension(normalizedReference);
+                    var ext = Path.GetExtension(normalizedReference);
+                    var pageOneReference = Path.Combine(referenceDir, $"{fileNameWithoutExt}_001{ext}");
 
-                    if (!File.Exists(pageOnePath))
+                    if (!TryResolveProductionReference(state, pageOneReference, out var pageOnePath)
+                        || !File.Exists(pageOnePath))
                     {
                         state.Findings.Add(ValidationReportFinding.Error(
                             "PathExistence",

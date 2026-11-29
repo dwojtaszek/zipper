@@ -652,6 +652,7 @@ public class PathValidatorTests
     [SkippableFact]
     public void IsPathSafe_LinkTargetParentSegmentAfterSymlink_EscapingBase_ReturnsFalse()
     {
+        Skip.If(OperatingSystem.IsWindows(), "Windows normalizes parent segments lexically before following the link.");
         // The link target is ../pivot/../secret.dat from DATA. Filesystem order resolves
         // pivot first, so the parent segment lands outside baseDir even though a lexical
         // normalization of the target string would land inside baseDir.
@@ -694,6 +695,130 @@ public class PathValidatorTests
         {
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
             if (Directory.Exists(privateDir)) Directory.Delete(privateDir, true);
+        }
+    }
+
+    [SkippableFact]
+    public void IsPathSafe_RawPathParentSegmentAfterSymlink_EscapingBase_ReturnsFalse()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Windows normalizes parent segments lexically before following the link.");
+        string baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperRawPivotBase_" + Guid.NewGuid().ToString("N")));
+        string privateDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperRawPivotPrivate_" + Guid.NewGuid().ToString("N")));
+        string subDir = Path.Combine(privateDir, "sub");
+        string pivotPath = Path.Combine(baseDir, "pivot");
+        string rawPath = Path.Combine(baseDir, "pivot", "..", "secret.dat");
+        string secretPath = Path.Combine(privateDir, "secret.dat");
+
+        Directory.CreateDirectory(baseDir);
+        Directory.CreateDirectory(subDir);
+        File.WriteAllText(secretPath, "outside");
+
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(pivotPath, subDir);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            Assert.True(File.Exists(secretPath));
+            Assert.Equal(secretPath, PathValidator.ResolveRealPath(rawPath));
+            Assert.False(PathValidator.IsPathSafe(rawPath, baseDir));
+            Assert.Null(PathValidator.ResolveSecurePath(rawPath, baseDir));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+            if (Directory.Exists(privateDir)) Directory.Delete(privateDir, true);
+        }
+    }
+
+    [SkippableFact]
+    public void ResolvePathDetails_ParentSegmentThroughRegularFile_IsNotUsable()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Windows normalizes the parent segment before it checks the intermediate component.");
+        string baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperBrokenPivot_" + Guid.NewGuid().ToString("N")));
+        string dataDir = Path.Combine(baseDir, "DATA");
+        string linkPath = Path.Combine(dataDir, "loadfile.dat");
+        string regularFile = Path.Combine(baseDir, "not-a-directory");
+        string alternate = Path.Combine(baseDir, "alternate.dat");
+
+        Directory.CreateDirectory(dataDir);
+        File.WriteAllText(regularFile, "not a directory");
+        File.WriteAllText(alternate, "wrong DAT");
+
+        try
+        {
+            try
+            {
+                File.CreateSymbolicLink(linkPath, "../not-a-directory/../alternate.dat");
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            var details = PathValidator.ResolvePathDetails(linkPath);
+            Assert.False(details.IsUsable);
+            Assert.Null(PathValidator.ResolveRealPath(linkPath));
+            Assert.ThrowsAny<System.IO.IOException>(() => File.ReadAllText(linkPath));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableFact]
+    public void IsPathSafe_BranchingSymlinkExpansionBudget_ReturnsFalse()
+    {
+        string baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperBranchLinks_" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(baseDir);
+        const int chainLength = 18;
+
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(baseDir, "L0"), ".");
+                for (var i = 1; i <= chainLength; i++)
+                {
+                    Directory.CreateSymbolicLink(
+                        Path.Combine(baseDir, $"L{i}"),
+                        $"L{i - 1}/L{i - 1}");
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            var path = Path.Combine(baseDir, $"L{chainLength}", "DATA", "loadfile.dat");
+            Assert.False(PathValidator.IsPathSafe(path, baseDir));
+            Assert.Null(PathValidator.ResolveRealPath(path));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
         }
     }
 
@@ -749,6 +874,60 @@ public class PathValidatorTests
                     // Best effort cleanup
                 }
             }
+        }
+    }
+
+    [SkippableFact]
+    public void IsPathSafe_DriveRelativeRoot_IsQualifiedBeforeContainmentCheck()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Drive-relative roots only exist on Windows.");
+
+        var baseDir = Path.Combine(Directory.GetCurrentDirectory(), "zipper_drive_relative_" + Guid.NewGuid().ToString("N"));
+        var root = Path.GetPathRoot(baseDir)!;
+        var rootRelativePath = Path.DirectorySeparatorChar + baseDir[root.Length..];
+
+        // "\dir\child" has no drive letter but names the same location as "C:\dir\child".
+        Assert.True(PathValidator.IsPathSafe(rootRelativePath, baseDir));
+    }
+
+    [SkippableFact]
+    public void IsPathSafe_WindowsLexicalParentSegmentAfterSymlink_EscapingBase_ReturnsFalse()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Windows normalizes parent segments lexically before opening.");
+
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperWindowsPivotBase_" + Guid.NewGuid().ToString("N")));
+        var deepDir = Path.Combine(baseDir, "deep", "sub");
+        var linkPath = Path.Combine(baseDir, "link");
+        var secretPath = Path.Combine(Path.GetDirectoryName(baseDir)!, "secret_" + Guid.NewGuid().ToString("N") + ".dat");
+        Directory.CreateDirectory(deepDir);
+        File.WriteAllText(secretPath, "outside");
+
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(linkPath, deepDir);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            // Windows removes these parent segments before it follows the link, so the
+            // path opens the secret beside baseDir, not one inside baseDir.
+            var rawPath = Path.Combine(linkPath, "..", "..", Path.GetFileName(secretPath));
+            Assert.False(PathValidator.IsPathSafe(rawPath, baseDir));
+            Assert.Null(PathValidator.ResolveSecurePath(rawPath, baseDir));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+            if (File.Exists(secretPath)) File.Delete(secretPath);
         }
     }
 }

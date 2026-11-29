@@ -224,11 +224,11 @@ public static class ProductionManifestComparer
 
         var fullDatPath = Path.GetFullPath(Path.Combine(manifestDir, normalizedDatRelPath));
         var fullManifestDir = Path.GetFullPath(manifestDir);
-        var resolvedDatPath = PathValidator.ResolveRealPath(fullDatPath);
-        var resolvedManifestDir = PathValidator.ResolveRealPath(fullManifestDir);
-        if (resolvedDatPath is null || resolvedManifestDir is null)
+        var (resolvedDatPath, datPathUsable) = PathValidator.ResolvePathDetails(fullDatPath);
+        var (resolvedManifestDir, _) = PathValidator.ResolvePathDetails(fullManifestDir);
+        if (string.IsNullOrEmpty(resolvedDatPath) || string.IsNullOrEmpty(resolvedManifestDir))
         {
-            throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
+            throw new InvalidOperationException($"DAT load file path '{datRelPath}' cannot be resolved from '{manifestDir}'.");
         }
 
         var manifestDirWithSeparator = resolvedManifestDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
@@ -243,10 +243,10 @@ public static class ProductionManifestComparer
         }
 
         // Read the resolved path so retargeting the original link after validation
-        // cannot make the later open resolve somewhere else.
-        if (!File.Exists(resolvedDatPath))
+        // cannot make the later open reach a projected target or a different link.
+        if (!datPathUsable || !File.Exists(resolvedDatPath))
         {
-            throw new FileNotFoundException($"DAT load file not found: {resolvedDatPath}", resolvedDatPath);
+            throw new FileNotFoundException($"DAT load file not found: {fullDatPath}", fullDatPath);
         }
 
         return resolvedDatPath;

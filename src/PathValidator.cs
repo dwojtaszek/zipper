@@ -23,12 +23,12 @@ public static class PathValidator
         try
         {
             // Let the OS resolve the full canonical path, resolving any ".." or "." components
-            string fullPath = GetRealPath(path);
+            string fullPath = GetRealPath(path).Path;
 
             if (baseDirectory is not null)
             {
                 // Determine the base directory to restrict access to
-                string restrictToBase = GetRealPath(baseDirectory);
+                string restrictToBase = GetRealPath(baseDirectory).Path;
 
                 // Ensure the resolved canonical path starts with the allowed base directory
                 // We add a trailing separator to ensure /var/www doesn't allow /var/www-backup
@@ -87,11 +87,11 @@ public static class PathValidator
 
         try
         {
-            string fullPath = GetRealPath(path);
+            string fullPath = GetRealPath(path).Path;
 
             if (baseDirectory is not null)
             {
-                string restrictToBase = GetRealPath(baseDirectory);
+                string restrictToBase = GetRealPath(baseDirectory).Path;
                 string fullPathWithTrailing = fullPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
                 string baseDirWithTrailing = restrictToBase.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
@@ -111,26 +111,53 @@ public static class PathValidator
     }
 
     /// <summary>
-    /// Returns the filesystem-order-resolved path, or null when it cannot be resolved.
+    /// Resolves a path in filesystem order. IsUsable is false when a parent segment
+    /// crosses a component that is not a traversable directory.
     /// </summary>
-    internal static string? ResolveRealPath(string path)
+    internal static (string Path, bool IsUsable) ResolvePathDetails(string path)
     {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return (string.Empty, false);
+        }
+
         try
         {
             return GetRealPath(path);
         }
         catch
         {
-            return null;
+            return (string.Empty, false);
         }
     }
 
-    private static string GetRealPath(string path)
+    /// <summary>
+    /// Returns the filesystem-order-resolved path, or null when it cannot be resolved.
+    /// </summary>
+    internal static string? ResolveRealPath(string path)
     {
-        return ResolvePathInFilesystemOrder(Path.GetFullPath(path), 0);
+        var details = ResolvePathDetails(path);
+        return details.IsUsable ? details.Path : null;
     }
 
-    private static string ResolvePathInFilesystemOrder(string path, int depth)
+    private const int MaxLinkExpansions = 256;
+
+    private static (string Path, bool IsUsable) GetRealPath(string path)
+    {
+        // Windows normalizes parent segments lexically before it opens a path, so apply
+        // the same normalization first. On Unix, keep caller-supplied parent segments
+        // intact: resolving them after earlier symlinks is the only way to match what
+        // the filesystem will open.
+        var absolutePath = OperatingSystem.IsWindows()
+            ? Path.GetFullPath(path)
+            : Path.IsPathRooted(path)
+                ? path
+                : Path.Combine(Directory.GetCurrentDirectory(), path);
+        var budget = MaxLinkExpansions;
+        return ResolvePathInFilesystemOrder(absolutePath, 0, ref budget);
+    }
+
+    private static (string Path, bool IsUsable) ResolvePathInFilesystemOrder(string path, int depth, ref int budget)
     {
         if (depth > 32)
         {
@@ -139,6 +166,7 @@ public static class PathValidator
 
         var root = Path.GetPathRoot(path) ?? string.Empty;
         var current = root;
+        var usable = true;
         var components = path[root.Length..].Split(
             new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);
@@ -154,6 +182,12 @@ public static class PathValidator
             // lexically first would treat a symlink's target as its parent directory.
             if (component == "..")
             {
+                // Keep projecting for containment, but an untraversable component means
+                // the original reference cannot reach whatever the projection names.
+                if (!Directory.Exists(current))
+                {
+                    usable = false;
+                }
                 current = Path.GetDirectoryName(current) ?? current;
                 continue;
             }
@@ -162,18 +196,39 @@ public static class PathValidator
             FileSystemInfo info = File.Exists(candidate) ? new FileInfo(candidate) : new DirectoryInfo(candidate);
             var linkTarget = info.LinkTarget;
 
-            if (linkTarget is null)
+            if (linkTarget is not null)
             {
-                current = candidate;
+                var (target, targetUsable) = ResolveSymlinkTarget(current, linkTarget, depth, ref budget);
+                current = target;
+                usable &= targetUsable;
                 continue;
             }
 
-            var targetPath = Path.IsPathRooted(linkTarget)
-                ? linkTarget
-                : Path.Combine(current, linkTarget);
-            current = ResolvePathInFilesystemOrder(targetPath, depth + 1);
+            current = candidate;
         }
 
-        return current;
+        return (current, usable);
+    }
+
+    private static (string Path, bool IsUsable) ResolveSymlinkTarget(
+        string current,
+        string linkTarget,
+        int depth,
+        ref int budget)
+    {
+        // Depth alone does not bound branching links, so share an expansion budget.
+        if (budget-- <= 0)
+        {
+            throw new System.IO.IOException("Too many symbolic link expansions.");
+        }
+
+        var targetPath = Path.IsPathRooted(linkTarget)
+            ? linkTarget
+            : Path.Combine(current, linkTarget);
+        if (OperatingSystem.IsWindows())
+        {
+            targetPath = Path.GetFullPath(targetPath);
+        }
+        return ResolvePathInFilesystemOrder(targetPath, depth + 1, ref budget);
     }
 }
