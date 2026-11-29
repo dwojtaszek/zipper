@@ -141,14 +141,27 @@ public static class PathValidator
 
         while (current is not null)
         {
-            if (current.Exists && current.LinkTarget is not null)
+            if (current.LinkTarget is not null)
             {
                 var resolved = current.ResolveLinkTarget(true);
+                string resolvedTargetPath;
                 if (resolved is not null)
                 {
-                    parts.Reverse();
-                    return (resolved.FullName, parts);
+                    resolvedTargetPath = resolved.FullName;
                 }
+                else
+                {
+                    string parentDir = current switch
+                    {
+                        DirectoryInfo dir => dir.Parent?.FullName ?? Path.GetPathRoot(current.FullName) ?? string.Empty,
+                        FileInfo file => file.Directory?.FullName ?? Path.GetPathRoot(current.FullName) ?? string.Empty,
+                        _ => string.Empty
+                    };
+                    resolvedTargetPath = Path.GetFullPath(current.LinkTarget, parentDir);
+                }
+
+                parts.Reverse();
+                return (resolvedTargetPath, parts);
             }
             parts.Add(current.Name);
             current = current switch

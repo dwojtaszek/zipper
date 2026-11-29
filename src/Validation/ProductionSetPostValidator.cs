@@ -207,9 +207,47 @@ internal sealed class ProductionSetPostValidator
         string KindLabel,
         string ReferencedPath);
 
+    private static bool TryResolveContainedPath(string productionPath, string referencedPath, out string fullPath)
+    {
+        fullPath = string.Empty;
+        var normalized = referencedPath.Replace('\\', '/');
+        if (Path.IsPathRooted(normalized) || Path.IsPathRooted(referencedPath))
+        {
+            return false;
+        }
+
+        var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(s => s == ".."))
+        {
+            return false;
+        }
+
+        var fullRoot = Path.GetFullPath(productionPath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var candidate = Path.GetFullPath(Path.Combine(productionPath, normalized));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!candidate.StartsWith(fullRoot, comparison))
+        {
+            return false;
+        }
+
+        fullPath = candidate;
+        return true;
+    }
+
     private static void AddReferencedFileFinding(ValidationState state, ReferencedFile reference)
     {
-        var fullPath = Path.Combine(state.ProductionPath, reference.ReferencedPath.Replace('\\', '/'));
+        if (!TryResolveContainedPath(state.ProductionPath, reference.ReferencedPath, out var fullPath))
+        {
+            state.Findings.Add(ValidationReportFinding.Error(
+                "PathTraversal",
+                reference.RelPath,
+                $"Referenced {reference.KindLabel} file '{reference.ReferencedPath}' escapes the production directory.",
+                reference.Line));
+            return;
+        }
+
         if (!File.Exists(fullPath))
         {
             state.Findings.Add(ValidationReportFinding.Error(
@@ -395,7 +433,16 @@ internal sealed class ProductionSetPostValidator
             if (!string.IsNullOrEmpty(imagePath))
             {
                 state.CheckedImagesCount++;
-                var fullImagePath = Path.Combine(state.ProductionPath, imagePath.Replace('\\', '/'));
+                if (!TryResolveContainedPath(state.ProductionPath, imagePath, out var fullImagePath))
+                {
+                    state.Findings.Add(ValidationReportFinding.Error(
+                        "PathTraversal",
+                        state.DatRelPath,
+                        $"Referenced image file '{imagePath}' escapes the production directory.",
+                        lineNumber));
+                    return;
+                }
+
                 if (!File.Exists(fullImagePath))
                 {
                     var dir = Path.GetDirectoryName(fullImagePath) ?? string.Empty;

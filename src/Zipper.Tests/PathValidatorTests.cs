@@ -632,4 +632,63 @@ public class PathValidatorTests
             }
         }
     }
+
+    [Fact]
+    public void ResolveSecurePath_DanglingSymlinkOutsideBase_ReturnsNull()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string rootDir = Path.Combine(Path.GetTempPath(), "ZipperDangling_" + Guid.NewGuid().ToString("N"));
+        string baseDir = Path.Combine(rootDir, "allowed");
+        string outsideTarget = Path.Combine(rootDir, "outside", "nonexistent");
+        string danglingLink = Path.Combine(baseDir, "out");
+
+        try
+        {
+            Directory.CreateDirectory(baseDir);
+            Directory.CreateSymbolicLink(danglingLink, outsideTarget);
+
+            Assert.Null(PathValidator.ResolveSecurePath(danglingLink, baseDir));
+            Assert.False(PathValidator.IsPathSafe(danglingLink, baseDir));
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir))
+            {
+                Directory.Delete(rootDir, true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ResolveSecurePath_DanglingSymlinkInsideBase_ReturnsDirectoryInfo()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string baseDir = Path.Combine(Path.GetTempPath(), "ZipperDanglingIn_" + Guid.NewGuid().ToString("N"));
+        string insideTarget = Path.Combine(baseDir, "nested", "nonexistent");
+        string danglingLink = Path.Combine(baseDir, "link");
+
+        try
+        {
+            Directory.CreateDirectory(baseDir);
+            Directory.CreateSymbolicLink(danglingLink, insideTarget);
+
+            Assert.NotNull(PathValidator.ResolveSecurePath(danglingLink, baseDir));
+            Assert.True(PathValidator.IsPathSafe(danglingLink, baseDir));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir))
+            {
+                Directory.Delete(baseDir, true);
+            }
+        }
+    }
 }

@@ -1134,4 +1134,91 @@ public class ProductionManifestComparerTests
             CleanupDirectory(tempDir);
         }
     }
+
+    [Fact]
+    public async Task CompareAndReportAsync_BareRelativeManifestFilename_SucceedsWithoutThrowing()
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var bareManifestName = $"_manifest_{suffix}.json";
+        var relDatDir = $"_dat_{suffix}";
+        var relDatPath = $"{relDatDir}/loadfile.dat";
+        var outputPath = Path.Combine(Path.GetTempPath(), $"report_{suffix}.json");
+
+        try
+        {
+            Directory.CreateDirectory(relDatDir);
+            File.WriteAllText(relDatPath, "BATES_NUMBER\nABC00000001\n");
+
+            var manifestData = new
+            {
+                ProductionName = "BARE_PROD",
+                CreatedAt = "2026-01-01T00:00:00Z",
+                DocumentCount = 1,
+                BatesRange = new { Start = "ABC00000001", End = "ABC00000001" },
+                LoadFiles = new { Dat = relDatPath },
+                Settings = new { Encoding = "UTF-8", ColumnDelimiter = "char:,", QuoteDelimiter = "none" }
+            };
+            File.WriteAllText(bareManifestName, JsonSerializer.Serialize(manifestData));
+
+            var success = await ProductionManifestComparer.CompareAndReportAsync(
+                $"{bareManifestName},{bareManifestName}",
+                "replacement",
+                outputPath);
+
+            Assert.True(success);
+            Assert.True(File.Exists(outputPath));
+        }
+        finally
+        {
+            if (File.Exists(bareManifestName))
+            {
+                File.Delete(bareManifestName);
+            }
+
+            if (Directory.Exists(relDatDir))
+            {
+                Directory.Delete(relDatDir, true);
+            }
+
+            if (File.Exists(outputPath))
+            {
+                File.Delete(outputPath);
+            }
+
+            var summaryPath = Path.ChangeExtension(outputPath, ".summary.md");
+            if (File.Exists(summaryPath))
+            {
+                File.Delete(summaryPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task CompareAndReportAsync_RootedDatPathInManifest_ShouldThrowInvalidOperationException()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_rooted_dat_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var manifestPath = Path.Combine(tempDir, "_manifest.json");
+            var manifestData = new
+            {
+                ProductionName = "ROOTED_PROD",
+                CreatedAt = "2026-01-01T00:00:00Z",
+                DocumentCount = 1,
+                BatesRange = new { Start = "ABC00000001", End = "ABC00000001" },
+                LoadFiles = new { Dat = "/etc/passwd" },
+                Settings = new { Encoding = "UTF-8", ColumnDelimiter = "char:,", QuoteDelimiter = "none" }
+            };
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifestData));
+
+            var outputPath = Path.Combine(tempDir, "report.json");
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync($"{manifestPath},{manifestPath}", "replacement", outputPath));
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
 }

@@ -206,43 +206,8 @@ public static class ProductionManifestComparer
     private static async Task<List<ComparisonRecord>> LoadRecordsAsync(string manifestPath, LoadedManifest manifest)
     {
         var records = new List<ComparisonRecord>();
-        var manifestDir = Path.GetDirectoryName(manifestPath) ?? string.Empty;
-
-        var datRelPath = manifest.LoadFiles?.Dat ?? "DATA/loadfile.dat";
-
-        // Prevent path traversal and rooted paths
-        if (Path.IsPathRooted(datRelPath) || datRelPath.Contains("..", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"Invalid DAT load file path: {datRelPath}");
-        }
-
-        var datPath = Path.Combine(manifestDir, datRelPath);
-        var fullDatPath = Path.GetFullPath(datPath);
-        var fullManifestDir = Path.GetFullPath(manifestDir);
-
-        if (!fullDatPath.StartsWith(fullManifestDir, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
-        }
-
-        if (!File.Exists(datPath))
-        {
-            throw new FileNotFoundException($"DAT load file not found: {datPath}", datPath);
-        }
-
-        var encodingStr = manifest.Settings?.Encoding ?? "UTF-8";
-        System.Text.Encoding encoding;
-        var resolvedEncoding = EncodingHelper.GetEncoding(encodingStr);
-        if (resolvedEncoding is null)
-        {
-            Console.Error.WriteLine($"Warning: Encoding {JsonSerializer.Serialize(encodingStr)} not recognized, falling back to UTF-8.");
-            encoding = System.Text.Encoding.UTF8;
-        }
-        else
-        {
-            encoding = resolvedEncoding;
-        }
-
+        var datPath = ResolveContainedDatPath(manifestPath, manifest);
+        var encoding = ResolveDatEncoding(manifest.Settings?.Encoding);
         var colDelim = ParseDelimiter(manifest.Settings?.ColumnDelimiter, '\x14');
         var quoteDelim = ParseDelimiter(manifest.Settings?.QuoteDelimiter, '\xfe');
 
@@ -253,22 +218,8 @@ public static class ProductionManifestComparer
             return records;
         }
 
-        var headerLine = enumerator.Current;
-        var headers = DatLineParser.Parse(headerLine, colDelim, quoteDelim);
-
-        int batesIdx = headers.FindIndex(h => string.Equals(h, "BATES_NUMBER", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "BATES", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "BEGDOC", StringComparison.OrdinalIgnoreCase));
-        if (batesIdx < 0)
-        {
-            throw new InvalidDataException("DAT load file is missing a required Bates number column (BATES_NUMBER, BATES, or BEGDOC).");
-        }
-
-        int docIdIdx = headers.FindIndex(h => string.Equals(h, "DOCID", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "CONTROL", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "CONTROL_NUMBER", StringComparison.OrdinalIgnoreCase));
-        int pathIdx = headers.FindIndex(h => string.Equals(h, "NATIVE_PATH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "PATH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "FILE_PATH", StringComparison.OrdinalIgnoreCase));
-        int volumeIdx = headers.FindIndex(h => string.Equals(h, "VOLUME", StringComparison.OrdinalIgnoreCase));
-
-        int md5Idx = headers.FindIndex(h => string.Equals(h, "MD5HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "MD5", StringComparison.OrdinalIgnoreCase));
-        int sha1Idx = headers.FindIndex(h => string.Equals(h, "SHA1HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "SHA1", StringComparison.OrdinalIgnoreCase));
-        int sha256Idx = headers.FindIndex(h => string.Equals(h, "SHA256HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "SHA256", StringComparison.OrdinalIgnoreCase));
+        var headers = DatLineParser.Parse(enumerator.Current, colDelim, quoteDelim);
+        var colMap = ResolveDatColumnMap(headers);
 
         int lineNum = 1;
         while (enumerator.MoveNext())
@@ -286,41 +237,125 @@ public static class ProductionManifestComparer
                 continue;
             }
 
-            var bates = batesIdx >= 0 && batesIdx < fields.Count ? fields[batesIdx].Trim() : string.Empty;
-            var docId = docIdIdx >= 0 && docIdIdx < fields.Count ? fields[docIdIdx].Trim() : string.Empty;
-            var filePath = pathIdx >= 0 && pathIdx < fields.Count ? fields[pathIdx].Trim() : string.Empty;
-            var volume = volumeIdx >= 0 && volumeIdx < fields.Count ? fields[volumeIdx].Trim() : string.Empty;
-
-            var hash = string.Empty;
-            if (md5Idx >= 0 && md5Idx < fields.Count && !string.IsNullOrEmpty(fields[md5Idx]))
-                hash = fields[md5Idx].Trim();
-            else if (sha256Idx >= 0 && sha256Idx < fields.Count && !string.IsNullOrEmpty(fields[sha256Idx]))
-                hash = fields[sha256Idx].Trim();
-            else if (sha1Idx >= 0 && sha1Idx < fields.Count && !string.IsNullOrEmpty(fields[sha1Idx]))
-                hash = fields[sha1Idx].Trim();
-
-            if (string.IsNullOrEmpty(volume) && !string.IsNullOrEmpty(filePath))
-            {
-                // Infer volume from file path segment
-                var normalizedPath = filePath.Replace('\\', '/');
-                var parts = normalizedPath.Split('/');
-                var volPart = parts.FirstOrDefault(p => p.StartsWith("VOL", StringComparison.OrdinalIgnoreCase) || p.Contains("volume", StringComparison.OrdinalIgnoreCase));
-                volume = volPart ?? (parts.Length > 1 ? parts[parts.Length - 2] : "VOL001");
-            }
-
-            records.Add(new ComparisonRecord
-            {
-                BatesNumber = bates,
-                ControlNumber = string.IsNullOrEmpty(docId) ? bates : docId, // fallback to bates number as control key
-                FilePath = filePath,
-                Hash = hash,
-                Volume = volume,
-                ManifestPath = manifestPath,
-                SourceLine = lineNum
-            });
+            records.Add(BuildComparisonRecord(fields, colMap, manifestPath, lineNum));
         }
 
         return records;
+    }
+
+    private static string ResolveContainedDatPath(string manifestPath, LoadedManifest manifest)
+    {
+        var fullManifestPath = Path.GetFullPath(manifestPath);
+        var manifestDir = Path.GetDirectoryName(fullManifestPath) ?? string.Empty;
+        var datRelPath = manifest.LoadFiles?.Dat ?? "DATA/loadfile.dat";
+
+        // Prevent path traversal and rooted paths
+        var normalizedDatRelPath = datRelPath.Replace('\\', '/');
+        if (Path.IsPathRooted(normalizedDatRelPath) || normalizedDatRelPath.Contains("..", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Invalid DAT load file path: {datRelPath}");
+        }
+
+        var datPath = Path.Combine(manifestDir, normalizedDatRelPath);
+        var fullDatPath = Path.GetFullPath(datPath);
+        var fullManifestDir = manifestDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        if (!fullDatPath.StartsWith(fullManifestDir, comparison))
+        {
+            throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
+        }
+
+        if (!File.Exists(datPath))
+        {
+            throw new FileNotFoundException($"DAT load file not found: {datPath}", datPath);
+        }
+
+        return datPath;
+    }
+
+    private static System.Text.Encoding ResolveDatEncoding(string? encodingSetting)
+    {
+        var encodingStr = encodingSetting ?? "UTF-8";
+        var resolvedEncoding = EncodingHelper.GetEncoding(encodingStr);
+        if (resolvedEncoding is null)
+        {
+            Console.Error.WriteLine($"Warning: Encoding {JsonSerializer.Serialize(encodingStr)} not recognized, falling back to UTF-8.");
+            return System.Text.Encoding.UTF8;
+        }
+
+        return resolvedEncoding;
+    }
+
+    private sealed record DatColumnMap(int Bates, int DocId, int Path, int Volume, int Md5, int Sha1, int Sha256);
+
+    private static DatColumnMap ResolveDatColumnMap(List<string> headers)
+    {
+        int batesIdx = headers.FindIndex(h => string.Equals(h, "BATES_NUMBER", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "BATES", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "BEGDOC", StringComparison.OrdinalIgnoreCase));
+        if (batesIdx < 0)
+        {
+            throw new InvalidDataException("DAT load file is missing a required Bates number column (BATES_NUMBER, BATES, or BEGDOC).");
+        }
+
+        int docIdIdx = headers.FindIndex(h => string.Equals(h, "DOCID", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "CONTROL", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "CONTROL_NUMBER", StringComparison.OrdinalIgnoreCase));
+        int pathIdx = headers.FindIndex(h => string.Equals(h, "NATIVE_PATH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "PATH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "FILE_PATH", StringComparison.OrdinalIgnoreCase));
+        int volumeIdx = headers.FindIndex(h => string.Equals(h, "VOLUME", StringComparison.OrdinalIgnoreCase));
+        int md5Idx = headers.FindIndex(h => string.Equals(h, "MD5HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "MD5", StringComparison.OrdinalIgnoreCase));
+        int sha1Idx = headers.FindIndex(h => string.Equals(h, "SHA1HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "SHA1", StringComparison.OrdinalIgnoreCase));
+        int sha256Idx = headers.FindIndex(h => string.Equals(h, "SHA256HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "SHA256", StringComparison.OrdinalIgnoreCase));
+
+        return new DatColumnMap(batesIdx, docIdIdx, pathIdx, volumeIdx, md5Idx, sha1Idx, sha256Idx);
+    }
+
+    private static ComparisonRecord BuildComparisonRecord(List<string> fields, DatColumnMap colMap, string manifestPath, int lineNum)
+    {
+        var bates = GetTrimmedField(fields, colMap.Bates);
+        var docId = GetTrimmedField(fields, colMap.DocId);
+        var filePath = GetTrimmedField(fields, colMap.Path);
+        var volume = GetTrimmedField(fields, colMap.Volume);
+        var hash = SelectHashField(fields, colMap);
+
+        if (string.IsNullOrEmpty(volume) && !string.IsNullOrEmpty(filePath))
+        {
+            volume = InferVolumeFromPath(filePath);
+        }
+
+        return new ComparisonRecord
+        {
+            BatesNumber = bates,
+            ControlNumber = string.IsNullOrEmpty(docId) ? bates : docId, // fallback to bates number as control key
+            FilePath = filePath,
+            Hash = hash,
+            Volume = volume,
+            ManifestPath = manifestPath,
+            SourceLine = lineNum
+        };
+    }
+
+    private static string GetTrimmedField(List<string> fields, int index) =>
+        index >= 0 && index < fields.Count ? fields[index].Trim() : string.Empty;
+
+    private static string SelectHashField(List<string> fields, DatColumnMap colMap)
+    {
+        foreach (var idx in new[] { colMap.Md5, colMap.Sha256, colMap.Sha1 })
+        {
+            var value = GetTrimmedField(fields, idx);
+            if (!string.IsNullOrEmpty(value))
+            {
+                return value;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string InferVolumeFromPath(string filePath)
+    {
+        var normalizedPath = filePath.Replace('\\', '/');
+        var parts = normalizedPath.Split('/');
+        var volPart = parts.FirstOrDefault(p => p.StartsWith("VOL", StringComparison.OrdinalIgnoreCase) || p.Contains("volume", StringComparison.OrdinalIgnoreCase));
+        return volPart ?? (parts.Length > 1 ? parts[parts.Length - 2] : "VOL001");
     }
 
     private static char ParseDelimiter(string? formatted, char fallback)

@@ -1269,4 +1269,39 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         Assert.Equal("passed", report.Status);
         Assert.DoesNotContain(report.Findings, f => f.Severity == "error");
     }
+
+    [Theory]
+    [InlineData("NATIVE_PATH", "../outside.txt")]
+    [InlineData("NATIVE_PATH", "/etc/passwd")]
+    [InlineData("TEXT_PATH", "../outside.txt")]
+    [InlineData("TEXT_PATH", "/etc/passwd")]
+    [InlineData("IMAGE_PATH", "../outside.tif")]
+    [InlineData("IMAGE_PATH", "/etc/passwd")]
+    [InlineData("REDACTED_IMAGE_PATH", "../outside.tif")]
+    [InlineData("REDACTED_IMAGE_PATH", "/etc/passwd")]
+    [InlineData("REDACTED_TEXT_PATH", "../outside.txt")]
+    [InlineData("REDACTED_TEXT_PATH", "/etc/passwd")]
+    public void Validate_PathTraversalOrRootedPathInDatColumn_ReportsPathTraversalError(string columnName, string badPath)
+    {
+        var prodDir = Path.Combine(this.testOutputPath, $"traversal_{columnName}_{Guid.NewGuid():N}");
+        var request = this.CreateRequest(1);
+
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", columnName),
+            JoinDat("DOC00000001", "TEST00000001", badPath),
+        };
+
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Equal("failed", report.Status);
+        Assert.Contains(report.Findings, f => f.Code == "PathTraversal" && f.Severity == "error");
+    }
 }
