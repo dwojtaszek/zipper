@@ -110,68 +110,70 @@ public static class PathValidator
         }
     }
 
-    private static string GetRealPath(string path)
+    /// <summary>
+    /// Returns the filesystem-order-resolved path, or null when it cannot be resolved.
+    /// </summary>
+    internal static string? ResolveRealPath(string path)
     {
-        return GetRealPathInternal(path, 0);
+        try
+        {
+            return GetRealPath(path);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
-    private static string GetRealPathInternal(string path, int depth)
+    private static string GetRealPath(string path)
+    {
+        return ResolvePathInFilesystemOrder(Path.GetFullPath(path), 0);
+    }
+
+    private static string ResolvePathInFilesystemOrder(string path, int depth)
     {
         if (depth > 32)
         {
             throw new System.IO.IOException("Too many levels of symbolic links (possible circular reference).");
         }
 
-        string fullPath = Path.GetFullPath(path);
-        var linkResult = ResolveLinkTargetWithSuffix(fullPath);
+        var root = Path.GetPathRoot(path) ?? string.Empty;
+        var current = root;
+        var components = path[root.Length..].Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries);
 
-        if (linkResult.HasValue)
+        foreach (var component in components)
         {
-            string rebuilt = RebuildPathFromParts(linkResult.Value.resolvedRootPath, linkResult.Value.suffixParts);
-            return GetRealPathInternal(rebuilt, depth + 1);
-        }
-
-        return fullPath;
-    }
-
-    private static (string resolvedRootPath, System.Collections.Generic.IEnumerable<string> suffixParts)? ResolveLinkTargetWithSuffix(string fullPath)
-    {
-        FileSystemInfo? current = File.Exists(fullPath) ? new FileInfo(fullPath) : new DirectoryInfo(fullPath);
-        var parts = new System.Collections.Generic.List<string>();
-
-        while (current is not null)
-        {
-            if (current.LinkTarget is not null)
+            if (component == ".")
             {
-                var resolved = current.ResolveLinkTarget(true);
-                if (resolved is not null)
-                {
-                    parts.Reverse();
-                    return (resolved.FullName, parts);
-                }
+                continue;
             }
-            parts.Add(current.Name);
-            current = current switch
-            {
-                DirectoryInfo dir => dir.Parent,
-                FileInfo file => file.Directory,
-                _ => null
-            };
-        }
 
-        return null;
-    }
-
-    private static string RebuildPathFromParts(string basePath, System.Collections.Generic.IEnumerable<string> suffixParts)
-    {
-        string resolvedPath = basePath;
-        foreach (var p in suffixParts)
-        {
-            if (!string.IsNullOrEmpty(p))
+            // Parent segments must apply to the already-resolved path. Resolving them
+            // lexically first would treat a symlink's target as its parent directory.
+            if (component == "..")
             {
-                resolvedPath = Path.Combine(resolvedPath, p);
+                current = Path.GetDirectoryName(current) ?? current;
+                continue;
             }
+
+            var candidate = Path.Combine(current, component);
+            FileSystemInfo info = File.Exists(candidate) ? new FileInfo(candidate) : new DirectoryInfo(candidate);
+            var linkTarget = info.LinkTarget;
+
+            if (linkTarget is null)
+            {
+                current = candidate;
+                continue;
+            }
+
+            var targetPath = Path.IsPathRooted(linkTarget)
+                ? linkTarget
+                : Path.Combine(current, linkTarget);
+            current = ResolvePathInFilesystemOrder(targetPath, depth + 1);
         }
-        return resolvedPath;
+
+        return current;
     }
 }

@@ -649,6 +649,54 @@ public class PathValidatorTests
         }
     }
 
+    [SkippableFact]
+    public void IsPathSafe_LinkTargetParentSegmentAfterSymlink_EscapingBase_ReturnsFalse()
+    {
+        // The link target is ../pivot/../secret.dat from DATA. Filesystem order resolves
+        // pivot first, so the parent segment lands outside baseDir even though a lexical
+        // normalization of the target string would land inside baseDir.
+        string baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperPivotBase_" + Guid.NewGuid().ToString("N")));
+        string privateDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperPivotPrivate_" + Guid.NewGuid().ToString("N")));
+        string subDir = Path.Combine(privateDir, "sub");
+        string dataDir = Path.Combine(baseDir, "DATA");
+        string pivotPath = Path.Combine(baseDir, "pivot");
+        string datPath = Path.Combine(dataDir, "loadfile.dat");
+        string secretPath = Path.Combine(privateDir, "secret.dat");
+
+        Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(subDir);
+        File.WriteAllText(secretPath, "outside");
+
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(pivotPath, subDir);
+                File.CreateSymbolicLink(datPath, "../pivot/../secret.dat");
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            Assert.Contains("outside", File.ReadAllText(datPath), StringComparison.Ordinal);
+            Assert.Equal(secretPath, PathValidator.ResolveRealPath(datPath));
+            Assert.False(PathValidator.IsPathSafe(datPath, baseDir));
+            Assert.Null(PathValidator.ResolveSecurePath(datPath, baseDir));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+            if (Directory.Exists(privateDir)) Directory.Delete(privateDir, true);
+        }
+    }
+
     [Fact]
     public void IsPathSafe_CircularSymlinkDepthGuard_ReturnsFalse()
     {

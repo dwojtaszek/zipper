@@ -224,24 +224,32 @@ public static class ProductionManifestComparer
 
         var fullDatPath = Path.GetFullPath(Path.Combine(manifestDir, normalizedDatRelPath));
         var fullManifestDir = Path.GetFullPath(manifestDir);
-        var fullManifestDirWithSeparator = fullManifestDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+        var resolvedDatPath = PathValidator.ResolveRealPath(fullDatPath);
+        var resolvedManifestDir = PathValidator.ResolveRealPath(fullManifestDir);
+        if (resolvedDatPath is null || resolvedManifestDir is null)
+        {
+            throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
+        }
+
+        var manifestDirWithSeparator = resolvedManifestDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
         var comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
-        if (!fullDatPath.StartsWith(fullManifestDirWithSeparator, comparison)
-            || !PathValidator.IsPathSafe(fullDatPath, fullManifestDir))
+        if (!resolvedDatPath.StartsWith(manifestDirWithSeparator, comparison))
         {
             throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
         }
 
-        if (!File.Exists(fullDatPath))
+        // Read the resolved path so retargeting the original link after validation
+        // cannot make the later open resolve somewhere else.
+        if (!File.Exists(resolvedDatPath))
         {
-            throw new FileNotFoundException($"DAT load file not found: {fullDatPath}", fullDatPath);
+            throw new FileNotFoundException($"DAT load file not found: {resolvedDatPath}", resolvedDatPath);
         }
 
-        return fullDatPath;
+        return resolvedDatPath;
     }
 
     private static bool IsUnsafeDatRelativePath(string normalizedDatRelPath)
