@@ -169,6 +169,28 @@ public class PathValidatorTests
     }
 
     [Fact]
+    public void CacheParentIndex_RejectsOversizedIndexWithoutEvictingCachedParents()
+    {
+        var filler = new PathValidator.ParentIndex(
+            Enumerable.Range(0, PathValidator.MaxCachedParentEntries)
+                .Select(i => "/filler/entry" + i)
+                .ToArray());
+        var cache = new PathValidator.PathCasingCache();
+        cache.ParentIndexes["/filler"] = filler;
+        cache.ParentIndexRecency.AddLast("/filler");
+        cache.CachedParentEntryCount = filler.EntryCount;
+
+        var oversized = new PathValidator.ParentIndex(
+            Enumerable.Range(0, PathValidator.MaxCachedParentEntries + 1)
+                .Select(i => "/oversized/entry" + i)
+                .ToArray());
+
+        Assert.False(PathValidator.CacheParentIndex(cache, "/oversized", oversized));
+        Assert.True(cache.ParentIndexes.ContainsKey("/filler"));
+        Assert.Equal(PathValidator.MaxCachedParentEntries, cache.CachedParentEntryCount);
+    }
+
+    [Fact]
     public void ResolveSecurePath_PathWithTraversal_ReturnsNull()
     {
         // Arrange
@@ -1178,6 +1200,8 @@ public class PathValidatorTests
         var movedParent = Path.Combine(baseDir, "IMAGES_moved");
         const string fileName = "loadfile.dat";
 
+        var movedAncestor = false;
+        var linkCreated = false;
         try
         {
             Directory.CreateDirectory(Path.Combine(originalParent, "VOL001"));
@@ -1191,9 +1215,11 @@ public class PathValidatorTests
             Assert.Equal("inside", File.ReadAllText(first.Path));
 
             Directory.Move(originalParent, movedParent);
+            movedAncestor = true;
             try
             {
                 Directory.CreateSymbolicLink(originalParent, outsideDir);
+                linkCreated = true;
             }
             catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
@@ -1208,7 +1234,10 @@ public class PathValidatorTests
         }
         finally
         {
-            if (Directory.Exists(originalParent)) Directory.Delete(originalParent);
+            // Remove the replacement link on its own; a link left in place is not
+            // part of the ordinary fixture tree below.
+            if (linkCreated && Directory.Exists(originalParent)) Directory.Delete(originalParent);
+            if (!movedAncestor && Directory.Exists(originalParent)) Directory.Delete(originalParent, true);
             if (Directory.Exists(movedParent)) Directory.Delete(movedParent, true);
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
             if (Directory.Exists(outsideDir)) Directory.Delete(outsideDir, true);
@@ -1300,7 +1329,7 @@ public class PathValidatorTests
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public void FindEntryByListing_RecoversStoredSpellingAndRejectsAmbiguousFold()
     {
         var root = Path.Combine(
@@ -1311,6 +1340,11 @@ public class PathValidatorTests
 
         try
         {
+            // Default NTFS and APFS volumes fold both names onto one directory, so
+            // the fixture cannot produce a distinct second spelling there.
+            Skip.If(Directory.EnumerateDirectories(root).Take(2).Count() < 2,
+                "The temp volume does not support distinct case-sensitive sibling names.");
+
             Assert.Equal(
                 Path.Combine(root, "Production"),
                 PathValidator.FindEntryByListing(root, "Production"));

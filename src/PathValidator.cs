@@ -484,8 +484,16 @@ public static class PathValidator
         return index;
     }
 
-    private static bool CacheParentIndex(PathCasingCache cache, string parent, ParentIndex index)
+    internal static bool CacheParentIndex(PathCasingCache cache, string parent, ParentIndex index)
     {
+        // An index larger than the whole budget can never be cached. Reject it
+        // before evicting, so one oversized parent does not discard every index
+        // that could still be reused.
+        if (index.EntryCount > MaxCachedParentEntries)
+        {
+            return false;
+        }
+
         while (cache.CachedParentEntryCount + index.EntryCount > MaxCachedParentEntries
                && cache.ParentIndexRecency.First is { } oldest)
         {
