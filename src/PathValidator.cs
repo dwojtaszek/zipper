@@ -121,7 +121,22 @@ public static class PathValidator
     internal sealed class PathCasingCache
     {
         internal Dictionary<string, string> ComponentPaths { get; } = new(StringComparer.Ordinal);
-        internal Dictionary<string, string[]> ParentEntries { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, ParentIndex> ParentIndexes { get; } = new(StringComparer.Ordinal);
+    }
+
+    internal sealed class ParentIndex
+    {
+        internal ParentIndex(string[] entries)
+        {
+            Entries = entries;
+            foreach (var entry in entries)
+            {
+                ByName[Path.GetFileName(entry)] = entry;
+            }
+        }
+
+        internal string[] Entries { get; }
+        internal Dictionary<string, string> ByName { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -141,8 +156,8 @@ public static class PathValidator
 
         if (compareFilesystemCasing)
         {
-            root = CanonicalizeExistingCase(root, casingCache);
-            candidate = CanonicalizeExistingCase(candidate, casingCache);
+            root = WithoutExtendedPrefix(CanonicalizeExistingCase(root, casingCache));
+            candidate = WithoutExtendedPrefix(CanonicalizeExistingCase(candidate, casingCache));
 
             // UNC server and share names are case-insensitive and sit above the path
             // root, so canonicalization cannot rewrite them. Compare the roots
@@ -214,18 +229,15 @@ public static class PathValidator
     {
         try
         {
-            var entries = GetParentEntries(parent, casingCache);
-            foreach (var entry in entries)
+            var index = GetParentIndex(parent, casingCache);
+            if (index.ByName.TryGetValue(name, out var exact))
             {
-                if (string.Equals(Path.GetFileName(entry), name, StringComparison.Ordinal))
-                {
-                    return entry;
-                }
+                return exact;
             }
 
             return OperatingSystem.IsMacOS()
-                ? FindMacOsUnicodeAlias(entries, name)
-                : FindCaseInsensitiveEntry(entries, name);
+                ? FindMacOsUnicodeAlias(index.Entries, name)
+                : FindCaseInsensitiveEntry(index.Entries, name);
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -237,23 +249,42 @@ public static class PathValidator
     }
 
     // A search pattern is applied after the directory is read, so each parent is
-    // enumerated once per validation run and every name lookup reuses that listing.
-    private static string[] GetParentEntries(string parent, PathCasingCache? casingCache)
+    // enumerated once per validation run and indexed by exact name.
+    private static ParentIndex GetParentIndex(string parent, PathCasingCache? casingCache)
     {
         if (casingCache is not null)
         {
-            if (casingCache.ParentEntries.TryGetValue(parent, out var cached))
+            if (casingCache.ParentIndexes.TryGetValue(parent, out var cached))
             {
                 return cached;
             }
         }
 
         var entries = Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup).ToArray();
+        var index = new ParentIndex(entries);
         if (casingCache is not null)
         {
-            casingCache.ParentEntries[parent] = entries;
+            casingCache.ParentIndexes[parent] = index;
         }
-        return entries;
+        return index;
+    }
+
+    // Extended-length spellings ("\\?\C:\...") name the same directory as their DOS
+    // spelling, so comparison strips the prefix. I/O keeps the caller's spelling.
+    private static string WithoutExtendedPrefix(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            {
+                return @"\\" + path[8..];
+            }
+            if (path.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+            {
+                return path[4..];
+            }
+        }
+        return path;
     }
 
     private static string? FindCaseInsensitiveEntry(string[] entries, string name)

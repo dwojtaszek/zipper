@@ -1091,6 +1091,52 @@ public class PathValidatorTests
         }
     }
 
+    [Fact]
+    public void IsContainedInDirectory_WithSiblingPrefix_ReturnsFalse()
+    {
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperContain_" + Guid.NewGuid().ToString("N")));
+        var siblingDir = baseDir + "_other";
+        Directory.CreateDirectory(baseDir);
+        Directory.CreateDirectory(siblingDir);
+
+        try
+        {
+            Assert.False(PathValidator.IsContainedInDirectory(
+                baseDir,
+                Path.Combine(siblingDir, "loadfile.dat")));
+            Assert.True(PathValidator.IsContainedInDirectory(
+                baseDir,
+                Path.Combine(baseDir, "DATA", "loadfile.dat")));
+        }
+        finally
+        {
+            Directory.Delete(siblingDir, true);
+            Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableFact]
+    public void IsContainedInDirectory_WithExtendedPrefixRoot_MatchesDosSpelling()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Extended-length path prefixes only exist on Windows.");
+
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperExtended_" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(Path.Combine(baseDir, "DATA"));
+
+        try
+        {
+            Assert.True(PathValidator.IsContainedInDirectory(
+                @"\\?\" + baseDir,
+                Path.Combine(baseDir, "DATA", "loadfile.dat")));
+        }
+        finally
+        {
+            Directory.Delete(baseDir, true);
+        }
+    }
+
     [SkippableFact]
     public void IsContainedInDirectory_WithUnicodeEquivalentDirectoryNames_ReturnsTrue()
     {
@@ -1108,9 +1154,14 @@ public class PathValidatorTests
             Assert.True(storedName == Composed || storedName == Decomposed, $"Unexpected stored name: {storedName}");
             var otherSpelling = storedName == Composed ? Decomposed : Composed;
 
-            // APFS resolves either spelling to the stored directory, but a .NET search
-            // pattern compares raw names, so the alias pass must enumerate every entry.
-            Assert.True(Directory.Exists(Path.Combine(root, otherSpelling)));
+            if (!Directory.Exists(Path.Combine(root, otherSpelling)))
+            {
+                Skip.If(true, "The fixture volume does not resolve Unicode-equivalent names.");
+                return;
+            }
+
+            // APFS resolves either spelling to the stored directory, but raw name
+            // comparison does not, so the alias pass must normalize the names.
             Assert.True(PathValidator.IsContainedInDirectory(
                 Path.Combine(root, otherSpelling),
                 Path.Combine(root, storedName, "loadfile.dat")));
