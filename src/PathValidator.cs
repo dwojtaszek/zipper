@@ -255,7 +255,7 @@ public static class PathValidator
         return candidate.StartsWith(rootWithSeparator, comparison);
     }
 
-    private static string CanonicalizeExistingCase(string path, PathCasingCache? casingCache)
+    internal static string CanonicalizeExistingCase(string path, PathCasingCache? casingCache)
     {
         var fullPath = Path.GetFullPath(path);
         if (OperatingSystem.IsWindows()

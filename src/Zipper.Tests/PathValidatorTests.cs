@@ -39,6 +39,41 @@ public class PathValidatorTests
     }
 
     [Fact]
+    public void ResolvePathDetails_WithWhitespacePath_IsNotUsable()
+    {
+        var details = PathValidator.ResolvePathDetails("   ");
+
+        Assert.False(details.IsUsable);
+        Assert.Equal(string.Empty, details.Path);
+    }
+
+    [SkippableFact]
+    public void CanonicalizeExistingCase_WithCaseSensitiveSiblings_UsesExactSpelling()
+    {
+        Skip.If(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(),
+            "Case-sensitive sibling names are fixture-specific.");
+
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "ZipperCaseSensitive_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "Production"));
+        Directory.CreateDirectory(Path.Combine(root, "production"));
+
+        try
+        {
+            var candidate = Path.Combine(root, "production", "loadfile.dat");
+            var cache = new PathValidator.PathCasingCache();
+
+            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache));
+            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void ResolveSecurePath_PathWithTraversal_ReturnsNull()
     {
         // Arrange
@@ -190,15 +225,17 @@ public class PathValidatorTests
     [InlineData(true)]
     public void ResolveSecurePath_WithOverlongPath_ResolvesOnEveryPlatform(bool rooted)
     {
-        // Arrange - no platform in the CI matrix rejects a 500-character segment: modern .NET
-        // grows its GetFullPathName buffer up to the UNICODE_STRING limit, well past MAX_PATH.
-        // A prior "returns null on Windows" expectation had to be relaxed for that reason, so the
-        // contract asserted here is uniform: the path resolves. Each leg pins an exact expected
-        // value, because a hedged "null or contained" disjunction would pass for an
-        // implementation that simply always returned null.
+        // Arrange - use a total path past MAX_PATH with legal components. A single
+        // 500-character component is invalid on NTFS, so it cannot exercise long-path
+        // support on Windows. A prior "returns null on Windows" expectation had to be
+        // relaxed, so the contract asserted here is uniform: the path resolves. Each leg
+        // pins an exact expected value, because a hedged "null or contained" disjunction
+        // would pass for an implementation that simply always returned null.
         var currentDir = Directory.GetCurrentDirectory();
-        var overlongSegment = new string('x', 500);
-        var path = rooted ? Path.Combine(currentDir, overlongSegment) : overlongSegment;
+        var longRelativePath = string.Join(
+            Path.DirectorySeparatorChar,
+            Enumerable.Repeat(new string('x', 30), 20));
+        var path = rooted ? Path.Combine(currentDir, longRelativePath) : longRelativePath;
 
         // Act
         var result = PathValidator.ResolveSecurePath(path);
@@ -930,6 +967,8 @@ public class PathValidatorTests
         }
         finally
         {
+            if (Directory.Exists(insideLink)) Directory.Delete(insideLink);
+            if (Directory.Exists(outsideLink)) Directory.Delete(outsideLink);
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
             if (Directory.Exists(outsideDir)) Directory.Delete(outsideDir, true);
         }
