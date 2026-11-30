@@ -720,3 +720,11 @@
 - **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
 - **lessons**: the root-equality shortcut must reuse the same canonicalization as the containment check, or case-sensitive volumes get a false match; existence must be cleared together with usability when a trailing separator demands a directory
 - **suppressions**: perf questions that request profiling on hardware or network storage absent from the environment are informational unless a regression is measured
+
+### 2026-12-01 factory:branch:issue-1513-gate-closeout-3
+
+- **findings**: local CodeRabbit round: 5 (extended-prefix root equality, macOS normalization under invariant globalization, volume fixture using the containing drive, SMB share-root question, per-drive current-directory question); autoreview of the repair: 4 minor (dead normalization test, mount-point fallback, UNC junction guard, stale comment references)
+- **outcome**: accepted and fixed — replaced the root-equality shortcut with `ClassifyDirectoryRelation` (Same/Descendant/Outside) so the post-validator uses the same canonical comparison as containment; dropped the dead normalization test and documented that realpath is the primary macOS canonicalizer; made the volume-GUID fixture skip when the mount point is unavailable; rejected UNC shares in `SupportsJunctions`; updated stale comments. Rejected the SMB share-root and per-drive cwd questions as external-environment/concurrent-cwd concerns outside the CLI contract.
+- **telemetry**: host=factory mode=branch specialists=1 bundle=uncommitted
+- **lessons**: a normalization test under `InvariantGlobalization=true` can never execute; keep the limitation documented and rely on the realpath test. A fixture that silently falls back to the drive root turns an unsupported volume shape into a hard failure instead of a skip.
+- **suppressions**: none

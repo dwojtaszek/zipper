@@ -357,23 +357,24 @@ internal sealed class ProductionSetPostValidator
                 return ReferenceResolution.Unresolved;
             }
 
-            if (!PathValidator.IsContainedInDirectory(
+            var relation = PathValidator.ClassifyDirectoryRelation(
                 state.ResolvedProductionRoot,
                 resolvedCandidate,
-                state.DirectoryCasingCache))
+                state.DirectoryCasingCache);
+            if (relation == PathValidator.DirectoryRelation.Outside)
+            {
+                return ReferenceResolution.Outside;
+            }
+
+            if (relation == PathValidator.DirectoryRelation.Same)
             {
                 // A reference that resolves to the Production Set root names the
                 // containing directory, not a file. Report it as resolved so callers
                 // use their not-a-file diagnostic instead of claiming an escape.
-                if (IsSameDirectory(resolvedCandidate, state.ResolvedProductionRoot, state))
-                {
-                    fullPath = resolvedCandidate;
-                    isTraversable = usable;
-                    exists = false;
-                    return ReferenceResolution.Resolved;
-                }
-
-                return ReferenceResolution.Outside;
+                fullPath = resolvedCandidate;
+                isTraversable = usable;
+                exists = false;
+                return ReferenceResolution.Resolved;
             }
 
             // Use the resolved path for existence checks so a later link retarget cannot
@@ -396,23 +397,6 @@ internal sealed class ProductionSetPostValidator
         {
             return ReferenceResolution.Unresolved;
         }
-    }
-
-    // On Linux the resolver already returns the filesystem spelling, so an ordinal
-    // compare avoids re-enumerating a large parent for each distinct reference.
-    // Windows and macOS adopt the stored casing so a case-different sibling stays distinct.
-    private static bool IsSameDirectory(string left, string right, ValidationState state)
-    {
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
-        {
-            left = PathValidator.CanonicalizeExistingCase(left, state.DirectoryCasingCache);
-            right = PathValidator.CanonicalizeExistingCase(right, state.DirectoryCasingCache);
-        }
-
-        return string.Equals(
-            left.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            right.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            StringComparison.Ordinal);
     }
 
     private static void ValidateDatLoadFile(ValidationState state)

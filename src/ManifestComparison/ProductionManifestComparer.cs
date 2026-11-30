@@ -21,6 +21,9 @@ public static class ProductionManifestComparer
     /// Compares Production Manifests. The supplied manifest paths and the directories
     /// they name are caller-owned inputs and must not be modified while the comparison
     /// runs: the containment guards reject crafted paths, not concurrent mutation.
+    /// The process working directory (including per-drive working directories on
+    /// Windows) is equally caller-owned; relative inputs are qualified once before the
+    /// first await.
     /// </summary>
     public static async Task<bool> CompareAndReportAsync(
         string manifestPaths,

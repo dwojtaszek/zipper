@@ -1,5 +1,6 @@
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Xunit;
 
 namespace Zipper.Tests;
@@ -1414,17 +1415,15 @@ public class PathValidatorTests
 
         try
         {
-            var driveRoot = Path.GetPathRoot(baseDir)!;
-            Skip.If(driveRoot.Length != 3, "The temp path is not on a drive-letter volume.");
-            Skip.If(IsNetworkDrive(driveRoot), "Volume GUID paths require a local volume.");
-            var (success, volumeRoot, error) = RunCommand($"mountvol {driveRoot} /L");
-            Assert.True(success, $"mountvol failed: {error}");
-            volumeRoot = volumeRoot.Trim();
-            Assert.True(
-                volumeRoot.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase),
-                $"Unexpected mountvol output: {volumeRoot}");
-
-            var guidRoot = Path.Combine(volumeRoot, Path.GetRelativePath(driveRoot, baseDir), "Production");
+            Skip.If(IsNetworkDrive(baseDir), "Volume GUID paths require a local volume.");
+            var mountPoint = GetVolumeMountPoint(baseDir);
+            Skip.If(mountPoint is null, "The temp volume mount point is unavailable.");
+            var volumeRoot = GetVolumeGuid(mountPoint!);
+            Skip.If(volumeRoot is null, "The temp volume has no volume GUID.");
+            var guidRoot = Path.Combine(
+                volumeRoot!,
+                Path.GetRelativePath(mountPoint!, baseDir),
+                "Production");
             Assert.True(Directory.Exists(guidRoot), $"Volume GUID path is not addressable: {guidRoot}");
 
             Assert.True(PathValidator.IsContainedInDirectory(
@@ -1437,14 +1436,44 @@ public class PathValidatorTests
             // A missing child directly below the volume root has no handle to
             // canonicalize; the containing volume root still supplies the DOS
             // spelling for both sides of the comparison.
-            var missingChild = Path.Combine(volumeRoot, $"missing-{Guid.NewGuid():N}.dat");
+            var missingChild = Path.Combine(volumeRoot!, $"missing-{Guid.NewGuid():N}.dat");
             Assert.False(File.Exists(missingChild) || Directory.Exists(missingChild));
-            Assert.True(PathValidator.IsContainedInDirectory(volumeRoot, missingChild));
+            Assert.True(PathValidator.IsContainedInDirectory(volumeRoot!, missingChild));
         }
         finally
         {
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
         }
+    }
+
+    // The volume that contains the fixture, not the containing drive: TEMP can sit
+    // below a directory-mounted volume, whose format and GUID differ from the drive's.
+    private static string? GetVolumeMountPoint(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var buffer = new char[MaxVolumePathLength];
+        if (!GetVolumePathNameW(fullPath, buffer, (uint)buffer.Length))
+        {
+            return null;
+        }
+
+        var length = Array.IndexOf(buffer, '\0');
+        return length >= 0 ? new string(buffer, 0, length) : null;
+    }
+
+    private static string? GetVolumeGuid(string volumeMountPoint)
+    {
+        var buffer = new char[MaxVolumePathLength];
+        if (!GetVolumeNameForVolumeMountPointW(
+                volumeMountPoint,
+                buffer,
+                (uint)buffer.Length))
+        {
+            return null;
+        }
+
+        var length = Array.IndexOf(buffer, '\0');
+        return length >= 0 ? new string(buffer, 0, length) : null;
     }
 
     private static bool IsNetworkDrive(string path)
@@ -1454,14 +1483,10 @@ public class PathValidatorTests
             return false;
         }
 
-        var root = Path.GetPathRoot(Path.GetFullPath(path));
-        if (root is null or { Length: 0 })
-        {
-            return false;
-        }
-
+        var root = Path.GetPathRoot(Path.GetFullPath(path)) ?? string.Empty;
+        var mountPoint = GetVolumeMountPoint(path);
         return root.StartsWith(@"\\", StringComparison.Ordinal)
-            || (root.Length == 3 && new DriveInfo(root).DriveType == DriveType.Network);
+            || (mountPoint is not null && GetDriveTypeW(mountPoint) == DriveRemote);
     }
 
     private static bool SupportsJunctions(string path)
@@ -1471,16 +1496,63 @@ public class PathValidatorTests
             return false;
         }
 
-        var root = Path.GetPathRoot(Path.GetFullPath(path));
-        if (root is null or { Length: 0 } || root.StartsWith(@"\\", StringComparison.Ordinal))
+        var mountPoint = GetVolumeMountPoint(path);
+        if (mountPoint is null || GetDriveTypeW(mountPoint) == DriveRemote)
         {
             return false;
         }
 
-        var format = new DriveInfo(root).DriveFormat;
+        var fileSystemName = new System.Text.StringBuilder(64);
+        if (!GetVolumeInformationW(
+                mountPoint,
+                null,
+                0,
+                out _,
+                out _,
+                out _,
+                fileSystemName,
+                (uint)fileSystemName.Capacity))
+        {
+            return false;
+        }
+
+        var format = fileSystemName.ToString();
         return string.Equals(format, "NTFS", StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, "ReFS", StringComparison.OrdinalIgnoreCase);
     }
+
+    private const int MaxVolumePathLength = 1024;
+    private const uint DriveRemote = 4;
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetVolumePathNameW(
+        string fileName,
+        [Out] char[] volumePathName,
+        uint bufferLength);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetVolumeNameForVolumeMountPointW(
+        string volumeMountPoint,
+        [Out] char[] volumeName,
+        uint bufferLength);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetDriveTypeW(string rootPathName);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetVolumeInformationW(
+        string rootPathName,
+        System.Text.StringBuilder? volumeNameBuffer,
+        uint volumeNameSize,
+        out uint volumeSerialNumber,
+        out uint maximumComponentLength,
+        out uint fileSystemFlags,
+        System.Text.StringBuilder fileSystemNameBuffer,
+        uint fileSystemNameSize);
 
     private static (bool Success, string StdErr) TryCreateJunction(string linkPath, string targetPath)
     {
@@ -1993,6 +2065,24 @@ public class PathValidatorTests
         {
             Directory.Delete(baseDir, true);
         }
+    }
+
+    [SkippableFact]
+    public void ClassifyDirectoryRelation_WithExtendedDriveRoot_ReturnsSame()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Extended-length path prefixes only exist on Windows.");
+        var driveRoot = Path.GetPathRoot(Path.GetTempPath())!;
+        Skip.If(driveRoot.Length != 3, "The temp path is not on a drive-letter volume.");
+        var extendedRoot = @"\\?\" + driveRoot;
+
+        Assert.Equal(
+            PathValidator.DirectoryRelation.Same,
+            PathValidator.ClassifyDirectoryRelation(driveRoot, extendedRoot));
+        Assert.Equal(
+            PathValidator.DirectoryRelation.Descendant,
+            PathValidator.ClassifyDirectoryRelation(
+                driveRoot,
+                Path.Combine(extendedRoot, $"ZipperMissing-{Guid.NewGuid():N}")));
     }
 
     [SkippableFact]

@@ -148,6 +148,8 @@ public static class PathValidator
     /// <summary>
     /// Indexes one parent listing for exact, normalization-preserving, and case-folded
     /// lookups. An ambiguous case-folded name is not evidence of directory identity.
+    /// Canonical-equivalent aliases only resolve here when the runtime provides Unicode
+    /// normalization; realpath is the primary macOS canonicalizer.
     /// </summary>
     internal sealed class ParentIndex
     {
@@ -203,18 +205,29 @@ public static class PathValidator
     }
 
     /// <summary>
-    /// Returns true when <paramref name="candidate"/> is below <paramref name="root"/>.
-    /// Existing components are compared by filesystem casing on platforms whose volumes
-    /// can be case-sensitive or case-insensitive, so a sibling is not mistaken for an alias.
+    /// Whether a candidate path is the root itself, below it, or outside it.
     /// </summary>
-    internal static bool IsContainedInDirectory(
+    internal enum DirectoryRelation
+    {
+        Same,
+        Descendant,
+        Outside,
+    }
+
+    /// <summary>
+    /// Classifies <paramref name="candidate"/> against <paramref name="root"/> using one
+    /// canonical comparison. Existing components are compared by filesystem casing on
+    /// platforms whose volumes can be case-sensitive or case-insensitive, so a sibling is
+    /// not mistaken for an alias.
+    /// </summary>
+    internal static DirectoryRelation ClassifyDirectoryRelation(
         string root,
         string candidate,
         PathCasingCache? casingCache = null)
     {
-        if (string.IsNullOrWhiteSpace(root))
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(candidate))
         {
-            return false;
+            return DirectoryRelation.Outside;
         }
 
         var compareFilesystemCasing = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
@@ -244,7 +257,7 @@ public static class PathValidator
             var candidatePath = Path.GetPathRoot(candidate) ?? string.Empty;
             if (!string.Equals(rootPath, candidatePath, StringComparison.OrdinalIgnoreCase))
             {
-                return false;
+                return DirectoryRelation.Outside;
             }
             candidate = rootPath + candidate[candidatePath.Length..];
 
@@ -254,12 +267,27 @@ public static class PathValidator
         var trimmedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var trimmedCandidate = candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-        // The root itself is not below the root, even when spelled with a trailing separator.
-        return !string.Equals(trimmedCandidate, trimmedRoot, comparison)
-            && trimmedCandidate.StartsWith(
-                trimmedRoot + Path.DirectorySeparatorChar,
-                comparison);
+        if (string.Equals(trimmedCandidate, trimmedRoot, comparison))
+        {
+            return DirectoryRelation.Same;
+        }
+
+        return trimmedCandidate.StartsWith(
+            trimmedRoot + Path.DirectorySeparatorChar,
+            comparison)
+            ? DirectoryRelation.Descendant
+            : DirectoryRelation.Outside;
     }
+
+    /// <summary>
+    /// Returns true when <paramref name="candidate"/> is below <paramref name="root"/>.
+    /// The root itself is not below the root, even when spelled with a trailing separator.
+    /// </summary>
+    internal static bool IsContainedInDirectory(
+        string root,
+        string candidate,
+        PathCasingCache? casingCache = null) =>
+        ClassifyDirectoryRelation(root, candidate, casingCache) == DirectoryRelation.Descendant;
 
     internal static string CanonicalizeExistingCase(string path, PathCasingCache? casingCache)
     {
@@ -430,7 +458,7 @@ public static class PathValidator
 
     // Keep the extended prefix through filesystem lookups. DOS normalization trims
     // trailing periods, so stripping it here can make distinct directories compare
-    // equal. IsContainedInDirectory removes it only after canonicalization finishes.
+    // equal. ClassifyDirectoryRelation removes it only after canonicalization finishes.
     private static string NormalizeWindowsFinalPath(string finalPath) => finalPath;
 
     private static string? FindActualEntry(string parent, string name, PathCasingCache? casingCache)
@@ -583,8 +611,8 @@ public static class PathValidator
         else if (OperatingSystem.IsMacOS())
         {
             // Case-insensitive APFS resolves both spellings to one directory; adopt the
-            // stored casing as IsContainedInDirectory does. Case-sensitive volumes keep
-            // their distinct spelling, so the comparison below stays ordinal.
+            // stored casing as ClassifyDirectoryRelation does. Case-sensitive volumes
+            // keep their distinct spelling, so the comparison below stays ordinal.
             comparisonPath = CanonicalizeExistingCase(comparisonPath, null);
             comparisonBase = CanonicalizeExistingCase(comparisonBase, null);
         }
