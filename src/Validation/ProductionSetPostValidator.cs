@@ -171,7 +171,7 @@ internal sealed class ProductionSetPostValidator
         public int CheckedImagesCount { get; set; }
 
         // --- Casing lookups reused for every reference in this validation run ---
-        public Dictionary<string, string> DirectoryCasingCache { get; } = new(StringComparer.Ordinal);
+        public PathValidator.PathCasingCache DirectoryCasingCache { get; } = new();
 
         // --- Uniqueness accumulators ---
         public HashSet<string> SeenDocIds { get; } = new(StringComparer.OrdinalIgnoreCase);

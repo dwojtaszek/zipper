@@ -1042,10 +1042,12 @@ public class PathValidatorTests
     public void IsPathSafe_DriveRelativeRoot_IsQualifiedBeforeContainmentCheck()
     {
         Skip.If(!OperatingSystem.IsWindows(), "Drive-relative roots only exist on Windows.");
+        var currentRoot = Path.GetPathRoot(Directory.GetCurrentDirectory())!;
+        Skip.If(currentRoot.Length < 2 || currentRoot[1] != ':',
+            "A drive-letter working directory is required for a drive-less rooted path.");
 
         var baseDir = Path.Combine(Directory.GetCurrentDirectory(), "zipper_drive_relative_" + Guid.NewGuid().ToString("N"));
-        var root = Path.GetPathRoot(baseDir)!;
-        var rootRelativePath = Path.DirectorySeparatorChar + baseDir[root.Length..];
+        var rootRelativePath = Path.DirectorySeparatorChar + baseDir[currentRoot.Length..];
 
         // "\dir\child" has no drive letter but names the same location as "C:\dir\child".
         Assert.True(PathValidator.IsPathSafe(rootRelativePath, baseDir));

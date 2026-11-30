@@ -115,6 +115,16 @@ public static class PathValidator
     }
 
     /// <summary>
+    /// Caches filesystem casing lookups and parent listings for one validation run, so a
+    /// parent is enumerated once even when many references name distinct children.
+    /// </summary>
+    internal sealed class PathCasingCache
+    {
+        internal Dictionary<string, string> ComponentPaths { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, string[]> ParentEntries { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// Returns true when <paramref name="candidate"/> is below <paramref name="root"/>.
     /// Existing components are compared by filesystem casing on platforms whose volumes
     /// can be case-sensitive or case-insensitive, so a sibling is not mistaken for an alias.
@@ -122,7 +132,7 @@ public static class PathValidator
     internal static bool IsContainedInDirectory(
         string root,
         string candidate,
-        IDictionary<string, string>? casingCache = null)
+        PathCasingCache? casingCache = null)
     {
         var compareFilesystemCasing = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         var comparison = compareFilesystemCasing
@@ -133,6 +143,18 @@ public static class PathValidator
         {
             root = CanonicalizeExistingCase(root, casingCache);
             candidate = CanonicalizeExistingCase(candidate, casingCache);
+
+            // UNC server and share names are case-insensitive and sit above the path
+            // root, so canonicalization cannot rewrite them. Compare the roots
+            // case-insensitively, then use the root spelling for the ordinal tail.
+            var rootPath = Path.GetPathRoot(root) ?? string.Empty;
+            var candidatePath = Path.GetPathRoot(candidate) ?? string.Empty;
+            if (!string.Equals(rootPath, candidatePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            candidate = rootPath + candidate[candidatePath.Length..];
+
             comparison = StringComparison.Ordinal;
         }
 
@@ -141,7 +163,7 @@ public static class PathValidator
         return candidate.StartsWith(rootWithSeparator, comparison);
     }
 
-    private static string CanonicalizeExistingCase(string path, IDictionary<string, string>? casingCache)
+    private static string CanonicalizeExistingCase(string path, PathCasingCache? casingCache)
     {
         var fullPath = Path.GetFullPath(path);
         if (OperatingSystem.IsWindows()
@@ -169,27 +191,31 @@ public static class PathValidator
             }
 
             var cacheKey = current + "\0" + component;
-            if (casingCache is not null && casingCache.TryGetValue(cacheKey, out var cached))
-            {
-                current = cached;
-                continue;
-            }
-
-            current = FindActualEntry(current, component) ?? candidate;
             if (casingCache is not null)
             {
-                casingCache[cacheKey] = current;
+                if (casingCache.ComponentPaths.TryGetValue(cacheKey, out var cached))
+                {
+                    current = cached;
+                    continue;
+                }
+            }
+
+            current = FindActualEntry(current, component, casingCache) ?? candidate;
+            if (casingCache is not null)
+            {
+                casingCache.ComponentPaths[cacheKey] = current;
             }
         }
 
         return current;
     }
 
-    private static string? FindActualEntry(string parent, string name)
+    private static string? FindActualEntry(string parent, string name, PathCasingCache? casingCache)
     {
         try
         {
-            foreach (var entry in Directory.EnumerateFileSystemEntries(parent, name, ExactLookup))
+            var entries = GetParentEntries(parent, casingCache);
+            foreach (var entry in entries)
             {
                 if (string.Equals(Path.GetFileName(entry), name, StringComparison.Ordinal))
                 {
@@ -198,8 +224,8 @@ public static class PathValidator
             }
 
             return OperatingSystem.IsMacOS()
-                ? FindMacOsUnicodeAlias(parent, name)
-                : FindCaseInsensitiveEntry(parent, name);
+                ? FindMacOsUnicodeAlias(entries, name)
+                : FindCaseInsensitiveEntry(entries, name);
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -210,9 +236,29 @@ public static class PathValidator
         }
     }
 
-    private static string? FindCaseInsensitiveEntry(string parent, string name)
+    // A search pattern is applied after the directory is read, so each parent is
+    // enumerated once per validation run and every name lookup reuses that listing.
+    private static string[] GetParentEntries(string parent, PathCasingCache? casingCache)
     {
-        foreach (var entry in Directory.EnumerateFileSystemEntries(parent, name, AliasLookup))
+        if (casingCache is not null)
+        {
+            if (casingCache.ParentEntries.TryGetValue(parent, out var cached))
+            {
+                return cached;
+            }
+        }
+
+        var entries = Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup).ToArray();
+        if (casingCache is not null)
+        {
+            casingCache.ParentEntries[parent] = entries;
+        }
+        return entries;
+    }
+
+    private static string? FindCaseInsensitiveEntry(string[] entries, string name)
+    {
+        foreach (var entry in entries)
         {
             if (NamesReferToSameEntry(Path.GetFileName(entry), name))
             {
@@ -222,14 +268,14 @@ public static class PathValidator
         return null;
     }
 
-    // APFS matches Unicode-normalized names during lookup but not through a .NET search
-    // pattern, so enumerate every entry and normalize here. Prefer the case-preserving
-    // Unicode match so case-distinct siblings on case-sensitive APFS stay distinct; keep
-    // a case-insensitive fallback.
-    private static string? FindMacOsUnicodeAlias(string parent, string name)
+    // APFS matches Unicode-normalized names during lookup but not through raw name
+    // comparison, so normalize here. Prefer the case-preserving Unicode match so
+    // case-distinct siblings on case-sensitive APFS stay distinct; keep a
+    // case-insensitive fallback.
+    private static string? FindMacOsUnicodeAlias(string[] entries, string name)
     {
         string? caseInsensitiveMatch = null;
-        foreach (var entry in Directory.EnumerateFileSystemEntries(parent, "*", AliasLookup))
+        foreach (var entry in entries)
         {
             var entryName = Path.GetFileName(entry);
             if (NamesDifferOnlyByNormalization(entryName, name))
@@ -319,17 +365,9 @@ public static class PathValidator
         }
     }
 
-    private static readonly EnumerationOptions ExactLookup = new()
+    private static readonly EnumerationOptions AllEntriesLookup = new()
     {
         MatchCasing = MatchCasing.CaseSensitive,
-        RecurseSubdirectories = false,
-        ReturnSpecialDirectories = false,
-        AttributesToSkip = (FileAttributes)0,
-    };
-
-    private static readonly EnumerationOptions AliasLookup = new()
-    {
-        MatchCasing = MatchCasing.CaseInsensitive,
         RecurseSubdirectories = false,
         ReturnSpecialDirectories = false,
         AttributesToSkip = (FileAttributes)0,
@@ -442,6 +480,8 @@ public static class PathValidator
         var candidate = Path.Combine(current, component);
         FileSystemInfo info = File.Exists(candidate) ? new FileInfo(candidate) : new DirectoryInfo(candidate);
         var linkTarget = info.LinkTarget;
+        // Null covers ordinary entries and readable non-link reparse points such as
+        // cloud placeholders; rejecting those would break valid production files.
         return linkTarget is null
             ? (candidate, true)
             : ResolveSymlinkTarget(current, linkTarget, ref budget);
