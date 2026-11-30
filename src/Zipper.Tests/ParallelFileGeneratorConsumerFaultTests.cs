@@ -98,6 +98,35 @@ public class ParallelFileGeneratorConsumerFaultTests
     }
 
     [Fact]
+    public async Task GenerateFilesAsync_ProducersCancelFirst_PropagatesCancellation()
+    {
+        var outputDirectory = Directory.CreateTempSubdirectory();
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            var generator = new ParallelFileGenerator(new CancelBeforeProductionSink(cancellation));
+            var request = new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputDirectory.FullName,
+                    FileCount = 1,
+                    FileType = "pdf",
+                    Concurrency = 1,
+                },
+            };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                generator.GenerateFilesAsync(request, cancellation.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Empty(outputDirectory.GetFileSystemInfos());
+        }
+        finally
+        {
+            outputDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task GenerateFilesAsync_CancellationAfterSinkFinalizes_PreservesArchiveAndLoadFile()
     {
         var outputDirectory = Directory.CreateTempSubdirectory();
@@ -246,6 +275,17 @@ public class ParallelFileGeneratorConsumerFaultTests
                 throw new OperationCanceledException();
             }
 
+            return loadFilePath;
+        }
+    }
+
+    private sealed class CancelBeforeProductionSink(CancellationTokenSource cancellation) : IArchiveSink
+    {
+        public async Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            // Cancel before the producers start and keep the consumer pending until they finish.
+            cancellation.Cancel();
+            await fileDataReader.Completion;
             return loadFilePath;
         }
     }
