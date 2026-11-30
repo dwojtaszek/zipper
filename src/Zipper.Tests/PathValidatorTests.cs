@@ -832,6 +832,62 @@ public class PathValidatorTests
     }
 
     [SkippableFact]
+    public void ResolvePathDetails_ParentSegmentThroughUnsearchableDirectory_IsNotUsable()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Unix directory search permission is the trigger.");
+        Skip.If(Environment.UserName == "root", "root bypasses directory search permission.");
+        string baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperUnsearchablePivot_" + Guid.NewGuid().ToString("N")));
+        string dataDir = Path.Combine(baseDir, "DATA");
+        string linkPath = Path.Combine(dataDir, "loadfile.dat");
+        string unsearchableDir = Path.Combine(baseDir, "no-search");
+        string alternate = Path.Combine(baseDir, "alternate.dat");
+
+        Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(unsearchableDir);
+        File.WriteAllText(alternate, "wrong DAT");
+        var originalMode = OperatingSystem.IsWindows()
+            ? default
+            : File.GetUnixFileMode(unsearchableDir);
+
+        try
+        {
+            try
+            {
+                File.CreateSymbolicLink(linkPath, "../no-search/../alternate.dat");
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(unsearchableDir, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+
+            Assert.True(Directory.Exists(unsearchableDir));
+
+            var details = PathValidator.ResolvePathDetails(linkPath);
+            Assert.False(details.IsUsable);
+            Assert.Null(PathValidator.ResolveRealPath(linkPath));
+        }
+        finally
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(unsearchableDir, originalMode);
+            }
+
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableFact]
     public void IsPathSafe_BranchingSymlinkExpansionBudget_ReturnsFalse()
     {
         string baseDir = TestPaths.Canonicalize(

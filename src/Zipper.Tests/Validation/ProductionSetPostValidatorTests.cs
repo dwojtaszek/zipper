@@ -807,6 +807,45 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             f.Code == "PathExistence" && f.Path == "DATA/loadfile.dat");
     }
 
+    [SkippableFact]
+    public void Validate_UnusableImageSymlink_ReportsPathExistence()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "unusable_image_symlink");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(prodDir, datRows, optRows, []);
+
+        var imagesDir = Path.Combine(prodDir, "IMAGES", "VOL001");
+        File.WriteAllText(Path.Combine(imagesDir, "not-a-directory"), "not a directory");
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(imagesDir, "DOC00000001.tif"), "not-a-directory/");
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException
+                                or PlatformNotSupportedException
+                                or System.ComponentModel.Win32Exception
+                                or IOException)
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("does not exist", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("NATIVE_PATH")]
     [InlineData("IMAGE_PATH")]
@@ -826,6 +865,35 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
         };
         this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("does not exist", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_DirectoryTerminatedImagePathWithPageOneChild_ReportsPathExistence()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "directory_terminated_page_one");
+        var request = this.CreateRequest(1);
+        const string directoryImagePath = "IMAGES\\VOL001\\DOC00000001.tif\\";
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", directoryImagePath),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(
+            prodDir,
+            datRows,
+            optRows,
+            ["IMAGES/VOL001/DOC00000001.tif/_001"]);
 
         var report = ProductionSetPostValidator.Validate(prodDir, request);
 

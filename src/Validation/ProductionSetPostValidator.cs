@@ -262,25 +262,18 @@ internal sealed class ProductionSetPostValidator
                 return false;
             }
 
-            var rootWithSeparator = resolvedRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                + Path.DirectorySeparatorChar;
-            var comparison = OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
-
-            if (!resolvedCandidate.StartsWith(rootWithSeparator, comparison))
+            if (!PathValidator.IsContainedInDirectory(resolvedRoot, resolvedCandidate))
             {
                 return false;
             }
 
             // Use the resolved path for existence checks so a later link retarget cannot
-            // redirect the open. An unusable projection stays on the original spelling.
-            // A directory-terminated reference is invalid for a file: keep a form the
-            // platform's file probe rejects instead of the normalized existing file.
-            fullPath = directoryTerminated
-                ? candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    + Path.DirectorySeparatorChar
-                : usable ? resolvedCandidate : candidate;
+            // redirect the open. Directory-terminated and unusable references keep a
+            // directory-shaped spelling that the platform's file probe rejects.
+            fullPath = usable && !directoryTerminated
+                ? resolvedCandidate
+                : candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
@@ -476,26 +469,36 @@ internal sealed class ProductionSetPostValidator
 
                 if (!File.Exists(fullImagePath))
                 {
-                    // The page-one convention follows the Load File's reference spelling,
-                    // not the resolved target of a link.
-                    var normalizedReference = imagePath.Replace('\\', '/');
-                    var referenceDir = Path.GetDirectoryName(normalizedReference) ?? string.Empty;
-                    var fileNameWithoutExt = Path.GetFileNameWithoutExtension(normalizedReference);
-                    var ext = Path.GetExtension(normalizedReference);
-                    var pageOneReference = Path.Combine(referenceDir, $"{fileNameWithoutExt}_001{ext}");
-
-                    if (!TryResolveProductionReference(state, pageOneReference, out var pageOnePath)
-                        || !File.Exists(pageOnePath))
-                    {
-                        state.Findings.Add(ValidationReportFinding.Error(
-                            "PathExistence",
-                            state.DatRelPath,
-                            $"Referenced image file '{imagePath}' does not exist.",
-                            lineNumber));
-                    }
+                    ReportMissingDatImage(state, imagePath, lineNumber);
                 }
             }
         }
+    }
+
+    private static void ReportMissingDatImage(ValidationState state, string imagePath, long lineNumber)
+    {
+        // The page-one convention follows the Load File's reference spelling,
+        // not the resolved target of a link.
+        var normalizedReference = imagePath.Replace('\\', '/');
+        if (!normalizedReference.EndsWith('/'))
+        {
+            var referenceDir = Path.GetDirectoryName(normalizedReference) ?? string.Empty;
+            var fileNameWithoutExt = Path.GetFileNameWithoutExtension(normalizedReference);
+            var ext = Path.GetExtension(normalizedReference);
+            var pageOneReference = Path.Combine(referenceDir, $"{fileNameWithoutExt}_001{ext}");
+
+            if (TryResolveProductionReference(state, pageOneReference, out var pageOnePath)
+                && File.Exists(pageOnePath))
+            {
+                return;
+            }
+        }
+
+        state.Findings.Add(ValidationReportFinding.Error(
+            "PathExistence",
+            state.DatRelPath,
+            $"Referenced image file '{imagePath}' does not exist.",
+            lineNumber));
     }
 
     private static void ValidateDatRedactedPath(ValidationState state, int redactedIdx, List<string> fields, long lineNumber, string kindLabel)

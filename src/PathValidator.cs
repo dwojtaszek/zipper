@@ -111,6 +111,80 @@ public static class PathValidator
     }
 
     /// <summary>
+    /// Returns true when <paramref name="candidate"/> is below <paramref name="root"/>.
+    /// Existing Windows components are compared by their filesystem casing so a
+    /// case-sensitive sibling is not mistaken for a case-insensitive alias.
+    /// </summary>
+    internal static bool IsContainedInDirectory(string root, string candidate)
+    {
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        if (OperatingSystem.IsWindows())
+        {
+            root = CanonicalizeExistingCase(root);
+            candidate = CanonicalizeExistingCase(candidate);
+            comparison = StringComparison.Ordinal;
+        }
+
+        var rootWithSeparator = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        return candidate.StartsWith(rootWithSeparator, comparison);
+    }
+
+    private static string CanonicalizeExistingCase(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(fullPath) ?? string.Empty;
+        var current = root;
+        var components = fullPath[root.Length..].Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var component in components)
+        {
+            var candidate = Path.Combine(current, component);
+            current = Directory.Exists(candidate)
+                ? FindActualEntry(current, component) ?? candidate
+                : candidate;
+        }
+
+        return current;
+    }
+
+    private static string? FindActualEntry(string parent, string name)
+    {
+        try
+        {
+            string? caseInsensitiveMatch = null;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(parent))
+            {
+                var entryName = Path.GetFileName(entry);
+                if (string.Equals(entryName, name, StringComparison.Ordinal))
+                {
+                    return entry;
+                }
+
+                if (caseInsensitiveMatch is null
+                    && string.Equals(entryName, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    caseInsensitiveMatch = entry;
+                }
+            }
+
+            return caseInsensitiveMatch;
+        }
+        catch (Exception ex) when (ex is IOException
+                                or UnauthorizedAccessException
+                                or ArgumentException
+                                or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Resolves a path in filesystem order. IsUsable is false when a parent segment
     /// crosses a component that is not a traversable directory.
     /// </summary>
@@ -172,12 +246,44 @@ public static class PathValidator
             usable &= componentUsable;
         }
 
-        if (requiresDirectory && !Directory.Exists(current))
+        if (requiresDirectory && !CanTraverseDirectory(current))
         {
             usable = false;
         }
 
         return (current, usable);
+    }
+
+    // Directory.Exists only proves a directory node exists. Probing a child also
+    // requires search permission, which a file open needs before a parent segment.
+    private static bool CanTraverseDirectory(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        try
+        {
+            File.GetAttributes(Path.Combine(directory, ".zipper-traversal-probe"));
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     private static (string Path, bool IsUsable) ResolveComponent(
@@ -187,17 +293,17 @@ public static class PathValidator
     {
         if (component == ".")
         {
-            // A dot segment requires the preceding component to be a directory.
-            return (current, Directory.Exists(current));
+            // A dot segment requires the preceding component to be searchable.
+            return (current, CanTraverseDirectory(current));
         }
 
         // Parent segments must apply to the already-resolved path. Resolving them
         // lexically first would treat a symlink's target as its parent directory.
         if (component == "..")
         {
-            // Keep projecting for containment, but an untraversable component means
+            // Keep projecting for containment, but an unsearchable component means
             // the original reference cannot reach whatever the projection names.
-            return (Path.GetDirectoryName(current) ?? current, Directory.Exists(current));
+            return (Path.GetDirectoryName(current) ?? current, CanTraverseDirectory(current));
         }
 
         var candidate = Path.Combine(current, component);

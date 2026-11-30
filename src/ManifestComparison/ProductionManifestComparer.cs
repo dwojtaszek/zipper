@@ -236,13 +236,7 @@ public static class ProductionManifestComparer
             throw new InvalidOperationException($"DAT load file path '{datRelPath}' cannot be resolved from '{manifestDir}'.");
         }
 
-        var manifestDirWithSeparator = resolvedManifestDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        if (!resolvedDatPath.StartsWith(manifestDirWithSeparator, comparison))
+        if (!PathValidator.IsContainedInDirectory(resolvedManifestDir, resolvedDatPath))
         {
             throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
         }
