@@ -296,11 +296,23 @@ public static class PathValidator
                 ?? candidate;
             if (casingCache is not null)
             {
-                casingCache.ComponentPaths[cacheKey] = current;
+                CacheCasingEntry(casingCache.ComponentPaths, cacheKey, current);
             }
         }
 
         return current;
+    }
+
+    // Casing lookups are per-path, so a large Production Set with many distinct
+    // directories would grow these dictionaries without limit. Cleared wholesale
+    // when full; a cleared hint is recomputed on the next lookup.
+    internal static void CacheCasingEntry<T>(Dictionary<string, T> entries, string key, T value)
+    {
+        if (entries.Count >= MaxCachedCasingEntries)
+        {
+            entries.Clear();
+        }
+        entries[key] = value;
     }
 
     // A parent can be searchable but not listable, so the alias index cannot see the
@@ -384,7 +396,7 @@ public static class PathValidator
             var finalPath = NormalizeWindowsFinalPath(new string(buffer, 0, (int)length));
             if (casingCache is not null && Directory.Exists(path))
             {
-                casingCache.FinalPaths[path] = finalPath;
+                CacheCasingEntry(casingCache.FinalPaths, path, finalPath);
             }
 
             return finalPath;
@@ -423,7 +435,7 @@ public static class PathValidator
 
         if (casingCache is not null)
         {
-            casingCache.EntryNames[cacheKey] = found;
+            CacheCasingEntry(casingCache.EntryNames, cacheKey, found);
         }
         return found;
     }
@@ -619,6 +631,7 @@ public static class PathValidator
     // ability to reuse it for its many distinct references.
     internal const int MaxCachedParentEntries = 8192;
     internal const int MaxCachedDirectoryPrefixes = 8192;
+    internal const int MaxCachedCasingEntries = 8192;
 
     private static readonly EnumerationOptions AllEntriesLookup = new()
     {
@@ -744,7 +757,7 @@ public static class PathValidator
             return false;
         }
 
-        if (!IsStillStableDirectory(parent))
+        if (!HasStableAncestorChain(parent))
         {
             casingCache.StableParentDirectories.Remove(parent);
             return false;
@@ -779,7 +792,7 @@ public static class PathValidator
             return false;
         }
 
-        if (!IsStillStableDirectory(cacheKey))
+        if (!HasStableAncestorChain(cacheKey))
         {
             casingCache.DirectoryPrefixes.Remove(cacheKey);
             return false;
@@ -864,6 +877,29 @@ public static class PathValidator
         {
             entries.Remove(oldest);
         }
+    }
+
+    // A cached prefix is reusable only while every ancestor still resolves to a
+    // plain directory. Checking the final directory alone misses an ancestor that
+    // was replaced by a link: the final entry can still be a directory while the
+    // cached spelling now points outside the tree it was cached from.
+    private static bool HasStableAncestorChain(string path)
+    {
+        for (var current = path; !string.IsNullOrEmpty(current);)
+        {
+            if (!IsStillStableDirectory(current))
+            {
+                return false;
+            }
+
+            var parent = Path.GetDirectoryName(current);
+            if (parent is null || parent.Length >= current.Length)
+            {
+                return true;
+            }
+            current = parent;
+        }
+        return true;
     }
 
     private static bool IsStillStableDirectory(string path)

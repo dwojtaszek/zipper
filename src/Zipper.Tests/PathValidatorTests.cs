@@ -1166,6 +1166,70 @@ public class PathValidatorTests
     }
 
     [SkippableFact]
+    public void ResolvePathDetails_WithCache_ReResolvesReplacedAncestor()
+    {
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperAncestorCache_" + Guid.NewGuid().ToString("N")));
+        var outsideDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperAncestorOutside_" + Guid.NewGuid().ToString("N")));
+        var originalParent = Path.Combine(baseDir, "IMAGES");
+        var movedParent = Path.Combine(baseDir, "IMAGES_moved");
+        const string fileName = "loadfile.dat";
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(originalParent, "VOL001"));
+            Directory.CreateDirectory(Path.Combine(outsideDir, "VOL001"));
+            File.WriteAllText(Path.Combine(originalParent, "VOL001", fileName), "inside");
+            File.WriteAllText(Path.Combine(outsideDir, "VOL001", fileName), "outside");
+            var path = Path.Combine(originalParent, "VOL001", fileName);
+            var cache = new PathValidator.PathCasingCache();
+
+            var first = PathValidator.ResolvePathDetails(path, cache);
+            Assert.Equal("inside", File.ReadAllText(first.Path));
+
+            Directory.Move(originalParent, movedParent);
+            try
+            {
+                Directory.CreateSymbolicLink(originalParent, outsideDir);
+            }
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            }
+
+            var second = PathValidator.ResolvePathDetails(path, cache);
+
+            Assert.Equal(Path.Combine(outsideDir, "VOL001", fileName), second.Path);
+            Assert.Equal("outside", File.ReadAllText(second.Path));
+            Assert.False(PathValidator.IsContainedInDirectory(baseDir, second.Path));
+        }
+        finally
+        {
+            if (Directory.Exists(originalParent)) Directory.Delete(originalParent);
+            if (Directory.Exists(movedParent)) Directory.Delete(movedParent, true);
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+            if (Directory.Exists(outsideDir)) Directory.Delete(outsideDir, true);
+        }
+    }
+
+    [Fact]
+    public void PathCasingCache_CasingEntries_AreBounded()
+    {
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        for (var i = 0; i <= PathValidator.MaxCachedCasingEntries; i++)
+        {
+            PathValidator.CacheCasingEntry(entries, "key" + i, "value" + i);
+        }
+
+        Assert.True(entries.Count <= PathValidator.MaxCachedCasingEntries);
+        Assert.Equal(
+            "value" + PathValidator.MaxCachedCasingEntries,
+            entries["key" + PathValidator.MaxCachedCasingEntries]);
+    }
+
+    [SkippableFact]
     public void ResolvePathDetails_JunctionTarget_ResolvesToItsContainment()
     {
         Skip.If(!OperatingSystem.IsWindows(), "Windows junctions store volume GUID targets.");
