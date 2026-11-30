@@ -90,9 +90,9 @@ public class ProductionSetValidationTests : IDisposable
             IsChaosMode = true,
         });
 
-        Assert.DoesNotContain(result.Findings, finding => finding.Category == "PathExistence"
-            && finding.Severity == ValidationSeverity.Error
-            && finding.FilePath == "DATA/loadfile.opt");
+        // RunAfterGeneration throws on any error finding, so the audited divergence must
+        // leave the whole result error-free, not just this category.
+        Assert.DoesNotContain(result.Findings, finding => finding.Severity == ValidationSeverity.Error);
     }
 
     [Theory]

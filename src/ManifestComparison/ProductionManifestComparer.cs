@@ -45,17 +45,26 @@ public static class ProductionManifestComparer
             throw new ArgumentException("At least two Production Manifest paths must be provided for comparison.", nameof(manifestPaths));
         }
 
-        // Normalize paths and load manifests
-        var loadedManifests = new List<(string ResolvedPath, LoadedManifest Manifest)>();
-        foreach (var path in paths)
-        {
-            // Resolve each input once, before the first filesystem probe: the DAT lookup
-            // and the report must keep referring to the directory this read came from,
-            // even if the process working directory changes during the awaits.
-            var resolvedPath = Path.GetFullPath(Directory.Exists(path)
-                ? Path.Combine(path, "_manifest.json")
-                : path);
+        // Qualify every input before the first await. Capturing one base directory keeps
+        // later relative entries pointing at the directory the caller named, even if the
+        // process working directory changes while a manifest is being read.
+        var baseDirectory = Directory.GetCurrentDirectory();
+        var resolvedPaths = paths
+            .Select(path =>
+            {
+                var qualified = Path.IsPathFullyQualified(path)
+                    ? path
+                    : Path.Combine(baseDirectory, path);
+                return Path.GetFullPath(Directory.Exists(qualified)
+                    ? Path.Combine(qualified, "_manifest.json")
+                    : qualified);
+            })
+            .ToList();
 
+        // Load manifests
+        var loadedManifests = new List<(string ResolvedPath, LoadedManifest Manifest)>();
+        foreach (var resolvedPath in resolvedPaths)
+        {
             if (!File.Exists(resolvedPath))
             {
                 throw new FileNotFoundException($"Production Manifest file not found: {resolvedPath}", resolvedPath);

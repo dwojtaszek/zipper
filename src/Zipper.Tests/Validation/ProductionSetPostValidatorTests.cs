@@ -748,9 +748,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         {
             File.CreateSymbolicLink(linkPath, outsideFile);
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException
-                                or PlatformNotSupportedException
-                                or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
         {
             Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             return;
@@ -789,9 +787,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         {
             File.CreateSymbolicLink(linkPath, "DOC00000099.tif");
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException
-                                or PlatformNotSupportedException
-                                or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
         {
             Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             return;
@@ -839,9 +835,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         {
             File.CreateSymbolicLink(Path.Combine(imagesDir, "DOC00000001.tif"), "not-a-directory/");
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException
-                                or PlatformNotSupportedException
-                                or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
         {
             Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             return;
@@ -877,9 +871,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             File.CreateSymbolicLink(Path.Combine(imagesDir, "DOC00000001.tif"), "cycle-partner");
             File.CreateSymbolicLink(Path.Combine(imagesDir, "cycle-partner"), "DOC00000001.tif");
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException
-                                or PlatformNotSupportedException
-                                or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
         {
             Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             return;

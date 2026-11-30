@@ -115,7 +115,10 @@ public static class PathValidator
     /// Existing components are compared by filesystem casing on platforms whose volumes
     /// can be case-sensitive or case-insensitive, so a sibling is not mistaken for an alias.
     /// </summary>
-    internal static bool IsContainedInDirectory(string root, string candidate)
+    internal static bool IsContainedInDirectory(
+        string root,
+        string candidate,
+        IDictionary<string, string>? casingCache = null)
     {
         var compareFilesystemCasing = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         var comparison = compareFilesystemCasing
@@ -124,8 +127,8 @@ public static class PathValidator
 
         if (compareFilesystemCasing)
         {
-            root = CanonicalizeExistingCase(root);
-            candidate = CanonicalizeExistingCase(candidate);
+            root = CanonicalizeExistingCase(root, casingCache);
+            candidate = CanonicalizeExistingCase(candidate, casingCache);
             comparison = StringComparison.Ordinal;
         }
 
@@ -134,9 +137,18 @@ public static class PathValidator
         return candidate.StartsWith(rootWithSeparator, comparison);
     }
 
-    private static string CanonicalizeExistingCase(string path)
+    private static string CanonicalizeExistingCase(string path, IDictionary<string, string>? casingCache)
     {
         var fullPath = Path.GetFullPath(path);
+        if (OperatingSystem.IsWindows()
+            && fullPath.Length >= 2
+            && char.IsAsciiLetter(fullPath[0])
+            && fullPath[1] == ':')
+        {
+            // Windows may preserve either drive-letter casing for the same volume.
+            fullPath = char.ToUpperInvariant(fullPath[0]) + fullPath[1..];
+        }
+
         var root = Path.GetPathRoot(fullPath) ?? string.Empty;
         var current = root;
         var components = fullPath[root.Length..].Split(
@@ -146,9 +158,24 @@ public static class PathValidator
         foreach (var component in components)
         {
             var candidate = Path.Combine(current, component);
-            current = Directory.Exists(candidate)
-                ? FindActualEntry(current, component) ?? candidate
-                : candidate;
+            if (!Directory.Exists(candidate))
+            {
+                current = candidate;
+                continue;
+            }
+
+            var cacheKey = current + "\0" + component;
+            if (casingCache is not null && casingCache.TryGetValue(cacheKey, out var cached))
+            {
+                current = cached;
+                continue;
+            }
+
+            current = FindActualEntry(current, component) ?? candidate;
+            if (casingCache is not null)
+            {
+                casingCache[cacheKey] = current;
+            }
         }
 
         return current;
@@ -215,9 +242,11 @@ public static class PathValidator
         return details.IsUsable ? details.Path : null;
     }
 
-    // Linux allows 40 symlink traversals per pathname. Matching that bound keeps
-    // readable chains usable and marks chains the kernel rejects as unusable.
-    private const int MaxLinkExpansions = 40;
+    // Platform pathname limits: Linux allows 40 symlink traversals, Windows 63, and
+    // macOS 32. Matching each keeps readable chains usable and marks chains the
+    // platform itself rejects as unusable.
+    private static int MaxLinkExpansions =>
+        OperatingSystem.IsWindows() ? 63 : OperatingSystem.IsMacOS() ? 32 : 40;
 
     private static readonly EnumerationOptions ExactLookup = new()
     {

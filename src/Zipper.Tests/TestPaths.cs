@@ -8,6 +8,19 @@ internal static class TestPaths
     private const int MaxSymbolicLinkHops = 32;
 
     /// <summary>
+    /// True when a symlink fixture could not be created because the host does not provide
+    /// symlink support: missing platform support, missing privilege, or the Windows
+    /// ERROR_PRIVILEGE_NOT_HELD (0x80070522) that .NET surfaces as an
+    /// <see cref="IOException"/>. Other I/O failures are not a capability problem and are
+    /// left to fail the test.
+    /// </summary>
+    public static bool IsSymlinkCreationUnsupported(Exception ex) =>
+        ex is UnauthorizedAccessException
+            or PlatformNotSupportedException
+            or System.ComponentModel.Win32Exception
+        || ex is IOException { HResult: unchecked((int)0x80070522) };
+
+    /// <summary>
     /// Returns the symbolic-link-free absolute form of <paramref name="path"/> (the equivalent of
     /// POSIX realpath). Temp directory roots are canonicalized at creation so a raw expected path
     /// and a resolved actual path describe the same directory even when the system temporary

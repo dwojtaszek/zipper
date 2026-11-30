@@ -519,8 +519,8 @@ public class PathValidatorTests
     [Fact]
     public void ResolveSecurePath_CircularSymlinkDepthGuard_ReturnsNull()
     {
-        // Revisiting a 34-link cycle exhausts MaxLinkExpansions (40) in ResolveSymlinkTarget.
-        // ResolveSecurePath catches that IOException and returns null.
+        // Revisiting a 34-link cycle exhausts the platform link-expansion budget in
+        // ResolveSymlinkTarget. ResolveSecurePath catches that IOException and returns null.
         string baseDir = Path.Combine(Path.GetTempPath(), "ZipperCycleTest_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(baseDir);
 
@@ -542,9 +542,7 @@ public class PathValidatorTests
                 {
                     Directory.CreateSymbolicLink(linkPaths[i], linkPaths[(i + 1) % chainLength]);
                 }
-                catch (Exception ex) when (ex is UnauthorizedAccessException
-                                        or PlatformNotSupportedException
-                                        or System.ComponentModel.Win32Exception)
+                catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
                 {
                     // Symlink traversal safety cannot be exercised without symlink support; fail loudly
                     // rather than self-skipping so this guard cannot silently disappear.
@@ -591,9 +589,7 @@ public class PathValidatorTests
             {
                 Directory.CreateSymbolicLink(linkPath, outsideTarget);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -625,9 +621,7 @@ public class PathValidatorTests
             {
                 Directory.CreateSymbolicLink(linkPath, insideTarget);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -673,9 +667,7 @@ public class PathValidatorTests
                 Directory.CreateSymbolicLink(pivotPath, subDir);
                 File.CreateSymbolicLink(datPath, "../pivot/../secret.dat");
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -717,9 +709,7 @@ public class PathValidatorTests
             {
                 Directory.CreateSymbolicLink(pivotPath, subDir);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -764,9 +754,7 @@ public class PathValidatorTests
             {
                 File.CreateSymbolicLink(linkPath, "../not-a-directory/../alternate.dat");
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -804,9 +792,7 @@ public class PathValidatorTests
             {
                 File.CreateSymbolicLink(linkPath, linkTarget);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -853,9 +839,7 @@ public class PathValidatorTests
             {
                 File.CreateSymbolicLink(linkPath, "../no-search/../alternate.dat");
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -910,9 +894,7 @@ public class PathValidatorTests
                         $"L{i - 1}/L{i - 1}");
                 }
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -951,9 +933,7 @@ public class PathValidatorTests
                 {
                     Directory.CreateSymbolicLink(linkPaths[i], linkPaths[(i + 1) % chainLength]);
                 }
-                catch (Exception ex) when (ex is UnauthorizedAccessException
-                                        or PlatformNotSupportedException
-                                        or System.ComponentModel.Win32Exception)
+                catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
                 {
                     // Symlink traversal safety cannot be exercised without symlink support; fail loudly
                     // rather than self-skipping so this guard cannot silently disappear.
@@ -1007,9 +987,7 @@ public class PathValidatorTests
                         i == chainLength - 1 ? "final.dat" : $"L{i + 1}");
                 }
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -1069,9 +1047,7 @@ public class PathValidatorTests
             {
                 Directory.CreateSymbolicLink(linkPath, deepDir);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException
-                                    or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;

@@ -321,9 +321,7 @@ public class ProductionManifestComparerTests
             {
                 Directory.CreateSymbolicLink(loopPath, loopPath);
             }
-            catch (Exception linkEx) when (linkEx is UnauthorizedAccessException
-                                        or PlatformNotSupportedException
-                                        or System.ComponentModel.Win32Exception)
+            catch (Exception linkEx) when (TestPaths.IsSymlinkCreationUnsupported(linkEx))
             {
                 Skip.If(true, $"Symlink creation is not supported: {linkEx.Message}");
                 return;
@@ -367,9 +365,7 @@ public class ProductionManifestComparerTests
             {
                 Directory.CreateSymbolicLink(linkPath, siblingDir);
             }
-            catch (Exception linkEx) when (linkEx is UnauthorizedAccessException
-                                        or PlatformNotSupportedException
-                                        or System.ComponentModel.Win32Exception)
+            catch (Exception linkEx) when (TestPaths.IsSymlinkCreationUnsupported(linkEx))
             {
                 Skip.If(true, $"Symlink creation is not supported: {linkEx.Message}");
                 return;
