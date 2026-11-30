@@ -1,4 +1,6 @@
 
+using System.Runtime.InteropServices;
+
 namespace Zipper;
 
 /// <summary>
@@ -215,7 +217,9 @@ public static class PathValidator
                 }
             }
 
-            current = FindActualEntry(current, component, casingCache) ?? candidate;
+            current = FindActualEntry(current, component, casingCache)
+                ?? TryResolveMacOsCanonicalPath(candidate)
+                ?? candidate;
             if (casingCache is not null)
             {
                 casingCache.ComponentPaths[cacheKey] = current;
@@ -223,6 +227,32 @@ public static class PathValidator
         }
 
         return current;
+    }
+
+    // A parent can be searchable but not listable, so the alias index cannot see the
+    // stored spelling. Darwin's realpath reads the real name without a directory listing.
+    private static string? TryResolveMacOsCanonicalPath(string path)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return null;
+        }
+
+        var buffer = Marshal.AllocHGlobal(4096);
+        try
+        {
+            return MacOsRealPath(path, buffer) == IntPtr.Zero
+                ? null
+                : Marshal.PtrToStringUTF8(buffer);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
     }
 
     private static string? FindActualEntry(string parent, string name, PathCasingCache? casingCache)
@@ -532,13 +562,45 @@ public static class PathValidator
             throw new System.IO.IOException("Too many symbolic link expansions.");
         }
 
-        var targetPath = Path.IsPathRooted(linkTarget)
-            ? linkTarget
-            : Path.Combine(current, linkTarget);
+        var targetPath = QualifyLinkTarget(current, linkTarget);
         if (OperatingSystem.IsWindows())
         {
             targetPath = Path.GetFullPath(targetPath);
         }
         return ResolvePathInFilesystemOrder(targetPath, ref budget);
     }
+
+    internal static string QualifyLinkTarget(string current, string linkTarget)
+    {
+        // Mount-point targets lose the NT prefix in FileSystemInfo.LinkTarget, leaving
+        // "Volume{GUID}\...". Prefixing the device namespace keeps that target absolute
+        // instead of resolving it against the mount point's parent.
+        if (IsWindowsVolumeGuidTarget(linkTarget))
+        {
+            return @"\\?\" + linkTarget;
+        }
+
+        return Path.IsPathRooted(linkTarget)
+            ? linkTarget
+            : Path.Combine(current, linkTarget);
+    }
+
+    private static bool IsWindowsVolumeGuidTarget(string target)
+    {
+        if (!OperatingSystem.IsWindows()
+            || !target.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var close = target.IndexOf('}', StringComparison.Ordinal);
+        return close > 7
+            && (close + 1 == target.Length || IsDirectorySeparator(target[close + 1]));
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("libSystem.dylib", EntryPoint = "realpath", SetLastError = true)]
+    private static extern IntPtr MacOsRealPath(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        IntPtr resolvedPath);
 }

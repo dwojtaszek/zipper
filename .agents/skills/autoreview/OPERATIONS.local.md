@@ -680,3 +680,11 @@
 - **telemetry**: host=opencode mode=branch specialists=1 bundle=full-branch
 - **lessons**: finish the interrupted repair by validating and committing the staged guard change before re-reviewing the full branch
 - **suppressions**: none
+
+### 2026-11-30 opencode:branch:issue-1513-fourth-review-closeout
+
+- **findings**: 2 CodeRabbit — Windows mount-point volume GUID targets treated as relative; APFS case aliases rejected when a parent is searchable but not listable
+- **outcome**: accepted both; volume targets now get the device prefix, and macOS canonicalization falls back to Darwin `realpath` when the parent listing cannot settle stored spelling; added platform-gated tests for both cases
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=uncommitted + full-branch
+- **lessons**: native `realpath` reads the real component name without a parent listing; NT-prefix stripping leaves volume GUID mount targets looking relative
+- **suppressions**: none

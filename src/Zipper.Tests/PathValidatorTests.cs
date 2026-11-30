@@ -832,6 +832,26 @@ public class PathValidatorTests
         }
     }
 
+    [Fact]
+    public void QualifyLinkTarget_RelativeTarget_IsCombinedWithCurrentDirectory()
+    {
+        var current = Path.Combine(Path.GetTempPath(), "zipper-link-current");
+        Assert.Equal(
+            Path.Combine(current, "child"),
+            PathValidator.QualifyLinkTarget(current, "child"));
+    }
+
+    [SkippableFact]
+    public void QualifyLinkTarget_VolumeGuidMountTarget_IsVolumeRooted()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Windows mount-point targets use volume GUIDs.");
+
+        const string target = @"Volume{00000000-0000-0000-0000-000000000000}\Folder";
+        Assert.Equal(
+            @"\\?\" + target,
+            PathValidator.QualifyLinkTarget(@"C:\production\mount", target));
+    }
+
     [SkippableFact]
     public void ResolvePathDetails_ParentSegmentThroughUnsearchableDirectory_IsNotUsable()
     {
@@ -1213,6 +1233,53 @@ public class PathValidatorTests
         finally
         {
             Directory.Delete(root, true);
+        }
+    }
+
+    [SkippableFact]
+    public void IsContainedInDirectory_WithCaseAliasAndUnlistableParent_ReturnsTrue()
+    {
+        Skip.If(!OperatingSystem.IsMacOS(), "Only case-insensitive APFS resolves both spellings.");
+
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperCaseAlias_" + Guid.NewGuid().ToString("N")));
+        var storedPath = Path.Combine(baseDir, "Production");
+        var aliasPath = Path.Combine(baseDir, "production");
+        Directory.CreateDirectory(storedPath);
+
+        var originalMode = default(UnixFileMode);
+        var modeCaptured = false;
+
+        try
+        {
+            if (!Directory.Exists(aliasPath))
+            {
+                Skip.If(true, "The fixture volume is case-sensitive.");
+                return;
+            }
+
+            if (!OperatingSystem.IsWindows())
+            {
+                originalMode = File.GetUnixFileMode(baseDir);
+                modeCaptured = true;
+                File.SetUnixFileMode(baseDir, UnixFileMode.UserExecute);
+            }
+
+            Assert.True(PathValidator.IsContainedInDirectory(
+                storedPath,
+                Path.Combine(aliasPath, "loadfile.dat")));
+        }
+        finally
+        {
+            if (!OperatingSystem.IsWindows() && modeCaptured)
+            {
+                File.SetUnixFileMode(baseDir, originalMode);
+            }
+
+            if (Directory.Exists(baseDir))
+            {
+                Directory.Delete(baseDir, true);
+            }
         }
     }
 }
