@@ -365,14 +365,7 @@ internal sealed class ProductionSetPostValidator
                 // A reference that resolves to the Production Set root names the
                 // containing directory, not a file. Report it as resolved so callers
                 // use their not-a-file diagnostic instead of claiming an escape.
-                // Canonicalize both sides the way the containment check does: on a
-                // case-sensitive volume a case-different sibling must stay distinct.
-                if (string.Equals(
-                        PathValidator.CanonicalizeExistingCase(resolvedCandidate, state.DirectoryCasingCache)
-                            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                        PathValidator.CanonicalizeExistingCase(state.ResolvedProductionRoot, state.DirectoryCasingCache)
-                            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                        StringComparison.Ordinal))
+                if (IsSameDirectory(resolvedCandidate, state.ResolvedProductionRoot, state))
                 {
                     fullPath = resolvedCandidate;
                     isTraversable = usable;
@@ -403,6 +396,23 @@ internal sealed class ProductionSetPostValidator
         {
             return ReferenceResolution.Unresolved;
         }
+    }
+
+    // On Linux the resolver already returns the filesystem spelling, so an ordinal
+    // compare avoids re-enumerating a large parent for each distinct reference.
+    // Windows and macOS adopt the stored casing so a case-different sibling stays distinct.
+    private static bool IsSameDirectory(string left, string right, ValidationState state)
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        {
+            left = PathValidator.CanonicalizeExistingCase(left, state.DirectoryCasingCache);
+            right = PathValidator.CanonicalizeExistingCase(right, state.DirectoryCasingCache);
+        }
+
+        return string.Equals(
+            left.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            right.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            StringComparison.Ordinal);
     }
 
     private static void ValidateDatLoadFile(ValidationState state)
