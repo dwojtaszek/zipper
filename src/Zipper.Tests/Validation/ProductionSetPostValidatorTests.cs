@@ -115,6 +115,50 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             report.CheckedLoadFileRowCounts);
     }
 
+    [SkippableFact]
+    public void Validate_UntraversableProductionRootLink_FailsAsProductionPath()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Unix resolves the parent segment after the untraversable component.");
+        var realDir = Path.Combine(this.testOutputPath, "real_set");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "PAGECOUNT"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif", "1"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(realDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var regularFile = Path.Combine(this.testOutputPath, "not-a-directory");
+        File.WriteAllText(regularFile, "not a directory");
+        var rootLink = Path.Combine(this.testOutputPath, "root_link");
+        try
+        {
+            Directory.CreateSymbolicLink(rootLink, Path.Combine("not-a-directory", "..", "real_set"));
+        }
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        // The link projects to the real set, but the reference crosses a regular
+        // file. It must fail as a root error, not as missing DAT and OPT artifacts.
+        var linkedReport = ProductionSetPostValidator.Validate(rootLink, request);
+        Assert.Equal("failed", linkedReport.Status);
+        Assert.Equal(1, linkedReport.ErrorCount);
+        Assert.Contains(linkedReport.Findings, finding => finding.Code == "ProductionPath");
+        Assert.Equal(0, linkedReport.CheckedFileCounts["dat"]);
+        Assert.Equal(0, linkedReport.CheckedFileCounts["opt"]);
+
+        // The same directory addressed directly still validates its artifacts.
+        var directReport = ProductionSetPostValidator.Validate(realDir, request);
+        Assert.Equal("passed", directReport.Status);
+    }
+
     [Theory]
     [InlineData("Y")]
     [InlineData("1")]

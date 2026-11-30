@@ -919,6 +919,15 @@ public class PathValidatorTests
             Assert.False(details.IsUsable);
             Assert.Null(PathValidator.ResolveRealPath(linkPath));
             Assert.ThrowsAny<System.IO.IOException>(() => File.ReadAllText(linkPath));
+
+            // The projection names an existing file, but the reference cannot reach it.
+            var unreachable = PathValidator.ResolvePathDetailsWithExistence(linkPath);
+            Assert.False(unreachable.IsUsable);
+            Assert.False(unreachable.FileExists);
+
+            var direct = PathValidator.ResolvePathDetailsWithExistence(alternate);
+            Assert.True(direct.IsUsable);
+            Assert.True(direct.FileExists);
         }
         finally
         {

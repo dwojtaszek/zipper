@@ -798,10 +798,11 @@ public static class PathValidator
             // A directory-terminated spelling of a regular file is not a usable
             // directory and does not name an existing file either.
             usable = false;
-            exists = false;
         }
 
-        return (current, usable, exists);
+        // An untraversable reference cannot reach the file its projection names,
+        // so existence never survives unusability.
+        return (current, usable, usable && exists);
     }
 
     private static bool TryResolveStableParent(
@@ -836,9 +837,10 @@ public static class PathValidator
 
         var (resolvedFinal, finalUsable, finalExists, _) = ResolveComponent(
             cachedParent.Path, finalComponent, ref budget, casingCache);
+        var usable = cachedParent.IsUsable && finalUsable;
         result = resolvedFinal.Length == 0
             ? (string.Empty, false, false)
-            : (resolvedFinal, cachedParent.IsUsable && finalUsable, finalExists);
+            : (resolvedFinal, usable, usable && finalExists);
         return true;
     }
 

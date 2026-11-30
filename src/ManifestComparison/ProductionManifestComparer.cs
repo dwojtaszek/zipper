@@ -49,14 +49,8 @@ public static class ProductionManifestComparer
         // inputs and the report destination share one anchor for staging, publication,
         // and cleanup. Absolute inputs need no lookup, which would fail if the
         // process's working directory has been deleted.
-        var requiresWorkingDirectory = !Path.IsPathFullyQualified(outputPath)
-            || paths.Any(p => !Path.IsPathFullyQualified(p));
-        var baseDirectory = requiresWorkingDirectory
-            ? Directory.GetCurrentDirectory()
-            : string.Empty;
-        outputPath = Path.IsPathFullyQualified(outputPath)
-            ? Path.GetFullPath(outputPath)
-            : QualifyManifestPath(outputPath, baseDirectory);
+        var (baseDirectory, anchoredOutputPath) = AnchorReportPaths(paths, outputPath);
+        outputPath = anchoredOutputPath;
 
         var resolvedPaths = ResolveManifestPaths(paths, baseDirectory);
         var casingCache = new PathValidator.PathCasingCache();
@@ -216,6 +210,24 @@ public static class ProductionManifestComparer
         Console.WriteLine(ComparisonReportWriter.GenerateConsoleSummary(result, mode));
 
         return true;
+    }
+
+    /// <summary>
+    /// Captures the working directory an input needs and qualifies the report
+    /// destination against it.
+    /// </summary>
+    private static (string BaseDirectory, string OutputPath) AnchorReportPaths(
+        IReadOnlyList<string> paths,
+        string outputPath)
+    {
+        var requiresWorkingDirectory = !Path.IsPathFullyQualified(outputPath)
+            || paths.Any(p => !Path.IsPathFullyQualified(p));
+        var baseDirectory = requiresWorkingDirectory
+            ? Directory.GetCurrentDirectory()
+            : string.Empty;
+        return (baseDirectory, Path.IsPathFullyQualified(outputPath)
+            ? Path.GetFullPath(outputPath)
+            : QualifyManifestPath(outputPath, baseDirectory));
     }
 
     /// <summary>

@@ -165,13 +165,15 @@ internal sealed class ProductionSetPostValidator
     }
 
     // The production root is walked once; every referenced file compares against the
-    // same resolved spelling.
+    // same resolved spelling. An untraversable root cannot be probed for artifacts, so
+    // it fails as a ProductionPath error instead of reporting missing artifacts.
     private static (string Root, string ResolvedRoot) ResolveProductionRoots(string productionPath)
     {
         try
         {
             var root = Path.GetFullPath(productionPath);
-            return (root, PathValidator.ResolvePathDetails(root).Path);
+            var details = PathValidator.ResolvePathDetails(root);
+            return details.IsUsable ? (root, details.Path) : (string.Empty, string.Empty);
         }
         catch (Exception ex) when (ex is ArgumentException
                                 or NotSupportedException
