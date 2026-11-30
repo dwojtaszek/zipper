@@ -382,7 +382,7 @@ public static class PathValidator
             }
 
             var finalPath = NormalizeWindowsFinalPath(new string(buffer, 0, (int)length));
-            if (casingCache is not null)
+            if (casingCache is not null && Directory.Exists(path))
             {
                 casingCache.FinalPaths[path] = finalPath;
             }
@@ -491,19 +491,40 @@ public static class PathValidator
 
     private static bool IsContainedByBase(string path, string baseDirectory)
     {
-        // Strip the namespace from both operands. A link target can keep the extended
-        // prefix so trailing periods remain addressable; the base keeps DOS spelling.
-        var comparisonPath = WithoutExtendedPrefix(path);
-        var comparisonBase = WithoutExtendedPrefix(baseDirectory);
+        var comparisonPath = path;
+        var comparisonBase = baseDirectory;
         var comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
-        var pathWithSeparator = comparisonPath.TrimEnd(
-            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var baseWithSeparator = comparisonBase.TrimEnd(
-            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return pathWithSeparator.StartsWith(baseWithSeparator, comparison);
+        if (OperatingSystem.IsWindows())
+        {
+            comparisonPath = TryResolveWindowsCanonicalPath(comparisonPath) ?? comparisonPath;
+            comparisonBase = TryResolveWindowsCanonicalPath(comparisonBase) ?? comparisonBase;
+            comparisonPath = WithoutExtendedPrefix(CanonicalizeExistingCase(comparisonPath, null));
+            comparisonBase = WithoutExtendedPrefix(CanonicalizeExistingCase(comparisonBase, null));
+
+            // UNC server/share names sit above the path root and stay case-insensitive.
+            var baseRoot = Path.GetPathRoot(comparisonBase) ?? string.Empty;
+            var pathRoot = Path.GetPathRoot(comparisonPath) ?? string.Empty;
+            if (!string.Equals(baseRoot, pathRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            comparisonPath = baseRoot + comparisonPath[pathRoot.Length..];
+            comparison = StringComparison.Ordinal;
+        }
+
+        var normalizedBase = comparisonBase.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedPath = comparisonPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(normalizedPath, normalizedBase, comparison))
+        {
+            return true;
+        }
+
+        return (normalizedPath + Path.DirectorySeparatorChar)
+            .StartsWith(normalizedBase + Path.DirectorySeparatorChar, comparison);
     }
 
     // Extended-length spellings ("\\?\C:\...") name the same directory as their DOS
@@ -723,6 +744,12 @@ public static class PathValidator
             return false;
         }
 
+        if (!IsStillStableDirectory(parent))
+        {
+            casingCache.StableParentDirectories.Remove(parent);
+            return false;
+        }
+
         var (resolvedFinal, finalUsable, finalExists, _) = ResolveComponent(
             cachedParent.Path, finalComponent, ref budget, casingCache);
         result = resolvedFinal.Length == 0
@@ -749,6 +776,12 @@ public static class PathValidator
         if (cacheKey.Length == 0
             || !casingCache!.DirectoryPrefixes.TryGetValue(cacheKey, out var cached))
         {
+            return false;
+        }
+
+        if (!IsStillStableDirectory(cacheKey))
+        {
+            casingCache.DirectoryPrefixes.Remove(cacheKey);
             return false;
         }
 
@@ -830,6 +863,23 @@ public static class PathValidator
                && order.TryDequeue(out var oldest))
         {
             entries.Remove(oldest);
+        }
+    }
+
+    private static bool IsStillStableDirectory(string path)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            return (attributes & FileAttributes.Directory) != FileAttributes.None
+                && (attributes & FileAttributes.ReparsePoint) == FileAttributes.None;
+        }
+        catch (Exception ex) when (ex is IOException
+                                or UnauthorizedAccessException
+                                or ArgumentException
+                                or NotSupportedException)
+        {
+            return false;
         }
     }
 

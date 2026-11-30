@@ -1406,6 +1406,7 @@ public class PathValidatorTests
         string unsearchableDir = Path.Combine(baseDir, "no-search");
         string child = Path.Combine(unsearchableDir, "loadfile.dat");
         var originalMode = default(UnixFileMode);
+        var modeCaptured = false;
 
         try
         {
@@ -1413,6 +1414,7 @@ public class PathValidatorTests
             if (!OperatingSystem.IsWindows())
             {
                 originalMode = File.GetUnixFileMode(unsearchableDir);
+                modeCaptured = true;
                 File.SetUnixFileMode(unsearchableDir, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             }
 
@@ -1424,7 +1426,7 @@ public class PathValidatorTests
         }
         finally
         {
-            if (!OperatingSystem.IsWindows())
+            if (modeCaptured && !OperatingSystem.IsWindows())
             {
                 try
                 {
