@@ -1437,9 +1437,9 @@ public class PathValidatorTests
             // A missing child directly below the volume root has no handle to
             // canonicalize; the containing volume root still supplies the DOS
             // spelling for both sides of the comparison.
-            Assert.True(PathValidator.IsContainedInDirectory(
-                volumeRoot,
-                Path.Combine(volumeRoot, "missing.dat")));
+            var missingChild = Path.Combine(volumeRoot, $"missing-{Guid.NewGuid():N}.dat");
+            Assert.False(File.Exists(missingChild) || Directory.Exists(missingChild));
+            Assert.True(PathValidator.IsContainedInDirectory(volumeRoot, missingChild));
         }
         finally
         {
