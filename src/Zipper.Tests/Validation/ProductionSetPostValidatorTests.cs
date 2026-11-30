@@ -745,6 +745,35 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             && f.Message.Contains("outside the production set", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Validate_ReferencedPathResolvingToProductionRoot_ReportsNotAFile()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "reference_to_production_root");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "VOLUME", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", "VOL001", "."),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        // The Production Set directory itself is not a file; it must not be reported
+        // as escaping the set, and it must not reach the page-one fallback.
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Message.Contains("is not a file", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Message.Contains("outside the production set", StringComparison.Ordinal));
+    }
+
     [SkippableFact]
     public void Validate_ReferencedPathThroughSymlinkOutsideRoot_ReportsPathExistence()
     {

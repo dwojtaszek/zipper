@@ -304,6 +304,13 @@ internal sealed class ProductionSetPostValidator
             ? $"{subject} could not be resolved."
             : $"{subject} is outside the production set.";
 
+    // Resolved spellings keep the filesystem's stored casing, so exact equality is
+    // the norm; platforms that fold case still need the folded comparison.
+    private static StringComparison PathIdentityComparison =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
     /// <summary>
     /// Resolves a Load File reference against the Production Set root, rejecting rooted
     /// paths and directory traversal segments. Reports resolution failures separately
@@ -348,6 +355,20 @@ internal sealed class ProductionSetPostValidator
             if (string.IsNullOrEmpty(resolvedCandidate))
             {
                 return ReferenceResolution.Unresolved;
+            }
+
+            if (string.Equals(
+                    resolvedCandidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    state.ResolvedProductionRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    PathIdentityComparison))
+            {
+                // A reference that resolves to the Production Set root names the
+                // containing directory, not a file. Report it as resolved so callers
+                // use their not-a-file diagnostic instead of claiming an escape.
+                fullPath = resolvedCandidate;
+                isTraversable = usable;
+                exists = false;
+                return ReferenceResolution.Resolved;
             }
 
             if (!PathValidator.IsContainedInDirectory(

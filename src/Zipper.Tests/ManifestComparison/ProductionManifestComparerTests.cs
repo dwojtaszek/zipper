@@ -261,7 +261,7 @@ public class ProductionManifestComparerTests
     }
 
     [Fact]
-    public async Task CompareAndReportAsync_WithSiblingPrefixDatPath_ShouldRejectAsEscapingManifestDirectory()
+    public async Task CompareAndReportAsync_WithParentSegmentDatPathTowardsSiblingPrefixDirectory_ShouldRejectAsEscapingManifestDirectory()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"test_sibling_prefix_{Guid.NewGuid()}");
         Directory.CreateDirectory(tempDir);

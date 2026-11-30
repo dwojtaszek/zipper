@@ -732,7 +732,17 @@ public static class PathValidator
         PathCasingCache? casingCache)
     {
         var requiresDirectory = path.Length > 0 && IsDirectorySeparator(path[^1]);
-        if (TryResolveStableParent(path, requiresDirectory, ref budget, casingCache, out var stableResult))
+        // Ancestor stability checked once per resolution: the prefix walk revisits the
+        // same ancestors, and a second probe in one resolution adds no safety. The set
+        // is per-resolution so a retarget between references is still observed.
+        var verifiedAncestors = casingCache is null ? null : new HashSet<string>(StringComparer.Ordinal);
+        if (TryResolveStableParent(
+            path,
+            requiresDirectory,
+            ref budget,
+            casingCache,
+            verifiedAncestors,
+            out var stableResult))
         {
             return stableResult;
         }
@@ -756,6 +766,7 @@ public static class PathValidator
                 isFinal,
                 literalPrefix,
                 components[i],
+                verifiedAncestors,
                 out var cacheKey,
                 ref current,
                 ref usable,
@@ -795,6 +806,7 @@ public static class PathValidator
         bool requiresDirectory,
         ref int budget,
         PathCasingCache? casingCache,
+        HashSet<string>? verifiedAncestors,
         out (string Path, bool IsUsable, bool Exists) result)
     {
         result = default;
@@ -812,8 +824,9 @@ public static class PathValidator
             return false;
         }
 
-        if (!HasStableAncestorChain(parent))
+        if (!HasStableAncestorChain(parent, verifiedAncestors))
         {
+            verifiedAncestors?.Clear();
             InvalidateDirectoryCaches(casingCache);
             return false;
         }
@@ -832,6 +845,7 @@ public static class PathValidator
         bool isFinal,
         string literalPrefix,
         string component,
+        HashSet<string>? verifiedAncestors,
         out string cacheKey,
         ref string current,
         ref bool usable,
@@ -847,8 +861,9 @@ public static class PathValidator
             return false;
         }
 
-        if (!HasStableAncestorChain(cacheKey))
+        if (!HasStableAncestorChain(cacheKey, verifiedAncestors))
         {
+            verifiedAncestors?.Clear();
             InvalidateDirectoryCaches(casingCache!);
             return false;
         }
@@ -950,14 +965,23 @@ public static class PathValidator
     // plain directory. Checking the final directory alone misses an ancestor that
     // was replaced by a link: the final entry can still be a directory while the
     // cached spelling now points outside the tree it was cached from.
-    private static bool HasStableAncestorChain(string path)
+    private static bool HasStableAncestorChain(
+        string path,
+        HashSet<string>? verifiedAncestors)
     {
         for (var current = path; !string.IsNullOrEmpty(current);)
         {
+            if (verifiedAncestors?.Contains(current) == true)
+            {
+                // This path and every ancestor above it passed in this resolution.
+                return true;
+            }
+
             if (!IsStillStableDirectory(current))
             {
                 return false;
             }
+            verifiedAncestors?.Add(current);
 
             var parent = Path.GetDirectoryName(current);
             if (parent is null || parent.Length >= current.Length)
