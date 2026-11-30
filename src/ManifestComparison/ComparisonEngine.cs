@@ -120,8 +120,7 @@ internal static class ComparisonEngine
             var priorBatesMatch = priorByBates[nr.BatesNumber].FirstOrDefault();
             if (priorBatesMatch is not null)
             {
-                matchedPriorBates.Add(priorBatesMatch.BatesNumber);
-                matchedPriorControls.Add(priorBatesMatch.ControlNumber);
+                TrackMatchedPrior(priorBatesMatch, matchedPriorBates, matchedPriorControls);
 
                 bool isHashMatch = true;
                 if (!string.IsNullOrEmpty(nr.Hash) && !string.IsNullOrEmpty(priorBatesMatch.Hash))
@@ -162,8 +161,7 @@ internal static class ComparisonEngine
             var priorControlMatch = priorByControl[nr.ControlNumber].FirstOrDefault();
             if (priorControlMatch is not null)
             {
-                matchedPriorBates.Add(priorControlMatch.BatesNumber);
-                matchedPriorControls.Add(priorControlMatch.ControlNumber);
+                TrackMatchedPrior(priorControlMatch, matchedPriorBates, matchedPriorControls);
 
                 result.Details.Replaced.Add(new ReplacedDetail
                 {
@@ -215,5 +213,15 @@ internal static class ComparisonEngine
         result.Summary.DuplicateCount = result.Details.Duplicates.Count;
 
         return result;
+    }
+
+    private static void TrackMatchedPrior(
+        ComparisonRecord record, HashSet<string> matchedPriorBates, HashSet<string> matchedPriorControls)
+    {
+        if (!string.IsNullOrEmpty(record.BatesNumber))
+            matchedPriorBates.Add(record.BatesNumber);
+
+        if (!string.IsNullOrEmpty(record.ControlNumber))
+            matchedPriorControls.Add(record.ControlNumber);
     }
 }

@@ -903,8 +903,13 @@ public sealed class ChaosAndComparisonPropertyTests
         byte rawChanged,
         byte rawReplaced,
         byte rawRemoved,
-        byte rawAdded)
+        byte rawAdded,
+        byte rawEmptyIdentifierMode)
     {
+        // 0: all identifiers populated; 1: matched records lack a Control Number;
+        // 2: matched records lack a Bates Number (#1515).
+        int emptyIdentifierMode = rawEmptyIdentifierMode % 3;
+
         int unchangedCount = rawUnchanged % 15;
         int changedCount = rawChanged % 15;
         int replacedCount = rawReplaced % 15;
@@ -923,6 +928,8 @@ public sealed class ChaosAndComparisonPropertyTests
         for (int i = 0; i < unchangedCount; i++)
         {
             ComparisonRecord rec = CreateRecord(batesInput.Prefix, cursor++, batesInput.Digits, controlCursor++, "VOL001", "HASH_SAME");
+            if (emptyIdentifierMode == 1)
+                rec.ControlNumber = string.Empty;
             priorRecords.Add(rec);
             newRecords.Add(CloneRecord(rec));
         }
@@ -942,13 +949,20 @@ public sealed class ChaosAndComparisonPropertyTests
             int controlIdx = controlCursor++;
             ComparisonRecord priorRec = CreateRecord(batesInput.Prefix, cursor++, batesInput.Digits, controlIdx, "VOL001", "HASH_ORIG");
             ComparisonRecord newRec = CreateRecord(batesInput.Prefix, replaceNewBatesBase + i, batesInput.Digits, controlIdx, "VOL001", "HASH_REPL");
+            if (emptyIdentifierMode == 2)
+                priorRec.BatesNumber = string.Empty;
             priorRecords.Add(priorRec);
             newRecords.Add(newRec);
         }
 
         for (int i = 0; i < removedCount; i++)
         {
-            priorRecords.Add(CreateRecord(batesInput.Prefix, cursor++, batesInput.Digits, controlCursor++, "VOL001", "HASH_REM"));
+            ComparisonRecord removed = CreateRecord(batesInput.Prefix, cursor++, batesInput.Digits, controlCursor++, "VOL001", "HASH_REM");
+            if (emptyIdentifierMode == 1)
+                removed.ControlNumber = string.Empty;
+            else if (emptyIdentifierMode == 2)
+                removed.BatesNumber = string.Empty;
+            priorRecords.Add(removed);
         }
 
         long addedBatesBase = batesInput.Start + 2_000_000L;

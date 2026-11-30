@@ -161,6 +161,27 @@ public class ComparisonEngineTests
         Assert.Equal(1, result.Summary.TotalNewRecords);
     }
 
+    [Theory]
+    [InlineData("PR000001", "", "PR000002", "", "PR000001")]
+    [InlineData("", "DOC001", "", "DOC002", "PR000003")]
+    [InlineData("PR000001", "", "", "", "PR000001")]
+    public void PerformComparison_SharedMissingIdentifier_ReportsUnmatchedPriorRecordAsRemoved(
+        string matchedBates, string matchedControl, string removedBates, string removedControl, string newBates)
+    {
+        var retained = Rec(matchedBates, matchedControl, "retained.pdf", "h1", "VOL001");
+        var removed = Rec(removedBates, removedControl, "removed.pdf", "h2", "VOL001");
+        var replacement = Rec(newBates, matchedControl, "retained.pdf", "h1", "VOL001");
+
+        var result = ComparisonEngine.PerformComparison(
+            [retained, removed], [replacement], "replacement", [], [], ["/p"], "/n");
+
+        var detail = Assert.Single(result.Details.Removed);
+        Assert.Equal("removed.pdf", detail.FilePath);
+        Assert.Equal(removedBates, detail.BatesNumber);
+        Assert.Equal(removedControl, detail.ControlNumber);
+        Assert.Equal(1, result.Summary.RemovedCount);
+    }
+
     [Fact]
     public void PerformComparison_MatchingBates_SameHashPathControl_ClassifiesUnchanged()
     {
