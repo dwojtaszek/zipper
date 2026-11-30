@@ -247,10 +247,16 @@ public class ProductionManifestComparerTests
         Skip.If(otherDrive is null, "A second drive is required to test per-drive lookup.");
 
         var input = otherDrive[..2] + "prior.json";
+        var remembered = Path.GetFullPath(input);
+        Skip.If(string.Equals(
+                remembered,
+                Path.Combine(otherDrive, "prior.json"),
+                StringComparison.OrdinalIgnoreCase),
+            "The other drive has no remembered non-root directory.");
         var baseDirectory = Path.Combine(currentRoot, $"qualify_manifest_{Guid.NewGuid()}");
 
         Assert.Equal(
-            Path.GetFullPath(input),
+            remembered,
             ProductionManifestComparer.QualifyManifestPath(input, baseDirectory));
     }
 

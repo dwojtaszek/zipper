@@ -305,7 +305,8 @@ internal sealed class ProductionSetPostValidator
             }
 
             var candidate = Path.GetFullPath(Path.Combine(state.ProductionRoot, normalized));
-            var (resolvedCandidate, usable) = PathValidator.ResolvePathDetails(candidate, state.DirectoryCasingCache);
+            // Resolve every row: a link named by two rows may retarget between them.
+            var (resolvedCandidate, usable) = PathValidator.ResolvePathDetails(candidate);
             if (string.IsNullOrEmpty(resolvedCandidate))
             {
                 return ReferenceResolution.Unresolved;

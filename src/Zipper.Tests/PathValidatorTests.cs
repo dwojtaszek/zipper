@@ -53,6 +53,22 @@ public class PathValidatorTests
         Assert.Null(PathValidator.ResolveSecurePath(new string('x', 10_000)));
     }
 
+    [Fact]
+    public void ToExtendedWindowsPath_WithLocalDeviceDrive_PreservesDrive()
+    {
+        Assert.Equal(
+            @"\\?\C:\production\DATA\loadfile.dat",
+            PathValidator.ToExtendedWindowsPath(@"\\.\C:\production\DATA\loadfile.dat"));
+    }
+
+    [Fact]
+    public void ToExtendedWindowsPath_WithUncPath_UsesUncPrefix()
+    {
+        Assert.Equal(
+            @"\\?\UNC\server\share\DATA\loadfile.dat",
+            PathValidator.ToExtendedWindowsPath(@"\\server\share\DATA\loadfile.dat"));
+    }
+
     [SkippableFact]
     public void CanonicalizeExistingCase_WithCaseSensitiveSiblings_UsesExactSpelling()
     {
@@ -73,8 +89,8 @@ public class PathValidatorTests
             var candidate = Path.Combine(root, "production", "loadfile.dat");
             var cache = new PathValidator.PathCasingCache();
 
-            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache).Path);
-            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache).Path);
+            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache));
+            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache));
             Assert.Equal(
                 Path.Combine(root, "production"),
                 cache.EntryNames[root + "\0production"]);

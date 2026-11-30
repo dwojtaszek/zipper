@@ -36,7 +36,7 @@ public static class ProductionManifestComparer
         var baseDirectory = Directory.GetCurrentDirectory();
         outputPath = Path.IsPathFullyQualified(outputPath)
             ? Path.GetFullPath(outputPath)
-            : Path.GetFullPath(outputPath, baseDirectory);
+            : QualifyManifestPath(outputPath, baseDirectory);
 
         if (string.IsNullOrEmpty(manifestPaths))
         {
@@ -284,8 +284,8 @@ public static class ProductionManifestComparer
 
         var fullDatPath = Path.GetFullPath(Path.Combine(manifestDir, normalizedDatRelPath));
         var fullManifestDir = Path.GetFullPath(manifestDir);
-        var (resolvedDatPath, datPathUsable) = PathValidator.ResolvePathDetails(fullDatPath, casingCache);
-        var (resolvedManifestDir, _) = PathValidator.ResolvePathDetails(fullManifestDir, casingCache);
+        var (resolvedDatPath, datPathUsable) = PathValidator.ResolvePathDetails(fullDatPath);
+        var (resolvedManifestDir, _) = PathValidator.ResolvePathDetails(fullManifestDir);
         if (string.IsNullOrEmpty(resolvedDatPath) || string.IsNullOrEmpty(resolvedManifestDir))
         {
             throw new InvalidOperationException($"DAT load file path '{datRelPath}' cannot be resolved from '{manifestDir}'.");
