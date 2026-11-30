@@ -544,8 +544,7 @@ public class PathValidatorTests
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException
                                         or PlatformNotSupportedException
-                                        or System.ComponentModel.Win32Exception
-                                        or IOException)
+                                        or System.ComponentModel.Win32Exception)
                 {
                     // Symlink traversal safety cannot be exercised without symlink support; fail loudly
                     // rather than self-skipping so this guard cannot silently disappear.
@@ -594,8 +593,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -629,8 +627,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -678,8 +675,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -723,8 +719,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -771,8 +766,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -812,8 +806,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -842,23 +835,27 @@ public class PathValidatorTests
         string unsearchableDir = Path.Combine(baseDir, "no-search");
         string alternate = Path.Combine(baseDir, "alternate.dat");
 
-        Directory.CreateDirectory(dataDir);
-        Directory.CreateDirectory(unsearchableDir);
-        File.WriteAllText(alternate, "wrong DAT");
-        var originalMode = OperatingSystem.IsWindows()
-            ? default
-            : File.GetUnixFileMode(unsearchableDir);
+        var originalMode = default(UnixFileMode);
+        var modeCaptured = false;
 
         try
         {
+            Directory.CreateDirectory(dataDir);
+            Directory.CreateDirectory(unsearchableDir);
+            File.WriteAllText(alternate, "wrong DAT");
+            if (!OperatingSystem.IsWindows())
+            {
+                originalMode = File.GetUnixFileMode(unsearchableDir);
+                modeCaptured = true;
+            }
+
             try
             {
                 File.CreateSymbolicLink(linkPath, "../no-search/../alternate.dat");
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -877,9 +874,16 @@ public class PathValidatorTests
         }
         finally
         {
-            if (!OperatingSystem.IsWindows())
+            if (modeCaptured && !OperatingSystem.IsWindows())
             {
-                File.SetUnixFileMode(unsearchableDir, originalMode);
+                try
+                {
+                    File.SetUnixFileMode(unsearchableDir, originalMode);
+                }
+                catch
+                {
+                    // Best effort: deletion below is the remaining cleanup path.
+                }
             }
 
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
@@ -908,8 +912,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -950,8 +953,7 @@ public class PathValidatorTests
                 }
                 catch (Exception ex) when (ex is UnauthorizedAccessException
                                         or PlatformNotSupportedException
-                                        or System.ComponentModel.Win32Exception
-                                        or IOException)
+                                        or System.ComponentModel.Win32Exception)
                 {
                     // Symlink traversal safety cannot be exercised without symlink support; fail loudly
                     // rather than self-skipping so this guard cannot silently disappear.
@@ -1007,8 +1009,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;
@@ -1070,8 +1071,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException
                                     or PlatformNotSupportedException
-                                    or System.ComponentModel.Win32Exception
-                                    or IOException)
+                                    or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
                 return;

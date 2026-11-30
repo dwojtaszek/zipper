@@ -235,8 +235,8 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
             : outsideDir;
         Directory.CreateDirectory(targetRoot);
 
-        // Create an existing file on disk so PathValidator.ResolveLinkTargetWithSuffix exercises
-        // the File.Exists(fullPath) ? new FileInfo(fullPath) and FileInfo.Directory branches.
+        // Create an existing file on disk so the resolver exercises its file-component
+        // branch (File.Exists(fullPath) ? new FileInfo(fullPath) : new DirectoryInfo(fullPath)).
         var existingFilePath = Path.Combine(targetRoot, string.Concat(safeName, ".txt"));
         File.WriteAllText(existingFilePath, "content", Encoding.UTF8);
 

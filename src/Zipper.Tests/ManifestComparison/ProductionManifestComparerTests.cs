@@ -323,8 +323,7 @@ public class ProductionManifestComparerTests
             }
             catch (Exception linkEx) when (linkEx is UnauthorizedAccessException
                                         or PlatformNotSupportedException
-                                        or System.ComponentModel.Win32Exception
-                                        or IOException)
+                                        or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {linkEx.Message}");
                 return;
@@ -370,8 +369,7 @@ public class ProductionManifestComparerTests
             }
             catch (Exception linkEx) when (linkEx is UnauthorizedAccessException
                                         or PlatformNotSupportedException
-                                        or System.ComponentModel.Win32Exception
-                                        or IOException)
+                                        or System.ComponentModel.Win32Exception)
             {
                 Skip.If(true, $"Symlink creation is not supported: {linkEx.Message}");
                 return;

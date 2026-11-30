@@ -209,12 +209,13 @@ internal sealed class ProductionSetPostValidator
 
     private static void AddReferencedFileFinding(ValidationState state, ReferencedFile reference)
     {
-        if (!TryResolveProductionReference(state, reference.ReferencedPath, out var fullPath))
+        var resolution = TryResolveProductionReference(state, reference.ReferencedPath, out var fullPath);
+        if (resolution != ReferenceResolution.Resolved)
         {
             state.Findings.Add(ValidationReportFinding.Error(
                 "PathExistence",
                 reference.RelPath,
-                $"Referenced {reference.KindLabel} file '{reference.ReferencedPath}' is outside the production set.",
+                ReferenceFailureMessage(resolution, $"Referenced {reference.KindLabel} file '{reference.ReferencedPath}'"),
                 reference.Line));
             return;
         }
@@ -229,11 +230,27 @@ internal sealed class ProductionSetPostValidator
         }
     }
 
+    private enum ReferenceResolution
+    {
+        Resolved,
+        Outside,
+        Unresolved,
+    }
+
+    private static string ReferenceFailureMessage(ReferenceResolution resolution, string subject) =>
+        resolution == ReferenceResolution.Unresolved
+            ? $"{subject} could not be resolved."
+            : $"{subject} is outside the production set.";
+
     /// <summary>
     /// Resolves a Load File reference against the Production Set root, rejecting rooted
-    /// paths and directory traversal segments. Returns false when the reference escapes.
+    /// paths and directory traversal segments. Reports resolution failures separately
+    /// from successful resolutions that escape the root.
     /// </summary>
-    private static bool TryResolveProductionReference(ValidationState state, string referencedPath, out string fullPath)
+    private static ReferenceResolution TryResolveProductionReference(
+        ValidationState state,
+        string referencedPath,
+        out string fullPath)
     {
         fullPath = string.Empty;
         var normalized = referencedPath.Replace('\\', '/');
@@ -243,12 +260,12 @@ internal sealed class ProductionSetPostValidator
             || normalized.StartsWith('/')
             || (normalized.Length >= 3 && char.IsAsciiLetter(normalized[0]) && normalized[1] == ':' && normalized[2] == '/'))
         {
-            return false;
+            return ReferenceResolution.Outside;
         }
 
         if (normalized.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(p => p == ".."))
         {
-            return false;
+            return ReferenceResolution.Outside;
         }
 
         try
@@ -259,12 +276,12 @@ internal sealed class ProductionSetPostValidator
             var (resolvedRoot, _) = PathValidator.ResolvePathDetails(productionRoot);
             if (string.IsNullOrEmpty(resolvedCandidate) || string.IsNullOrEmpty(resolvedRoot))
             {
-                return false;
+                return ReferenceResolution.Unresolved;
             }
 
             if (!PathValidator.IsContainedInDirectory(resolvedRoot, resolvedCandidate))
             {
-                return false;
+                return ReferenceResolution.Outside;
             }
 
             // Use the resolved path for existence checks so a later link retarget cannot
@@ -274,11 +291,11 @@ internal sealed class ProductionSetPostValidator
                 ? resolvedCandidate
                 : candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                     + Path.DirectorySeparatorChar;
-            return true;
+            return ReferenceResolution.Resolved;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return false;
+            return ReferenceResolution.Unresolved;
         }
     }
 
@@ -457,12 +474,13 @@ internal sealed class ProductionSetPostValidator
             if (!string.IsNullOrEmpty(imagePath))
             {
                 state.CheckedImagesCount++;
-                if (!TryResolveProductionReference(state, imagePath, out var fullImagePath))
+                var resolution = TryResolveProductionReference(state, imagePath, out var fullImagePath);
+                if (resolution != ReferenceResolution.Resolved)
                 {
                     state.Findings.Add(ValidationReportFinding.Error(
                         "PathExistence",
                         state.DatRelPath,
-                        $"Referenced image file '{imagePath}' is outside the production set.",
+                        ReferenceFailureMessage(resolution, $"Referenced image file '{imagePath}'"),
                         lineNumber));
                     return;
                 }
@@ -487,7 +505,7 @@ internal sealed class ProductionSetPostValidator
             var ext = Path.GetExtension(normalizedReference);
             var pageOneReference = Path.Combine(referenceDir, $"{fileNameWithoutExt}_001{ext}");
 
-            if (TryResolveProductionReference(state, pageOneReference, out var pageOnePath)
+            if (TryResolveProductionReference(state, pageOneReference, out var pageOnePath) == ReferenceResolution.Resolved
                 && File.Exists(pageOnePath))
             {
                 return;

@@ -49,11 +49,12 @@ public static class ProductionManifestComparer
         var loadedManifests = new List<(string ResolvedPath, LoadedManifest Manifest)>();
         foreach (var path in paths)
         {
-            var resolvedPath = path;
-            if (Directory.Exists(path))
-            {
-                resolvedPath = Path.Combine(path, "_manifest.json");
-            }
+            // Resolve each input once, before the first filesystem probe: the DAT lookup
+            // and the report must keep referring to the directory this read came from,
+            // even if the process working directory changes during the awaits.
+            var resolvedPath = Path.GetFullPath(Directory.Exists(path)
+                ? Path.Combine(path, "_manifest.json")
+                : path);
 
             if (!File.Exists(resolvedPath))
             {

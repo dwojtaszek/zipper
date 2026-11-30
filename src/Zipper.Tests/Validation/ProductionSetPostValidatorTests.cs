@@ -750,8 +750,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException
                                 or PlatformNotSupportedException
-                                or System.ComponentModel.Win32Exception
-                                or IOException)
+                                or System.ComponentModel.Win32Exception)
         {
             Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             return;
@@ -792,8 +791,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException
                                 or PlatformNotSupportedException
-                                or System.ComponentModel.Win32Exception
-                                or IOException)
+                                or System.ComponentModel.Win32Exception)
         {
             Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             return;
@@ -805,6 +803,18 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         // (DOC00000001_001.tif), not the resolved link target's page one.
         Assert.DoesNotContain(report.Findings, f =>
             f.Code == "PathExistence" && f.Path == "DATA/loadfile.dat");
+
+        // Removing page one must report the DAT reference as missing. Without this leg the
+        // first assertion would also pass if the dangling link itself were accepted.
+        File.Delete(Path.Combine(prodDir, "IMAGES", "VOL001", "DOC00000001_001.tif"));
+
+        var withoutPageOne = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(withoutPageOne.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("IMAGES\\VOL001\\DOC00000001.tif", StringComparison.Ordinal)
+            && f.Message.Contains("does not exist", StringComparison.Ordinal));
     }
 
     [SkippableFact]
@@ -831,8 +841,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException
                                 or PlatformNotSupportedException
-                                or System.ComponentModel.Win32Exception
-                                or IOException)
+                                or System.ComponentModel.Win32Exception)
         {
             Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             return;
@@ -844,6 +853,48 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             f.Code == "PathExistence"
             && f.Path == "DATA/loadfile.dat"
             && f.Message.Contains("does not exist", StringComparison.Ordinal));
+    }
+
+    [SkippableFact]
+    public void Validate_CircularImageSymlink_ReportsResolutionFailure()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "circular_image_symlink");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(prodDir, datRows, optRows, []);
+
+        var imagesDir = Path.Combine(prodDir, "IMAGES", "VOL001");
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(imagesDir, "DOC00000001.tif"), "cycle-partner");
+            File.CreateSymbolicLink(Path.Combine(imagesDir, "cycle-partner"), "DOC00000001.tif");
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException
+                                or PlatformNotSupportedException
+                                or System.ComponentModel.Win32Exception)
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("could not be resolved", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("outside the production set", StringComparison.Ordinal));
     }
 
     [Theory]

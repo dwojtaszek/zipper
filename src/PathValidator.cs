@@ -112,16 +112,17 @@ public static class PathValidator
 
     /// <summary>
     /// Returns true when <paramref name="candidate"/> is below <paramref name="root"/>.
-    /// Existing Windows components are compared by their filesystem casing so a
-    /// case-sensitive sibling is not mistaken for a case-insensitive alias.
+    /// Existing components are compared by filesystem casing on platforms whose volumes
+    /// can be case-sensitive or case-insensitive, so a sibling is not mistaken for an alias.
     /// </summary>
     internal static bool IsContainedInDirectory(string root, string candidate)
     {
-        var comparison = OperatingSystem.IsWindows()
+        var compareFilesystemCasing = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+        var comparison = compareFilesystemCasing
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
-        if (OperatingSystem.IsWindows())
+        if (compareFilesystemCasing)
         {
             root = CanonicalizeExistingCase(root);
             candidate = CanonicalizeExistingCase(candidate);
@@ -157,23 +158,23 @@ public static class PathValidator
     {
         try
         {
-            string? caseInsensitiveMatch = null;
-            foreach (var entry in Directory.EnumerateFileSystemEntries(parent))
+            foreach (var entry in Directory.EnumerateFileSystemEntries(parent, name, ExactLookup))
             {
-                var entryName = Path.GetFileName(entry);
-                if (string.Equals(entryName, name, StringComparison.Ordinal))
+                if (string.Equals(Path.GetFileName(entry), name, StringComparison.Ordinal))
                 {
                     return entry;
                 }
+            }
 
-                if (caseInsensitiveMatch is null
-                    && string.Equals(entryName, name, StringComparison.OrdinalIgnoreCase))
+            foreach (var entry in Directory.EnumerateFileSystemEntries(parent, name, AliasLookup))
+            {
+                if (string.Equals(Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase))
                 {
-                    caseInsensitiveMatch = entry;
+                    return entry;
                 }
             }
 
-            return caseInsensitiveMatch;
+            return null;
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -217,6 +218,20 @@ public static class PathValidator
     // Linux allows 40 symlink traversals per pathname. Matching that bound keeps
     // readable chains usable and marks chains the kernel rejects as unusable.
     private const int MaxLinkExpansions = 40;
+
+    private static readonly EnumerationOptions ExactLookup = new()
+    {
+        MatchCasing = MatchCasing.CaseSensitive,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+    };
+
+    private static readonly EnumerationOptions AliasLookup = new()
+    {
+        MatchCasing = MatchCasing.CaseInsensitive,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+    };
 
     private static (string Path, bool IsUsable) GetRealPath(string path)
     {
