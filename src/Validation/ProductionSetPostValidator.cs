@@ -320,10 +320,15 @@ internal sealed class ProductionSetPostValidator
             // Use the resolved path for existence checks so a later link retarget cannot
             // redirect the open. Directory-terminated and unusable references keep a
             // directory-shaped spelling that the platform's file probe rejects.
-            fullPath = usable && !directoryTerminated
-                ? resolvedCandidate
-                : candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            if (usable && !directoryTerminated)
+            {
+                fullPath = resolvedCandidate;
+            }
+            else
+            {
+                fullPath = candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                     + Path.DirectorySeparatorChar;
+            }
             isTraversable = usable;
             return ReferenceResolution.Resolved;
         }
