@@ -170,43 +170,9 @@ public static class PathValidator
 
         foreach (var component in components)
         {
-            if (component == ".")
-            {
-                // A dot segment requires the preceding component to be a directory.
-                if (!Directory.Exists(current))
-                {
-                    usable = false;
-                }
-                continue;
-            }
-
-            // Parent segments must apply to the already-resolved path. Resolving them
-            // lexically first would treat a symlink's target as its parent directory.
-            if (component == "..")
-            {
-                // Keep projecting for containment, but an untraversable component means
-                // the original reference cannot reach whatever the projection names.
-                if (!Directory.Exists(current))
-                {
-                    usable = false;
-                }
-                current = Path.GetDirectoryName(current) ?? current;
-                continue;
-            }
-
-            var candidate = Path.Combine(current, component);
-            FileSystemInfo info = File.Exists(candidate) ? new FileInfo(candidate) : new DirectoryInfo(candidate);
-            var linkTarget = info.LinkTarget;
-
-            if (linkTarget is not null)
-            {
-                var (target, targetUsable) = ResolveSymlinkTarget(current, linkTarget, depth, ref budget);
-                current = target;
-                usable &= targetUsable;
-                continue;
-            }
-
-            current = candidate;
+            var (next, componentUsable) = ResolveComponent(current, component, depth, ref budget);
+            current = next;
+            usable &= componentUsable;
         }
 
         if (requiresDirectory && !Directory.Exists(current))
@@ -215,6 +181,35 @@ public static class PathValidator
         }
 
         return (current, usable);
+    }
+
+    private static (string Path, bool IsUsable) ResolveComponent(
+        string current,
+        string component,
+        int depth,
+        ref int budget)
+    {
+        if (component == ".")
+        {
+            // A dot segment requires the preceding component to be a directory.
+            return (current, Directory.Exists(current));
+        }
+
+        // Parent segments must apply to the already-resolved path. Resolving them
+        // lexically first would treat a symlink's target as its parent directory.
+        if (component == "..")
+        {
+            // Keep projecting for containment, but an untraversable component means
+            // the original reference cannot reach whatever the projection names.
+            return (Path.GetDirectoryName(current) ?? current, Directory.Exists(current));
+        }
+
+        var candidate = Path.Combine(current, component);
+        FileSystemInfo info = File.Exists(candidate) ? new FileInfo(candidate) : new DirectoryInfo(candidate);
+        var linkTarget = info.LinkTarget;
+        return linkTarget is null
+            ? (candidate, true)
+            : ResolveSymlinkTarget(current, linkTarget, depth, ref budget);
     }
 
     private static bool IsDirectorySeparator(char value) =>

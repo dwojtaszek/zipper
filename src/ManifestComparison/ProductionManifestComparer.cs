@@ -17,6 +17,11 @@ public static class ProductionManifestComparer
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>
+    /// Compares Production Manifests. The supplied manifest paths and the directories
+    /// they name are caller-owned inputs and must not be modified while the comparison
+    /// runs: the containment guards reject crafted paths, not concurrent mutation.
+    /// </summary>
     public static async Task<bool> CompareAndReportAsync(
         string manifestPaths,
         string mode,
@@ -242,8 +247,9 @@ public static class ProductionManifestComparer
             throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
         }
 
-        // Read the resolved path so retargeting the original link after validation
-        // cannot make the later open reach a projected target or a different link.
+        // Read the resolved target so retargeting the original link cannot redirect the
+        // open. Directory replacement between this check and the open is outside the
+        // caller-owned input contract documented on CompareAndReportAsync.
         if (!datPathUsable || !File.Exists(resolvedDatPath))
         {
             throw new FileNotFoundException($"DAT load file not found: {fullDatPath}", fullDatPath);
