@@ -343,9 +343,8 @@ public class ParallelFileGenerator
                 var stream = new FileStream(candidateZip, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
                 return (stream, candidateZip, baseFileName);
             }
-            catch (IOException ex) when (File.Exists(candidateZip))
+            catch (IOException ex) when (File.Exists(candidateZip) || Directory.Exists(candidateZip))
             {
-                // Another run reserved the candidate after the preflight check.
                 lastCollision = ex;
             }
         }
