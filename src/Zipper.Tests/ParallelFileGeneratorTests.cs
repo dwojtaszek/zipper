@@ -1235,9 +1235,11 @@ public class ParallelFileGeneratorTests
                 },
             };
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => generator.GenerateFilesAsync(request));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                generator.GenerateFilesAsync(request, timeout.Token).WaitAsync(TimeSpan.FromSeconds(10)));
 
-            Assert.True(File.Exists(preExistingFile));
+            Assert.Equal(preExistingFile, Assert.Single(Directory.GetFileSystemEntries(tempDir)));
             Assert.Equal("important sentinel data", await File.ReadAllTextAsync(preExistingFile));
         }
         finally
