@@ -1026,7 +1026,8 @@ public class PathValidatorTests
         {
             FileName = "cmd.exe",
             // cmd parses this as shell text, so ArgumentList escaping would alter it.
-            Arguments = $"/d /c {command}",
+            // Disable delayed expansion so literal ! characters in fixture paths survive.
+            Arguments = $"/d /v:off /c {command}",
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,

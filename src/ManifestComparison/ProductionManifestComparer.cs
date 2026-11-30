@@ -30,6 +30,10 @@ public static class ProductionManifestComparer
         ArgumentNullException.ThrowIfNull(mode);
         ArgumentNullException.ThrowIfNull(outputPath);
 
+        // Resolve the report destination before the first await so a working directory
+        // change cannot redirect staging, publication, or cleanup.
+        outputPath = Path.GetFullPath(outputPath);
+
         if (string.IsNullOrEmpty(manifestPaths))
         {
             throw new ArgumentException("Manifest paths are required.", nameof(manifestPaths));

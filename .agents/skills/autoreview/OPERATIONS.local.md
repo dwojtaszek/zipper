@@ -696,3 +696,11 @@
 - **telemetry**: host=opencode mode=branch specialists=1 bundle=full-branch
 - **lessons**: when a repair mission stops after committing, verify its head, re-run the full gate, then close out instead of rewriting its work
 - **suppressions**: none
+
+### 2026-11-30 factory:branch:issue-1513-final-review-closeout
+
+- **findings**: 7 local CodeRabbit across three fresh runs — missing-candidate volume spelling; long-path native traversal probe; network-temp junction and volume-GUID fixtures; cmd percent and delayed expansion; relative report destination captured after the first await; per-reference parent resolution cost; concurrent production-root retarget
+- **outcome**: accepted 6 — canonicalize the deepest existing ancestor before appending a missing suffix, qualify `GetFileAttributesW` probes with the extended prefix, pass junction paths through environment variables with `/v:off`, skip volume fixtures on network temp roots, capture `outputPath` before the first await, and document the caller-owned stable-root contract
+- **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
+- **lessons**: native probes need the extended namespace themselves; a relative destination is as cwd-sensitive as a relative manifest; missing-volume aliases need the existing ancestor's handle
+- **suppressions**: rejected caching resolved parent paths per reference — re-resolving each row keeps a retargeted link observable and preserves per-path link-budget semantics, and the earlier cache pass deliberately bounded root-only entries
