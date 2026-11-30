@@ -5,6 +5,17 @@ namespace Zipper.Tests;
 public class TestPathsTests
 {
     [Fact]
+    public void IsSymlinkCreationUnsupported_GatesPrivilegeFailureOnWindows()
+    {
+        // A Unix permission denial is a fixture defect, not a missing capability, so it must
+        // fail the test rather than silently skip its symlink assertions.
+        Assert.Equal(
+            OperatingSystem.IsWindows(),
+            TestPaths.IsSymlinkCreationUnsupported(new UnauthorizedAccessException()));
+        Assert.True(TestPaths.IsSymlinkCreationUnsupported(new PlatformNotSupportedException()));
+    }
+
+    [Fact]
     public void Canonicalize_PathBelowSymbolicLinkRoot_ResolvesToRealTargetDirectory()
     {
         // Mirrors the macOS layout (system temporary directory below /var -> /private/var):

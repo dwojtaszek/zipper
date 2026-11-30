@@ -759,7 +759,7 @@ public static class PathValidator
 
         if (!HasStableAncestorChain(parent))
         {
-            casingCache.StableParentDirectories.Remove(parent);
+            InvalidateDirectoryCaches(casingCache);
             return false;
         }
 
@@ -794,7 +794,7 @@ public static class PathValidator
 
         if (!HasStableAncestorChain(cacheKey))
         {
-            casingCache.DirectoryPrefixes.Remove(cacheKey);
+            InvalidateDirectoryCaches(casingCache!);
             return false;
         }
 
@@ -877,6 +877,18 @@ public static class PathValidator
         {
             entries.Remove(oldest);
         }
+    }
+
+    // A retargeted ancestor invalidates every cached spelling, not just the entry that
+    // tripped the check. Clear both maps and their eviction queues together so a stale
+    // queue entry cannot evict a newer value for the same key, and a re-added key does
+    // not leave a duplicate behind. Recomputing is the safe cost on this rare path.
+    private static void InvalidateDirectoryCaches(PathCasingCache casingCache)
+    {
+        casingCache.DirectoryPrefixes.Clear();
+        casingCache.DirectoryPrefixOrder.Clear();
+        casingCache.StableParentDirectories.Clear();
+        casingCache.StableParentOrder.Clear();
     }
 
     // A cached prefix is reusable only while every ancestor still resolves to a
