@@ -451,6 +451,19 @@ public static class PathValidator
         return index;
     }
 
+    // Native probes bypass .NET's long-path handling, so qualify UNC and drive paths
+    // with the extended prefix before calling them.
+    private static string ToExtendedWindowsPath(string path)
+    {
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            return path;
+        }
+        return path.StartsWith(@"\\", StringComparison.Ordinal)
+            ? @"\\?\UNC\" + path[2..]
+            : @"\\?\" + path;
+    }
+
     // Extended-length spellings ("\\?\C:\...") name the same directory as their DOS
     // spelling, so comparison strips the prefix. I/O keeps the caller's spelling.
     private static string WithoutExtendedPrefix(string path)
@@ -604,7 +617,7 @@ public static class PathValidator
         {
             if (OperatingSystem.IsWindows())
             {
-                return GetFileAttributesW(probe) != InvalidFileAttributes
+                return GetFileAttributesW(ToExtendedWindowsPath(probe)) != InvalidFileAttributes
                     || Marshal.GetLastPInvokeError() is ErrorFileNotFound or ErrorPathNotFound;
             }
             if (OperatingSystem.IsLinux())

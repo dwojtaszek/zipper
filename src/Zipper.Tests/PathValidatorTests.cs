@@ -903,6 +903,7 @@ public class PathValidatorTests
     public void ResolvePathDetails_JunctionTarget_ResolvesToItsContainment()
     {
         Skip.If(!OperatingSystem.IsWindows(), "Windows junctions store volume GUID targets.");
+        Skip.If(IsNetworkDrive(Path.GetTempPath()), "Junctions require a local volume.");
         var baseDir = Path.Combine(Path.GetTempPath(), "ZipperJunctionBase_" + Guid.NewGuid().ToString("N"));
         var targetDir = Path.Combine(baseDir, "target");
         var insideLink = Path.Combine(baseDir, "inside");
@@ -955,6 +956,7 @@ public class PathValidatorTests
         {
             var driveRoot = Path.GetPathRoot(baseDir)!;
             Skip.If(driveRoot.Length != 3, "The temp path is not on a drive-letter volume.");
+            Skip.If(IsNetworkDrive(driveRoot), "Volume GUID paths require a local volume.");
             var (success, volumeRoot, error) = RunCommand($"mountvol {driveRoot} /L");
             Assert.True(success, $"mountvol failed: {error}");
             volumeRoot = volumeRoot.Trim();
@@ -983,6 +985,23 @@ public class PathValidatorTests
         {
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
         }
+    }
+
+    private static bool IsNetworkDrive(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        var root = Path.GetPathRoot(Path.GetFullPath(path));
+        if (root is null or { Length: 0 })
+        {
+            return false;
+        }
+
+        return root.StartsWith(@"\\", StringComparison.Ordinal)
+            || (root.Length == 3 && new DriveInfo(root).DriveType == DriveType.Network);
     }
 
     private static (bool Success, string StdErr) TryCreateJunction(string linkPath, string targetPath)
