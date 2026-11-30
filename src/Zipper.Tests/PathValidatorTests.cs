@@ -73,8 +73,8 @@ public class PathValidatorTests
             var candidate = Path.Combine(root, "production", "loadfile.dat");
             var cache = new PathValidator.PathCasingCache();
 
-            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache));
-            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache));
+            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache).Path);
+            Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache).Path);
             Assert.Equal(
                 Path.Combine(root, "production"),
                 cache.EntryNames[root + "\0production"]);
@@ -1487,7 +1487,7 @@ public class PathValidatorTests
             }
             catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
             {
-                return;
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
             }
 
             var details = PathValidator.ResolvePathDetails(Path.Combine(linkPath, "loadfile.dat"));
@@ -1499,7 +1499,7 @@ public class PathValidatorTests
         finally
         {
             if (Directory.Exists(linkPath)) Directory.Delete(linkPath);
-            if (Directory.Exists(dottedDir)) Directory.Delete(dottedDir);
+            if (Directory.Exists(dottedDir)) Directory.Delete(dottedDir, true);
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
         }
     }

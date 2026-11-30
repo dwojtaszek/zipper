@@ -30,9 +30,13 @@ public static class ProductionManifestComparer
         ArgumentNullException.ThrowIfNull(mode);
         ArgumentNullException.ThrowIfNull(outputPath);
 
-        // Resolve the report destination before the first await so a working directory
-        // change cannot redirect staging, publication, or cleanup.
-        outputPath = Path.GetFullPath(outputPath);
+        // Snapshot the working directory before the first await so relative manifest
+        // inputs and the report destination share one anchor for staging, publication,
+        // and cleanup.
+        var baseDirectory = Directory.GetCurrentDirectory();
+        outputPath = Path.IsPathFullyQualified(outputPath)
+            ? Path.GetFullPath(outputPath)
+            : Path.GetFullPath(outputPath, baseDirectory);
 
         if (string.IsNullOrEmpty(manifestPaths))
         {
@@ -49,7 +53,7 @@ public static class ProductionManifestComparer
             throw new ArgumentException("At least two Production Manifest paths must be provided for comparison.", nameof(manifestPaths));
         }
 
-        var resolvedPaths = ResolveManifestPaths(paths);
+        var resolvedPaths = ResolveManifestPaths(paths, baseDirectory);
         var casingCache = new PathValidator.PathCasingCache();
 
         // Load manifests
@@ -210,20 +214,20 @@ public static class ProductionManifestComparer
     }
 
     /// <summary>
-    /// Qualifies every manifest input before the first await. Reading the base directory
-    /// lazily keeps fully qualified inputs usable when the process working directory is
-    /// gone; capturing it once keeps relative entries anchored to the directory the
-    /// caller named, even if the working directory changes while a manifest is read.
+    /// Qualifies every manifest input before the first await against the caller's
+    /// working-directory snapshot, so relative entries stay anchored to the directory
+    /// named for the report even if the working directory changes later.
     /// </summary>
-    private static List<string> ResolveManifestPaths(IReadOnlyList<string> paths)
+    private static List<string> ResolveManifestPaths(
+        IReadOnlyList<string> paths,
+        string baseDirectory)
     {
-        string? baseDirectory = null;
         var resolvedPaths = new List<string>(paths.Count);
         foreach (var path in paths)
         {
             var qualified = Path.IsPathFullyQualified(path)
                 ? Path.GetFullPath(path)
-                : QualifyManifestPath(path, baseDirectory ??= Directory.GetCurrentDirectory());
+                : QualifyManifestPath(path, baseDirectory);
             resolvedPaths.Add(Path.GetFullPath(Directory.Exists(qualified)
                 ? Path.Combine(qualified, "_manifest.json")
                 : qualified));
@@ -280,8 +284,8 @@ public static class ProductionManifestComparer
 
         var fullDatPath = Path.GetFullPath(Path.Combine(manifestDir, normalizedDatRelPath));
         var fullManifestDir = Path.GetFullPath(manifestDir);
-        var (resolvedDatPath, datPathUsable) = PathValidator.ResolvePathDetails(fullDatPath);
-        var (resolvedManifestDir, _) = PathValidator.ResolvePathDetails(fullManifestDir);
+        var (resolvedDatPath, datPathUsable) = PathValidator.ResolvePathDetails(fullDatPath, casingCache);
+        var (resolvedManifestDir, _) = PathValidator.ResolvePathDetails(fullManifestDir, casingCache);
         if (string.IsNullOrEmpty(resolvedDatPath) || string.IsNullOrEmpty(resolvedManifestDir))
         {
             throw new InvalidOperationException($"DAT load file path '{datRelPath}' cannot be resolved from '{manifestDir}'.");

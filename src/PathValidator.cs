@@ -143,9 +143,10 @@ public static class PathValidator
     /// </summary>
     internal sealed class PathCasingCache
     {
-        internal Dictionary<string, string> ComponentPaths { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, (string Path, bool Exact)> ComponentPaths { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string?> EntryNames { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> FinalPaths { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, (string Path, bool IsUsable)> ResolvedPaths { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -233,12 +234,15 @@ public static class PathValidator
                 candidate = TryResolveWindowsCanonicalPath(candidate) ?? candidate;
             }
 
-            root = WithoutExtendedPrefix(CanonicalizeExistingCase(root, casingCache));
-            candidate = WithoutExtendedPrefix(CanonicalizeExistingCase(candidate, casingCache));
+            var rootCase = CanonicalizeExistingCase(root, casingCache);
+            var candidateCase = CanonicalizeExistingCase(candidate, casingCache);
+            var exactSpelling = rootCase.Exact && candidateCase.Exact;
+            root = WithoutExtendedPrefix(rootCase.Path);
+            candidate = WithoutExtendedPrefix(candidateCase.Path);
 
             // UNC server and share names are case-insensitive and sit above the path
             // root, so canonicalization cannot rewrite them. Compare the roots
-            // case-insensitively, then use the root spelling for the ordinal tail.
+            // case-insensitively, then use the root spelling when both tails are exact.
             var rootPath = Path.GetPathRoot(root) ?? string.Empty;
             var candidatePath = Path.GetPathRoot(candidate) ?? string.Empty;
             if (!string.Equals(rootPath, candidatePath, StringComparison.OrdinalIgnoreCase))
@@ -247,7 +251,10 @@ public static class PathValidator
             }
             candidate = rootPath + candidate[candidatePath.Length..];
 
-            comparison = StringComparison.Ordinal;
+            if (exactSpelling)
+            {
+                comparison = StringComparison.Ordinal;
+            }
         }
 
         var rootWithSeparator = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
@@ -255,7 +262,7 @@ public static class PathValidator
         return candidate.StartsWith(rootWithSeparator, comparison);
     }
 
-    internal static string CanonicalizeExistingCase(string path, PathCasingCache? casingCache)
+    internal static (string Path, bool Exact) CanonicalizeExistingCase(string path, PathCasingCache? casingCache)
     {
         var fullPath = Path.GetFullPath(path);
         if (OperatingSystem.IsWindows()
@@ -269,6 +276,7 @@ public static class PathValidator
 
         var root = Path.GetPathRoot(fullPath) ?? string.Empty;
         var current = root;
+        var exact = true;
         var components = fullPath[root.Length..].Split(
             new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);
@@ -286,26 +294,26 @@ public static class PathValidator
             }
 
             var cacheKey = current + "\0" + component;
-            if (casingCache is not null)
+            if (casingCache is not null
+                && casingCache.ComponentPaths.TryGetValue(cacheKey, out var cached))
             {
-                if (casingCache.ComponentPaths.TryGetValue(cacheKey, out var cached))
-                {
-                    current = cached;
-                    continue;
-                }
+                current = cached.Path;
+                exact &= cached.Exact;
+                continue;
             }
 
-            current = TryResolveWindowsCanonicalPath(candidate, casingCache)
+            var resolved = TryResolveWindowsCanonicalPath(candidate, casingCache)
                 ?? TryResolveMacOsCanonicalPath(candidate)
-                ?? FindActualEntry(current, component, casingCache)
-                ?? candidate;
+                ?? FindActualEntry(current, component, casingCache);
+            exact &= resolved is not null;
+            current = resolved ?? candidate;
             if (casingCache is not null)
             {
-                casingCache.ComponentPaths[cacheKey] = current;
+                casingCache.ComponentPaths[cacheKey] = (current, resolved is not null);
             }
         }
 
-        return current;
+        return (current, exact);
     }
 
     // A parent can be searchable but not listable, so the alias index cannot see the
@@ -475,21 +483,37 @@ public static class PathValidator
     /// Resolves a path in filesystem order. IsUsable is false when a parent segment
     /// crosses a component that is not a traversable directory.
     /// </summary>
-    internal static (string Path, bool IsUsable) ResolvePathDetails(string path)
+    internal static (string Path, bool IsUsable) ResolvePathDetails(
+        string path,
+        PathCasingCache? casingCache = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (casingCache is not null && casingCache.ResolvedPaths.TryGetValue(path, out var cached))
         {
-            return (string.Empty, false);
+            return cached;
         }
 
-        try
+        (string Path, bool IsUsable) details;
+        if (string.IsNullOrWhiteSpace(path))
         {
-            return GetRealPath(path);
+            details = (string.Empty, false);
         }
-        catch
+        else
         {
-            return (string.Empty, false);
+            try
+            {
+                details = GetRealPath(path);
+            }
+            catch
+            {
+                details = (string.Empty, false);
+            }
         }
+
+        if (casingCache is not null)
+        {
+            casingCache.ResolvedPaths[path] = details;
+        }
+        return details;
     }
 
     /// <summary>
