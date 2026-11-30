@@ -672,3 +672,11 @@
 - **telemetry**: host=factory mode=branch specialists=0 bundle=~1900c
 - **lessons**: case-folding and Unicode normalization are different filesystem aliases; guards and file openers need different usability contracts
 - **suppressions**: kept the cross-platform `UnauthorizedAccessException` skip because a denied symlink syscall is a host limit for fixtures that create their own directories; rejected rejecting `IsUsable == false` in `ResolveSecurePath` because a not-yet-created destination directory must still resolve
+
+### 2026-11-30 opencode:branch:issue-1513-final-closeout
+
+- **findings**: 0 Critical, 0 Important from the final fallback autoreview of `origin/main...HEAD`
+- **outcome**: no code change; accepted the committed drive-relative manifest qualification, APFS Unicode alias indexing, extended/UNC root comparison, and direct-child unsearchable-directory rejection
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=full-branch
+- **lessons**: finish the interrupted repair by validating and committing the staged guard change before re-reviewing the full branch
+- **suppressions**: none
