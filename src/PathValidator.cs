@@ -197,19 +197,9 @@ public static class PathValidator
                 }
             }
 
-            // APFS matches Unicode-normalized names during lookup but not through a
-            // .NET search pattern, so the macOS alias pass enumerates every entry
-            // and normalizes the names itself. Exact matching ran first.
-            var aliasPattern = OperatingSystem.IsMacOS() ? "*" : name;
-            foreach (var entry in Directory.EnumerateFileSystemEntries(parent, aliasPattern, AliasLookup))
-            {
-                if (NamesReferToSameEntry(Path.GetFileName(entry), name))
-                {
-                    return entry;
-                }
-            }
-
-            return null;
+            return OperatingSystem.IsMacOS()
+                ? FindMacOsUnicodeAlias(parent, name)
+                : FindCaseInsensitiveEntry(parent, name);
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -219,6 +209,49 @@ public static class PathValidator
             return null;
         }
     }
+
+    private static string? FindCaseInsensitiveEntry(string parent, string name)
+    {
+        foreach (var entry in Directory.EnumerateFileSystemEntries(parent, name, AliasLookup))
+        {
+            if (NamesReferToSameEntry(Path.GetFileName(entry), name))
+            {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    // APFS matches Unicode-normalized names during lookup but not through a .NET search
+    // pattern, so enumerate every entry and normalize here. Prefer the case-preserving
+    // Unicode match so case-distinct siblings on case-sensitive APFS stay distinct; keep
+    // a case-insensitive fallback.
+    private static string? FindMacOsUnicodeAlias(string parent, string name)
+    {
+        string? caseInsensitiveMatch = null;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(parent, "*", AliasLookup))
+        {
+            var entryName = Path.GetFileName(entry);
+            if (NamesDifferOnlyByNormalization(entryName, name))
+            {
+                return entry;
+            }
+            if (caseInsensitiveMatch is null)
+            {
+                if (NamesReferToSameEntry(entryName, name))
+                {
+                    caseInsensitiveMatch = entry;
+                }
+            }
+        }
+        return caseInsensitiveMatch;
+    }
+
+    private static bool NamesDifferOnlyByNormalization(string entryName, string name) =>
+        string.Equals(
+            entryName.Normalize(System.Text.NormalizationForm.FormC),
+            name.Normalize(System.Text.NormalizationForm.FormC),
+            StringComparison.Ordinal);
 
     private static bool NamesReferToSameEntry(string entryName, string name)
     {
@@ -270,8 +303,21 @@ public static class PathValidator
     // Platform pathname limits: Linux allows 40 symlink traversals, Windows 63, and
     // macOS 32. Matching each keeps readable chains usable and marks chains the
     // platform itself rejects as unusable.
-    private static int MaxLinkExpansions =>
-        OperatingSystem.IsWindows() ? 63 : OperatingSystem.IsMacOS() ? 32 : 40;
+    private static int MaxLinkExpansions
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return 63;
+            }
+            if (OperatingSystem.IsMacOS())
+            {
+                return 32;
+            }
+            return 40;
+        }
+    }
 
     private static readonly EnumerationOptions ExactLookup = new()
     {
@@ -310,11 +356,18 @@ public static class PathValidator
             new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);
 
-        foreach (var component in components)
+        for (var i = 0; i < components.Length; i++)
         {
-            var (next, componentUsable) = ResolveComponent(current, component, ref budget);
+            var (next, componentUsable) = ResolveComponent(current, components[i], ref budget);
             current = next;
             usable &= componentUsable;
+
+            // A regular file cannot be an intermediate component. Missing components
+            // stay usable so destination guards can project paths not created yet.
+            if (i < components.Length - 1)
+            {
+                usable &= IsNotRegularFile(current);
+            }
         }
 
         if (requiresDirectory && !CanTraverseDirectory(current))
@@ -323,6 +376,15 @@ public static class PathValidator
         }
 
         return (current, usable);
+    }
+
+    private static bool IsNotRegularFile(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            return true;
+        }
+        return !File.Exists(path);
     }
 
     // Directory.Exists only proves a directory node exists. Probing a child also

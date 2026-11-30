@@ -771,6 +771,29 @@ public class PathValidatorTests
         }
     }
 
+    [Fact]
+    public void ResolvePathDetails_RegularFileAsIntermediateComponent_IsNotUsable()
+    {
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperFileParent_" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(baseDir);
+        var regularFile = Path.Combine(baseDir, "not-a-directory");
+        File.WriteAllText(regularFile, "not a directory");
+
+        try
+        {
+            var childPath = Path.Combine(regularFile, "child.dat");
+            var details = PathValidator.ResolvePathDetails(childPath);
+
+            Assert.False(details.IsUsable);
+            Assert.Null(PathValidator.ResolveRealPath(childPath));
+        }
+        finally
+        {
+            Directory.Delete(baseDir, true);
+        }
+    }
+
     [SkippableTheory]
     [InlineData("../real.pdf/")]
     [InlineData("../real.pdf/.")]

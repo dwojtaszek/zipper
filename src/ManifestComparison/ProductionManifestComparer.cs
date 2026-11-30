@@ -45,19 +45,7 @@ public static class ProductionManifestComparer
             throw new ArgumentException("At least two Production Manifest paths must be provided for comparison.", nameof(manifestPaths));
         }
 
-        // Qualify every input before the first await. Capturing one base directory keeps
-        // later relative entries pointing at the directory the caller named, even if the
-        // process working directory changes while a manifest is being read.
-        var baseDirectory = Directory.GetCurrentDirectory();
-        var resolvedPaths = paths
-            .Select(path =>
-            {
-                var qualified = QualifyManifestPath(path, baseDirectory);
-                return Path.GetFullPath(Directory.Exists(qualified)
-                    ? Path.Combine(qualified, "_manifest.json")
-                    : qualified);
-            })
-            .ToList();
+        var resolvedPaths = ResolveManifestPaths(paths);
 
         // Load manifests
         var loadedManifests = new List<(string ResolvedPath, LoadedManifest Manifest)>();
@@ -214,6 +202,28 @@ public static class ProductionManifestComparer
         Console.WriteLine(ComparisonReportWriter.GenerateConsoleSummary(result, mode));
 
         return true;
+    }
+
+    /// <summary>
+    /// Qualifies every manifest input before the first await. Reading the base directory
+    /// lazily keeps fully qualified inputs usable when the process working directory is
+    /// gone; capturing it once keeps relative entries anchored to the directory the
+    /// caller named, even if the working directory changes while a manifest is read.
+    /// </summary>
+    private static List<string> ResolveManifestPaths(IReadOnlyList<string> paths)
+    {
+        string? baseDirectory = null;
+        var resolvedPaths = new List<string>(paths.Count);
+        foreach (var path in paths)
+        {
+            var qualified = Path.IsPathFullyQualified(path)
+                ? Path.GetFullPath(path)
+                : QualifyManifestPath(path, baseDirectory ??= Directory.GetCurrentDirectory());
+            resolvedPaths.Add(Path.GetFullPath(Directory.Exists(qualified)
+                ? Path.Combine(qualified, "_manifest.json")
+                : qualified));
+        }
+        return resolvedPaths;
     }
 
     /// <summary>

@@ -223,23 +223,19 @@ public class ProductionManifestComparerTests
     public void QualifyManifestPath_WithWindowsDriveRelativeInput_PreservesPerDriveDirectory()
     {
         Skip.If(!OperatingSystem.IsWindows(), "Drive-relative paths keep a separate current directory per drive.");
-
         var currentDrive = Path.GetPathRoot(Directory.GetCurrentDirectory())!;
+        Skip.If(currentDrive.Length != 2, "The working directory must be on a drive-letter path.");
+
         var input = currentDrive[..2] + "prior.json";
-        var baseDirectory = Path.Combine(Path.GetTempPath(), $"qualify_manifest_{Guid.NewGuid()}");
-        Directory.CreateDirectory(baseDirectory);
-        try
-        {
-            // The single-argument overload consults the drive's remembered directory;
-            // the two-argument overload would root the input at the drive itself.
-            Assert.Equal(
-                Path.GetFullPath(input),
-                ProductionManifestComparer.QualifyManifestPath(input, baseDirectory));
-        }
-        finally
-        {
-            CleanupDirectory(baseDirectory);
-        }
+        // Same drive as the input but distinct from the working directory, so the
+        // two-argument overload would have resolved against this base instead.
+        var baseDirectory = Path.Combine(currentDrive, $"qualify_manifest_{Guid.NewGuid()}");
+
+        // The single-argument overload consults the drive's remembered directory;
+        // the two-argument overload would root the input at the drive itself.
+        Assert.Equal(
+            Path.GetFullPath(input),
+            ProductionManifestComparer.QualifyManifestPath(input, baseDirectory));
     }
 
     [Fact]
