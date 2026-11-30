@@ -138,12 +138,15 @@ public static class PathValidator
     }
 
     /// <summary>
-    /// Caches filesystem casing lookups for one validation run. Only requested entry
-    /// names are retained, so a large parent does not keep its whole listing alive.
+    /// Caches filesystem casing lookups for one validation run. Parent listings share
+    /// one entry budget; oversized parents keep only the names references request.
     /// </summary>
     internal sealed class PathCasingCache
     {
         internal Dictionary<string, string> ComponentPaths { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, ParentIndex> ParentIndexes { get; } = new(StringComparer.Ordinal);
+        internal LinkedList<string> ParentIndexRecency { get; } = new();
+        internal int CachedParentEntryCount { get; set; }
         internal Dictionary<string, string?> EntryNames { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> FinalPaths { get; } = new(StringComparer.Ordinal);
     }
@@ -156,6 +159,7 @@ public static class PathValidator
     {
         internal ParentIndex(string[] entries)
         {
+            EntryCount = entries.Length;
             foreach (var entry in entries)
             {
                 var name = Path.GetFileName(entry);
@@ -176,6 +180,7 @@ public static class PathValidator
             }
         }
 
+        internal int EntryCount { get; }
         internal Dictionary<string, string> ByName { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> NormalizedNames { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> FoldedNames { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -288,13 +293,11 @@ public static class PathValidator
             }
 
             var cacheKey = current + "\0" + component;
-            if (casingCache is not null)
+            if (casingCache is not null
+                && casingCache.ComponentPaths.TryGetValue(cacheKey, out var cached))
             {
-                if (casingCache.ComponentPaths.TryGetValue(cacheKey, out var cached))
-                {
-                    current = cached;
-                    continue;
-                }
+                current = cached;
+                continue;
             }
 
             current = TryResolveWindowsCanonicalPath(candidate, casingCache)
@@ -418,8 +421,7 @@ public static class PathValidator
         string? found;
         try
         {
-            var entries = Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup).ToArray();
-            found = new ParentIndex(entries).Find(name);
+            found = GetParentIndex(parent, casingCache).Find(name);
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -434,6 +436,47 @@ public static class PathValidator
             casingCache.EntryNames[cacheKey] = found;
         }
         return found;
+    }
+
+    private static ParentIndex GetParentIndex(string parent, PathCasingCache? casingCache)
+    {
+        if (casingCache is not null
+            && casingCache.ParentIndexes.TryGetValue(parent, out var cachedIndex))
+        {
+            casingCache.ParentIndexRecency.Remove(parent);
+            casingCache.ParentIndexRecency.AddLast(parent);
+            return cachedIndex;
+        }
+
+        var entries = Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup).ToArray();
+        var index = new ParentIndex(entries);
+        if (casingCache is not null && index.EntryCount <= MaxCachedParentEntries)
+        {
+            CacheParentIndex(casingCache, parent, index);
+        }
+        return index;
+    }
+
+    private static void CacheParentIndex(PathCasingCache cache, string parent, ParentIndex index)
+    {
+        while (cache.CachedParentEntryCount + index.EntryCount > MaxCachedParentEntries
+               && cache.ParentIndexRecency.First is { } oldest)
+        {
+            cache.ParentIndexRecency.RemoveFirst();
+            if (cache.ParentIndexes.Remove(oldest.Value, out var removed))
+            {
+                cache.CachedParentEntryCount -= removed.EntryCount;
+            }
+        }
+
+        if (cache.CachedParentEntryCount + index.EntryCount > MaxCachedParentEntries)
+        {
+            return;
+        }
+
+        cache.ParentIndexes[parent] = index;
+        cache.ParentIndexRecency.AddLast(parent);
+        cache.CachedParentEntryCount += index.EntryCount;
     }
 
     // Native probes bypass .NET's long-path handling, so qualify UNC and drive paths
@@ -528,6 +571,10 @@ public static class PathValidator
             return 40;
         }
     }
+
+    // Bound the whole cache, not each parent: one large parent must not evict the
+    // ability to reuse it for its many distinct references.
+    internal const int MaxCachedParentEntries = 8192;
 
     private static readonly EnumerationOptions AllEntriesLookup = new()
     {
@@ -688,24 +735,31 @@ public static class PathValidator
         var linkTarget = info.LinkTarget;
         if (linkTarget is null)
         {
-            // .NET reports a target only for known link tags. Use the handle's final
-            // path for other readable reparse points so a name surrogate cannot hide
-            // a redirect; an unreadable final path still fails closed.
-            if (info.ResolveLinkTarget(returnFinalTarget: false) is not null)
-            {
-                return (string.Empty, false);
-            }
-            if (!OperatingSystem.IsWindows())
-            {
-                return (candidate, true);
-            }
-            var finalPath = TryResolveWindowsCanonicalPath(candidate);
-            return finalPath is null ? (string.Empty, false) : (finalPath, true);
+            return ResolveUnknownReparsePoint(info, candidate);
         }
 
         return OperatingSystem.IsWindows() && IsWindowsVolumeGuidTarget(linkTarget)
             ? ResolveWindowsVolumeLinkTarget(info, linkTarget, current, ref budget)
             : ResolveSymlinkTarget(current, linkTarget, ref budget);
+    }
+
+    private static (string Path, bool IsUsable) ResolveUnknownReparsePoint(
+        FileSystemInfo info,
+        string candidate)
+    {
+        // .NET reports a target only for known link tags. Use the handle's final
+        // path for other readable reparse points so a name surrogate cannot hide
+        // a redirect; an unreadable final path still fails closed.
+        if (info.ResolveLinkTarget(returnFinalTarget: false) is not null)
+        {
+            return (string.Empty, false);
+        }
+        if (!OperatingSystem.IsWindows())
+        {
+            return (candidate, true);
+        }
+        var finalPath = TryResolveWindowsCanonicalPath(candidate);
+        return finalPath is null ? (string.Empty, false) : (finalPath, true);
     }
 
     private static bool TryGetEntryAttributes(

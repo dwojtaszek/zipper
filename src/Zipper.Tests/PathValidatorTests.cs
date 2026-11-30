@@ -101,6 +101,71 @@ public class PathValidatorTests
         }
     }
 
+    [SkippableFact]
+    public void CanonicalizeExistingCase_ReusesParentIndexAcrossDistinctNames()
+    {
+        Skip.If(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(),
+            "Native canonicalization bypasses parent listings on these platforms.");
+
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "ZipperCacheReuse_" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "first"));
+            Directory.CreateDirectory(Path.Combine(root, "second"));
+            var cache = new PathValidator.PathCasingCache();
+
+            PathValidator.CanonicalizeExistingCase(Path.Combine(root, "first"), cache);
+            PathValidator.CanonicalizeExistingCase(Path.Combine(root, "second"), cache);
+
+            Assert.True(cache.ParentIndexes.TryGetValue(root, out var index));
+            Assert.Equal(2, index.EntryCount);
+            Assert.NotNull(cache.EntryNames[root + "\0first"]);
+            Assert.NotNull(cache.EntryNames[root + "\0second"]);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [SkippableFact]
+    public void CanonicalizeExistingCase_EvictsOldestParentWhenEntryBudgetExceeded()
+    {
+        Skip.If(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(),
+            "Native canonicalization bypasses parent listings on these platforms.");
+
+        var filler = new PathValidator.ParentIndex(
+            Enumerable.Range(0, PathValidator.MaxCachedParentEntries)
+                .Select(i => "/filler/entry" + i)
+                .ToArray());
+        var cache = new PathValidator.PathCasingCache();
+        cache.ParentIndexes["/filler"] = filler;
+        cache.ParentIndexRecency.AddLast("/filler");
+        cache.CachedParentEntryCount = filler.EntryCount;
+
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "ZipperCacheEviction_" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "child"));
+
+            PathValidator.CanonicalizeExistingCase(Path.Combine(root, "child"), cache);
+
+            Assert.False(cache.ParentIndexes.ContainsKey("/filler"));
+            Assert.True(cache.ParentIndexes.ContainsKey(root));
+            Assert.True(cache.CachedParentEntryCount <= PathValidator.MaxCachedParentEntries);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Fact]
     public void ResolveSecurePath_PathWithTraversal_ReturnsNull()
     {

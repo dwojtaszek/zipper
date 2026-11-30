@@ -92,6 +92,17 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         return string.Join(col, fields.Select(f => $"{quote}{f}{quote}"));
     }
 
+    [Fact]
+    public void Validate_WithBlankProductionPath_FailsBeforeArtifactProbe()
+    {
+        var report = ProductionSetPostValidator.Validate(string.Empty, this.CreateRequest());
+
+        Assert.Equal("failed", report.Status);
+        Assert.Equal(1, report.ErrorCount);
+        Assert.Contains(report.Findings, finding => finding.Code == "ProductionPath");
+        Assert.Empty(report.CheckedFileCounts);
+    }
+
     [Theory]
     [InlineData("Y")]
     [InlineData("1")]

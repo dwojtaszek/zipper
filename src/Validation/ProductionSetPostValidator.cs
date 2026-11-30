@@ -112,15 +112,30 @@ internal sealed class ProductionSetPostValidator
     // these guards reject crafted references, not concurrent directory replacement.
     public static ProductionSetValidationReport Validate(string productionPath, FileGenerationRequest request)
     {
-        // Generation supplies a production name, so productionPath is never blank.
-        // A blank direct call is treated as unresolved rather than as the process CWD.
         var (productionRoot, resolvedProductionRoot) = ResolveProductionRoots(productionPath);
+        if (string.IsNullOrEmpty(productionRoot) || string.IsNullOrEmpty(resolvedProductionRoot))
+        {
+            // Fail before artifact probes: the process CWD may contain another set.
+            return new ProductionSetValidationReport
+            {
+                Status = "failed",
+                ErrorCount = 1,
+                Findings =
+                [
+                    ValidationReportFinding.Error(
+                        "ProductionPath",
+                        productionPath,
+                        "Production path could not be resolved.")
+                ],
+            };
+        }
+
         var state = new ValidationState
         {
             Request = request,
             // Anchor every file access to the captured root so a working-directory
             // change cannot mix records from two production sets.
-            ProductionPath = string.IsNullOrEmpty(productionRoot) ? productionPath : productionRoot,
+            ProductionPath = productionRoot,
             ProductionRoot = productionRoot,
             ResolvedProductionRoot = resolvedProductionRoot,
             SkipNativePathValidation = string.Equals(request.Production.WithheldNativePolicy, "replace-with-placeholder", StringComparison.OrdinalIgnoreCase),
