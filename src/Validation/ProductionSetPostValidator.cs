@@ -173,7 +173,11 @@ internal sealed class ProductionSetPostValidator
             var root = Path.GetFullPath(productionPath);
             return (root, PathValidator.ResolvePathDetails(root).Path);
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        catch (Exception ex) when (ex is ArgumentException
+                                or NotSupportedException
+                                or PathTooLongException
+                                or IOException
+                                or UnauthorizedAccessException)
         {
             return (string.Empty, string.Empty);
         }
