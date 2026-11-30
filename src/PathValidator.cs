@@ -690,13 +690,17 @@ public static class PathValidator
         {
             // .NET reports a target only for known link tags. Use the handle's final
             // path for other readable reparse points so a name surrogate cannot hide
-            // a redirect; an unreadable target still fails closed.
+            // a redirect; an unreadable final path still fails closed.
             if (info.ResolveLinkTarget(returnFinalTarget: false) is not null)
             {
                 return (string.Empty, false);
             }
+            if (!OperatingSystem.IsWindows())
+            {
+                return (candidate, true);
+            }
             var finalPath = TryResolveWindowsCanonicalPath(candidate);
-            return (finalPath ?? candidate, true);
+            return finalPath is null ? (string.Empty, false) : (finalPath, true);
         }
 
         return OperatingSystem.IsWindows() && IsWindowsVolumeGuidTarget(linkTarget)
@@ -757,17 +761,15 @@ public static class PathValidator
             return ResolveSymlinkTarget(current, immediateTarget, ref budget);
         }
 
-        // Mount-point and absolute volume-GUID targets resolve to their final DOS path,
-        // which compares against the production root's volume spelling.
-        var finalTarget = TryResolveLinkTarget(info, returnFinalTarget: true);
-        if (finalTarget is not null && Path.IsPathFullyQualified(finalTarget))
+        // Walk the qualified volume spelling with the bounded resolver. A final-target
+        // query can follow several links before returning, so it cannot charge this
+        // link's expansion itself. Canonicalize afterwards for DOS-volume comparison.
+        var resolved = ResolveSymlinkTarget(current, linkTarget, ref budget);
+        if (!resolved.IsUsable)
         {
-            // The final target is already resolved, but this link still consumes an
-            // expansion; route it through the bounded walker.
-            return ResolveSymlinkTarget(current, finalTarget, ref budget);
+            return resolved;
         }
-
-        return ResolveSymlinkTarget(current, linkTarget, ref budget);
+        return (TryResolveWindowsCanonicalPath(resolved.Path) ?? resolved.Path, true);
     }
 
     private static string? TryResolveLinkTarget(FileSystemInfo info, bool returnFinalTarget)

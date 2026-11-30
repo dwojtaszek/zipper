@@ -112,6 +112,8 @@ internal sealed class ProductionSetPostValidator
     // these guards reject crafted references, not concurrent directory replacement.
     public static ProductionSetValidationReport Validate(string productionPath, FileGenerationRequest request)
     {
+        // Generation supplies a production name, so productionPath is never blank.
+        // A blank direct call is treated as unresolved rather than as the process CWD.
         var (productionRoot, resolvedProductionRoot) = ResolveProductionRoots(productionPath);
         var state = new ValidationState
         {
