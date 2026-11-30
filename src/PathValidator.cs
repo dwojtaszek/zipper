@@ -449,9 +449,11 @@ public static class PathValidator
     }
 
     // A parent with more entries than the shared budget cannot cache its full index.
-    // Pattern matching asks the filesystem for the one name, preserving the exact and
-    // folded alias checks without re-enumerating every sibling. Windows file names
-    // cannot contain wildcards, so the component is a literal search pattern.
+    // The pattern narrows the result to matching names, preserving the exact and
+    // folded alias checks and the ambiguous-fold rejection. Enumeration still walks
+    // the parent, so each distinct name costs one scan; EntryNames caches repeats.
+    // Windows file names cannot contain wildcards, so the component is a literal
+    // search pattern.
     internal static string? FindEntryByListing(string parent, string name)
     {
         var matches = Directory.EnumerateFileSystemEntries(parent, name, TargetedEntryLookup).ToArray();
