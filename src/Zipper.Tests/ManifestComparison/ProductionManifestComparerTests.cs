@@ -220,7 +220,7 @@ public class ProductionManifestComparerTests
     }
 
     [SkippableFact]
-    public void QualifyManifestPath_WithWindowsDriveRelativeInput_PreservesPerDriveDirectory()
+    public void QualifyManifestPath_WithWindowsDriveRelativeInput_UsesBaseDirectoryOnSameDrive()
     {
         Skip.If(!OperatingSystem.IsWindows(), "Drive-relative paths keep a separate current directory per drive.");
         var currentRoot = Path.GetPathRoot(Directory.GetCurrentDirectory())!;
@@ -228,12 +228,27 @@ public class ProductionManifestComparerTests
             "The working directory must be on a drive-letter path.");
 
         var input = currentRoot[..2] + "prior.json";
-        // Same drive as the input but distinct from the working directory, so the
-        // two-argument overload would have resolved against this base instead.
         var baseDirectory = Path.Combine(currentRoot, $"qualify_manifest_{Guid.NewGuid()}");
 
-        // The single-argument overload consults the drive's remembered directory;
-        // the two-argument overload would root the input at the drive itself.
+        Assert.Equal(
+            Path.Combine(baseDirectory, "prior.json"),
+            ProductionManifestComparer.QualifyManifestPath(input, baseDirectory));
+    }
+
+    [SkippableFact]
+    public void QualifyManifestPath_WithWindowsDriveRelativeInput_PreservesDirectoryOnOtherDrive()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Drive-relative paths keep a separate current directory per drive.");
+        var currentRoot = Path.GetPathRoot(Directory.GetCurrentDirectory())!;
+        Skip.If(currentRoot.Length < 2 || currentRoot[1] != ':',
+            "The working directory must be on a drive-letter path.");
+        var otherDrive = Directory.GetLogicalDrives()
+            .FirstOrDefault(drive => !string.Equals(drive, currentRoot, StringComparison.OrdinalIgnoreCase));
+        Skip.If(otherDrive is null, "A second drive is required to test per-drive lookup.");
+
+        var input = otherDrive[..2] + "prior.json";
+        var baseDirectory = Path.Combine(currentRoot, $"qualify_manifest_{Guid.NewGuid()}");
+
         Assert.Equal(
             Path.GetFullPath(input),
             ProductionManifestComparer.QualifyManifestPath(input, baseDirectory));

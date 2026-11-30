@@ -138,13 +138,13 @@ public static class PathValidator
     }
 
     /// <summary>
-    /// Caches filesystem casing lookups and parent listings for one validation run, so a
-    /// parent is enumerated once even when many references name distinct children.
+    /// Caches filesystem casing lookups for one validation run. Only requested entry
+    /// names are retained, so a large parent does not keep its whole listing alive.
     /// </summary>
     internal sealed class PathCasingCache
     {
         internal Dictionary<string, string> ComponentPaths { get; } = new(StringComparer.Ordinal);
-        internal Dictionary<string, ParentIndex> ParentIndexes { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, string?> EntryNames { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> FinalPaths { get; } = new(StringComparer.Ordinal);
     }
 
@@ -295,9 +295,9 @@ public static class PathValidator
                 }
             }
 
-            current = FindActualEntry(current, component, casingCache)
+            current = TryResolveWindowsCanonicalPath(candidate, casingCache)
                 ?? TryResolveMacOsCanonicalPath(candidate)
-                ?? TryResolveWindowsCanonicalPath(candidate)
+                ?? FindActualEntry(current, component, casingCache)
                 ?? candidate;
             if (casingCache is not null)
             {
@@ -349,7 +349,7 @@ public static class PathValidator
         }
 
         using var handle = CreateFileW(
-            path,
+            ToExtendedWindowsPath(path),
             desiredAccess: 0,
             FileShareReadWriteDelete,
             IntPtr.Zero,
@@ -407,9 +407,17 @@ public static class PathValidator
 
     private static string? FindActualEntry(string parent, string name, PathCasingCache? casingCache)
     {
+        var cacheKey = parent + "\0" + name;
+        if (casingCache is not null && casingCache.EntryNames.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        string? found;
         try
         {
-            return GetParentIndex(parent, casingCache).Find(name);
+            var entries = Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup).ToArray();
+            found = new ParentIndex(entries).Find(name);
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -418,27 +426,12 @@ public static class PathValidator
         {
             return null;
         }
-    }
 
-    // A search pattern is applied after the directory is read, so each parent is
-    // enumerated once per validation run and indexed by exact name.
-    private static ParentIndex GetParentIndex(string parent, PathCasingCache? casingCache)
-    {
         if (casingCache is not null)
         {
-            if (casingCache.ParentIndexes.TryGetValue(parent, out var cached))
-            {
-                return cached;
-            }
+            casingCache.EntryNames[cacheKey] = found;
         }
-
-        var entries = Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup).ToArray();
-        var index = new ParentIndex(entries);
-        if (casingCache is not null)
-        {
-            casingCache.ParentIndexes[parent] = index;
-        }
-        return index;
+        return found;
     }
 
     // Native probes bypass .NET's long-path handling, so qualify UNC and drive paths
@@ -757,7 +750,9 @@ public static class PathValidator
         var finalTarget = TryResolveLinkTarget(info, returnFinalTarget: true);
         if (finalTarget is not null && Path.IsPathFullyQualified(finalTarget))
         {
-            return ResolvePathInFilesystemOrder(Path.GetFullPath(finalTarget), ref budget);
+            // The final target is already resolved, but this link still consumes an
+            // expansion; route it through the bounded walker.
+            return ResolveSymlinkTarget(current, finalTarget, ref budget);
         }
 
         return ResolveSymlinkTarget(current, linkTarget, ref budget);
@@ -794,6 +789,8 @@ public static class PathValidator
         var targetPath = QualifyLinkTarget(current, linkTarget);
         if (OperatingSystem.IsWindows())
         {
+            // QualifyLinkTarget keeps trailing-dot components in the extended
+            // namespace, which GetFullPath returns unchanged.
             targetPath = Path.GetFullPath(targetPath);
         }
         return ResolvePathInFilesystemOrder(targetPath, ref budget);
@@ -801,29 +798,57 @@ public static class PathValidator
 
     internal static string QualifyLinkTarget(string current, string linkTarget)
     {
-        // Mount-point targets lose the NT prefix in FileSystemInfo.LinkTarget, leaving
-        // "Volume{GUID}\...". Prefixing the device namespace keeps that target absolute
-        // instead of resolving it against the mount point's parent.
+        string targetPath;
         if (IsWindowsVolumeGuidTarget(linkTarget))
         {
-            return @"\\?\" + linkTarget;
+            // Mount-point targets lose the NT prefix in FileSystemInfo.LinkTarget, leaving
+            // "Volume{GUID}\...". Prefixing the device namespace keeps that target absolute
+            // instead of resolving it against the mount point's parent.
+            targetPath = @"\\?\" + linkTarget;
         }
-
-        // A root-relative target belongs to the link's volume. Leaving it rooted
-        // would let the later GetFullPath qualify it on the process working drive.
-        if (OperatingSystem.IsWindows()
+        else if (OperatingSystem.IsWindows()
             && Path.IsPathRooted(linkTarget)
             && !Path.IsPathFullyQualified(linkTarget)
+            && IsDirectorySeparator(linkTarget[0])
             && Path.GetPathRoot(current) is { Length: > 0 } volumeRoot)
         {
-            return Path.Combine(
+            // A root-relative target belongs to the link's volume. Leaving it rooted
+            // would let the later GetFullPath qualify it on the process working drive.
+            targetPath = Path.Combine(
                 volumeRoot,
                 linkTarget.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         }
+        else
+        {
+            targetPath = Path.IsPathRooted(linkTarget)
+                ? linkTarget
+                : Path.Combine(current, linkTarget);
+        }
 
-        return Path.IsPathRooted(linkTarget)
-            ? linkTarget
-            : Path.Combine(current, linkTarget);
+        // LinkTarget drops the NT prefix from an absolute target, so a component
+        // ending in a period or space would be trimmed by DOS normalization. Keep
+        // such targets addressable through the extended namespace.
+        return OperatingSystem.IsWindows() && NeedsExtendedWindowsPath(targetPath)
+            ? ToExtendedWindowsPath(targetPath)
+            : targetPath;
+    }
+
+    private static bool NeedsExtendedWindowsPath(string path)
+    {
+        foreach (var segment in path.Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment is "." or "..")
+            {
+                continue;
+            }
+            if (segment[^1] is '.' or ' ')
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool IsWindowsVolumeGuidTarget(string target)

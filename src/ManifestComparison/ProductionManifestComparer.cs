@@ -236,11 +236,18 @@ public static class ProductionManifestComparer
     /// </summary>
     internal static string QualifyManifestPath(string path, string baseDirectory)
     {
-        // Windows keeps a separate current directory for each drive. A two-character
-        // path root ("D:") marks a drive-relative input, which only the single-argument
-        // overload resolves against that drive's remembered directory.
-        if (Path.GetPathRoot(path)?.Length == 2)
+        // Windows keeps a separate current directory for each drive. Anchor a
+        // drive-relative input on the captured base when it names that same drive;
+        // otherwise keep the per-drive lookup for inputs on another volume.
+        if (Path.GetPathRoot(path) is { Length: 2 } pathRoot)
         {
+            var baseRoot = Path.GetPathRoot(baseDirectory)?.TrimEnd(
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar);
+            if (string.Equals(pathRoot, baseRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return Path.GetFullPath(Path.Combine(baseDirectory, path[pathRoot.Length..]));
+            }
             return Path.GetFullPath(path);
         }
 

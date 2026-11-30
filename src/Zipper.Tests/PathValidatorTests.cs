@@ -62,16 +62,22 @@ public class PathValidatorTests
         var root = Path.Combine(
             Path.GetTempPath(),
             "ZipperCaseSensitive_" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(root, "Production"));
-        Directory.CreateDirectory(Path.Combine(root, "production"));
 
         try
         {
+            Directory.CreateDirectory(Path.Combine(root, "Production"));
+            Directory.CreateDirectory(Path.Combine(root, "production"));
+            Skip.If(Directory.EnumerateDirectories(root).Take(2).Count() < 2,
+                "The temp volume does not support distinct case-sensitive sibling names.");
+
             var candidate = Path.Combine(root, "production", "loadfile.dat");
             var cache = new PathValidator.PathCasingCache();
 
             Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache));
             Assert.Equal(Path.GetFullPath(candidate), PathValidator.CanonicalizeExistingCase(candidate, cache));
+            Assert.Equal(
+                Path.Combine(root, "production"),
+                cache.EntryNames[root + "\0production"]);
         }
         finally
         {
@@ -896,6 +902,11 @@ public class PathValidatorTests
         Assert.Equal(
             @"\\server\share\Windows",
             PathValidator.QualifyLinkTarget(@"\\server\share\folder\link", @"\Windows"));
+        Assert.Equal(
+            @"\\?\C:\production\folder.\DATA\loadfile.dat",
+            PathValidator.QualifyLinkTarget(
+                @"C:\production\link",
+                @"C:\production\folder.\DATA\loadfile.dat"));
     }
 
     [SkippableFact]
@@ -1450,20 +1461,67 @@ public class PathValidatorTests
     }
 
     [SkippableFact]
+    public void ResolvePathDetails_DirectoryLinkToExtendedTarget_KeepsTrailingPeriodDirectory()
+    {
+        Skip.If(!OperatingSystem.IsWindows(),
+            "The extended namespace preserves trailing periods only on Windows.");
+        Skip.If(IsNetworkDrive(Path.GetTempPath()),
+            "An extended drive path is not valid on a network temp root.");
+
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperLinkTrailing_" + Guid.NewGuid().ToString("N")));
+        var plainDir = Path.Combine(baseDir, "folder");
+        var dottedDir = @"\\?\" + Path.Combine(baseDir, "folder.");
+        var linkPath = Path.Combine(baseDir, "link");
+
+        try
+        {
+            Directory.CreateDirectory(plainDir);
+            File.WriteAllText(Path.Combine(plainDir, "loadfile.dat"), "plain");
+            Directory.CreateDirectory(dottedDir);
+            File.WriteAllText(Path.Combine(dottedDir, "loadfile.dat"), "dotted");
+
+            try
+            {
+                Directory.CreateSymbolicLink(linkPath, dottedDir);
+            }
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+            {
+                return;
+            }
+
+            var details = PathValidator.ResolvePathDetails(Path.Combine(linkPath, "loadfile.dat"));
+
+            Assert.True(details.IsUsable);
+            Assert.Contains("folder.", details.Path, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("dotted", File.ReadAllText(details.Path));
+        }
+        finally
+        {
+            if (Directory.Exists(linkPath)) Directory.Delete(linkPath);
+            if (Directory.Exists(dottedDir)) Directory.Delete(dottedDir);
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableFact]
     public void IsContainedInDirectory_WithTrailingPeriodDirectory_PreservesIdentity()
     {
         Skip.If(!OperatingSystem.IsWindows(),
             "The extended namespace preserves trailing periods only on Windows.");
+        Skip.If(IsNetworkDrive(Path.GetTempPath()),
+            "An extended drive path is not valid on a network temp root.");
 
         var baseDir = TestPaths.Canonicalize(
             Path.Combine(Path.GetTempPath(), "ZipperTrailingPeriod_" + Guid.NewGuid().ToString("N")));
         var plainDir = Path.Combine(baseDir, "folder");
         var dottedDir = @"\\?\" + Path.Combine(baseDir, "folder.");
-        Directory.CreateDirectory(plainDir);
-        Directory.CreateDirectory(dottedDir);
 
         try
         {
+            Directory.CreateDirectory(plainDir);
+            Directory.CreateDirectory(dottedDir);
+
             Assert.False(PathValidator.IsContainedInDirectory(
                 dottedDir,
                 Path.Combine(plainDir, "loadfile.dat")));
