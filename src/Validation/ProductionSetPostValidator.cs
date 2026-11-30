@@ -304,13 +304,6 @@ internal sealed class ProductionSetPostValidator
             ? $"{subject} could not be resolved."
             : $"{subject} is outside the production set.";
 
-    // Resolved spellings keep the filesystem's stored casing, so exact equality is
-    // the norm; platforms that fold case still need the folded comparison.
-    private static StringComparison PathIdentityComparison =>
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
     /// <summary>
     /// Resolves a Load File reference against the Production Set root, rejecting rooted
     /// paths and directory traversal segments. Reports resolution failures separately
@@ -357,25 +350,29 @@ internal sealed class ProductionSetPostValidator
                 return ReferenceResolution.Unresolved;
             }
 
-            if (string.Equals(
-                    resolvedCandidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                    state.ResolvedProductionRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                    PathIdentityComparison))
-            {
-                // A reference that resolves to the Production Set root names the
-                // containing directory, not a file. Report it as resolved so callers
-                // use their not-a-file diagnostic instead of claiming an escape.
-                fullPath = resolvedCandidate;
-                isTraversable = usable;
-                exists = false;
-                return ReferenceResolution.Resolved;
-            }
-
             if (!PathValidator.IsContainedInDirectory(
                 state.ResolvedProductionRoot,
                 resolvedCandidate,
                 state.DirectoryCasingCache))
             {
+                // A reference that resolves to the Production Set root names the
+                // containing directory, not a file. Report it as resolved so callers
+                // use their not-a-file diagnostic instead of claiming an escape.
+                // Canonicalize both sides the way the containment check does: on a
+                // case-sensitive volume a case-different sibling must stay distinct.
+                if (string.Equals(
+                        PathValidator.CanonicalizeExistingCase(resolvedCandidate, state.DirectoryCasingCache)
+                            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                        PathValidator.CanonicalizeExistingCase(state.ResolvedProductionRoot, state.DirectoryCasingCache)
+                            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                        StringComparison.Ordinal))
+                {
+                    fullPath = resolvedCandidate;
+                    isTraversable = usable;
+                    exists = false;
+                    return ReferenceResolution.Resolved;
+                }
+
                 return ReferenceResolution.Outside;
             }
 

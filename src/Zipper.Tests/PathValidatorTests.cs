@@ -949,6 +949,32 @@ public class PathValidatorTests
         }
     }
 
+    [Fact]
+    public void ResolvePathDetailsWithExistence_DirectoryTerminatedRegularFile_ReportsNoFile()
+    {
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperDirTerminatedFile_" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(baseDir);
+        var filePath = Path.Combine(baseDir, "report.dat");
+        File.WriteAllText(filePath, "data");
+
+        try
+        {
+            var plain = PathValidator.ResolvePathDetailsWithExistence(filePath);
+            Assert.True(plain.IsUsable);
+            Assert.True(plain.FileExists);
+
+            var terminated = PathValidator.ResolvePathDetailsWithExistence(
+                filePath + Path.DirectorySeparatorChar);
+            Assert.False(terminated.IsUsable);
+            Assert.False(terminated.FileExists);
+        }
+        finally
+        {
+            Directory.Delete(baseDir, true);
+        }
+    }
+
     [SkippableTheory]
     [InlineData("../real.pdf/")]
     [InlineData("../real.pdf/.")]

@@ -712,3 +712,11 @@
 - **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
 - **lessons**: the stale CI failures at the pushed head were already repaired on the local branch (93ec06a8 overlong/junction fixtures) and local Linux coverage is 68.9%, so green gates must be judged against the local head, not the published one
 - **suppressions**: rejected a native FindFirstFileW rewrite of the oversized-parent fallback — it would need an ambiguity-preserving FindNext loop and Windows-only P/Invoke that local Linux CI cannot exercise, to optimize a path reached only when a handle probe on an existing child already failed
+
+### 2026-11-30 factory:branch:issue-1513-review-rounds-3
+
+- **findings**: round 2 returned 3 (ancestor rechecks per prefix, mislabeled sibling-prefix test, root reference classified as an escape); round 3 returned 4 (directory-terminated file existence, SMB final-handle perf question, case-folded root identity, extended-prefix production root question)
+- **outcome**: accepted and fixed the ancestor memo per resolution, the test rename, root-reference equality after filesystem canonicalization, and clearing `FileExists` for a directory-terminated regular file; rejected the SMB profile request (no SMB fixture here, and final-file caching is deliberately disabled to observe retargets) and the extended-prefix root question (the validator receives `Path.GetFullPath` of the operator path; extended-spelling input is outside the documented contract and predates this change)
+- **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
+- **lessons**: the root-equality shortcut must reuse the same canonicalization as the containment check, or case-sensitive volumes get a false match; existence must be cleared together with usability when a trailing separator demands a directory
+- **suppressions**: perf questions that request profiling on hardware or network storage absent from the environment are informational unless a regression is measured

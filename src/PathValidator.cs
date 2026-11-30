@@ -795,7 +795,10 @@ public static class PathValidator
 
         if (requiresDirectory && !CanTraverseDirectory(current))
         {
+            // A directory-terminated spelling of a regular file is not a usable
+            // directory and does not name an existing file either.
             usable = false;
+            exists = false;
         }
 
         return (current, usable, exists);
