@@ -925,6 +925,62 @@ public class PathValidatorTests
         }
     }
 
+    [SkippableTheory]
+    [InlineData(33)]
+    [InlineData(40)]
+    [InlineData(41)]
+    public void ResolvePathDetails_LinkChain_RespectsFilesystemLimit(int chainLength)
+    {
+        Skip.If(!OperatingSystem.IsLinux(), "The 40-link pathname limit under test is Linux-specific.");
+
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperChainLimit_" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(baseDir);
+        var finalPath = Path.Combine(baseDir, "final.dat");
+        File.WriteAllText(finalPath, "payload");
+
+        try
+        {
+            try
+            {
+                for (var i = 0; i < chainLength; i++)
+                {
+                    File.CreateSymbolicLink(
+                        Path.Combine(baseDir, $"L{i}"),
+                        i == chainLength - 1 ? "final.dat" : $"L{i + 1}");
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                    or PlatformNotSupportedException
+                                    or System.ComponentModel.Win32Exception
+                                    or IOException)
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            var first = Path.Combine(baseDir, "L0");
+            var details = PathValidator.ResolvePathDetails(first);
+
+            if (chainLength <= 40)
+            {
+                Assert.True(details.IsUsable);
+                Assert.Equal(finalPath, details.Path);
+                Assert.Equal("payload", File.ReadAllText(first));
+            }
+            else
+            {
+                Assert.False(details.IsUsable);
+                Assert.Null(PathValidator.ResolveRealPath(first));
+                Assert.ThrowsAny<System.IO.IOException>(() => File.ReadAllText(first));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
     [SkippableFact]
     public void IsPathSafe_DriveRelativeRoot_IsQualifiedBeforeContainmentCheck()
     {

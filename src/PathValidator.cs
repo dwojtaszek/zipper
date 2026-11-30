@@ -140,7 +140,9 @@ public static class PathValidator
         return details.IsUsable ? details.Path : null;
     }
 
-    private const int MaxLinkExpansions = 256;
+    // Linux allows 40 symlink traversals per pathname. Matching that bound keeps
+    // readable chains usable and marks chains the kernel rejects as unusable.
+    private const int MaxLinkExpansions = 40;
 
     private static (string Path, bool IsUsable) GetRealPath(string path)
     {
@@ -150,16 +152,11 @@ public static class PathValidator
         // segments after following the link.
         var absolutePath = Path.GetFullPath(path);
         var budget = MaxLinkExpansions;
-        return ResolvePathInFilesystemOrder(absolutePath, 0, ref budget);
+        return ResolvePathInFilesystemOrder(absolutePath, ref budget);
     }
 
-    private static (string Path, bool IsUsable) ResolvePathInFilesystemOrder(string path, int depth, ref int budget)
+    private static (string Path, bool IsUsable) ResolvePathInFilesystemOrder(string path, ref int budget)
     {
-        if (depth > 32)
-        {
-            throw new System.IO.IOException("Too many levels of symbolic links (possible circular reference).");
-        }
-
         var root = Path.GetPathRoot(path) ?? string.Empty;
         var current = root;
         var usable = true;
@@ -170,7 +167,7 @@ public static class PathValidator
 
         foreach (var component in components)
         {
-            var (next, componentUsable) = ResolveComponent(current, component, depth, ref budget);
+            var (next, componentUsable) = ResolveComponent(current, component, ref budget);
             current = next;
             usable &= componentUsable;
         }
@@ -186,7 +183,6 @@ public static class PathValidator
     private static (string Path, bool IsUsable) ResolveComponent(
         string current,
         string component,
-        int depth,
         ref int budget)
     {
         if (component == ".")
@@ -209,7 +205,7 @@ public static class PathValidator
         var linkTarget = info.LinkTarget;
         return linkTarget is null
             ? (candidate, true)
-            : ResolveSymlinkTarget(current, linkTarget, depth, ref budget);
+            : ResolveSymlinkTarget(current, linkTarget, ref budget);
     }
 
     private static bool IsDirectorySeparator(char value) =>
@@ -218,10 +214,8 @@ public static class PathValidator
     private static (string Path, bool IsUsable) ResolveSymlinkTarget(
         string current,
         string linkTarget,
-        int depth,
         ref int budget)
     {
-        // Depth alone does not bound branching links, so share an expansion budget.
         if (budget-- <= 0)
         {
             throw new System.IO.IOException("Too many symbolic link expansions.");
@@ -234,6 +228,6 @@ public static class PathValidator
         {
             targetPath = Path.GetFullPath(targetPath);
         }
-        return ResolvePathInFilesystemOrder(targetPath, depth + 1, ref budget);
+        return ResolvePathInFilesystemOrder(targetPath, ref budget);
     }
 }
