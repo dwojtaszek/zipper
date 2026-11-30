@@ -1301,6 +1301,32 @@ public class PathValidatorTests
     }
 
     [Fact]
+    public void FindEntryByListing_RecoversStoredSpellingAndRejectsAmbiguousFold()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "ZipperTargetedLookup_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "Production"));
+        Directory.CreateDirectory(Path.Combine(root, "production"));
+
+        try
+        {
+            Assert.Equal(
+                Path.Combine(root, "Production"),
+                PathValidator.FindEntryByListing(root, "Production"));
+            Assert.Equal(
+                Path.Combine(root, "production"),
+                PathValidator.FindEntryByListing(root, "production"));
+            Assert.Null(PathValidator.FindEntryByListing(root, "PRODUCTION"));
+            Assert.Null(PathValidator.FindEntryByListing(root, "missing"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void IsContainedInDirectory_WithEmptyRoot_ReturnsFalse()
     {
         var candidate = Path.Combine(Path.GetTempPath(), "ZipperEmptyRoot", "loadfile.dat");

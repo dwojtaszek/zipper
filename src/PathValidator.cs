@@ -139,6 +139,10 @@ public static class PathValidator
         internal Queue<string> DirectoryPrefixOrder { get; } = new();
         internal Dictionary<string, (string Path, bool IsUsable)> StableParentDirectories { get; } = new(StringComparer.Ordinal);
         internal Queue<string> StableParentOrder { get; } = new();
+
+        // Parents too large to cache a full listing. Windows looks one name up by
+        // pattern instead, so a distinct lookup does not re-enumerate the parent.
+        internal Dictionary<string, bool> OversizedParents { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -423,7 +427,11 @@ public static class PathValidator
         string? found;
         try
         {
-            found = GetParentIndex(parent, casingCache).Find(name);
+            found = OperatingSystem.IsWindows()
+                    && casingCache is not null
+                    && casingCache.OversizedParents.ContainsKey(parent)
+                ? FindEntryByListing(parent, name)
+                : GetParentIndex(parent, casingCache).Find(name);
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -440,6 +448,16 @@ public static class PathValidator
         return found;
     }
 
+    // A parent with more entries than the shared budget cannot cache its full index.
+    // Pattern matching asks the filesystem for the one name, preserving the exact and
+    // folded alias checks without re-enumerating every sibling. Windows file names
+    // cannot contain wildcards, so the component is a literal search pattern.
+    internal static string? FindEntryByListing(string parent, string name)
+    {
+        var matches = Directory.EnumerateFileSystemEntries(parent, name, TargetedEntryLookup).ToArray();
+        return new ParentIndex(matches).Find(name);
+    }
+
     private static ParentIndex GetParentIndex(string parent, PathCasingCache? casingCache)
     {
         if (casingCache is not null
@@ -452,14 +470,21 @@ public static class PathValidator
 
         var entries = Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup).ToArray();
         var index = new ParentIndex(entries);
-        if (casingCache is not null && index.EntryCount <= MaxCachedParentEntries)
+        if (casingCache is not null)
         {
-            CacheParentIndex(casingCache, parent, index);
+            if (CacheParentIndex(casingCache, parent, index))
+            {
+                casingCache.OversizedParents.Remove(parent);
+            }
+            else
+            {
+                CacheCasingEntry(casingCache.OversizedParents, parent, true);
+            }
         }
         return index;
     }
 
-    private static void CacheParentIndex(PathCasingCache cache, string parent, ParentIndex index)
+    private static bool CacheParentIndex(PathCasingCache cache, string parent, ParentIndex index)
     {
         while (cache.CachedParentEntryCount + index.EntryCount > MaxCachedParentEntries
                && cache.ParentIndexRecency.First is { } oldest)
@@ -473,12 +498,13 @@ public static class PathValidator
 
         if (cache.CachedParentEntryCount + index.EntryCount > MaxCachedParentEntries)
         {
-            return;
+            return false;
         }
 
         cache.ParentIndexes[parent] = index;
         cache.ParentIndexRecency.AddLast(parent);
         cache.CachedParentEntryCount += index.EntryCount;
+        return true;
     }
 
     // Native probes bypass .NET's long-path handling, so qualify UNC and drive paths
@@ -645,6 +671,16 @@ public static class PathValidator
     private static readonly EnumerationOptions AllEntriesLookup = new()
     {
         MatchCasing = MatchCasing.CaseSensitive,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+        AttributesToSkip = (FileAttributes)0,
+    };
+
+    // One-name lookup for parents that cannot cache a full index. The pattern match
+    // must follow the filesystem's case rules to recover a stored spelling.
+    private static readonly EnumerationOptions TargetedEntryLookup = new()
+    {
+        MatchCasing = MatchCasing.CaseInsensitive,
         RecurseSubdirectories = false,
         ReturnSpecialDirectories = false,
         AttributesToSkip = (FileAttributes)0,

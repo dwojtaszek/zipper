@@ -30,14 +30,6 @@ public static class ProductionManifestComparer
         ArgumentNullException.ThrowIfNull(mode);
         ArgumentNullException.ThrowIfNull(outputPath);
 
-        // Snapshot the working directory before the first await so relative manifest
-        // inputs and the report destination share one anchor for staging, publication,
-        // and cleanup.
-        var baseDirectory = Directory.GetCurrentDirectory();
-        outputPath = Path.IsPathFullyQualified(outputPath)
-            ? Path.GetFullPath(outputPath)
-            : QualifyManifestPath(outputPath, baseDirectory);
-
         if (string.IsNullOrEmpty(manifestPaths))
         {
             throw new ArgumentException("Manifest paths are required.", nameof(manifestPaths));
@@ -52,6 +44,19 @@ public static class ProductionManifestComparer
         {
             throw new ArgumentException("At least two Production Manifest paths must be provided for comparison.", nameof(manifestPaths));
         }
+
+        // Snapshot the working directory before the first await so relative manifest
+        // inputs and the report destination share one anchor for staging, publication,
+        // and cleanup. Absolute inputs need no lookup, which would fail if the
+        // process's working directory has been deleted.
+        var requiresWorkingDirectory = !Path.IsPathFullyQualified(outputPath)
+            || paths.Any(p => !Path.IsPathFullyQualified(p));
+        var baseDirectory = requiresWorkingDirectory
+            ? Directory.GetCurrentDirectory()
+            : string.Empty;
+        outputPath = Path.IsPathFullyQualified(outputPath)
+            ? Path.GetFullPath(outputPath)
+            : QualifyManifestPath(outputPath, baseDirectory);
 
         var resolvedPaths = ResolveManifestPaths(paths, baseDirectory);
         var casingCache = new PathValidator.PathCasingCache();
