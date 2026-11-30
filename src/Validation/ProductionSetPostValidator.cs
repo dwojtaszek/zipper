@@ -110,10 +110,13 @@ internal sealed class ProductionSetPostValidator
 
     public static ProductionSetValidationReport Validate(string productionPath, FileGenerationRequest request)
     {
+        var (productionRoot, resolvedProductionRoot) = ResolveProductionRoots(productionPath);
         var state = new ValidationState
         {
             Request = request,
             ProductionPath = productionPath,
+            ProductionRoot = productionRoot,
+            ResolvedProductionRoot = resolvedProductionRoot,
             SkipNativePathValidation = string.Equals(request.Production.WithheldNativePolicy, "replace-with-placeholder", StringComparison.OrdinalIgnoreCase),
         };
 
@@ -125,6 +128,21 @@ internal sealed class ProductionSetPostValidator
         FinalizeReport(state);
 
         return state.Report;
+    }
+
+    // The production root is walked once; every referenced file compares against the
+    // same resolved spelling.
+    private static (string Root, string ResolvedRoot) ResolveProductionRoots(string productionPath)
+    {
+        try
+        {
+            var root = Path.GetFullPath(productionPath);
+            return (root, PathValidator.ResolvePathDetails(root).Path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return (string.Empty, string.Empty);
+        }
     }
 
     /// <summary>
@@ -148,6 +166,8 @@ internal sealed class ProductionSetPostValidator
 
         public required FileGenerationRequest Request { get; init; }
         public required string ProductionPath { get; init; }
+        public required string ProductionRoot { get; init; }
+        public required string ResolvedProductionRoot { get; init; }
         public required bool SkipNativePathValidation { get; init; }
 
         public string DatPath => Path.Combine(ProductionPath, DatRelativePath);
@@ -273,17 +293,20 @@ internal sealed class ProductionSetPostValidator
 
         try
         {
-            var productionRoot = Path.GetFullPath(state.ProductionPath);
-            var candidate = Path.GetFullPath(Path.Combine(productionRoot, normalized));
+            if (string.IsNullOrEmpty(state.ProductionRoot) || string.IsNullOrEmpty(state.ResolvedProductionRoot))
+            {
+                return ReferenceResolution.Unresolved;
+            }
+
+            var candidate = Path.GetFullPath(Path.Combine(state.ProductionRoot, normalized));
             var (resolvedCandidate, usable) = PathValidator.ResolvePathDetails(candidate);
-            var (resolvedRoot, _) = PathValidator.ResolvePathDetails(productionRoot);
-            if (string.IsNullOrEmpty(resolvedCandidate) || string.IsNullOrEmpty(resolvedRoot))
+            if (string.IsNullOrEmpty(resolvedCandidate))
             {
                 return ReferenceResolution.Unresolved;
             }
 
             if (!PathValidator.IsContainedInDirectory(
-                resolvedRoot,
+                state.ResolvedProductionRoot,
                 resolvedCandidate,
                 state.DirectoryCasingCache))
             {

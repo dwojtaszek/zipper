@@ -1,4 +1,5 @@
 
+using System.Diagnostics;
 using Xunit;
 
 namespace Zipper.Tests;
@@ -853,6 +854,108 @@ public class PathValidatorTests
     }
 
     [SkippableFact]
+    public void ResolvePathDetails_RelativeTargetWithVolumeGuidName_ResolvesToTarget()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Windows relative target spelling is the trigger.");
+        var baseDir = Path.Combine(Path.GetTempPath(), "ZipperVolumeName_" + Guid.NewGuid().ToString("N"));
+        var relativeTarget = Path.Combine("Volume{00000000-0000-0000-0000-000000000000}", "Folder");
+        var targetDir = Path.Combine(baseDir, relativeTarget);
+        var linkPath = Path.Combine(baseDir, "link");
+
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+            try
+            {
+                Directory.CreateSymbolicLink(linkPath, relativeTarget);
+            }
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+                return;
+            }
+
+            var details = PathValidator.ResolvePathDetails(linkPath);
+            Assert.True(details.IsUsable);
+            Assert.True(
+                string.Equals(details.Path, targetDir, StringComparison.OrdinalIgnoreCase),
+                details.Path);
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [Fact]
+    public void ParentIndex_WithAmbiguousCaseFold_DoesNotResolveAlias()
+    {
+        var first = Path.Combine(Path.GetTempPath(), "Production");
+        var second = Path.Combine(Path.GetTempPath(), "PRODUCTION");
+        var index = new PathValidator.ParentIndex([first, second]);
+
+        Assert.Equal(first, index.Find("Production"));
+        Assert.Equal(second, index.Find("PRODUCTION"));
+        Assert.Null(index.Find("production"));
+    }
+
+    [SkippableFact]
+    public void ResolvePathDetails_JunctionTarget_ResolvesToItsContainment()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Windows junctions store volume GUID targets.");
+        var baseDir = Path.Combine(Path.GetTempPath(), "ZipperJunctionBase_" + Guid.NewGuid().ToString("N"));
+        var targetDir = Path.Combine(baseDir, "target");
+        var insideLink = Path.Combine(baseDir, "inside");
+        var outsideDir = Path.Combine(Path.GetTempPath(), "ZipperJunctionOutside_" + Guid.NewGuid().ToString("N"));
+        var outsideLink = Path.Combine(baseDir, "outside");
+
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+            Directory.CreateDirectory(outsideDir);
+
+            if (!TryCreateJunction(insideLink, targetDir) || !TryCreateJunction(outsideLink, outsideDir))
+            {
+                Skip.If(true, "Junction creation is not supported on this host.");
+                return;
+            }
+
+            var inside = PathValidator.ResolvePathDetails(insideLink);
+            Assert.True(inside.IsUsable);
+            Assert.True(PathValidator.IsContainedInDirectory(baseDir, inside.Path), inside.Path);
+
+            var outside = PathValidator.ResolvePathDetails(outsideLink);
+            Assert.True(outside.IsUsable);
+            Assert.False(PathValidator.IsContainedInDirectory(baseDir, outside.Path), outside.Path);
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+            if (Directory.Exists(outsideDir)) Directory.Delete(outsideDir, true);
+        }
+    }
+
+    private static bool TryCreateJunction(string linkPath, string targetPath)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add("/c");
+        startInfo.ArgumentList.Add($"mklink /J \"{linkPath}\" \"{targetPath}\"");
+
+        using var process = Process.Start(startInfo)!;
+        var standardError = process.StandardError.ReadToEndAsync();
+        process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        _ = standardError.GetAwaiter().GetResult();
+        return process.ExitCode == 0;
+    }
+
+    [SkippableFact]
     public void ResolvePathDetails_ParentSegmentThroughUnsearchableDirectory_IsNotUsable()
     {
         Skip.If(OperatingSystem.IsWindows(), "Unix directory search permission is the trigger.");
@@ -1263,6 +1366,24 @@ public class PathValidatorTests
                 originalMode = File.GetUnixFileMode(baseDir);
                 modeCaptured = true;
                 File.SetUnixFileMode(baseDir, UnixFileMode.UserExecute);
+            }
+
+            Assert.True(Directory.Exists(aliasPath), "Search permission must still resolve the alias.");
+
+            var listingDenied = false;
+            try
+            {
+                _ = Directory.EnumerateFileSystemEntries(baseDir).ToArray();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                listingDenied = true;
+            }
+
+            if (!listingDenied)
+            {
+                Skip.If(true, "Host still permits listing the base directory.");
+                return;
             }
 
             Assert.True(PathValidator.IsContainedInDirectory(

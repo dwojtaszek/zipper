@@ -72,7 +72,7 @@ public static class ProductionManifestComparer
         var priorRecords = new List<ComparisonRecord>();
         foreach (var pm in priorManifests)
         {
-            var recs = await LoadRecordsAsync(pm.ResolvedPath, pm.Manifest, casingCache).ConfigureAwait(false);
+            var recs = LoadRecords(pm.ResolvedPath, pm.Manifest, casingCache);
             foreach (var r in recs)
             {
                 r.ProductionId = pm.Manifest.ProductionId;
@@ -81,7 +81,7 @@ public static class ProductionManifestComparer
         }
         var priorDuplicates = ComparisonEngine.FindDuplicates(priorRecords, "prior");
 
-        var newRecords = await LoadRecordsAsync(newManifest.ResolvedPath, newManifest.Manifest, casingCache).ConfigureAwait(false);
+        var newRecords = LoadRecords(newManifest.ResolvedPath, newManifest.Manifest, casingCache);
         foreach (var r in newRecords)
         {
             r.ProductionId = newManifest.Manifest.ProductionId;
@@ -310,7 +310,7 @@ public static class ProductionManifestComparer
         return normalizedDatRelPath.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(p => p == "..");
     }
 
-    private static async Task<List<ComparisonRecord>> LoadRecordsAsync(
+    private static List<ComparisonRecord> LoadRecords(
         string manifestPath,
         LoadedManifest manifest,
         PathValidator.PathCasingCache casingCache)

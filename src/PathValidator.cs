@@ -126,19 +126,59 @@ public static class PathValidator
         internal Dictionary<string, ParentIndex> ParentIndexes { get; } = new(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Indexes one parent listing for exact, normalization-preserving, and case-folded
+    /// lookups. An ambiguous case-folded name is not evidence of directory identity.
+    /// </summary>
     internal sealed class ParentIndex
     {
         internal ParentIndex(string[] entries)
         {
-            Entries = entries;
             foreach (var entry in entries)
             {
-                ByName[Path.GetFileName(entry)] = entry;
+                var name = Path.GetFileName(entry);
+                ByName[name] = entry;
+
+                var normalized = OperatingSystem.IsMacOS()
+                    ? name.Normalize(System.Text.NormalizationForm.FormC)
+                    : name;
+                if (OperatingSystem.IsMacOS())
+                {
+                    NormalizedNames.TryAdd(normalized, entry);
+                }
+
+                if (!FoldedNames.TryAdd(normalized, entry))
+                {
+                    AmbiguousFoldedNames.Add(normalized);
+                }
             }
         }
 
-        internal string[] Entries { get; }
         internal Dictionary<string, string> ByName { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, string> NormalizedNames { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, string> FoldedNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+        internal HashSet<string> AmbiguousFoldedNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        internal string? Find(string name)
+        {
+            if (ByName.TryGetValue(name, out var exact))
+            {
+                return exact;
+            }
+
+            var normalized = OperatingSystem.IsMacOS()
+                ? name.Normalize(System.Text.NormalizationForm.FormC)
+                : name;
+            if (OperatingSystem.IsMacOS()
+                && NormalizedNames.TryGetValue(normalized, out var normalizationMatch))
+            {
+                return normalizationMatch;
+            }
+
+            return AmbiguousFoldedNames.Contains(normalized)
+                ? null
+                : FoldedNames.GetValueOrDefault(normalized);
+        }
     }
 
     /// <summary>
@@ -259,15 +299,7 @@ public static class PathValidator
     {
         try
         {
-            var index = GetParentIndex(parent, casingCache);
-            if (index.ByName.TryGetValue(name, out var exact))
-            {
-                return exact;
-            }
-
-            return OperatingSystem.IsMacOS()
-                ? FindMacOsUnicodeAlias(index.Entries, name)
-                : FindCaseInsensitiveEntry(index.Entries, name);
+            return GetParentIndex(parent, casingCache).Find(name);
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -315,66 +347,6 @@ public static class PathValidator
             }
         }
         return path;
-    }
-
-    private static string? FindCaseInsensitiveEntry(string[] entries, string name)
-    {
-        foreach (var entry in entries)
-        {
-            if (NamesReferToSameEntry(Path.GetFileName(entry), name))
-            {
-                return entry;
-            }
-        }
-        return null;
-    }
-
-    // APFS matches Unicode-normalized names during lookup but not through raw name
-    // comparison, so normalize here. Prefer the case-preserving Unicode match so
-    // case-distinct siblings on case-sensitive APFS stay distinct; keep a
-    // case-insensitive fallback.
-    private static string? FindMacOsUnicodeAlias(string[] entries, string name)
-    {
-        string? caseInsensitiveMatch = null;
-        foreach (var entry in entries)
-        {
-            var entryName = Path.GetFileName(entry);
-            if (NamesDifferOnlyByNormalization(entryName, name))
-            {
-                return entry;
-            }
-            if (caseInsensitiveMatch is null)
-            {
-                if (NamesReferToSameEntry(entryName, name))
-                {
-                    caseInsensitiveMatch = entry;
-                }
-            }
-        }
-        return caseInsensitiveMatch;
-    }
-
-    private static bool NamesDifferOnlyByNormalization(string entryName, string name) =>
-        string.Equals(
-            entryName.Normalize(System.Text.NormalizationForm.FormC),
-            name.Normalize(System.Text.NormalizationForm.FormC),
-            StringComparison.Ordinal);
-
-    private static bool NamesReferToSameEntry(string entryName, string name)
-    {
-        if (string.Equals(entryName, name, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        // APFS compares normalized Unicode names, so a composed spelling can name the
-        // directory a decomposed spelling refers to. NTFS does not normalize, so the
-        // normalization alias is macOS-only.
-        return OperatingSystem.IsMacOS()
-            && string.Equals(
-                entryName.Normalize(System.Text.NormalizationForm.FormC),
-                name.Normalize(System.Text.NormalizationForm.FormC),
-                StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -540,13 +512,80 @@ public static class PathValidator
         }
 
         var candidate = Path.Combine(current, component);
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(candidate);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException
+                                or DirectoryNotFoundException
+                                or PathTooLongException)
+        {
+            // Missing components stay usable so destination guards can project paths
+            // not created yet.
+            return (candidate, true);
+        }
+        catch (Exception ex) when (ex is IOException
+                                or UnauthorizedAccessException
+                                or ArgumentException
+                                or NotSupportedException)
+        {
+            // An unreadable entry could redirect through a reparse point; fail closed.
+            return (string.Empty, false);
+        }
+
+        if ((attributes & FileAttributes.ReparsePoint) == FileAttributes.None)
+        {
+            return (candidate, true);
+        }
+
         FileSystemInfo info = File.Exists(candidate) ? new FileInfo(candidate) : new DirectoryInfo(candidate);
         var linkTarget = info.LinkTarget;
-        // Null covers ordinary entries and readable non-link reparse points such as
-        // cloud placeholders; rejecting those would break valid production files.
-        return linkTarget is null
-            ? (candidate, true)
-            : ResolveSymlinkTarget(current, linkTarget, ref budget);
+        if (linkTarget is null)
+        {
+            // Readable non-link reparse points such as cloud placeholders are ordinary;
+            // an unreadable target throws and fails closed.
+            return info.ResolveLinkTarget(returnFinalTarget: false) is null
+                ? (candidate, true)
+                : (string.Empty, false);
+        }
+
+        if (OperatingSystem.IsWindows() && IsWindowsVolumeGuidTarget(linkTarget))
+        {
+            // A relative link target can also be spelled "Volume{GUID}\...". .NET
+            // qualifies relative targets, so a fully qualified immediate target proves
+            // the GUID-shaped text was relative rather than a mount-point target.
+            var immediateTarget = TryResolveLinkTarget(info, returnFinalTarget: false);
+            if (immediateTarget is not null && Path.IsPathFullyQualified(immediateTarget))
+            {
+                return ResolveSymlinkTarget(current, immediateTarget, ref budget);
+            }
+
+            // Mount-point and absolute volume-GUID targets resolve to their final DOS
+            // path, which compares against the production root's volume spelling.
+            var finalTarget = TryResolveLinkTarget(info, returnFinalTarget: true);
+            if (finalTarget is not null && Path.IsPathFullyQualified(finalTarget))
+            {
+                return ResolvePathInFilesystemOrder(Path.GetFullPath(finalTarget), ref budget);
+            }
+        }
+
+        return ResolveSymlinkTarget(current, linkTarget, ref budget);
+    }
+
+    private static string? TryResolveLinkTarget(FileSystemInfo info, bool returnFinalTarget)
+    {
+        try
+        {
+            return info.ResolveLinkTarget(returnFinalTarget)?.ToString();
+        }
+        catch (Exception ex) when (ex is IOException
+                                or UnauthorizedAccessException
+                                or ArgumentException
+                                or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static bool IsDirectorySeparator(char value) =>
