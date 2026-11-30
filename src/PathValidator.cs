@@ -400,20 +400,10 @@ public static class PathValidator
         }
     }
 
-    private static string NormalizeWindowsFinalPath(string finalPath)
-    {
-        if (finalPath.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
-        {
-            return @"\\" + finalPath[8..];
-        }
-        if (finalPath.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))
-        {
-            return finalPath;
-        }
-        return finalPath.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase)
-            ? finalPath[4..]
-            : finalPath;
-    }
+    // Keep the extended prefix through filesystem lookups. DOS normalization trims
+    // trailing periods, so stripping it here can make distinct directories compare
+    // equal. IsContainedInDirectory removes it only after canonicalization finishes.
+    private static string NormalizeWindowsFinalPath(string finalPath) => finalPath;
 
     private static string? FindActualEntry(string parent, string name, PathCasingCache? casingCache)
     {
@@ -696,8 +686,9 @@ public static class PathValidator
         var linkTarget = info.LinkTarget;
         if (linkTarget is null)
         {
-            // Readable non-link reparse points such as cloud placeholders are ordinary;
-            // an unreadable target throws and fails closed.
+            // .NET reports a target only for symlink and mount-point tags; other
+            // readable reparse points such as cloud placeholders do not redirect
+            // resolution. An unreadable target throws and fails closed.
             return info.ResolveLinkTarget(returnFinalTarget: false) is null
                 ? (candidate, true)
                 : (string.Empty, false);
@@ -719,9 +710,16 @@ public static class PathValidator
             usable = true;
             return true;
         }
+        catch (PathTooLongException)
+        {
+            // An over-limit component cannot be created later, so it is not a
+            // missing destination. Do not project it as a usable path.
+            attributes = FileAttributes.None;
+            usable = false;
+            return false;
+        }
         catch (Exception ex) when (ex is FileNotFoundException
-                                or DirectoryNotFoundException
-                                or PathTooLongException)
+                                or DirectoryNotFoundException)
         {
             attributes = FileAttributes.None;
             usable = true;
@@ -809,6 +807,18 @@ public static class PathValidator
         if (IsWindowsVolumeGuidTarget(linkTarget))
         {
             return @"\\?\" + linkTarget;
+        }
+
+        // A root-relative target belongs to the link's volume. Leaving it rooted
+        // would let the later GetFullPath qualify it on the process working drive.
+        if (OperatingSystem.IsWindows()
+            && Path.IsPathRooted(linkTarget)
+            && !Path.IsPathFullyQualified(linkTarget)
+            && Path.GetPathRoot(current) is { Length: > 0 } volumeRoot)
+        {
+            return Path.Combine(
+                volumeRoot,
+                linkTarget.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         }
 
         return Path.IsPathRooted(linkTarget)

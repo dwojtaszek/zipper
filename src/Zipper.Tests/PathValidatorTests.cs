@@ -47,6 +47,12 @@ public class PathValidatorTests
         Assert.Equal(string.Empty, details.Path);
     }
 
+    [Fact]
+    public void ResolveSecurePath_WithExcessivePath_ReturnsNull()
+    {
+        Assert.Null(PathValidator.ResolveSecurePath(new string('x', 10_000)));
+    }
+
     [SkippableFact]
     public void CanonicalizeExistingCase_WithCaseSensitiveSiblings_UsesExactSpelling()
     {
@@ -880,6 +886,19 @@ public class PathValidatorTests
     }
 
     [SkippableFact]
+    public void QualifyLinkTarget_RootRelativeTarget_UsesLinkVolumeRoot()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Root-relative Windows target spelling is the trigger.");
+
+        Assert.Equal(
+            @"C:\Windows",
+            PathValidator.QualifyLinkTarget(@"C:\production\link", @"\Windows"));
+        Assert.Equal(
+            @"\\server\share\Windows",
+            PathValidator.QualifyLinkTarget(@"\\server\share\folder\link", @"\Windows"));
+    }
+
+    [SkippableFact]
     public void QualifyLinkTarget_VolumeGuidMountTarget_IsVolumeRooted()
     {
         Skip.If(!OperatingSystem.IsWindows(), "Windows mount-point targets use volume GUIDs.");
@@ -941,6 +960,7 @@ public class PathValidatorTests
     {
         Skip.If(!OperatingSystem.IsWindows(), "Windows junctions store volume GUID targets.");
         Skip.If(IsNetworkDrive(Path.GetTempPath()), "Junctions require a local volume.");
+        Skip.If(!SupportsJunctions(Path.GetTempPath()), "Junctions require an NTFS or ReFS volume.");
         var baseDir = Path.Combine(Path.GetTempPath(), "ZipperJunctionBase_" + Guid.NewGuid().ToString("N"));
         var targetDir = Path.Combine(baseDir, "target");
         var insideLink = Path.Combine(baseDir, "inside");
@@ -1041,6 +1061,24 @@ public class PathValidatorTests
 
         return root.StartsWith(@"\\", StringComparison.Ordinal)
             || (root.Length == 3 && new DriveInfo(root).DriveType == DriveType.Network);
+    }
+
+    private static bool SupportsJunctions(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        var root = Path.GetPathRoot(Path.GetFullPath(path));
+        if (root is null or { Length: 0 } || root.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var format = new DriveInfo(root).DriveFormat;
+        return string.Equals(format, "NTFS", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, "ReFS", StringComparison.OrdinalIgnoreCase);
     }
 
     private static (bool Success, string StdErr) TryCreateJunction(string linkPath, string targetPath)
@@ -1408,6 +1446,35 @@ public class PathValidatorTests
         {
             Directory.Delete(siblingDir, true);
             Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableFact]
+    public void IsContainedInDirectory_WithTrailingPeriodDirectory_PreservesIdentity()
+    {
+        Skip.If(!OperatingSystem.IsWindows(),
+            "The extended namespace preserves trailing periods only on Windows.");
+
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperTrailingPeriod_" + Guid.NewGuid().ToString("N")));
+        var plainDir = Path.Combine(baseDir, "folder");
+        var dottedDir = @"\\?\" + Path.Combine(baseDir, "folder.");
+        Directory.CreateDirectory(plainDir);
+        Directory.CreateDirectory(dottedDir);
+
+        try
+        {
+            Assert.False(PathValidator.IsContainedInDirectory(
+                dottedDir,
+                Path.Combine(plainDir, "loadfile.dat")));
+            Assert.True(PathValidator.IsContainedInDirectory(
+                dottedDir,
+                Path.Combine(dottedDir, "loadfile.dat")));
+        }
+        finally
+        {
+            if (Directory.Exists(dottedDir)) Directory.Delete(dottedDir);
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
         }
     }
 
