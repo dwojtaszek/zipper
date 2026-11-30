@@ -431,11 +431,12 @@ public static class PathValidator
             current = next;
             usable &= componentUsable;
 
-            // A regular file cannot be an intermediate component. Missing components
-            // stay usable so destination guards can project paths not created yet.
+            // A regular file or unsearchable directory cannot be an intermediate
+            // component. Missing components stay usable so destination guards can
+            // project paths not created yet.
             if (i < components.Length - 1)
             {
-                usable &= IsNotRegularFile(current);
+                usable &= IsTraversableIntermediate(current);
             }
         }
 
@@ -447,11 +448,11 @@ public static class PathValidator
         return (current, usable);
     }
 
-    private static bool IsNotRegularFile(string path)
+    private static bool IsTraversableIntermediate(string path)
     {
         if (Directory.Exists(path))
         {
-            return true;
+            return CanTraverseDirectory(path);
         }
         return !File.Exists(path);
     }

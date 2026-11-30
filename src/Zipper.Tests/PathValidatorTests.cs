@@ -898,6 +898,50 @@ public class PathValidatorTests
     }
 
     [SkippableFact]
+    public void ResolvePathDetails_DirectChildOfUnsearchableDirectory_IsNotUsable()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Unix directory search permission is the trigger.");
+        Skip.If(Environment.UserName == "root", "root bypasses directory search permission.");
+        string baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperUnsearchableChild_" + Guid.NewGuid().ToString("N")));
+        string unsearchableDir = Path.Combine(baseDir, "no-search");
+        string child = Path.Combine(unsearchableDir, "loadfile.dat");
+        var originalMode = default(UnixFileMode);
+
+        try
+        {
+            Directory.CreateDirectory(unsearchableDir);
+            if (!OperatingSystem.IsWindows())
+            {
+                originalMode = File.GetUnixFileMode(unsearchableDir);
+                File.SetUnixFileMode(unsearchableDir, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+
+            Assert.True(Directory.Exists(unsearchableDir));
+
+            var details = PathValidator.ResolvePathDetails(child);
+            Assert.False(details.IsUsable);
+            Assert.Null(PathValidator.ResolveRealPath(child));
+        }
+        finally
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(unsearchableDir, originalMode);
+                }
+                catch
+                {
+                    // Best effort: deletion below is the remaining cleanup path.
+                }
+            }
+
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableFact]
     public void IsPathSafe_BranchingSymlinkExpansionBudget_ReturnsFalse()
     {
         string baseDir = TestPaths.Canonicalize(
