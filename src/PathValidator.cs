@@ -278,7 +278,10 @@ public static class PathValidator
             var candidate = Path.Combine(current, component);
             if (!Directory.Exists(candidate))
             {
-                current = candidate;
+                // The deepest existing ancestor still resolves volume aliases such as
+                // substituted drives; map it before appending the missing suffix.
+                current = TryResolveWindowsCanonicalPath(current, casingCache) ?? current;
+                current = Path.Combine(current, component);
                 continue;
             }
 

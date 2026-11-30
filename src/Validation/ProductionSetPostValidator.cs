@@ -108,6 +108,8 @@ internal sealed class ProductionSetPostValidator
     internal const string DatRelativePath = "DATA/loadfile.dat";
     internal const string OptRelativePath = "DATA/loadfile.opt";
 
+    // The caller owns productionPath and must not retarget it while validation runs:
+    // these guards reject crafted references, not concurrent directory replacement.
     public static ProductionSetValidationReport Validate(string productionPath, FileGenerationRequest request)
     {
         var (productionRoot, resolvedProductionRoot) = ResolveProductionRoots(productionPath);

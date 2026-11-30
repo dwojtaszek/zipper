@@ -971,6 +971,13 @@ public class PathValidatorTests
             Assert.False(PathValidator.IsContainedInDirectory(
                 guidRoot,
                 Path.Combine(baseDir, "Other", "loadfile.dat")));
+
+            // A missing child directly below the volume root has no handle to
+            // canonicalize; the containing volume root still supplies the DOS
+            // spelling for both sides of the comparison.
+            Assert.True(PathValidator.IsContainedInDirectory(
+                volumeRoot,
+                Path.Combine(volumeRoot, "missing.dat")));
         }
         finally
         {
@@ -980,11 +987,21 @@ public class PathValidatorTests
 
     private static (bool Success, string StdErr) TryCreateJunction(string linkPath, string targetPath)
     {
-        var (success, _, error) = RunCommand($"mklink /J \"{linkPath}\" \"{targetPath}\"");
+        // Percent signs in the paths are literal; expand them from the environment so
+        // cmd does not interpret a path component such as %USERNAME%.
+        var (success, _, error) = RunCommand(
+            "mklink /J \"%ZIPPER_JUNCTION_LINK%\" \"%ZIPPER_JUNCTION_TARGET%\"",
+            new Dictionary<string, string>
+            {
+                ["ZIPPER_JUNCTION_LINK"] = linkPath,
+                ["ZIPPER_JUNCTION_TARGET"] = targetPath,
+            });
         return (success, error);
     }
 
-    private static (bool Success, string StdOut, string StdErr) RunCommand(string command)
+    private static (bool Success, string StdOut, string StdErr) RunCommand(
+        string command,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -995,6 +1012,10 @@ public class PathValidatorTests
             RedirectStandardOutput = true,
             UseShellExecute = false,
         };
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        {
+            startInfo.Environment[name] = value;
+        }
 
         using var process = Process.Start(startInfo)!;
         var standardError = process.StandardError.ReadToEndAsync();
