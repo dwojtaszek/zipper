@@ -234,7 +234,7 @@ internal sealed class ProductionSetPostValidator
 
     private static void AddReferencedFileFinding(ValidationState state, ReferencedFile reference)
     {
-        var resolution = TryResolveProductionReference(state, reference.ReferencedPath, out var fullPath);
+        var resolution = TryResolveProductionReference(state, reference.ReferencedPath, out var fullPath, out _);
         if (resolution != ReferenceResolution.Resolved)
         {
             state.Findings.Add(ValidationReportFinding.Error(
@@ -275,9 +275,11 @@ internal sealed class ProductionSetPostValidator
     private static ReferenceResolution TryResolveProductionReference(
         ValidationState state,
         string referencedPath,
-        out string fullPath)
+        out string fullPath,
+        out bool isTraversable)
     {
         fullPath = string.Empty;
+        isTraversable = false;
         var normalized = referencedPath.Replace('\\', '/');
         var directoryTerminated = normalized.EndsWith('/');
 
@@ -322,6 +324,7 @@ internal sealed class ProductionSetPostValidator
                 ? resolvedCandidate
                 : candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                     + Path.DirectorySeparatorChar;
+            isTraversable = usable;
             return ReferenceResolution.Resolved;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
@@ -505,7 +508,7 @@ internal sealed class ProductionSetPostValidator
             if (!string.IsNullOrEmpty(imagePath))
             {
                 state.CheckedImagesCount++;
-                var resolution = TryResolveProductionReference(state, imagePath, out var fullImagePath);
+                var resolution = TryResolveProductionReference(state, imagePath, out var fullImagePath, out var traversable);
                 if (resolution != ReferenceResolution.Resolved)
                 {
                     state.Findings.Add(ValidationReportFinding.Error(
@@ -518,25 +521,30 @@ internal sealed class ProductionSetPostValidator
 
                 if (!File.Exists(fullImagePath))
                 {
-                    ReportMissingDatImage(state, imagePath, lineNumber);
+                    ReportMissingDatImage(state, imagePath, lineNumber, traversable);
                 }
             }
         }
     }
 
-    private static void ReportMissingDatImage(ValidationState state, string imagePath, long lineNumber)
+    private static void ReportMissingDatImage(
+        ValidationState state,
+        string imagePath,
+        long lineNumber,
+        bool isTraversable)
     {
         // The page-one convention follows the Load File's reference spelling,
         // not the resolved target of a link.
         var normalizedReference = imagePath.Replace('\\', '/');
-        if (!normalizedReference.EndsWith('/'))
+        if (isTraversable && !normalizedReference.EndsWith('/'))
         {
             var referenceDir = Path.GetDirectoryName(normalizedReference) ?? string.Empty;
             var fileNameWithoutExt = Path.GetFileNameWithoutExtension(normalizedReference);
             var ext = Path.GetExtension(normalizedReference);
             var pageOneReference = Path.Combine(referenceDir, $"{fileNameWithoutExt}_001{ext}");
 
-            if (TryResolveProductionReference(state, pageOneReference, out var pageOnePath) == ReferenceResolution.Resolved
+            if (TryResolveProductionReference(state, pageOneReference, out var pageOnePath, out var pageOneTraversable) == ReferenceResolution.Resolved
+                && pageOneTraversable
                 && File.Exists(pageOnePath))
             {
                 return;

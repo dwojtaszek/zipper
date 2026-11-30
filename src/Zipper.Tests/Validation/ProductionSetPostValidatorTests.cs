@@ -827,7 +827,7 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         {
             "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
         };
-        this.SetupProductionSet(prodDir, datRows, optRows, []);
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001_001.tif"]);
 
         var imagesDir = Path.Combine(prodDir, "IMAGES", "VOL001");
         File.WriteAllText(Path.Combine(imagesDir, "not-a-directory"), "not a directory");

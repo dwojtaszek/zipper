@@ -145,6 +145,7 @@ public static class PathValidator
     {
         internal Dictionary<string, string> ComponentPaths { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, ParentIndex> ParentIndexes { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, string> FinalPaths { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -212,6 +213,11 @@ public static class PathValidator
         string candidate,
         PathCasingCache? casingCache = null)
     {
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(candidate))
+        {
+            return false;
+        }
+
         var compareFilesystemCasing = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         var comparison = compareFilesystemCasing
             ? StringComparison.OrdinalIgnoreCase
@@ -223,8 +229,8 @@ public static class PathValidator
             {
                 // A final path is independent of the parent listing and maps a volume
                 // device spelling to the volume's DOS spelling when one exists.
-                root = TryResolveWindowsCanonicalPath(root) ?? root;
-                candidate = TryResolveWindowsCanonicalPath(candidate) ?? candidate;
+                root = TryResolveWindowsCanonicalPath(root, casingCache) ?? root;
+                candidate = TryResolveWindowsCanonicalPath(candidate, casingCache) ?? candidate;
             }
 
             root = WithoutExtendedPrefix(CanonicalizeExistingCase(root, casingCache));
@@ -288,7 +294,7 @@ public static class PathValidator
 
             current = FindActualEntry(current, component, casingCache)
                 ?? TryResolveMacOsCanonicalPath(candidate)
-                ?? TryResolveWindowsCanonicalPath(candidate)
+                ?? TryResolveWindowsCanonicalPath(candidate, casingCache)
                 ?? candidate;
             if (casingCache is not null)
             {
@@ -327,11 +333,16 @@ public static class PathValidator
 
     // A parent can be searchable but not listable on Windows too. The final path
     // reads the stored spelling from a handle without enumerating the parent.
-    private static string? TryResolveWindowsCanonicalPath(string path)
+    private static string? TryResolveWindowsCanonicalPath(string path, PathCasingCache? casingCache = null)
     {
         if (!OperatingSystem.IsWindows())
         {
             return null;
+        }
+
+        if (casingCache is not null && casingCache.FinalPaths.TryGetValue(path, out var cached))
+        {
+            return cached;
         }
 
         using var handle = CreateFileW(
@@ -372,7 +383,13 @@ public static class PathValidator
                 return null;
             }
 
-            return NormalizeWindowsFinalPath(new string(buffer, 0, (int)length));
+            var finalPath = NormalizeWindowsFinalPath(new string(buffer, 0, (int)length));
+            if (casingCache is not null)
+            {
+                casingCache.FinalPaths[path] = finalPath;
+            }
+
+            return finalPath;
         }
         finally
         {
@@ -647,26 +664,11 @@ public static class PathValidator
         }
 
         var candidate = Path.Combine(current, component);
-        FileAttributes attributes;
-        try
-        {
-            attributes = File.GetAttributes(candidate);
-        }
-        catch (Exception ex) when (ex is FileNotFoundException
-                                or DirectoryNotFoundException
-                                or PathTooLongException)
+        if (!TryGetEntryAttributes(candidate, out var attributes, out var usable))
         {
             // Missing components stay usable so destination guards can project paths
             // not created yet.
-            return (candidate, true);
-        }
-        catch (Exception ex) when (ex is IOException
-                                or UnauthorizedAccessException
-                                or ArgumentException
-                                or NotSupportedException)
-        {
-            // An unreadable entry could redirect through a reparse point; fail closed.
-            return (string.Empty, false);
+            return (usable ? candidate : string.Empty, usable);
         }
 
         if ((attributes & FileAttributes.ReparsePoint) == FileAttributes.None)
@@ -685,24 +687,63 @@ public static class PathValidator
                 : (string.Empty, false);
         }
 
-        if (OperatingSystem.IsWindows() && IsWindowsVolumeGuidTarget(linkTarget))
-        {
-            // A relative link target can also be spelled "Volume{GUID}\...". .NET
-            // qualifies relative targets, so a fully qualified immediate target proves
-            // the GUID-shaped text was relative rather than a mount-point target.
-            var immediateTarget = TryResolveLinkTarget(info, returnFinalTarget: false);
-            if (immediateTarget is not null && Path.IsPathFullyQualified(immediateTarget))
-            {
-                return ResolveSymlinkTarget(current, immediateTarget, ref budget);
-            }
+        return OperatingSystem.IsWindows() && IsWindowsVolumeGuidTarget(linkTarget)
+            ? ResolveWindowsVolumeLinkTarget(info, linkTarget, current, ref budget)
+            : ResolveSymlinkTarget(current, linkTarget, ref budget);
+    }
 
-            // Mount-point and absolute volume-GUID targets resolve to their final DOS
-            // path, which compares against the production root's volume spelling.
-            var finalTarget = TryResolveLinkTarget(info, returnFinalTarget: true);
-            if (finalTarget is not null && Path.IsPathFullyQualified(finalTarget))
-            {
-                return ResolvePathInFilesystemOrder(Path.GetFullPath(finalTarget), ref budget);
-            }
+    private static bool TryGetEntryAttributes(
+        string candidate,
+        out FileAttributes attributes,
+        out bool usable)
+    {
+        try
+        {
+            attributes = File.GetAttributes(candidate);
+            usable = true;
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException
+                                or DirectoryNotFoundException
+                                or PathTooLongException)
+        {
+            attributes = FileAttributes.None;
+            usable = true;
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException
+                                or UnauthorizedAccessException
+                                or ArgumentException
+                                or NotSupportedException)
+        {
+            // An unreadable entry could redirect through a reparse point; fail closed.
+            attributes = FileAttributes.None;
+            usable = false;
+            return false;
+        }
+    }
+
+    private static (string Path, bool IsUsable) ResolveWindowsVolumeLinkTarget(
+        FileSystemInfo info,
+        string linkTarget,
+        string current,
+        ref int budget)
+    {
+        // A relative link target can also be spelled "Volume{GUID}\...". .NET
+        // qualifies relative targets, so a fully qualified immediate target proves
+        // the GUID-shaped text was relative rather than a mount-point target.
+        var immediateTarget = TryResolveLinkTarget(info, returnFinalTarget: false);
+        if (immediateTarget is not null && Path.IsPathFullyQualified(immediateTarget))
+        {
+            return ResolveSymlinkTarget(current, immediateTarget, ref budget);
+        }
+
+        // Mount-point and absolute volume-GUID targets resolve to their final DOS path,
+        // which compares against the production root's volume spelling.
+        var finalTarget = TryResolveLinkTarget(info, returnFinalTarget: true);
+        if (finalTarget is not null && Path.IsPathFullyQualified(finalTarget))
+        {
+            return ResolvePathInFilesystemOrder(Path.GetFullPath(finalTarget), ref budget);
         }
 
         return ResolveSymlinkTarget(current, linkTarget, ref budget);

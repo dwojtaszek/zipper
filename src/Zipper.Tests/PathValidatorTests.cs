@@ -934,6 +934,15 @@ public class PathValidatorTests
         }
     }
 
+    [Fact]
+    public void IsContainedInDirectory_WithEmptyRoot_ReturnsFalse()
+    {
+        var candidate = Path.Combine(Path.GetTempPath(), "ZipperEmptyRoot", "loadfile.dat");
+
+        Assert.False(PathValidator.IsContainedInDirectory(string.Empty, candidate));
+        Assert.False(PathValidator.IsContainedInDirectory("   ", candidate));
+    }
+
     [SkippableFact]
     public void IsContainedInDirectory_WithVolumeGuidRootAndDosCandidate_ReturnsTrue()
     {
@@ -946,7 +955,7 @@ public class PathValidatorTests
         {
             var driveRoot = Path.GetPathRoot(baseDir)!;
             Skip.If(driveRoot.Length != 3, "The temp path is not on a drive-letter volume.");
-            var (success, volumeRoot, error) = RunCommand($"mountvol \"{driveRoot}\" /L");
+            var (success, volumeRoot, error) = RunCommand($"mountvol {driveRoot} /L");
             Assert.True(success, $"mountvol failed: {error}");
             volumeRoot = volumeRoot.Trim();
             Assert.True(
