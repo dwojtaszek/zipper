@@ -1,4 +1,5 @@
 
+using System.Buffers;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -346,18 +347,41 @@ public static class PathValidator
             return null;
         }
 
-        var buffer = new char[MaxWindowsFinalPathLength];
-        var length = GetFinalPathNameByHandleW(
-            handle,
-            buffer,
-            (uint)buffer.Length,
-            FileNameNormalized);
-        if (length == 0 || length > buffer.Length)
+        var buffer = ArrayPool<char>.Shared.Rent(InitialWindowsFinalPathLength);
+        try
         {
-            return null;
-        }
+            var length = GetFinalPathNameByHandleW(
+                handle,
+                buffer,
+                (uint)buffer.Length,
+                FileNameNormalized);
+            if (length > buffer.Length && length <= MaxWindowsFinalPathLength)
+            {
+                var larger = ArrayPool<char>.Shared.Rent((int)length);
+                ArrayPool<char>.Shared.Return(buffer);
+                buffer = larger;
+                length = GetFinalPathNameByHandleW(
+                    handle,
+                    buffer,
+                    (uint)buffer.Length,
+                    FileNameNormalized);
+            }
 
-        var finalPath = new string(buffer, 0, (int)length);
+            if (length == 0 || length > buffer.Length)
+            {
+                return null;
+            }
+
+            return NormalizeWindowsFinalPath(new string(buffer, 0, (int)length));
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
+    }
+
+    private static string NormalizeWindowsFinalPath(string finalPath)
+    {
         if (finalPath.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
         {
             return @"\\" + finalPath[8..];
@@ -555,9 +579,33 @@ public static class PathValidator
             return false;
         }
 
+        var probe = Path.Combine(directory, ".zipper-traversal-probe");
         try
         {
-            File.GetAttributes(Path.Combine(directory, ".zipper-traversal-probe"));
+            if (OperatingSystem.IsWindows())
+            {
+                return GetFileAttributesW(probe) != InvalidFileAttributes
+                    || Marshal.GetLastPInvokeError() is ErrorFileNotFound or ErrorPathNotFound;
+            }
+            if (OperatingSystem.IsLinux())
+            {
+                return UnixAccess(probe, ExecuteAccess) == 0
+                    || Marshal.GetLastPInvokeError() == UnixEnoent;
+            }
+            if (OperatingSystem.IsMacOS())
+            {
+                return MacOsAccess(probe, ExecuteAccess) == 0
+                    || Marshal.GetLastPInvokeError() == UnixEnoent;
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // Fall through to the managed probe when the native library is unavailable.
+        }
+
+        try
+        {
+            File.GetAttributes(probe);
             return true;
         }
         catch (FileNotFoundException)
@@ -728,7 +776,30 @@ public static class PathValidator
     private const uint OpenExisting = 3;
     private const uint FileFlagBackupSemantics = 0x02000000;
     private const uint FileNameNormalized = 0;
+    private const int InitialWindowsFinalPathLength = 260;
     private const int MaxWindowsFinalPathLength = 32768;
+    private const uint InvalidFileAttributes = 0xFFFFFFFF;
+    private const int ErrorFileNotFound = 2;
+    private const int ErrorPathNotFound = 3;
+    private const int ExecuteAccess = 1;
+    private const int UnixEnoent = 2;
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFileAttributesW(
+        [MarshalAs(UnmanagedType.LPWStr)] string fileName);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("libc", EntryPoint = "access", SetLastError = true)]
+    private static extern int UnixAccess(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int mode);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("libSystem.dylib", EntryPoint = "access", SetLastError = true)]
+    private static extern int MacOsAccess(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int mode);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

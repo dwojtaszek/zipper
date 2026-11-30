@@ -914,11 +914,10 @@ public class PathValidatorTests
             Directory.CreateDirectory(targetDir);
             Directory.CreateDirectory(outsideDir);
 
-            if (!TryCreateJunction(insideLink, targetDir) || !TryCreateJunction(outsideLink, outsideDir))
-            {
-                Skip.If(true, "Junction creation is not supported on this host.");
-                return;
-            }
+            var (insideCreated, insideError) = TryCreateJunction(insideLink, targetDir);
+            Assert.True(insideCreated, $"Junction creation failed: {insideError}");
+            var (outsideCreated, outsideError) = TryCreateJunction(outsideLink, outsideDir);
+            Assert.True(outsideCreated, $"Junction creation failed: {outsideError}");
 
             var inside = PathValidator.ResolvePathDetails(insideLink);
             Assert.True(inside.IsUsable);
@@ -946,20 +945,16 @@ public class PathValidatorTests
         try
         {
             var driveRoot = Path.GetPathRoot(baseDir)!;
-            var (success, volumeRoot) = RunCommand($"mountvol \"{driveRoot}\" /L");
+            Skip.If(driveRoot.Length != 3, "The temp path is not on a drive-letter volume.");
+            var (success, volumeRoot, error) = RunCommand($"mountvol \"{driveRoot}\" /L");
+            Assert.True(success, $"mountvol failed: {error}");
             volumeRoot = volumeRoot.Trim();
-            if (!success || !volumeRoot.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))
-            {
-                Skip.If(true, "The temp drive has no readable volume GUID path.");
-                return;
-            }
+            Assert.True(
+                volumeRoot.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected mountvol output: {volumeRoot}");
 
             var guidRoot = Path.Combine(volumeRoot, Path.GetRelativePath(driveRoot, baseDir), "Production");
-            if (!Directory.Exists(guidRoot))
-            {
-                Skip.If(true, "The volume GUID spelling is not addressable.");
-                return;
-            }
+            Assert.True(Directory.Exists(guidRoot), $"Volume GUID path is not addressable: {guidRoot}");
 
             Assert.True(PathValidator.IsContainedInDirectory(
                 guidRoot,
@@ -974,27 +969,29 @@ public class PathValidatorTests
         }
     }
 
-    private static bool TryCreateJunction(string linkPath, string targetPath) =>
-        RunCommand($"mklink /J \"{linkPath}\" \"{targetPath}\"").Success;
+    private static (bool Success, string StdErr) TryCreateJunction(string linkPath, string targetPath)
+    {
+        var (success, _, error) = RunCommand($"mklink /J \"{linkPath}\" \"{targetPath}\"");
+        return (success, error);
+    }
 
-    private static (bool Success, string StdOut) RunCommand(string arguments)
+    private static (bool Success, string StdOut, string StdErr) RunCommand(string command)
     {
         var startInfo = new ProcessStartInfo
         {
             FileName = "cmd.exe",
+            // cmd parses this as shell text, so ArgumentList escaping would alter it.
+            Arguments = $"/d /c {command}",
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,
         };
-        startInfo.ArgumentList.Add("/c");
-        startInfo.ArgumentList.Add(arguments);
 
         using var process = Process.Start(startInfo)!;
         var standardError = process.StandardError.ReadToEndAsync();
         var standardOutput = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
-        _ = standardError.GetAwaiter().GetResult();
-        return (process.ExitCode == 0, standardOutput);
+        return (process.ExitCode == 0, standardOutput, standardError.GetAwaiter().GetResult());
     }
 
     [SkippableFact]
