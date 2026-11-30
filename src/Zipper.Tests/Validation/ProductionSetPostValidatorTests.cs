@@ -100,7 +100,19 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         Assert.Equal("failed", report.Status);
         Assert.Equal(1, report.ErrorCount);
         Assert.Contains(report.Findings, finding => finding.Code == "ProductionPath");
-        Assert.Empty(report.CheckedFileCounts);
+        Assert.Equal(
+            new Dictionary<string, int>
+            {
+                ["dat"] = 0,
+                ["opt"] = 0,
+                ["native"] = 0,
+                ["text"] = 0,
+                ["image"] = 0,
+            },
+            report.CheckedFileCounts);
+        Assert.Equal(
+            new Dictionary<string, int> { ["dat"] = 0, ["opt"] = 0 },
+            report.CheckedLoadFileRowCounts);
     }
 
     [Theory]

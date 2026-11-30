@@ -127,6 +127,19 @@ internal sealed class ProductionSetPostValidator
                         productionPath,
                         "Production path could not be resolved.")
                 ],
+                CheckedFileCounts = new Dictionary<string, int>
+                {
+                    ["dat"] = 0,
+                    ["opt"] = 0,
+                    ["native"] = 0,
+                    ["text"] = 0,
+                    ["image"] = 0,
+                },
+                CheckedLoadFileRowCounts = new Dictionary<string, int>
+                {
+                    ["dat"] = 0,
+                    ["opt"] = 0,
+                },
             };
         }
 
@@ -253,7 +266,8 @@ internal sealed class ProductionSetPostValidator
 
     private static void AddReferencedFileFinding(ValidationState state, ReferencedFile reference)
     {
-        var resolution = TryResolveProductionReference(state, reference.ReferencedPath, out var fullPath, out _);
+        var resolution = TryResolveProductionReference(
+            state, reference.ReferencedPath, out _, out _, out var exists);
         if (resolution != ReferenceResolution.Resolved)
         {
             state.Findings.Add(ValidationReportFinding.Error(
@@ -264,7 +278,7 @@ internal sealed class ProductionSetPostValidator
             return;
         }
 
-        if (!File.Exists(fullPath))
+        if (!exists)
         {
             state.Findings.Add(ValidationReportFinding.Error(
                 "PathExistence",
@@ -295,10 +309,12 @@ internal sealed class ProductionSetPostValidator
         ValidationState state,
         string referencedPath,
         out string fullPath,
-        out bool isTraversable)
+        out bool isTraversable,
+        out bool exists)
     {
         fullPath = string.Empty;
         isTraversable = false;
+        exists = false;
         var normalized = referencedPath.Replace('\\', '/');
         var directoryTerminated = normalized.EndsWith('/');
 
@@ -323,7 +339,8 @@ internal sealed class ProductionSetPostValidator
 
             var candidate = Path.GetFullPath(Path.Combine(state.ProductionRoot, normalized));
             // Resolve every row: a link named by two rows may retarget between them.
-            var (resolvedCandidate, usable) = PathValidator.ResolvePathDetails(candidate);
+            var (resolvedCandidate, usable, resolvedExists) = PathValidator.ResolveAbsolutePathDetails(
+                candidate, state.DirectoryCasingCache);
             if (string.IsNullOrEmpty(resolvedCandidate))
             {
                 return ReferenceResolution.Unresolved;
@@ -350,6 +367,7 @@ internal sealed class ProductionSetPostValidator
                     + Path.DirectorySeparatorChar;
             }
             isTraversable = usable;
+            exists = usable && !directoryTerminated && resolvedExists;
             return ReferenceResolution.Resolved;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
@@ -533,7 +551,8 @@ internal sealed class ProductionSetPostValidator
             if (!string.IsNullOrEmpty(imagePath))
             {
                 state.CheckedImagesCount++;
-                var resolution = TryResolveProductionReference(state, imagePath, out var fullImagePath, out var traversable);
+                var resolution = TryResolveProductionReference(
+                    state, imagePath, out _, out var traversable, out var imageExists);
                 if (resolution != ReferenceResolution.Resolved)
                 {
                     state.Findings.Add(ValidationReportFinding.Error(
@@ -544,7 +563,7 @@ internal sealed class ProductionSetPostValidator
                     return;
                 }
 
-                if (!File.Exists(fullImagePath))
+                if (!imageExists)
                 {
                     ReportMissingDatImage(state, imagePath, lineNumber, traversable);
                 }
@@ -568,9 +587,14 @@ internal sealed class ProductionSetPostValidator
             var ext = Path.GetExtension(normalizedReference);
             var pageOneReference = Path.Combine(referenceDir, $"{fileNameWithoutExt}_001{ext}");
 
-            if (TryResolveProductionReference(state, pageOneReference, out var pageOnePath, out var pageOneTraversable) == ReferenceResolution.Resolved
+            if (TryResolveProductionReference(
+                    state,
+                    pageOneReference,
+                    out _,
+                    out var pageOneTraversable,
+                    out var pageOneExists) == ReferenceResolution.Resolved
                 && pageOneTraversable
-                && File.Exists(pageOnePath))
+                && pageOneExists)
             {
                 return;
             }

@@ -1047,6 +1047,124 @@ public class PathValidatorTests
         Assert.Null(index.Find("production"));
     }
 
+    [Fact]
+    public void ResolvePathDetails_WithCache_ReusesStableDirectoryPrefix()
+    {
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperPrefixCache_" + Guid.NewGuid().ToString("N")));
+        var stableDir = Path.Combine(baseDir, "IMAGES", "VOL001");
+
+        try
+        {
+            Directory.CreateDirectory(stableDir);
+            File.WriteAllText(Path.Combine(stableDir, "first.dat"), "first");
+            File.WriteAllText(Path.Combine(stableDir, "second.dat"), "second");
+            var cache = new PathValidator.PathCasingCache();
+
+            var first = PathValidator.ResolvePathDetails(Path.Combine(stableDir, "first.dat"), cache);
+            var second = PathValidator.ResolvePathDetails(Path.Combine(stableDir, "second.dat"), cache);
+
+            Assert.True(first.IsUsable);
+            Assert.True(second.IsUsable);
+            Assert.Equal(Path.Combine(stableDir, "first.dat"), first.Path);
+            Assert.Equal(Path.Combine(stableDir, "second.dat"), second.Path);
+            Assert.Contains(Path.Combine(baseDir, "IMAGES", "VOL001"), cache.DirectoryPrefixes.Keys);
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir))
+            {
+                Directory.Delete(baseDir, true);
+            }
+        }
+    }
+
+    [SkippableFact]
+    public void ResolvePathDetails_WithCache_ReResolvesFinalLinkAfterRetarget()
+    {
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperRetargetCache_" + Guid.NewGuid().ToString("N")));
+        var stableDir = Path.Combine(baseDir, "IMAGES");
+        var firstDir = Path.Combine(baseDir, "first");
+        var secondDir = Path.Combine(baseDir, "second");
+        var linkPath = Path.Combine(stableDir, "loadfile.dat");
+
+        try
+        {
+            Directory.CreateDirectory(stableDir);
+            Directory.CreateDirectory(firstDir);
+            Directory.CreateDirectory(secondDir);
+            File.WriteAllText(Path.Combine(firstDir, "loadfile.dat"), "first");
+            File.WriteAllText(Path.Combine(secondDir, "loadfile.dat"), "second");
+
+            try
+            {
+                File.CreateSymbolicLink(linkPath, Path.Combine(firstDir, "loadfile.dat"));
+            }
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            }
+
+            var cache = new PathValidator.PathCasingCache();
+            var first = PathValidator.ResolvePathDetails(linkPath, cache);
+            Assert.Equal("first", File.ReadAllText(first.Path));
+
+            File.Delete(linkPath);
+            File.CreateSymbolicLink(linkPath, Path.Combine(secondDir, "loadfile.dat"));
+            var second = PathValidator.ResolvePathDetails(linkPath, cache);
+            Assert.Equal("second", File.ReadAllText(second.Path));
+        }
+        finally
+        {
+            if (File.Exists(linkPath)) File.Delete(linkPath);
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableFact]
+    public void ResolvePathDetails_WithCache_ReResolvesIntermediateLinkAfterRetarget()
+    {
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperDirRetargetCache_" + Guid.NewGuid().ToString("N")));
+        var stableDir = Path.Combine(baseDir, "IMAGES");
+        var firstDir = Path.Combine(baseDir, "first");
+        var secondDir = Path.Combine(baseDir, "second");
+        var linkPath = Path.Combine(stableDir, "link");
+
+        try
+        {
+            Directory.CreateDirectory(stableDir);
+            Directory.CreateDirectory(firstDir);
+            Directory.CreateDirectory(secondDir);
+            File.WriteAllText(Path.Combine(firstDir, "loadfile.dat"), "first");
+            File.WriteAllText(Path.Combine(secondDir, "loadfile.dat"), "second");
+
+            try
+            {
+                Directory.CreateSymbolicLink(linkPath, firstDir);
+            }
+            catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+            {
+                Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            }
+
+            var cache = new PathValidator.PathCasingCache();
+            var first = PathValidator.ResolvePathDetails(Path.Combine(linkPath, "loadfile.dat"), cache);
+            Assert.Equal("first", File.ReadAllText(first.Path));
+
+            Directory.Delete(linkPath);
+            Directory.CreateSymbolicLink(linkPath, secondDir);
+            var second = PathValidator.ResolvePathDetails(Path.Combine(linkPath, "loadfile.dat"), cache);
+            Assert.Equal("second", File.ReadAllText(second.Path));
+        }
+        finally
+        {
+            if (Directory.Exists(linkPath)) Directory.Delete(linkPath);
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
     [SkippableFact]
     public void ResolvePathDetails_JunctionTarget_ResolvesToItsContainment()
     {
@@ -1572,10 +1690,15 @@ public class PathValidatorTests
             }
 
             var details = PathValidator.ResolvePathDetails(Path.Combine(linkPath, "loadfile.dat"));
+            var guarded = Path.Combine(linkPath, "loadfile.dat");
 
             Assert.True(details.IsUsable);
             Assert.Contains("folder.", details.Path, StringComparison.OrdinalIgnoreCase);
             Assert.Equal("dotted", File.ReadAllText(details.Path));
+            Assert.NotNull(PathValidator.ResolveSecurePath(guarded, baseDir));
+            Assert.True(PathValidator.IsPathSafe(guarded, baseDir));
+            Assert.Null(PathValidator.ResolveSecurePath(guarded, plainDir));
+            Assert.False(PathValidator.IsPathSafe(guarded, plainDir));
         }
         finally
         {

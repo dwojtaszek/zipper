@@ -48,16 +48,7 @@ public static class PathValidator
                     return null;
                 }
 
-                // Ensure the resolved canonical path starts with the allowed base directory
-                // We add a trailing separator to ensure /var/www doesn't allow /var/www-backup
-                string fullPathWithTrailing = fullPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string baseDirWithTrailing = restrictToBase.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-
-                StringComparison comparison = OperatingSystem.IsWindows()
-                    ? StringComparison.OrdinalIgnoreCase
-                    : StringComparison.Ordinal;
-
-                if (!fullPathWithTrailing.StartsWith(baseDirWithTrailing, comparison))
+                if (!IsContainedByBase(fullPath, restrictToBase))
                 {
                     Console.Error.WriteLine($"Error: Path traversal detected. Destination '{fullPath}' is outside the allowed base directory.");
                     return null;
@@ -119,14 +110,7 @@ public static class PathValidator
                     return false;
                 }
 
-                string fullPathWithTrailing = fullPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string baseDirWithTrailing = restrictToBase.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-
-                StringComparison comparison = OperatingSystem.IsWindows()
-                    ? StringComparison.OrdinalIgnoreCase
-                    : StringComparison.Ordinal;
-
-                return fullPathWithTrailing.StartsWith(baseDirWithTrailing, comparison);
+                return IsContainedByBase(fullPath, restrictToBase);
             }
 
             return true;
@@ -138,8 +122,10 @@ public static class PathValidator
     }
 
     /// <summary>
-    /// Caches filesystem casing lookups for one validation run. Parent listings share
-    /// one entry budget; oversized parents keep only the names references request.
+    /// Caches stable ancestor directory lookups for one validation run. Parent listings
+    /// share one entry budget; oversized parents keep only the names references request.
+    /// Final file components and reparse targets are never cached, so a link named by
+    /// two references is resolved again for each reference.
     /// </summary>
     internal sealed class PathCasingCache
     {
@@ -149,6 +135,10 @@ public static class PathValidator
         internal int CachedParentEntryCount { get; set; }
         internal Dictionary<string, string?> EntryNames { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> FinalPaths { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, (string Path, bool IsUsable)> DirectoryPrefixes { get; } = new(StringComparer.Ordinal);
+        internal Queue<string> DirectoryPrefixOrder { get; } = new();
+        internal Dictionary<string, (string Path, bool IsUsable)> StableParentDirectories { get; } = new(StringComparer.Ordinal);
+        internal Queue<string> StableParentOrder { get; } = new();
     }
 
     /// <summary>
@@ -499,6 +489,23 @@ public static class PathValidator
             : @"\\?\" + path;
     }
 
+    private static bool IsContainedByBase(string path, string baseDirectory)
+    {
+        // Strip the namespace from both operands. A link target can keep the extended
+        // prefix so trailing periods remain addressable; the base keeps DOS spelling.
+        var comparisonPath = WithoutExtendedPrefix(path);
+        var comparisonBase = WithoutExtendedPrefix(baseDirectory);
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        var pathWithSeparator = comparisonPath.TrimEnd(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var baseWithSeparator = comparisonBase.TrimEnd(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return pathWithSeparator.StartsWith(baseWithSeparator, comparison);
+    }
+
     // Extended-length spellings ("\\?\C:\...") name the same directory as their DOS
     // spelling, so comparison strips the prefix. I/O keeps the caller's spelling.
     private static string WithoutExtendedPrefix(string path)
@@ -527,20 +534,35 @@ public static class PathValidator
     /// Resolves a path in filesystem order. IsUsable is false when a parent segment
     /// crosses a component that is not a traversable directory.
     /// </summary>
-    internal static (string Path, bool IsUsable) ResolvePathDetails(string path)
+    internal static (string Path, bool IsUsable) ResolvePathDetails(
+        string path,
+        PathCasingCache? casingCache = null)
+    {
+        var details = ResolvePathDetailsWithExistence(path, casingCache);
+        return (details.Path, details.IsUsable);
+    }
+
+    /// <summary>
+    /// Resolves a path and reports whether its final component exists. The existence
+    /// result comes from the same probe that resolved the final component, so callers
+    /// that open a file need no second stat.
+    /// </summary>
+    internal static (string Path, bool IsUsable, bool Exists) ResolvePathDetailsWithExistence(
+        string path,
+        PathCasingCache? casingCache = null)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            return (string.Empty, false);
+            return (string.Empty, false, false);
         }
 
         try
         {
-            return GetRealPath(path);
+            return GetRealPath(path, casingCache);
         }
         catch
         {
-            return (string.Empty, false);
+            return (string.Empty, false, false);
         }
     }
 
@@ -575,6 +597,7 @@ public static class PathValidator
     // Bound the whole cache, not each parent: one large parent must not evict the
     // ability to reuse it for its many distinct references.
     internal const int MaxCachedParentEntries = 8192;
+    internal const int MaxCachedDirectoryPrefixes = 8192;
 
     private static readonly EnumerationOptions AllEntriesLookup = new()
     {
@@ -584,44 +607,89 @@ public static class PathValidator
         AttributesToSkip = (FileAttributes)0,
     };
 
-    private static (string Path, bool IsUsable) GetRealPath(string path)
+    private static (string Path, bool IsUsable, bool Exists) GetRealPath(
+        string path,
+        PathCasingCache? casingCache = null)
     {
         // .NET file APIs normalize "." and ".." lexically before they open a path,
         // on every platform. Match that normalization, then resolve links. Link
         // targets keep their spelling on Unix, where the kernel applies parent
         // segments after following the link.
-        var absolutePath = Path.GetFullPath(path);
-        var budget = MaxLinkExpansions;
-        return ResolvePathInFilesystemOrder(absolutePath, ref budget);
+        return ResolveAbsolutePathDetails(Path.GetFullPath(path), casingCache);
     }
 
-    private static (string Path, bool IsUsable) ResolvePathInFilesystemOrder(string path, ref int budget)
+    /// <summary>
+    /// Resolves an already-qualified path. Production Set references arrive qualified,
+    /// so validation avoids a second lexical normalization on every row.
+    /// </summary>
+    internal static (string Path, bool IsUsable, bool Exists) ResolveAbsolutePathDetails(
+        string absolutePath,
+        PathCasingCache? casingCache)
     {
-        var root = Path.GetPathRoot(path) ?? string.Empty;
-        var current = root;
-        var usable = true;
+        try
+        {
+            var budget = MaxLinkExpansions;
+            return ResolvePathInFilesystemOrder(absolutePath, ref budget, casingCache);
+        }
+        catch
+        {
+            return (string.Empty, false, false);
+        }
+    }
+
+    private static (string Path, bool IsUsable, bool Exists) ResolvePathInFilesystemOrder(
+        string path,
+        ref int budget,
+        PathCasingCache? casingCache)
+    {
         var requiresDirectory = path.Length > 0 && IsDirectorySeparator(path[^1]);
+        if (TryResolveStableParent(path, requiresDirectory, ref budget, casingCache, out var stableResult))
+        {
+            return stableResult;
+        }
+
+        var root = Path.GetPathRoot(path) ?? string.Empty;
         var components = path[root.Length..].Split(
             new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);
+        var current = root;
+        var literalPrefix = root;
+        var usable = true;
+        var exists = false;
+        var stablePrefix = true;
 
         for (var i = 0; i < components.Length; i++)
         {
-            var (next, componentUsable) = ResolveComponent(current, components[i], ref budget);
-            if (next.Length == 0)
+            var isFinal = i == components.Length - 1;
+            if (TryUseCachedDirectoryPrefix(
+                casingCache,
+                stablePrefix,
+                isFinal,
+                literalPrefix,
+                components[i],
+                out var cacheKey,
+                ref current,
+                ref usable,
+                ref literalPrefix))
             {
-                return (string.Empty, false);
+                exists = false;
+                continue;
             }
 
-            current = next;
-            usable &= componentUsable;
-
-            // A regular file or unsearchable directory cannot be an intermediate
-            // component. Missing components stay usable so destination guards can
-            // project paths not created yet.
-            if (i < components.Length - 1)
+            if (!ResolvePathComponent(
+                current,
+                components[i],
+                isFinal,
+                ref budget,
+                casingCache,
+                cacheKey,
+                ref stablePrefix,
+                ref current,
+                ref literalPrefix,
+                ref usable,
+                ref exists))
             {
-                usable &= IsTraversableIntermediate(current);
+                return (string.Empty, false, false);
             }
         }
 
@@ -630,7 +698,139 @@ public static class PathValidator
             usable = false;
         }
 
-        return (current, usable);
+        return (current, usable, exists);
+    }
+
+    private static bool TryResolveStableParent(
+        string path,
+        bool requiresDirectory,
+        ref int budget,
+        PathCasingCache? casingCache,
+        out (string Path, bool IsUsable, bool Exists) result)
+    {
+        result = default;
+        if (casingCache is null || requiresDirectory)
+        {
+            return false;
+        }
+
+        var parent = Path.GetDirectoryName(path);
+        var finalComponent = parent is null ? string.Empty : Path.GetFileName(path);
+        if (parent is null
+            || finalComponent.Length == 0
+            || !casingCache.StableParentDirectories.TryGetValue(parent, out var cachedParent))
+        {
+            return false;
+        }
+
+        var (resolvedFinal, finalUsable, finalExists, _) = ResolveComponent(
+            cachedParent.Path, finalComponent, ref budget, casingCache);
+        result = resolvedFinal.Length == 0
+            ? (string.Empty, false, false)
+            : (resolvedFinal, cachedParent.IsUsable && finalUsable, finalExists);
+        return true;
+    }
+
+    private static bool TryUseCachedDirectoryPrefix(
+        PathCasingCache? casingCache,
+        bool stablePrefix,
+        bool isFinal,
+        string literalPrefix,
+        string component,
+        out string cacheKey,
+        ref string current,
+        ref bool usable,
+        ref string literalPrefixOut)
+    {
+        cacheKey = casingCache is not null && stablePrefix && !isFinal
+            ? Path.Combine(literalPrefix, component)
+            : string.Empty;
+        literalPrefixOut = literalPrefix;
+        if (cacheKey.Length == 0
+            || !casingCache!.DirectoryPrefixes.TryGetValue(cacheKey, out var cached))
+        {
+            return false;
+        }
+
+        current = cached.Path;
+        usable &= cached.IsUsable;
+        literalPrefixOut = cacheKey;
+        return true;
+    }
+
+    private static bool ResolvePathComponent(
+        string current,
+        string component,
+        bool isFinal,
+        ref int budget,
+        PathCasingCache? casingCache,
+        string cacheKey,
+        ref bool stablePrefix,
+        ref string nextCurrent,
+        ref string literalPrefix,
+        ref bool usable,
+        ref bool exists)
+    {
+        var (next, componentUsable, existsNow, cacheableDirectory) = ResolveComponent(
+            current, component, ref budget, casingCache);
+        if (next.Length == 0)
+        {
+            return false;
+        }
+
+        literalPrefix = Path.Combine(literalPrefix, component);
+        stablePrefix &= cacheableDirectory;
+        nextCurrent = next;
+        usable &= componentUsable;
+        exists = existsNow;
+        if (isFinal)
+        {
+            return true;
+        }
+
+        var traversable = IsTraversableIntermediate(nextCurrent);
+        usable &= traversable;
+        if (casingCache is not null && cacheKey.Length > 0 && cacheableDirectory && traversable)
+        {
+            CacheDirectoryPrefix(
+                casingCache.DirectoryPrefixes,
+                casingCache.DirectoryPrefixOrder,
+                cacheKey,
+                (nextCurrent, true));
+            if (stablePrefix)
+            {
+                CacheDirectoryPrefix(
+                    casingCache.StableParentDirectories,
+                    casingCache.StableParentOrder,
+                    literalPrefix,
+                    (nextCurrent, true));
+            }
+        }
+
+        return true;
+    }
+
+    private static void CacheDirectoryPrefix(
+        Dictionary<string, (string Path, bool IsUsable)> entries,
+        Queue<string> order,
+        string key,
+        (string Path, bool IsUsable) value)
+    {
+        if (entries.TryAdd(key, value))
+        {
+            order.Enqueue(key);
+        }
+        else
+        {
+            entries[key] = value;
+            return;
+        }
+
+        while (entries.Count > MaxCachedDirectoryPrefixes
+               && order.TryDequeue(out var oldest))
+        {
+            entries.Remove(oldest);
+        }
     }
 
     private static bool IsTraversableIntermediate(string path)
@@ -698,15 +898,16 @@ public static class PathValidator
         }
     }
 
-    private static (string Path, bool IsUsable) ResolveComponent(
+    private static (string Path, bool IsUsable, bool Exists, bool CacheableDirectory) ResolveComponent(
         string current,
         string component,
-        ref int budget)
+        ref int budget,
+        PathCasingCache? casingCache)
     {
         if (component == ".")
         {
             // A dot segment requires the preceding component to be searchable.
-            return (current, CanTraverseDirectory(current));
+            return (current, CanTraverseDirectory(current), false, false);
         }
 
         // Parent segments must apply to the already-resolved path. Resolving them
@@ -715,7 +916,7 @@ public static class PathValidator
         {
             // Keep projecting for containment, but an unsearchable component means
             // the original reference cannot reach whatever the projection names.
-            return (Path.GetDirectoryName(current) ?? current, CanTraverseDirectory(current));
+            return (Path.GetDirectoryName(current) ?? current, CanTraverseDirectory(current), false, false);
         }
 
         var candidate = Path.Combine(current, component);
@@ -723,27 +924,30 @@ public static class PathValidator
         {
             // Missing components stay usable so destination guards can project paths
             // not created yet.
-            return (usable ? candidate : string.Empty, usable);
+            return (usable ? candidate : string.Empty, usable, false, false);
         }
 
         if ((attributes & FileAttributes.ReparsePoint) == FileAttributes.None)
         {
-            return (candidate, true);
+            var isDirectory = (attributes & FileAttributes.Directory) != FileAttributes.None;
+            return (candidate, true, !isDirectory, isDirectory);
         }
 
         FileSystemInfo info = File.Exists(candidate) ? new FileInfo(candidate) : new DirectoryInfo(candidate);
         var linkTarget = info.LinkTarget;
         if (linkTarget is null)
         {
-            return ResolveUnknownReparsePoint(info, candidate);
+            var unknown = ResolveUnknownReparsePoint(info, candidate);
+            return (unknown.Path, unknown.IsUsable, unknown.Exists, false);
         }
 
-        return OperatingSystem.IsWindows() && IsWindowsVolumeGuidTarget(linkTarget)
-            ? ResolveWindowsVolumeLinkTarget(info, linkTarget, current, ref budget)
-            : ResolveSymlinkTarget(current, linkTarget, ref budget);
+        var resolved = OperatingSystem.IsWindows() && IsWindowsVolumeGuidTarget(linkTarget)
+            ? ResolveWindowsVolumeLinkTarget(info, linkTarget, current, ref budget, casingCache)
+            : ResolveSymlinkTarget(current, linkTarget, ref budget, casingCache);
+        return (resolved.Path, resolved.IsUsable, resolved.Exists, false);
     }
 
-    private static (string Path, bool IsUsable) ResolveUnknownReparsePoint(
+    private static (string Path, bool IsUsable, bool Exists) ResolveUnknownReparsePoint(
         FileSystemInfo info,
         string candidate)
     {
@@ -752,14 +956,16 @@ public static class PathValidator
         // a redirect; an unreadable final path still fails closed.
         if (info.ResolveLinkTarget(returnFinalTarget: false) is not null)
         {
-            return (string.Empty, false);
+            return (string.Empty, false, false);
         }
         if (!OperatingSystem.IsWindows())
         {
-            return (candidate, true);
+            return (candidate, true, File.Exists(candidate));
         }
         var finalPath = TryResolveWindowsCanonicalPath(candidate);
-        return finalPath is null ? (string.Empty, false) : (finalPath, true);
+        return finalPath is null
+            ? (string.Empty, false, false)
+            : (finalPath, true, File.Exists(finalPath));
     }
 
     private static bool TryGetEntryAttributes(
@@ -800,11 +1006,12 @@ public static class PathValidator
         }
     }
 
-    private static (string Path, bool IsUsable) ResolveWindowsVolumeLinkTarget(
+    private static (string Path, bool IsUsable, bool Exists) ResolveWindowsVolumeLinkTarget(
         FileSystemInfo info,
         string linkTarget,
         string current,
-        ref int budget)
+        ref int budget,
+        PathCasingCache? casingCache)
     {
         // A relative link target can also be spelled "Volume{GUID}\...". .NET
         // qualifies relative targets, so a fully qualified immediate target proves
@@ -812,18 +1019,18 @@ public static class PathValidator
         var immediateTarget = TryResolveLinkTarget(info, returnFinalTarget: false);
         if (immediateTarget is not null && Path.IsPathFullyQualified(immediateTarget))
         {
-            return ResolveSymlinkTarget(current, immediateTarget, ref budget);
+            return ResolveSymlinkTarget(current, immediateTarget, ref budget, casingCache);
         }
 
         // Walk the qualified volume spelling with the bounded resolver. A final-target
         // query can follow several links before returning, so it cannot charge this
         // link's expansion itself. Canonicalize afterwards for DOS-volume comparison.
-        var resolved = ResolveSymlinkTarget(current, linkTarget, ref budget);
+        var resolved = ResolveSymlinkTarget(current, linkTarget, ref budget, casingCache);
         if (!resolved.IsUsable)
         {
             return resolved;
         }
-        return (TryResolveWindowsCanonicalPath(resolved.Path) ?? resolved.Path, true);
+        return (TryResolveWindowsCanonicalPath(resolved.Path) ?? resolved.Path, true, resolved.Exists);
     }
 
     private static string? TryResolveLinkTarget(FileSystemInfo info, bool returnFinalTarget)
@@ -844,10 +1051,11 @@ public static class PathValidator
     private static bool IsDirectorySeparator(char value) =>
         value == Path.DirectorySeparatorChar || value == Path.AltDirectorySeparatorChar;
 
-    private static (string Path, bool IsUsable) ResolveSymlinkTarget(
+    private static (string Path, bool IsUsable, bool Exists) ResolveSymlinkTarget(
         string current,
         string linkTarget,
-        ref int budget)
+        ref int budget,
+        PathCasingCache? casingCache)
     {
         if (budget-- <= 0)
         {
@@ -861,7 +1069,7 @@ public static class PathValidator
             // namespace, which GetFullPath returns unchanged.
             targetPath = Path.GetFullPath(targetPath);
         }
-        return ResolvePathInFilesystemOrder(targetPath, ref budget);
+        return ResolvePathInFilesystemOrder(targetPath, ref budget, casingCache);
     }
 
     internal static string QualifyLinkTarget(string current, string linkTarget)
