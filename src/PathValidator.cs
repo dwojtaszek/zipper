@@ -213,7 +213,7 @@ public static class PathValidator
         string candidate,
         PathCasingCache? casingCache = null)
     {
-        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(candidate))
+        if (string.IsNullOrWhiteSpace(root))
         {
             return false;
         }
@@ -230,7 +230,7 @@ public static class PathValidator
                 // A final path is independent of the parent listing and maps a volume
                 // device spelling to the volume's DOS spelling when one exists.
                 root = TryResolveWindowsCanonicalPath(root, casingCache) ?? root;
-                candidate = TryResolveWindowsCanonicalPath(candidate, casingCache) ?? candidate;
+                candidate = TryResolveWindowsCanonicalPath(candidate) ?? candidate;
             }
 
             root = WithoutExtendedPrefix(CanonicalizeExistingCase(root, casingCache));
@@ -294,7 +294,7 @@ public static class PathValidator
 
             current = FindActualEntry(current, component, casingCache)
                 ?? TryResolveMacOsCanonicalPath(candidate)
-                ?? TryResolveWindowsCanonicalPath(candidate, casingCache)
+                ?? TryResolveWindowsCanonicalPath(candidate)
                 ?? candidate;
             if (casingCache is not null)
             {
