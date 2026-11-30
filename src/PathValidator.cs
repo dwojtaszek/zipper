@@ -197,7 +197,11 @@ public static class PathValidator
                 }
             }
 
-            foreach (var entry in Directory.EnumerateFileSystemEntries(parent, name, AliasLookup))
+            // APFS matches Unicode-normalized names during lookup but not through a
+            // .NET search pattern, so the macOS alias pass enumerates every entry
+            // and normalizes the names itself. Exact matching ran first.
+            var aliasPattern = OperatingSystem.IsMacOS() ? "*" : name;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(parent, aliasPattern, AliasLookup))
             {
                 if (NamesReferToSameEntry(Path.GetFileName(entry), name))
                 {

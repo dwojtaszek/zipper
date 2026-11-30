@@ -52,9 +52,7 @@ public static class ProductionManifestComparer
         var resolvedPaths = paths
             .Select(path =>
             {
-                // The two-argument overload anchors a rooted-but-not-qualified input
-                // (for example "\reports\manifest.json") to the captured drive.
-                var qualified = Path.GetFullPath(path, baseDirectory);
+                var qualified = QualifyManifestPath(path, baseDirectory);
                 return Path.GetFullPath(Directory.Exists(qualified)
                     ? Path.Combine(qualified, "_manifest.json")
                     : qualified);
@@ -216,6 +214,24 @@ public static class ProductionManifestComparer
         Console.WriteLine(ComparisonReportWriter.GenerateConsoleSummary(result, mode));
 
         return true;
+    }
+
+    /// <summary>
+    /// Qualifies one manifest input against the captured base directory.
+    /// </summary>
+    internal static string QualifyManifestPath(string path, string baseDirectory)
+    {
+        // Windows keeps a separate current directory for each drive. A two-character
+        // path root ("D:") marks a drive-relative input, which only the single-argument
+        // overload resolves against that drive's remembered directory.
+        if (Path.GetPathRoot(path)?.Length == 2)
+        {
+            return Path.GetFullPath(path);
+        }
+
+        // The two-argument overload anchors a rooted-but-not-qualified input
+        // (for example "\reports\manifest.json") to the captured drive.
+        return Path.GetFullPath(path, baseDirectory);
     }
 
     private static string ResolveDatPath(string manifestPath, LoadedManifest manifest)

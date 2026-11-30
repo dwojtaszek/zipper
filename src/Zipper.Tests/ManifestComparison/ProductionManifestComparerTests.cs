@@ -208,6 +208,41 @@ public class ProductionManifestComparerTests
     }
 
     [Fact]
+    public void QualifyManifestPath_WithRelativeInput_AnchorsToBaseDirectory()
+    {
+        var baseDirectory = Path.Combine(Path.GetTempPath(), $"qualify_base_{Guid.NewGuid()}");
+
+        // The process working directory differs from the captured base, so a
+        // base-anchored result proves the input was not resolved against the cwd.
+        Assert.Equal(
+            Path.Combine(baseDirectory, "prior_manifest.json"),
+            ProductionManifestComparer.QualifyManifestPath("prior_manifest.json", baseDirectory));
+    }
+
+    [SkippableFact]
+    public void QualifyManifestPath_WithWindowsDriveRelativeInput_PreservesPerDriveDirectory()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Drive-relative paths keep a separate current directory per drive.");
+
+        var currentDrive = Path.GetPathRoot(Directory.GetCurrentDirectory())!;
+        var input = currentDrive[..2] + "prior.json";
+        var baseDirectory = Path.Combine(Path.GetTempPath(), $"qualify_manifest_{Guid.NewGuid()}");
+        Directory.CreateDirectory(baseDirectory);
+        try
+        {
+            // The single-argument overload consults the drive's remembered directory;
+            // the two-argument overload would root the input at the drive itself.
+            Assert.Equal(
+                Path.GetFullPath(input),
+                ProductionManifestComparer.QualifyManifestPath(input, baseDirectory));
+        }
+        finally
+        {
+            CleanupDirectory(baseDirectory);
+        }
+    }
+
+    [Fact]
     public async Task CompareAndReportAsync_WithSiblingPrefixDatPath_ShouldRejectAsEscapingManifestDirectory()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"test_sibling_prefix_{Guid.NewGuid()}");

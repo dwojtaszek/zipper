@@ -1065,4 +1065,34 @@ public class PathValidatorTests
             if (File.Exists(secretPath)) File.Delete(secretPath);
         }
     }
+
+    [SkippableFact]
+    public void IsContainedInDirectory_WithUnicodeEquivalentDirectoryNames_ReturnsTrue()
+    {
+        Skip.If(!OperatingSystem.IsMacOS(), "APFS compares Unicode-normalized names during lookup.");
+
+        const string Composed = "Caf\u00e9";
+        const string Decomposed = "Cafe\u0301";
+        var root = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperUnicodeAlias_" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(Path.Combine(root, Decomposed));
+
+        try
+        {
+            var storedName = new DirectoryInfo(root).EnumerateFileSystemInfos().Single().Name;
+            Assert.True(storedName == Composed || storedName == Decomposed, $"Unexpected stored name: {storedName}");
+            var otherSpelling = storedName == Composed ? Decomposed : Composed;
+
+            // APFS resolves either spelling to the stored directory, but a .NET search
+            // pattern compares raw names, so the alias pass must enumerate every entry.
+            Assert.True(Directory.Exists(Path.Combine(root, otherSpelling)));
+            Assert.True(PathValidator.IsContainedInDirectory(
+                Path.Combine(root, otherSpelling),
+                Path.Combine(root, storedName, "loadfile.dat")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
 }
