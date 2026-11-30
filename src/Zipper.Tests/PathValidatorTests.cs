@@ -1541,6 +1541,7 @@ public class PathValidatorTests
         {
             Directory.CreateDirectory(dataDir);
             Directory.CreateDirectory(unsearchableDir);
+            File.WriteAllText(Path.Combine(unsearchableDir, "probe.txt"), "probe");
             File.WriteAllText(alternate, "wrong DAT");
             if (!OperatingSystem.IsWindows())
             {
@@ -1562,6 +1563,12 @@ public class PathValidatorTests
             {
                 File.SetUnixFileMode(unsearchableDir, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             }
+
+            // A process with CAP_DAC_OVERRIDE or CAP_DAC_READ_SEARCH still searches
+            // the directory; the fixture cannot deny access there.
+            Skip.If(
+                File.Exists(Path.Combine(unsearchableDir, "probe.txt")),
+                "Process still has directory search permission.");
 
             Assert.True(Directory.Exists(unsearchableDir));
 
@@ -1602,12 +1609,19 @@ public class PathValidatorTests
         try
         {
             Directory.CreateDirectory(unsearchableDir);
+            File.WriteAllText(Path.Combine(unsearchableDir, "probe.txt"), "probe");
             if (!OperatingSystem.IsWindows())
             {
                 originalMode = File.GetUnixFileMode(unsearchableDir);
                 modeCaptured = true;
                 File.SetUnixFileMode(unsearchableDir, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             }
+
+            // A process with CAP_DAC_OVERRIDE or CAP_DAC_READ_SEARCH still searches
+            // the directory; the fixture cannot deny access there.
+            Skip.If(
+                File.Exists(Path.Combine(unsearchableDir, "probe.txt")),
+                "Process still has directory search permission.");
 
             Assert.True(Directory.Exists(unsearchableDir));
 
@@ -1848,6 +1862,29 @@ public class PathValidatorTests
         finally
         {
             Directory.Delete(siblingDir, true);
+            Directory.Delete(baseDir, true);
+        }
+    }
+
+    [Fact]
+    public void IsContainedInDirectory_WithRootItself_ReturnsFalse()
+    {
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperContainRoot_" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(baseDir);
+
+        try
+        {
+            Assert.False(PathValidator.IsContainedInDirectory(baseDir, baseDir));
+            Assert.False(PathValidator.IsContainedInDirectory(
+                baseDir,
+                baseDir + Path.DirectorySeparatorChar));
+            Assert.True(PathValidator.IsContainedInDirectory(
+                baseDir,
+                Path.Combine(baseDir, "DATA")));
+        }
+        finally
+        {
             Directory.Delete(baseDir, true);
         }
     }

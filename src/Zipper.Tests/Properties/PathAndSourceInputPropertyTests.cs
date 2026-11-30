@@ -245,6 +245,16 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
         Assert.Equal(linkPointsInsideBase, directSafe);
         Assert.Equal(linkPointsInsideBase, directResolved is not null);
 
+        if (directResolved is not null)
+        {
+            // A successful projection is idempotent: resolving its own spelling again
+            // names the same directory.
+            var reprojected = ReceiveQuietly(
+                () => PathValidator.ResolveSecurePath(directResolved.FullName, baseDir));
+            Assert.NotNull(reprojected);
+            Assert.Equal(directResolved.FullName, reprojected.FullName);
+        }
+
         var symlinkDir = Path.Combine(baseDir, string.Concat("sym_", safeName));
         if (TryCreateDirectorySymlink(symlinkDir, targetRoot))
         {

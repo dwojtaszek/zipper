@@ -172,7 +172,12 @@ internal sealed class ProductionSetPostValidator
         try
         {
             var root = Path.GetFullPath(productionPath);
-            var details = PathValidator.ResolvePathDetails(root);
+            // Resolve with a trailing separator so the root must be an existing
+            // searchable directory, not a regular file or unsearchable directory.
+            var details = PathValidator.ResolvePathDetails(
+                root.EndsWith(Path.DirectorySeparatorChar)
+                    ? root
+                    : root + Path.DirectorySeparatorChar);
             return details.IsUsable ? (root, details.Path) : (string.Empty, string.Empty);
         }
         catch (Exception ex) when (ex is ArgumentException

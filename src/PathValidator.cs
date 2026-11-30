@@ -251,9 +251,14 @@ public static class PathValidator
             comparison = StringComparison.Ordinal;
         }
 
-        var rootWithSeparator = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        return candidate.StartsWith(rootWithSeparator, comparison);
+        var trimmedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var trimmedCandidate = candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        // The root itself is not below the root, even when spelled with a trailing separator.
+        return !string.Equals(trimmedCandidate, trimmedRoot, comparison)
+            && trimmedCandidate.StartsWith(
+                trimmedRoot + Path.DirectorySeparatorChar,
+                comparison);
     }
 
     internal static string CanonicalizeExistingCase(string path, PathCasingCache? casingCache)
@@ -372,6 +377,27 @@ public static class PathValidator
             return null;
         }
 
+        // A final path is independent of the parent listing and maps a volume
+        // device spelling to the volume's DOS spelling when one exists. A volume
+        // mounted only as a folder has no DOS name, so retry with its GUID.
+        var finalPath = GetWindowsFinalPath(handle, FileNameNormalized)
+            ?? GetWindowsFinalPath(handle, VolumeNameGuid);
+        if (finalPath is null)
+        {
+            return null;
+        }
+
+        finalPath = NormalizeWindowsFinalPath(finalPath);
+        if (casingCache is not null && Directory.Exists(path))
+        {
+            CacheCasingEntry(casingCache.FinalPaths, path, finalPath);
+        }
+
+        return finalPath;
+    }
+
+    private static string? GetWindowsFinalPath(SafeFileHandle handle, uint flags)
+    {
         var buffer = ArrayPool<char>.Shared.Rent(InitialWindowsFinalPathLength);
         try
         {
@@ -379,7 +405,7 @@ public static class PathValidator
                 handle,
                 buffer,
                 (uint)buffer.Length,
-                FileNameNormalized);
+                flags);
             if (length > buffer.Length && length <= MaxWindowsFinalPathLength)
             {
                 var larger = ArrayPool<char>.Shared.Rent((int)length);
@@ -389,21 +415,12 @@ public static class PathValidator
                     handle,
                     buffer,
                     (uint)buffer.Length,
-                    FileNameNormalized);
+                    flags);
             }
 
-            if (length == 0 || length > buffer.Length)
-            {
-                return null;
-            }
-
-            var finalPath = NormalizeWindowsFinalPath(new string(buffer, 0, (int)length));
-            if (casingCache is not null && Directory.Exists(path))
-            {
-                CacheCasingEntry(casingCache.FinalPaths, path, finalPath);
-            }
-
-            return finalPath;
+            return length == 0 || length > buffer.Length
+                ? null
+                : new string(buffer, 0, (int)length);
         }
         finally
         {
@@ -1326,6 +1343,7 @@ public static class PathValidator
     private const uint OpenExisting = 3;
     private const uint FileFlagBackupSemantics = 0x02000000;
     private const uint FileNameNormalized = 0;
+    private const uint VolumeNameGuid = 0x1;
     private const int InitialWindowsFinalPathLength = 260;
     private const int MaxWindowsFinalPathLength = 32768;
     private const uint InvalidFileAttributes = 0xFFFFFFFF;

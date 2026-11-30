@@ -157,6 +157,11 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         // The same directory addressed directly still validates its artifacts.
         var directReport = ProductionSetPostValidator.Validate(realDir, request);
         Assert.Equal("passed", directReport.Status);
+
+        // A regular file cannot be a production root either.
+        var fileReport = ProductionSetPostValidator.Validate(regularFile, request);
+        Assert.Equal("failed", fileReport.Status);
+        Assert.Contains(fileReport.Findings, finding => finding.Code == "ProductionPath");
     }
 
     [Theory]
