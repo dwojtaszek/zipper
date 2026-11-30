@@ -517,17 +517,16 @@ public class PathValidatorTests
     }
 
     [Fact]
-    public void ResolveSecurePath_CircularSymlinkDepthGuard_ThrowsIOException()
+    public void ResolveSecurePath_CircularSymlinkDepthGuard_ReturnsNull()
     {
-        // This test exercises the depth > 32 guard in GetRealPathInternal (lines 120-123).
-        // We create a chain of 33 symlinks where each points to the next, forming a cycle
-        // at the end. The resolver should detect the cycle and throw IOException.
+        // Revisiting a 34-link cycle exhausts MaxLinkExpansions (40) in ResolveSymlinkTarget.
+        // ResolveSecurePath catches that IOException and returns null.
         string baseDir = Path.Combine(Path.GetTempPath(), "ZipperCycleTest_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(baseDir);
 
         try
         {
-            const int chainLength = 34; // 34 > 32, so depth guard should trigger
+            const int chainLength = 34;
             var linkPaths = new string[chainLength];
 
             // Create the chain: link0 -> link1 -> link2 -> ... -> link33 -> link0 (cycle)

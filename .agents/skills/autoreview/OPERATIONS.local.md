@@ -657,3 +657,11 @@
 - **telemetry**: host=opencode mode=branch specialists=1 bundle=61118c
 - **lessons**: path guards and file openers have different obligations — guards must reject projected escapes, openers must reject untraversable projections; do not collapse them into one return value
 - **suppressions**: none
+
+### 2026-11-30 opencode:branch:issue-1513-review-closeout
+
+- **findings**: 1 INFO — stale circular-symlink test comment and name still named removed `GetRealPathInternal` and a 32-link guard
+- **outcome**: accepted; renamed the test to `ReturnsNull` and aligned comments with `MaxLinkExpansions = 40` in `ResolveSymlinkTarget`
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=71258c
+- **lessons**: guard constants and test names drift together; check stale comments during closeout after resolver refactors
+- **suppressions**: none
