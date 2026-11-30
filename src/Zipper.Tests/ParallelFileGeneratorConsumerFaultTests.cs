@@ -97,6 +97,35 @@ public class ParallelFileGeneratorConsumerFaultTests
         }
     }
 
+    [Fact]
+    public async Task GenerateFilesAsync_CancellationAfterSinkFinalizes_PreservesArchiveAndLoadFile()
+    {
+        var outputDirectory = Directory.CreateTempSubdirectory();
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            var generator = new ParallelFileGenerator(new CancelAfterFinalizationSink(cancellation));
+            var result = await generator.GenerateFilesAsync(new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputDirectory.FullName,
+                    FileCount = 1,
+                    FileType = "pdf",
+                    IncludeLoadFile = false,
+                },
+            }, cancellation.Token);
+
+            Assert.True(cancellation.IsCancellationRequested);
+            Assert.True(File.Exists(result.ZipFilePath));
+            Assert.True(File.Exists(result.LoadFilePath));
+        }
+        finally
+        {
+            outputDirectory.Delete(recursive: true);
+        }
+    }
+
     [Fact(Timeout = 15000)]
     public async Task GenerateFilesAsync_ConsumerReturnsWithQueuedItems_FailsGeneration()
     {
@@ -218,6 +247,17 @@ public class ParallelFileGeneratorConsumerFaultTests
             }
 
             return loadFilePath;
+        }
+    }
+
+    private sealed class CancelAfterFinalizationSink(CancellationTokenSource cancellation) : IArchiveSink
+    {
+        public async Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            var path = await new ZipArchiveSink().CreateArchiveAsync(
+                zipFilePath, loadFileName, loadFilePath, request, fileDataReader, onItemCommitted, cancellationToken);
+            await cancellation.CancelAsync();
+            return path;
         }
     }
 

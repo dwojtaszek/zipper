@@ -245,9 +245,10 @@ public class ParallelFileGenerator
                 }
 
                 RethrowIfNotNull(producerException);
-                cancellationToken.ThrowIfCancellationRequested();
+                // Preserve successful output when cancellation arrives during Load File finalization.
                 if (consumerExitedEarly || resultChannel.Reader.TryPeek(out _))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     throw new IOException("The Archive consumer exited before draining the generated files.");
                 }
 
