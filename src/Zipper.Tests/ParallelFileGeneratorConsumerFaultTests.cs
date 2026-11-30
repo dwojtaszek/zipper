@@ -5,12 +5,187 @@ using Zipper.Config;
 namespace Zipper.Tests;
 
 /// <summary>
-/// Regression test for #788: when the ZIP consumer faults, the feeder task must
-/// not leak/block forever. The pipeline should return promptly with the consumer's
-/// exception, even when the bounded work channel is full and producers have exited.
+/// Regression tests for pipeline fault handling: #788 (a faulting ZIP consumer must not
+/// block the feeder) and #1514 (non-collision open errors fail promptly, and a consumer
+/// that exits early must unblock producers instead of deadlocking).
 /// </summary>
 public class ParallelFileGeneratorConsumerFaultTests
 {
+    [SkippableFact]
+    public async Task GenerateFilesAsync_NonCollisionOpenError_PropagatesIOException()
+    {
+        // procfs allows opening the output directory but rejects creating regular files.
+        Skip.IfNot(OperatingSystem.IsLinux() && Directory.Exists("/proc/self"), "This test requires Linux procfs.");
+
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        var outputPath = Path.Combine(tempDirectory.FullName, "output");
+        Task<FileGenerationResult>? generation = null;
+        try
+        {
+            Directory.CreateSymbolicLink(outputPath, "/proc/self");
+            var expected = Record.Exception(() =>
+                File.OpenHandle(Path.Combine(outputPath, "probe.zip"), FileMode.CreateNew, FileAccess.ReadWrite).Dispose()) as IOException;
+            Skip.If(expected is null, "This test requires procfs to reject regular file creation with an IOException.");
+            var request = new FileGenerationRequest
+            {
+                Output = new OutputConfig { OutputPath = outputPath, FileCount = 1, FileType = "pdf" },
+            };
+            generation = Task.Run(() => new ParallelFileGenerator().GenerateFilesAsync(request));
+            var failure = await Assert.ThrowsAnyAsync<IOException>(() => generation.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(expected.HResult, failure.HResult);
+        }
+        finally
+        {
+            if (generation is { IsCompleted: false })
+            {
+                // Release a regressed retry loop by replacing the symlink with a writable directory.
+                Directory.Delete(outputPath);
+                Directory.CreateDirectory(outputPath);
+                await Record.ExceptionAsync(() => generation.WaitAsync(TimeSpan.FromSeconds(5)));
+            }
+
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GenerateFilesAsync_ConsumerExitsBeforeDraining_StopsProducers(bool canceled)
+    {
+        var outputPath = Directory.CreateTempSubdirectory().FullName;
+        using var cleanup = new CancellationTokenSource();
+        Task<FileGenerationResult>? generation = null;
+        try
+        {
+            var generator = new ParallelFileGenerator(new EarlyExitSink(canceled), customGenerators: null, maxInFlight: 1);
+            generation = generator.GenerateFilesAsync(new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputPath,
+                    FileCount = 100,
+                    FileType = "pdf",
+                    Concurrency = 2,
+                },
+            }, cleanup.Token);
+
+            var completion = generation.WaitAsync(TimeSpan.FromSeconds(5));
+            if (canceled)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => completion);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<IOException>(() => completion);
+            }
+
+            Assert.Empty(Directory.GetFileSystemEntries(outputPath));
+        }
+        finally
+        {
+            await cleanup.CancelAsync();
+            if (generation is not null)
+            {
+                await Record.ExceptionAsync(() => generation.WaitAsync(TimeSpan.FromSeconds(5)));
+            }
+
+            if (Directory.Exists(outputPath))
+            {
+                Directory.Delete(outputPath, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GenerateFilesAsync_ProducersCancelFirst_PropagatesCancellation()
+    {
+        var outputDirectory = Directory.CreateTempSubdirectory();
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            var generator = new ParallelFileGenerator(new CancelBeforeProductionSink(cancellation));
+            var request = new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputDirectory.FullName,
+                    FileCount = 1,
+                    FileType = "pdf",
+                    Concurrency = 1,
+                },
+            };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                generator.GenerateFilesAsync(request, cancellation.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Empty(outputDirectory.GetFileSystemInfos());
+        }
+        finally
+        {
+            outputDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GenerateFilesAsync_CancellationAfterSinkFinalizes_PreservesArchiveAndLoadFile()
+    {
+        var outputDirectory = Directory.CreateTempSubdirectory();
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            var generator = new ParallelFileGenerator(new CancelAfterFinalizationSink(cancellation));
+            var result = await generator.GenerateFilesAsync(new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputDirectory.FullName,
+                    FileCount = 1,
+                    FileType = "pdf",
+                    IncludeLoadFile = false,
+                },
+            }, cancellation.Token);
+
+            Assert.True(cancellation.IsCancellationRequested);
+            Assert.True(File.Exists(result.ZipFilePath));
+            Assert.True(File.Exists(result.LoadFilePath));
+        }
+        finally
+        {
+            outputDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact(Timeout = 15000)]
+    public async Task GenerateFilesAsync_ConsumerReturnsWithQueuedItems_FailsGeneration()
+    {
+        var outputPath = Directory.CreateTempSubdirectory().FullName;
+
+        try
+        {
+            var generator = new ParallelFileGenerator(new PartialDrainSink(), customGenerators: null, maxInFlight: 10);
+
+            var failure = await Assert.ThrowsAsync<IOException>(() => generator.GenerateFilesAsync(new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputPath,
+                    FileCount = 5,
+                    FileType = "pdf",
+                    Concurrency = 2,
+                },
+            }).WaitAsync(TimeSpan.FromSeconds(10)));
+
+            Assert.Contains("before draining", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(outputPath))
+            {
+                Directory.Delete(outputPath, recursive: true);
+            }
+        }
+    }
+
     [Fact(Timeout = 15000)]
     public async Task GenerateFilesAsync_ConsumerFaultsAfterOneItem_FeederDoesNotBlock()
     {
@@ -86,6 +261,62 @@ public class ParallelFileGeneratorConsumerFaultTests
             {
                 Directory.Delete(outputPath, true);
             }
+        }
+    }
+
+    private sealed class EarlyExitSink(bool canceled) : IArchiveSink
+    {
+        public async Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            var file = await fileDataReader.ReadAsync(cancellationToken);
+            file.MemoryOwner?.Dispose();
+            if (canceled)
+            {
+                throw new OperationCanceledException();
+            }
+
+            return loadFilePath;
+        }
+    }
+
+    private sealed class CancelBeforeProductionSink(CancellationTokenSource cancellation) : IArchiveSink
+    {
+        public async Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            // Cancel before the producers start and keep the consumer pending until they finish.
+            cancellation.Cancel();
+            await fileDataReader.Completion;
+            return loadFilePath;
+        }
+    }
+
+    private sealed class CancelAfterFinalizationSink(CancellationTokenSource cancellation) : IArchiveSink
+    {
+        public async Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            var path = await new ZipArchiveSink().CreateArchiveAsync(
+                zipFilePath, loadFileName, loadFilePath, request, fileDataReader, onItemCommitted, cancellationToken);
+            await cancellation.CancelAsync();
+            return path;
+        }
+    }
+
+    private sealed class PartialDrainSink : IArchiveSink
+    {
+        public async Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            var file = await fileDataReader.ReadAsync(cancellationToken);
+            file.MemoryOwner?.Dispose();
+
+            // Return with the remaining files queued instead of draining them. Wait for the
+            // producers to finish so this exercises the completion-order race, not just the
+            // consumer-wins race.
+            while (fileDataReader.Count < request.Output.FileCount - 1)
+            {
+                await Task.Delay(1, cancellationToken);
+            }
+            await Task.Delay(50, cancellationToken);
+            return loadFilePath;
         }
     }
 

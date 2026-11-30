@@ -95,34 +95,9 @@ public class ParallelFileGenerator
 
             Directory.CreateDirectory(request.Output.OutputPath);
 
-            string baseFileName = string.Empty;
-            var baseTime = DateTime.UtcNow;
-            int suffix = 0;
-
-            while (archiveStream is null)
-            {
-                baseFileName = suffix == 0
-                    ? $"archive_{baseTime:yyyyMMdd_HHmmss}"
-                    : $"archive_{baseTime:yyyyMMdd_HHmmss}_{suffix}";
-
-                var candidateZip = Path.Combine(request.Output.OutputPath, $"{baseFileName}.zip");
-                if (HasExistingRunFiles(request.Output.OutputPath, baseFileName))
-                {
-                    suffix++;
-                    continue;
-                }
-
-                try
-                {
-                    archiveStream = new FileStream(candidateZip, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
-                    zipFilePath = candidateZip;
-                    createdFiles.Add(zipFilePath);
-                }
-                catch (IOException)
-                {
-                    suffix++;
-                }
-            }
+            string baseFileName;
+            (archiveStream, zipFilePath, baseFileName) = ReserveArchive(request.Output.OutputPath, cancellationToken);
+            createdFiles.Add(zipFilePath);
 
             var loadFileName = $"{baseFileName}.dat";
             loadFilePath = Path.Combine(request.Output.OutputPath, loadFileName);
@@ -170,8 +145,6 @@ public class ParallelFileGenerator
             var orderingWindow = new OrderingWindow(inFlightBound);
             using var pipelineCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-            // Create channels for work distribution
-            var (workChannelReader, workChannelWriter) = CreateWorkChannel(request, pipelineCts.Token);
             var resultChannel = Channel.CreateBounded<FileData>(new BoundedChannelOptions(Math.Max(inFlightBound, request.Output.Concurrency * 2))
             {
                 FullMode = BoundedChannelFullMode.Wait,
@@ -201,6 +174,7 @@ public class ParallelFileGenerator
             }
 
             // Generate files in parallel (producers)
+            var (workChannelReader, workChannelWriter) = CreateWorkChannel(request, pipelineCts.Token);
             try
             {
                 var workerContext = new WorkerContext(
@@ -221,25 +195,23 @@ public class ParallelFileGenerator
                 // Wait for all producers to complete, wrapped in a task that ensures completion
                 var allProducersTask = Task.WhenAll(producerTasks);
 
-                // Race producers against consumer — if consumer faults, unblock producers
+                // The consumer normally drains the result channel after production ends.
+                var completed = await Task.WhenAny(allProducersTask, consumerTask).ConfigureAwait(false);
+                bool consumerExitedEarly = completed == consumerTask;
                 Exception? producerException = null;
                 try
                 {
-                    var completed = await Task.WhenAny(allProducersTask, consumerTask).ConfigureAwait(false);
-                    if (completed == consumerTask && consumerTask.IsFaulted)
+                    if (consumerExitedEarly)
                     {
-                        // Consumer died — cancel pipeline CTS and complete channels to unblock producers and the feeder
                         await pipelineCts.CancelAsync().ConfigureAwait(false);
                         orderingWindow.CancelAll(consumerTask.Exception);
-                        resultChannel.Writer.TryComplete(consumerTask.Exception);
-                        workChannelWriter.TryComplete(consumerTask.Exception);
-                        await Task.WhenAll(producerTasks).ContinueWith(_ => { }, CancellationToken.None);
                     }
-                    else
-                    {
-                        // Producers finished first (normal path)
-                        await allProducersTask.ConfigureAwait(false);
-                    }
+
+                    await allProducersTask.ConfigureAwait(false);
+                }
+                catch when (consumerExitedEarly && (consumerTask.IsFaulted || allProducersTask.IsCanceled))
+                {
+                    // Preserve the consumer fault and ignore worker cancellation caused by shutdown.
                 }
                 catch (Exception ex)
                 {
@@ -273,6 +245,12 @@ public class ParallelFileGenerator
                 }
 
                 RethrowIfNotNull(producerException);
+                // Preserve successful output when cancellation arrives during Load File finalization.
+                if (consumerExitedEarly || resultChannel.Reader.TryPeek(out _))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw new IOException("The Archive consumer exited before draining the generated files.");
+                }
 
                 this.performanceMonitor.FinalizeProgress();
                 var performanceMetrics = this.performanceMonitor.Stop();
@@ -340,6 +318,40 @@ public class ParallelFileGenerator
 
             throw;
         }
+    }
+
+    private static (FileStream Stream, string Path, string BaseName) ReserveArchive(string outputPath, CancellationToken cancellationToken)
+    {
+        const int maxArchiveNameAttempts = 1000;
+        var baseTime = DateTime.UtcNow;
+        IOException? lastCollision = null;
+        foreach (int suffix in Enumerable.Range(0, maxArchiveNameAttempts))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string baseFileName = suffix == 0
+                ? $"archive_{baseTime:yyyyMMdd_HHmmss}"
+                : $"archive_{baseTime:yyyyMMdd_HHmmss}_{suffix}";
+
+            if (HasExistingRunFiles(outputPath, baseFileName))
+            {
+                continue;
+            }
+
+            var candidateZip = Path.Combine(outputPath, $"{baseFileName}.zip");
+            try
+            {
+                var stream = new FileStream(candidateZip, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
+                return (stream, candidateZip, baseFileName);
+            }
+            catch (IOException ex) when (File.Exists(candidateZip) || Directory.Exists(candidateZip))
+            {
+                lastCollision = ex;
+            }
+        }
+
+        throw new IOException(
+            $"Could not reserve an Archive filename in '{outputPath}' after {maxArchiveNameAttempts} attempts.",
+            lastCollision);
     }
 
     internal static bool HasExistingRunFiles(string outputPath, string baseFileName)
@@ -428,11 +440,11 @@ public class ParallelFileGenerator
                     }
                 }
 
-                writer.Complete();
+                writer.TryComplete();
             }
             catch (Exception ex)
             {
-                writer.Complete(ex);
+                writer.TryComplete(ex);
             }
         }, cancellationToken);
 

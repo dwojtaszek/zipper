@@ -4,6 +4,13 @@ namespace Zipper;
 
 internal interface IArchiveSink
 {
+    /// <summary>
+    /// Creates the Archive from the generated File Data stream.
+    /// </summary>
+    /// <remarks>
+    /// Implementations must drain <paramref name="fileDataReader"/> until it completes. Returning
+    /// with items still queued is treated as an early exit and fails the generation.
+    /// </remarks>
     Task<string> CreateArchiveAsync(
         string zipFilePath,
         string loadFileName,
