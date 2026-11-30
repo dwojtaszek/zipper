@@ -8,6 +8,10 @@ public static class PathValidator
 {
     /// <summary>
     /// Validates and creates a secure DirectoryInfo, preventing path traversal attacks outside a base directory.
+    /// The returned path is the contained projection of the input. Callers that open a file or
+    /// traverse a path must use <see cref="ResolvePathDetails"/> and reject
+    /// <c>IsUsable == false</c>; this guard's contract is containment, so a destination
+    /// directory that does not exist yet still resolves.
     /// </summary>
     /// <param name="path">The path to validate and create DirectoryInfo from.</param>
     /// <param name="baseDirectory">The allowed base directory. When null, no containment check is applied.</param>
@@ -195,7 +199,7 @@ public static class PathValidator
 
             foreach (var entry in Directory.EnumerateFileSystemEntries(parent, name, AliasLookup))
             {
-                if (string.Equals(Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase))
+                if (NamesReferToSameEntry(Path.GetFileName(entry), name))
                 {
                     return entry;
                 }
@@ -210,6 +214,23 @@ public static class PathValidator
         {
             return null;
         }
+    }
+
+    private static bool NamesReferToSameEntry(string entryName, string name)
+    {
+        if (string.Equals(entryName, name, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // APFS compares normalized Unicode names, so a composed spelling can name the
+        // directory a decomposed spelling refers to. NTFS does not normalize, so the
+        // normalization alias is macOS-only.
+        return OperatingSystem.IsMacOS()
+            && string.Equals(
+                entryName.Normalize(System.Text.NormalizationForm.FormC),
+                name.Normalize(System.Text.NormalizationForm.FormC),
+                StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -253,6 +274,7 @@ public static class PathValidator
         MatchCasing = MatchCasing.CaseSensitive,
         RecurseSubdirectories = false,
         ReturnSpecialDirectories = false,
+        AttributesToSkip = (FileAttributes)0,
     };
 
     private static readonly EnumerationOptions AliasLookup = new()
@@ -260,6 +282,7 @@ public static class PathValidator
         MatchCasing = MatchCasing.CaseInsensitive,
         RecurseSubdirectories = false,
         ReturnSpecialDirectories = false,
+        AttributesToSkip = (FileAttributes)0,
     };
 
     private static (string Path, bool IsUsable) GetRealPath(string path)

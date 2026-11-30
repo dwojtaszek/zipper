@@ -845,10 +845,10 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
             Directory.CreateSymbolicLink(linkPath, targetPath);
             return true;
         }
-        catch (Exception ex) when (OperatingSystem.IsWindows() &&
-            ex is UnauthorizedAccessException or PlatformNotSupportedException or System.ComponentModel.Win32Exception or IOException)
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
         {
-            // Unprivileged Windows processes without Developer Mode may lack SeCreateSymbolicLinkPrivilege.
+            // Symlinks are optional on hosts that deny the capability; the property still
+            // exercises the direct-path assertions. Unexpected I/O errors fail the test.
             return false;
         }
     }

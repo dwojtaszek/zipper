@@ -52,9 +52,9 @@ public static class ProductionManifestComparer
         var resolvedPaths = paths
             .Select(path =>
             {
-                var qualified = Path.IsPathFullyQualified(path)
-                    ? path
-                    : Path.Combine(baseDirectory, path);
+                // The two-argument overload anchors a rooted-but-not-qualified input
+                // (for example "\reports\manifest.json") to the captured drive.
+                var qualified = Path.GetFullPath(path, baseDirectory);
                 return Path.GetFullPath(Directory.Exists(qualified)
                     ? Path.Combine(qualified, "_manifest.json")
                     : qualified);

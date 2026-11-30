@@ -9,10 +9,12 @@ internal static class TestPaths
 
     /// <summary>
     /// True when a symlink fixture could not be created because the host does not provide
-    /// symlink support: missing platform support, missing privilege, or the Windows
+    /// symlink support: missing platform support, a denied symlink syscall (surfaced as
+    /// <see cref="UnauthorizedAccessException"/> on Unix and Windows), or the Windows
     /// ERROR_PRIVILEGE_NOT_HELD (0x80070522) that .NET surfaces as an
-    /// <see cref="IOException"/>. Other I/O failures are not a capability problem and are
-    /// left to fail the test.
+    /// <see cref="IOException"/>. The fixtures create their own writable directories, so a
+    /// permission denial here is a host capability limit, not a fixture defect. Other I/O
+    /// failures are left to fail the test.
     /// </summary>
     public static bool IsSymlinkCreationUnsupported(Exception ex) =>
         ex is UnauthorizedAccessException
