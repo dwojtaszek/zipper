@@ -649,3 +649,11 @@
 - **telemetry**: host=factory mode=branch specialists=5+2 bundle=145197c + 17122c
 - **lessons**: when a review wave rewrites a rejection clause, check both the missing-family and the Loadfile-Only cases; a fail-open `total` in one gate remains a divergence even when the other gate validates it
 - **suppressions**: none
+
+### 2026-11-30 opencode:branch:issue-1513-path-traversal-closeout
+
+- **findings**: 2 Minor, no Critical/Important — shared 40-link budget can overcount symlinked ancestors; public path guards discard `IsUsable` while callers that open files honor it
+- **outcome**: consciously rejected both as INFO/hardening — budget overcount stays fail-closed, and containment guards intentionally use the projected path while file-opening callers use usability; no code change
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=61118c
+- **lessons**: path guards and file openers have different obligations — guards must reject projected escapes, openers must reject untraversable projections; do not collapse them into one return value
+- **suppressions**: none
