@@ -665,3 +665,10 @@
 - **telemetry**: host=opencode mode=branch specialists=1 bundle=71258c
 - **lessons**: guard constants and test names drift together; check stale comments during closeout after resolver refactors
 - **suppressions**: none
+### 2026-11-30 factory:branch:issue-1513-third-review-closeout
+
+- **findings**: 6 local CodeRabbit Minor — APFS Unicode alias casing; broad symlink-capability helper; `ResolveSecurePath` discards `IsUsable` while production writers consume its projection; duplicated Windows symlink filter in the property helper; hidden/system entries skipped by casing enumeration; rooted-but-not-qualified manifest input lost its base anchor
+- **outcome**: accepted 4 — macOS normalization alias for directory names, `AttributesToSkip = (FileAttributes)0`, property helper routed through `TestPaths.IsSymlinkCreationUnsupported`, and `Path.GetFullPath(path, baseDirectory)`; documented `ResolveSecurePath`'s containment contract because both writers (`ArchiveTestRequest`, `OutputModule`) consume the contained projection and cannot escape base
+- **telemetry**: host=factory mode=branch specialists=0 bundle=~1900c
+- **lessons**: case-folding and Unicode normalization are different filesystem aliases; guards and file openers need different usability contracts
+- **suppressions**: kept the cross-platform `UnauthorizedAccessException` skip because a denied symlink syscall is a host limit for fixtures that create their own directories; rejected rejecting `IsUsable == false` in `ResolveSecurePath` because a not-yet-created destination directory must still resolve
