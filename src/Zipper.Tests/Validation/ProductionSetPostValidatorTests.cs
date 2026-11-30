@@ -966,7 +966,38 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         Assert.Contains(report.Findings, f =>
             f.Code == "PathExistence"
             && f.Path == "DATA/loadfile.dat"
-            && f.Message.Contains("does not exist", StringComparison.Ordinal));
+            && f.Message.Contains("is not a file", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_ImagePathNamingExistingDirectory_DoesNotFallBackToPageOne()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "image_path_directory_page_one");
+        var request = this.CreateRequest(1);
+        const string directoryImagePath = "IMAGES\\VOL001\\DOC00000001.tif";
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", directoryImagePath),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001_001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(
+            prodDir,
+            datRows,
+            optRows,
+            ["IMAGES/VOL001/DOC00000001_001.tif"]);
+        Directory.CreateDirectory(
+            Path.Combine(prodDir, "IMAGES", "VOL001", "DOC00000001.tif"));
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("is not a file", StringComparison.Ordinal));
     }
 
     [Fact]

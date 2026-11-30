@@ -9,18 +9,15 @@ internal static class TestPaths
 
     /// <summary>
     /// True when a symlink fixture could not be created because the host does not provide
-    /// symlink support: missing platform support, or the privilege exceptions Windows raises
-    /// without Developer Mode or SeCreateSymbolicLinkPrivilege
-    /// (ERROR_PRIVILEGE_NOT_HELD 0x80070522 surfaces as an
-    /// <see cref="IOException"/>). Privilege exceptions stay gated on Windows so a Unix
-    /// permission denial fails the test instead of silently skipping its assertions.
+    /// symlink support: missing platform support, or Windows rejecting the symlink syscall
+    /// without Developer Mode or SeCreateSymbolicLinkPrivilege (ERROR_PRIVILEGE_NOT_HELD
+    /// 0x80070522 surfaces as an <see cref="IOException"/>). Access denials are excluded
+    /// because they can also mean a broken fixture directory.
     /// </summary>
     public static bool IsSymlinkCreationUnsupported(Exception ex) =>
         ex is PlatformNotSupportedException
         || (OperatingSystem.IsWindows()
-            && (ex is UnauthorizedAccessException
-                or System.ComponentModel.Win32Exception
-                || ex is IOException { HResult: unchecked((int)0x80070522) }));
+            && ex is IOException { HResult: unchecked((int)0x80070522) });
 
     /// <summary>
     /// Returns the symbolic-link-free absolute form of <paramref name="path"/> (the equivalent of

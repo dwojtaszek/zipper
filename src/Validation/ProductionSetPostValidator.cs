@@ -552,7 +552,7 @@ internal sealed class ProductionSetPostValidator
             {
                 state.CheckedImagesCount++;
                 var resolution = TryResolveProductionReference(
-                    state, imagePath, out _, out var traversable, out var imageExists);
+                    state, imagePath, out var imageFullPath, out var traversable, out var imageExists);
                 if (resolution != ReferenceResolution.Resolved)
                 {
                     state.Findings.Add(ValidationReportFinding.Error(
@@ -565,6 +565,18 @@ internal sealed class ProductionSetPostValidator
 
                 if (!imageExists)
                 {
+                    // An existing directory is not an image, and it is not a missing
+                    // multipage base whose page-one file can stand in.
+                    if (Directory.Exists(imageFullPath))
+                    {
+                        state.Findings.Add(ValidationReportFinding.Error(
+                            "PathExistence",
+                            state.DatRelPath,
+                            $"Referenced image file '{imagePath}' is not a file.",
+                            lineNumber));
+                        return;
+                    }
+
                     ReportMissingDatImage(state, imagePath, lineNumber, traversable);
                 }
             }

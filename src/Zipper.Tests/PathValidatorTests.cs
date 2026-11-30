@@ -118,10 +118,12 @@ public class PathValidatorTests
             var cache = new PathValidator.PathCasingCache();
 
             PathValidator.CanonicalizeExistingCase(Path.Combine(root, "first"), cache);
+            Assert.True(cache.ParentIndexes.TryGetValue(root, out var firstIndex));
             PathValidator.CanonicalizeExistingCase(Path.Combine(root, "second"), cache);
 
-            Assert.True(cache.ParentIndexes.TryGetValue(root, out var index));
-            Assert.Equal(2, index.EntryCount);
+            Assert.True(cache.ParentIndexes.TryGetValue(root, out var secondIndex));
+            Assert.Same(firstIndex, secondIndex);
+            Assert.Equal(2, secondIndex.EntryCount);
             Assert.NotNull(cache.EntryNames[root + "\0first"]);
             Assert.NotNull(cache.EntryNames[root + "\0second"]);
         }
@@ -1265,6 +1267,36 @@ public class PathValidatorTests
             if (Directory.Exists(outsideLink)) Directory.Delete(outsideLink);
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
             if (Directory.Exists(outsideDir)) Directory.Delete(outsideDir, true);
+        }
+    }
+
+    [SkippableFact]
+    public void ResolveSecurePath_WithMacOsCaseAliasBase_AcceptsEquivalentSpelling()
+    {
+        Skip.If(!OperatingSystem.IsMacOS(), "Only case-insensitive APFS resolves both spellings.");
+
+        var root = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperGuardCaseAlias_" + Guid.NewGuid().ToString("N")));
+        var storedBase = Path.Combine(root, "Production");
+        var aliasBase = Path.Combine(root, "production");
+        Directory.CreateDirectory(storedBase);
+
+        try
+        {
+            if (!Directory.Exists(aliasBase))
+            {
+                Skip.If(true, "The fixture volume is case-sensitive.");
+                return;
+            }
+
+            var destination = Path.Combine(aliasBase, "new-output");
+
+            Assert.True(PathValidator.IsPathSafe(destination, storedBase));
+            Assert.NotNull(PathValidator.ResolveSecurePath(destination, storedBase));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
         }
     }
 

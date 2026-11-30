@@ -5,14 +5,19 @@ namespace Zipper.Tests;
 public class TestPathsTests
 {
     [Fact]
-    public void IsSymlinkCreationUnsupported_GatesPrivilegeFailureOnWindows()
+    public void IsSymlinkCreationUnsupported_SkipsOnlyMissingPlatformOrWindowsPrivilege()
     {
-        // A Unix permission denial is a fixture defect, not a missing capability, so it must
+        // A permission denial is a fixture defect, not a missing capability, so it must
         // fail the test rather than silently skip its symlink assertions.
+        Assert.False(TestPaths.IsSymlinkCreationUnsupported(new UnauthorizedAccessException()));
+        Assert.True(TestPaths.IsSymlinkCreationUnsupported(new PlatformNotSupportedException()));
+
+        var privilegeNotHeld = new IOException(
+            "A required privilege is not held by the client.",
+            unchecked((int)0x80070522));
         Assert.Equal(
             OperatingSystem.IsWindows(),
-            TestPaths.IsSymlinkCreationUnsupported(new UnauthorizedAccessException()));
-        Assert.True(TestPaths.IsSymlinkCreationUnsupported(new PlatformNotSupportedException()));
+            TestPaths.IsSymlinkCreationUnsupported(privilegeNotHeld));
     }
 
     [Fact]

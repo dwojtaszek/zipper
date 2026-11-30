@@ -527,6 +527,14 @@ public static class PathValidator
             comparisonPath = baseRoot + comparisonPath[pathRoot.Length..];
             comparison = StringComparison.Ordinal;
         }
+        else if (OperatingSystem.IsMacOS())
+        {
+            // Case-insensitive APFS resolves both spellings to one directory; adopt the
+            // stored casing as IsContainedInDirectory does. Case-sensitive volumes keep
+            // their distinct spelling, so the comparison below stays ordinal.
+            comparisonPath = CanonicalizeExistingCase(comparisonPath, null);
+            comparisonBase = CanonicalizeExistingCase(comparisonBase, null);
+        }
 
         var normalizedBase = comparisonBase.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var normalizedPath = comparisonPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -576,11 +584,12 @@ public static class PathValidator
     }
 
     /// <summary>
-    /// Resolves a path and reports whether its final component exists. The existence
-    /// result comes from the same probe that resolved the final component, so callers
-    /// that open a file need no second stat.
+    /// Resolves a path and reports whether its final component exists as a file. A
+    /// directory returns false, matching the file probe callers need. The result comes
+    /// from the same probe that resolved the final component, so callers that open a
+    /// file need no second stat.
     /// </summary>
-    internal static (string Path, bool IsUsable, bool Exists) ResolvePathDetailsWithExistence(
+    internal static (string Path, bool IsUsable, bool FileExists) ResolvePathDetailsWithExistence(
         string path,
         PathCasingCache? casingCache = null)
     {
@@ -1279,10 +1288,11 @@ public static class PathValidator
         IntPtr templateFile);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern uint GetFinalPathNameByHandleW(
         SafeFileHandle file,
-        [Out] char[] filePath,
+        [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2, SizeParamIndex = 2)]
+        char[] filePath,
         uint filePathLength,
         uint flags);
 
