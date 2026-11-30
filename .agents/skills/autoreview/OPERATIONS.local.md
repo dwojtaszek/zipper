@@ -704,3 +704,11 @@
 - **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
 - **lessons**: native probes need the extended namespace themselves; a relative destination is as cwd-sensitive as a relative manifest; missing-volume aliases need the existing ancestor's handle
 - **suppressions**: rejected caching resolved parent paths per reference — re-resolving each row keeps a retargeted link observable and preserves per-path link-budget semantics, and the earlier cache pass deliberately bounded root-only entries
+
+### 2026-11-30 factory:branch:issue-1513-gate-closeout-2
+
+- **findings**: 4 gate CodeRabbit findings (case-distinct listing fixture, cleanup masking, oversized parent eviction, relative root on deleted cwd) plus 2 from a fresh local CodeRabbit run (oversized-parent scan cost, deleted-cwd root qualification)
+- **outcome**: accepted 5 — fixture is skippable with an entry-count check, cleanup tracks link creation versus a moved ancestor, `CacheParentIndex` rejects an over-budget index before evicting, and `ResolveProductionRoots` catches IOException/UnauthorizedAccessException; documented the per-name scan cost of oversized-parent lookups instead of adding a Windows-only native enumeration path
+- **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
+- **lessons**: the stale CI failures at the pushed head were already repaired on the local branch (93ec06a8 overlong/junction fixtures) and local Linux coverage is 68.9%, so green gates must be judged against the local head, not the published one
+- **suppressions**: rejected a native FindFirstFileW rewrite of the oversized-parent fallback — it would need an ambiguity-preserving FindNext loop and Windows-only P/Invoke that local Linux CI cannot exercise, to optimize a path reached only when a handle probe on an existing child already failed
