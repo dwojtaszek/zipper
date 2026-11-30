@@ -114,7 +114,9 @@ internal sealed class ProductionSetPostValidator
         var state = new ValidationState
         {
             Request = request,
-            ProductionPath = productionPath,
+            // Anchor every file access to the captured root so a working-directory
+            // change cannot mix records from two production sets.
+            ProductionPath = string.IsNullOrEmpty(productionRoot) ? productionPath : productionRoot,
             ProductionRoot = productionRoot,
             ResolvedProductionRoot = resolvedProductionRoot,
             SkipNativePathValidation = string.Equals(request.Production.WithheldNativePolicy, "replace-with-placeholder", StringComparison.OrdinalIgnoreCase),

@@ -935,7 +935,49 @@ public class PathValidatorTests
         }
     }
 
-    private static bool TryCreateJunction(string linkPath, string targetPath)
+    [SkippableFact]
+    public void IsContainedInDirectory_WithVolumeGuidRootAndDosCandidate_ReturnsTrue()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Volume GUID paths only exist on Windows.");
+        var baseDir = Path.Combine(Path.GetTempPath(), "ZipperVolumeRoot_" + Guid.NewGuid().ToString("N"));
+        var productionDir = Path.Combine(baseDir, "Production");
+        Directory.CreateDirectory(productionDir);
+
+        try
+        {
+            var driveRoot = Path.GetPathRoot(baseDir)!;
+            var (success, volumeRoot) = RunCommand($"mountvol \"{driveRoot}\" /L");
+            volumeRoot = volumeRoot.Trim();
+            if (!success || !volumeRoot.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))
+            {
+                Skip.If(true, "The temp drive has no readable volume GUID path.");
+                return;
+            }
+
+            var guidRoot = Path.Combine(volumeRoot, Path.GetRelativePath(driveRoot, baseDir), "Production");
+            if (!Directory.Exists(guidRoot))
+            {
+                Skip.If(true, "The volume GUID spelling is not addressable.");
+                return;
+            }
+
+            Assert.True(PathValidator.IsContainedInDirectory(
+                guidRoot,
+                Path.Combine(productionDir, "loadfile.dat")));
+            Assert.False(PathValidator.IsContainedInDirectory(
+                guidRoot,
+                Path.Combine(baseDir, "Other", "loadfile.dat")));
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+        }
+    }
+
+    private static bool TryCreateJunction(string linkPath, string targetPath) =>
+        RunCommand($"mklink /J \"{linkPath}\" \"{targetPath}\"").Success;
+
+    private static (bool Success, string StdOut) RunCommand(string arguments)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -945,14 +987,14 @@ public class PathValidatorTests
             UseShellExecute = false,
         };
         startInfo.ArgumentList.Add("/c");
-        startInfo.ArgumentList.Add($"mklink /J \"{linkPath}\" \"{targetPath}\"");
+        startInfo.ArgumentList.Add(arguments);
 
         using var process = Process.Start(startInfo)!;
         var standardError = process.StandardError.ReadToEndAsync();
-        process.StandardOutput.ReadToEnd();
+        var standardOutput = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         _ = standardError.GetAwaiter().GetResult();
-        return process.ExitCode == 0;
+        return (process.ExitCode == 0, standardOutput);
     }
 
     [SkippableFact]
@@ -1294,8 +1336,12 @@ public class PathValidatorTests
 
         try
         {
+            var extendedRoot = baseDir.StartsWith(@"\\", StringComparison.Ordinal)
+                ? @"\\?\UNC\" + baseDir[2..]
+                : @"\\?\" + baseDir;
+
             Assert.True(PathValidator.IsContainedInDirectory(
-                @"\\?\" + baseDir,
+                extendedRoot,
                 Path.Combine(baseDir, "DATA", "loadfile.dat")));
         }
         finally

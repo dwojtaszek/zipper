@@ -1,5 +1,6 @@
 
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Zipper;
 
@@ -30,11 +31,21 @@ public static class PathValidator
         {
             // Let the OS resolve the full canonical path, resolving any ".." or "." components
             string fullPath = GetRealPath(path).Path;
+            if (string.IsNullOrEmpty(fullPath))
+            {
+                Console.Error.WriteLine("Error: Output path could not be resolved.");
+                return null;
+            }
 
             if (baseDirectory is not null)
             {
                 // Determine the base directory to restrict access to
                 string restrictToBase = GetRealPath(baseDirectory).Path;
+                if (string.IsNullOrEmpty(restrictToBase))
+                {
+                    Console.Error.WriteLine("Error: Base directory could not be resolved.");
+                    return null;
+                }
 
                 // Ensure the resolved canonical path starts with the allowed base directory
                 // We add a trailing separator to ensure /var/www doesn't allow /var/www-backup
@@ -94,10 +105,19 @@ public static class PathValidator
         try
         {
             string fullPath = GetRealPath(path).Path;
+            if (string.IsNullOrEmpty(fullPath))
+            {
+                return false;
+            }
 
             if (baseDirectory is not null)
             {
                 string restrictToBase = GetRealPath(baseDirectory).Path;
+                if (string.IsNullOrEmpty(restrictToBase))
+                {
+                    return false;
+                }
+
                 string fullPathWithTrailing = fullPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
                 string baseDirWithTrailing = restrictToBase.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
@@ -198,6 +218,14 @@ public static class PathValidator
 
         if (compareFilesystemCasing)
         {
+            if (OperatingSystem.IsWindows())
+            {
+                // A final path is independent of the parent listing and maps a volume
+                // device spelling to the volume's DOS spelling when one exists.
+                root = TryResolveWindowsCanonicalPath(root) ?? root;
+                candidate = TryResolveWindowsCanonicalPath(candidate) ?? candidate;
+            }
+
             root = WithoutExtendedPrefix(CanonicalizeExistingCase(root, casingCache));
             candidate = WithoutExtendedPrefix(CanonicalizeExistingCase(candidate, casingCache));
 
@@ -259,6 +287,7 @@ public static class PathValidator
 
             current = FindActualEntry(current, component, casingCache)
                 ?? TryResolveMacOsCanonicalPath(candidate)
+                ?? TryResolveWindowsCanonicalPath(candidate)
                 ?? candidate;
             if (casingCache is not null)
             {
@@ -293,6 +322,53 @@ public static class PathValidator
         {
             Marshal.FreeHGlobal(buffer);
         }
+    }
+
+    // A parent can be searchable but not listable on Windows too. The final path
+    // reads the stored spelling from a handle without enumerating the parent.
+    private static string? TryResolveWindowsCanonicalPath(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        using var handle = CreateFileW(
+            path,
+            desiredAccess: 0,
+            FileShareReadWriteDelete,
+            IntPtr.Zero,
+            OpenExisting,
+            FileFlagBackupSemantics,
+            IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            return null;
+        }
+
+        var buffer = new char[MaxWindowsFinalPathLength];
+        var length = GetFinalPathNameByHandleW(
+            handle,
+            buffer,
+            (uint)buffer.Length,
+            FileNameNormalized);
+        if (length == 0 || length > buffer.Length)
+        {
+            return null;
+        }
+
+        var finalPath = new string(buffer, 0, (int)length);
+        if (finalPath.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            return @"\\" + finalPath[8..];
+        }
+        if (finalPath.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))
+        {
+            return finalPath;
+        }
+        return finalPath.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase)
+            ? finalPath[4..]
+            : finalPath;
     }
 
     private static string? FindActualEntry(string parent, string name, PathCasingCache? casingCache)
@@ -340,6 +416,12 @@ public static class PathValidator
             if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
             {
                 return @"\\" + path[8..];
+            }
+            // A volume without a drive letter keeps its device root so two volume
+            // spellings still compare as the same namespace.
+            if (path.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))
+            {
+                return path;
             }
             if (path.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
             {
@@ -430,6 +512,11 @@ public static class PathValidator
         for (var i = 0; i < components.Length; i++)
         {
             var (next, componentUsable) = ResolveComponent(current, components[i], ref budget);
+            if (next.Length == 0)
+            {
+                return (string.Empty, false);
+            }
+
             current = next;
             usable &= componentUsable;
 
@@ -636,6 +723,31 @@ public static class PathValidator
         return close > 7
             && (close + 1 == target.Length || IsDirectorySeparator(target[close + 1]));
     }
+
+    private const uint FileShareReadWriteDelete = 0x00000007;
+    private const uint OpenExisting = 3;
+    private const uint FileFlagBackupSemantics = 0x02000000;
+    private const uint FileNameNormalized = 0;
+    private const int MaxWindowsFinalPathLength = 32768;
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(
+        [MarshalAs(UnmanagedType.LPWStr)] string fileName,
+        uint desiredAccess,
+        uint shareMode,
+        IntPtr securityAttributes,
+        uint creationDisposition,
+        uint flagsAndAttributes,
+        IntPtr templateFile);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandleW(
+        SafeFileHandle file,
+        [Out] char[] filePath,
+        uint filePathLength,
+        uint flags);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     [DllImport("libSystem.dylib", EntryPoint = "realpath", SetLastError = true)]
