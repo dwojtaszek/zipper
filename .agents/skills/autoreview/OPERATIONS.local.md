@@ -688,3 +688,11 @@
 - **telemetry**: host=opencode mode=branch specialists=1 bundle=uncommitted + full-branch
 - **lessons**: native `realpath` reads the real component name without a parent listing; NT-prefix stripping leaves volume GUID mount targets looking relative
 - **suppressions**: none
+
+### 2026-11-30 opencode:branch:issue-1513-interrupted-repair-closeout
+
+- **findings**: 0 Critical, 0 Important from the fallback autoreview of the full branch after the interrupted repair commits
+- **outcome**: no further code change; accepted bounded final-path caching, direct search-permission probes, reparse-target resolution, Windows volume canonicalization, and traversal-aware page-one fallback; validated all checks locally
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=full-branch
+- **lessons**: when a repair mission stops after committing, verify its head, re-run the full gate, then close out instead of rewriting its work
+- **suppressions**: none
