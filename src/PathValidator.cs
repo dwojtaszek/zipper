@@ -589,12 +589,12 @@ public static class PathValidator
             }
             if (OperatingSystem.IsLinux())
             {
-                return UnixAccess(probe, ExecuteAccess) == 0
+                return UnixAccess(directory, ExecuteAccess) == 0
                     || Marshal.GetLastPInvokeError() == UnixEnoent;
             }
             if (OperatingSystem.IsMacOS())
             {
-                return MacOsAccess(probe, ExecuteAccess) == 0
+                return MacOsAccess(directory, ExecuteAccess) == 0
                     || Marshal.GetLastPInvokeError() == UnixEnoent;
             }
         }
