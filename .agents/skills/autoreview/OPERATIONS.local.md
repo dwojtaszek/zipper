@@ -784,3 +784,11 @@
 - **telemetry**: host=factory mode=branch specialists=1(inline) bundle=~47K
 - **lessons**: CodeRabbit cannot see the full call graph and repeatedly asks whether public overloads have production callers; verify with `rg` and document the contract inline instead of reshaping the API.
 - **suppressions**: Legacy `ColumnCountValidator` overload defaults are intentional when the class has no production call sites; configured-delimiter callers use the explicit overload.
+
+### 2026-12-01 factory:branch:issue-1521-closeout
+
+- **findings**: 0 actionable product findings. Inline nori review plus CodeRabbit CLI (`--committed --base main --agent --fresh`) both clean. The red CI was three process failures: a stale REQ-037 traceability row still naming the renamed CSV header test (lint, Ubuntu); the new cross-format ModeAdapter test had no assertion (SonarCloud BLOCKER S2699); and `ProductionManifestComparerTests` mutated process CWD outside the serialized `ConsoleTests` collection, racing `SourceDrivenCliTests` on Windows.
+- **outcome**: retargeted the traceability row to `RenderHeader_EscapingRules`, asserted the generator call count, and added `[Collection("ConsoleTests")]` to the CWD-mutating comparer tests. `./dev.sh check` green: 4,917 passed, 21 skipped; mutation smoke 2 killed, 0 survived; E2E smoke 7/7. Focused affected tests 95 passed, 2 platform skips.
+- **telemetry**: host=factory mode=branch specialists=0(inline) bundle=~61K
+- **lessons**: CI ran the traceability gate in the lint job and inside the typesafe audit script, so a renamed test needs its TSV row updated in the same commit; SonarCloud S2699 catches assertion-free async tests that xUnit accepts; any test class touching process CWD must join the `ConsoleTests` collection.
+- **suppressions**: none
