@@ -53,6 +53,7 @@ internal sealed record ArchiveFixtureLayout(
     internal const uint Zip64SizeSentinel = 0xFFFFFFFF;
     internal const ushort Zip64CountSentinel = 0xFFFF;
     internal const ushort DataDescriptorFlag = 0x0008;
+    private const int CentralHeaderFixedSize = 46;
 
     /// <summary>
     /// Reads the layout of an owned Archive. The caller declares the archive comment
@@ -124,12 +125,13 @@ internal sealed record ArchiveFixtureLayout(
             throw new InvalidDataException($"EOCD entry counts disagree: disk {thisDiskEntries}, total {totalEntries}.");
         }
 
-        // A central header is at least 46 bytes, so a declared count larger than the span
-        // can hold is corrupt: reject it before allocating an array sized by the record.
-        if (totalEntries > centralDirectorySize / 46)
+        // A central header is at least CentralHeaderFixedSize bytes, so a declared count
+        // larger than the span can hold is corrupt: reject it before allocating an array
+        // sized by the record.
+        if (totalEntries > centralDirectorySize / CentralHeaderFixedSize)
         {
             throw new InvalidDataException(
-                $"Declared {totalEntries} entries, but the {centralDirectorySize}-byte central directory holds at most {centralDirectorySize / 46}.");
+                $"Declared {totalEntries} entries, but the {centralDirectorySize}-byte central directory holds at most {centralDirectorySize / CentralHeaderFixedSize}.");
         }
 
         var entries = new ArchiveFixtureEntryLayout[totalEntries];
@@ -183,6 +185,14 @@ internal sealed record ArchiveFixtureLayout(
             throw new InvalidDataException($"Expected the Zip64 EOCD signature 0x06064b50 at offset {zip64EocdOffset}.");
         }
 
+        var diskNumber = ReadUInt32(archive, zip64EocdOffset + 16, "Zip64 EOCD disk number");
+        var centralDirectoryDisk = ReadUInt32(archive, zip64EocdOffset + 20, "Zip64 EOCD central directory disk");
+        if (diskNumber != 0 || centralDirectoryDisk != 0)
+        {
+            throw new InvalidDataException(
+                $"Zip64 EOCD disk fields must be zero for a single-disk Archive; got disk {diskNumber}, central directory disk {centralDirectoryDisk}.");
+        }
+
         var thisDiskEntryCount = ReadZip64Value(archive, zip64EocdOffset + 24, "Zip64 EOCD entry count on this disk");
         if (thisDiskEntryCount > int.MaxValue)
         {
@@ -223,7 +233,7 @@ internal sealed record ArchiveFixtureLayout(
         var extraLength = ReadUInt16(archive, start + 30, $"entry {ordinal} central extra length");
         var commentLength = ReadUInt16(archive, start + 32, $"entry {ordinal} central comment length");
         var localHeaderOffset = (long)ReadUInt32(archive, start + 42, $"entry {ordinal} local header offset");
-        var nameBytes = Slice(archive, start + 46, nameLength, $"entry {ordinal} name");
+        var nameBytes = Slice(archive, start + CentralHeaderFixedSize, nameLength, $"entry {ordinal} name");
 
         // Zip64 sentinels resolve through the central Zip64 extra field (0x0001):
         // APPNOTE §4.5.3 packs only the fields whose 32-bit counterparts are
@@ -234,7 +244,7 @@ internal sealed record ArchiveFixtureLayout(
         {
             var zip64Extra = extraLength < 4
                 ? null
-                : EnumerateExtraSubfields(archive, ordinal, checked(start + 46 + nameLength), extraLength, "central extra area")
+                : EnumerateExtraSubfields(archive, ordinal, checked(start + CentralHeaderFixedSize + nameLength), extraLength, "central extra area")
                     .FirstOrDefault(subfield => subfield.Tag == Zip64ExtraFieldId);
             if (zip64Extra is null)
             {
@@ -263,7 +273,7 @@ internal sealed record ArchiveFixtureLayout(
             }
         }
 
-        cursor = checked(start + 46 + nameLength + extraLength + commentLength);
+        cursor = checked(start + CentralHeaderFixedSize + nameLength + extraLength + commentLength);
 
         var nameHex = Convert.ToHexStringLower(nameBytes);
         return new ArchiveFixtureEntryLayout(
@@ -435,7 +445,7 @@ internal sealed record ArchiveFixtureLayout(
         const ushort UnicodePathTag = 0x7075;
         foreach (var subfield in EnumerateExtraSubfields(
             archive, entry.Ordinal,
-            checked(entry.CentralDirectoryOffset + 46 + entry.CentralNameLength),
+            checked(entry.CentralDirectoryOffset + CentralHeaderFixedSize + entry.CentralNameLength),
             entry.CentralExtraLength, "central extra area"))
         {
             if (subfield.Tag == UnicodePathTag)

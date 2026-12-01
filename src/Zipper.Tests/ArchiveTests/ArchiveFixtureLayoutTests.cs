@@ -392,6 +392,35 @@ public class ArchiveFixtureLayoutTests
     }
 
     [Fact]
+    public void Read_Zip64EocdSplitArchive_ThrowsSingleDiskInvariant()
+    {
+        var archive = ArchiveFixtureBuilder.BuildControl("valid-zip64-small", 42, CancellationToken.None).ArchiveBytes;
+        var zip64EocdOffset = Zip64EocdOffsetOf(archive);
+        BinaryPrimitives.WriteUInt32LittleEndian(archive.AsSpan(zip64EocdOffset + 16, 4), 1);
+
+        var exception = Assert.Throws<InvalidDataException>(() => ArchiveFixtureLayout.Read(archive));
+        Assert.Contains("Zip64 EOCD disk fields must be zero", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_Zip64EocdPerDiskCountMismatch_ThrowsCountDisagreement()
+    {
+        var archive = ArchiveFixtureBuilder.BuildControl("valid-zip64-small", 42, CancellationToken.None).ArchiveBytes;
+        var zip64EocdOffset = Zip64EocdOffsetOf(archive);
+        BinaryPrimitives.WriteUInt64LittleEndian(archive.AsSpan(zip64EocdOffset + 24, 8), 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(archive.AsSpan(zip64EocdOffset + 32, 8), 2);
+
+        var exception = Assert.Throws<InvalidDataException>(() => ArchiveFixtureLayout.Read(archive));
+        Assert.Contains("EOCD entry counts disagree", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static int Zip64EocdOffsetOf(byte[] archive)
+    {
+        var layout = ArchiveFixtureLayout.Read(archive);
+        return checked((int)(layout.CentralDirectoryOffset + layout.CentralDirectorySize));
+    }
+
+    [Fact]
     public void Read_EmptyArchive_EocdOnlyLayout()
     {
         var layout = ArchiveFixtureLayout.Read(Convert.FromHexString("504b0506000000000000000000000000000000000000"));
