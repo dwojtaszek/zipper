@@ -280,9 +280,21 @@ public static class PathValidator
             return relation;
         }
 
+        // The alias lookup matches a stored component by ordinal-ignore-case
+        // equality only, so canonicalization can rewrite casing but never move a
+        // component across a separator. A path outside that shape cannot become
+        // contained, so reject it before the walks enumerate parents.
+        if (ClassifyTrimmed(root, candidate, StringComparison.OrdinalIgnoreCase)
+            == DirectoryRelation.Outside)
+        {
+            return DirectoryRelation.Outside;
+        }
+
+        // Both walks share the root prefix, so one parent listing serves both.
+        var fallbackCache = casingCache ?? new PathCasingCache();
         return ClassifyTrimmed(
-            CanonicalizeExistingCase(root, casingCache),
-            CanonicalizeExistingCase(candidate, casingCache),
+            CanonicalizeExistingCase(root, fallbackCache),
+            CanonicalizeExistingCase(candidate, fallbackCache),
             StringComparison.Ordinal);
     }
 
@@ -503,12 +515,9 @@ public static class PathValidator
         {
             if (oversized && OperatingSystem.IsLinux())
             {
-                // The literal targeted lookup is Windows-only because Unix names may
-                // contain wildcard characters. Re-enumerating an oversized parent once
-                // per distinct reference costs more than the alias is worth, so keep
-                // the caller's spelling and let classification fail closed. The first
-                // lookup that discovers the size still resolves through the index.
-                found = null;
+                // A targeted pattern cannot be literal because Unix names may contain
+                // wildcard characters, so stream the parent instead of indexing it.
+                found = FindEntryByStreamingListing(parent, name);
             }
             else if (oversized && OperatingSystem.IsWindows())
             {
@@ -544,6 +553,30 @@ public static class PathValidator
     {
         var matches = Directory.EnumerateFileSystemEntries(parent, name, TargetedEntryLookup).ToArray();
         return new ParentIndex(matches).Find(name);
+    }
+
+    // The Linux lookup for parents too large to index. Streaming keeps memory
+    // bounded while preserving the index's rules: exact spelling wins, a unique
+    // folded alias resolves, and two distinct folded candidates stay unmatched.
+    internal static string? FindEntryByStreamingListing(string parent, string name)
+    {
+        string? folded = null;
+        var ambiguous = false;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup))
+        {
+            var entryName = Path.GetFileName(entry);
+            if (string.Equals(entryName, name, StringComparison.Ordinal))
+            {
+                return entry;
+            }
+
+            if (string.Equals(entryName, name, StringComparison.OrdinalIgnoreCase))
+            {
+                ambiguous |= folded is not null;
+                folded ??= entry;
+            }
+        }
+        return ambiguous ? null : folded;
     }
 
     private static ParentIndex GetParentIndex(string parent, PathCasingCache? casingCache)

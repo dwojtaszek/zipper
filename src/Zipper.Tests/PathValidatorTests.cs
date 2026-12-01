@@ -1427,6 +1427,35 @@ public class PathValidatorTests
         }
     }
 
+    [SkippableFact]
+    public void FindEntryByStreamingListing_RecoversStoredSpellingAndRejectsAmbiguousFold()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "ZipperStreamedLookup_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "Production"));
+        Directory.CreateDirectory(Path.Combine(root, "production"));
+
+        try
+        {
+            Skip.If(Directory.EnumerateDirectories(root).Take(2).Count() < 2,
+                "The temp volume does not support distinct case-sensitive sibling names.");
+
+            Assert.Equal(
+                Path.Combine(root, "Production"),
+                PathValidator.FindEntryByStreamingListing(root, "Production"));
+            Assert.Equal(
+                Path.Combine(root, "production"),
+                PathValidator.FindEntryByStreamingListing(root, "production"));
+            Assert.Null(PathValidator.FindEntryByStreamingListing(root, "PRODUCTION"));
+            Assert.Null(PathValidator.FindEntryByStreamingListing(root, "missing"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Fact]
     public void IsContainedInDirectory_WithEmptyRoot_ReturnsFalse()
     {

@@ -264,6 +264,20 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
 
             Assert.Equal(linkPointsInsideBase, symSafe);
             Assert.Equal(linkPointsInsideBase, symResolved is not null);
+
+            if (symResolved is not null)
+            {
+                // The accepted projection names the link's target, not the link, and
+                // resolving that projection again is idempotent.
+                Assert.Equal(
+                    existingFilePath,
+                    symResolved.FullName,
+                    ignoreCase: OperatingSystem.IsWindows() || OperatingSystem.IsMacOS());
+                var reprojected = ReceiveQuietly(
+                    () => PathValidator.ResolveSecurePath(symResolved.FullName, baseDir));
+                Assert.NotNull(reprojected);
+                Assert.Equal(symResolved.FullName, reprojected.FullName);
+            }
         }
 
         // A dangling link still resolves its target: an outside target must not pass containment.
