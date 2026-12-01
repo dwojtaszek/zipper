@@ -783,7 +783,8 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(res.returncode, 0)
-            self.assertIn(bad_log_dir.name, res.stderr)
+            self.assertIn("==> [dev] Build solution (Release)", res.stdout)
+            self.assertIn("mkdir:", res.stderr)
             self.assertFalse(dotnet_marker.exists(), "dotnet should not run when DEV_CHECK_LOG_DIR creation fails")
 
     def test_mutation_smoke_stops_and_preserves_backup_if_mid_loop_restore_fails(self):
