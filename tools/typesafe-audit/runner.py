@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import sys
@@ -161,7 +162,8 @@ def run_live(request: dict, config: dict, api_key: str, secrets: list[str]) -> d
                 continue
             print(f"typesafe-audit: remote error: HTTP {exc.code}: {detail}", file=sys.stderr)
             sys.exit(EXIT_REMOTE_ERROR)
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError,
+                http.client.HTTPException) as exc:
             print(f"typesafe-audit: remote error: {redact(str(exc), secrets)}", file=sys.stderr)
             sys.exit(EXIT_REMOTE_ERROR)
     raise AssertionError("unreachable")

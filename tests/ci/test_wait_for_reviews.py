@@ -23,7 +23,8 @@ CODERABBIT_SKIP = "This repository does not receive automatic reviews because it
 
 class _StubGh:
     def __init__(self, root, reviews=None, comments=None, fail=None, threads=None,
-                 threads_shape=None, final_head=None, issue_comments=None, issue_comment_pages=None):
+                 threads_shape=None, final_head=None, issue_comments=None, issue_comment_pages=None,
+                 review_thread_pages=None, thread_cursor_stuck=False):
         self.root = root
         bin_dir = root / "bin"
         bin_dir.mkdir()
@@ -31,9 +32,17 @@ class _StubGh:
             review.setdefault("commit_id", HEAD_SHA)
             review.setdefault("state", "COMMENTED")
         pages = issue_comment_pages or [issue_comments or []]
+        thread_pages = review_thread_pages or [threads or []]
         has_more = len(pages) > 1
+        threads_more = len(thread_pages) > 1 or thread_cursor_stuck
         pr_data = {
-            "reviewThreads": {"nodes": threads or []},
+            "reviewThreads": {
+                "pageInfo": {
+                    "hasNextPage": threads_more,
+                    "endCursor": "t-cursor-1" if threads_more else None,
+                },
+                "nodes": thread_pages[0],
+            },
             "comments": {
                 "pageInfo": {"hasNextPage": has_more, "endCursor": "cursor-1" if has_more else None},
                 "nodes": pages[0],
@@ -46,9 +55,22 @@ class _StubGh:
         }
         for idx, page in enumerate(pages[1:], start=1):
             next_more = idx + 1 < len(pages)
-            payloads[f"threads-page-{idx}"] = {
+            payloads[f"comment-page-{idx}"] = {
                 "data": {"repository": {"pullRequest": {"comments": {
                     "pageInfo": {"hasNextPage": next_more, "endCursor": f"cursor-{idx + 1}" if next_more else None},
+                    "nodes": page,
+                }}}}
+            }
+        for idx, page in enumerate(thread_pages[1:], start=1):
+            next_more = idx + 1 < len(thread_pages)
+            if thread_cursor_stuck:
+                next_more = True
+                end_cursor = f"t-cursor-{idx}"
+            else:
+                end_cursor = f"t-cursor-{idx + 1}" if next_more else None
+            payloads[f"review-thread-page-{idx}"] = {
+                "data": {"repository": {"pullRequest": {"reviewThreads": {
+                    "pageInfo": {"hasNextPage": next_more, "endCursor": end_cursor},
                     "nodes": page,
                 }}}}
             }
@@ -81,11 +103,17 @@ class _StubGh:
                 if {fail!r} == 'threads':
                     raise SystemExit(1)
                 after = [a.split('=', 1)[1] for a in args if a.startswith('after=')]
-                if after:
+                query = next((a.split('=', 1)[1] for a in args if a.startswith('query=')), '')
+                if after and 'reviewThreads' in query:
+                    if {fail!r} == 'threads_page':
+                        raise SystemExit(1)
+                    idx = after[0].rsplit('-', 1)[1]
+                    print((root / f'review-thread-page-{{idx}}.json').read_text())
+                elif after:
                     if {fail!r} == 'comments_page':
                         raise SystemExit(1)
                     idx = after[0].split('-', 1)[1]
-                    print((root / f'threads-page-{{idx}}.json').read_text())
+                    print((root / f'comment-page-{{idx}}.json').read_text())
                 else:
                     print((root / 'threads.json').read_text())
             else:
@@ -222,6 +250,36 @@ class ReviewWaitGateTests(unittest.TestCase):
         self.assert_outcome(result, "skipped-by-policy")
         self.assertIn("REVIEW-GATE-RESULT unresolved=0", result.stdout)
 
+    def test_review_threads_paginate_fail_closed(self):
+        unresolved_thread = {"isResolved": False, "comments": {"nodes": [{
+            "author": {"login": CODERABBIT}, "path": "src/a.cs", "line": 7, "body": "Page two finding",
+        }]}}
+        resolved_thread = {"isResolved": True, "comments": {"nodes": []}}
+
+        with tempfile.TemporaryDirectory() as directory:
+            stub = _StubGh(Path(directory), review_thread_pages=[[resolved_thread], [unresolved_thread]])
+            result = stub.run_gate(skip=CODERABBIT)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("REVIEW-GATE-RESULT unresolved=1", result.stdout)
+            self.assertIn("Page two finding", result.stdout)
+
+        with tempfile.TemporaryDirectory() as directory:
+            stub = _StubGh(Path(directory), review_thread_pages=[[resolved_thread], [resolved_thread]])
+            result = stub.run_gate(skip=CODERABBIT)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("REVIEW-GATE-RESULT unresolved=0", result.stdout)
+
+        with tempfile.TemporaryDirectory() as directory:
+            stub = _StubGh(Path(directory), review_thread_pages=[[resolved_thread], [unresolved_thread]],
+                           fail="threads_page")
+            result = stub.run_gate(skip=CODERABBIT)
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+
+        with tempfile.TemporaryDirectory() as directory:
+            stub = _StubGh(Path(directory), review_thread_pages=[[resolved_thread]], thread_cursor_stuck=True)
+            result = stub.run_gate(skip=CODERABBIT)
+            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+
     def test_failed_or_malformed_responses_fail_closed(self):
         partial_null_comments = {
             "data": {"repository": {"pullRequest": {
@@ -241,6 +299,18 @@ class ReviewWaitGateTests(unittest.TestCase):
                 "comments": {"pageInfo": {}, "nodes": []},
             }}},
         }
+        missing_thread_page_info = {
+            "data": {"repository": {"pullRequest": {
+                "reviewThreads": {"nodes": []},
+                "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+            }}},
+        }
+        non_boolean_thread_has_next = {
+            "data": {"repository": {"pullRequest": {
+                "reviewThreads": {"pageInfo": {"hasNextPage": "false", "endCursor": None}, "nodes": []},
+                "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+            }}},
+        }
         for fail, shape in (
             ("head", None),
             ("reviews", None),
@@ -250,6 +320,8 @@ class ReviewWaitGateTests(unittest.TestCase):
             ("partial_comments", partial_null_comments),
             ("omitted_comments", omitted_comments),
             ("missing_has_next", missing_has_next),
+            ("missing_thread_page_info", missing_thread_page_info),
+            ("non_boolean_thread_has_next", non_boolean_thread_has_next),
         ):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 stub = _StubGh(Path(directory), fail=fail, threads_shape=shape,

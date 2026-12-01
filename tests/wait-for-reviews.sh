@@ -330,6 +330,7 @@ if ! threads_json=$(with_timeout gh api graphql \
       repository(owner: $owner, name: $name) {
         pullRequest(number: $pr) {
           reviewThreads(first: 100) {
+            pageInfo { hasNextPage endCursor }
             nodes {
               isResolved
               comments(first: 1) {
@@ -361,12 +362,62 @@ fi
 # comments and let a PR merge unverified.
 if ! jq -e '((.errors // []) | length == 0)
   and (.data.repository.pullRequest.reviewThreads.nodes | type == "array")
+  and (.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage | type == "boolean")
   and (.data.repository.pullRequest.comments.nodes | type == "array")
   and (.data.repository.pullRequest.comments.pageInfo.hasNextPage | type == "boolean")' <<<"$threads_json" >/dev/null 2>&1; then
     echo "$UNKNOWN_RESULT_LINE"
     print_error "Review-thread response for PR #$PR was not readable (unexpected GraphQL shape or errors)."
     exit 3
 fi
+
+all_threads_json=$(jq '.data.repository.pullRequest.reviewThreads.nodes' <<<"$threads_json")
+has_next_threads=$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage' <<<"$threads_json")
+threads_cursor=$(jq -r '(.data.repository.pullRequest.reviewThreads.pageInfo.endCursor // "")' <<<"$threads_json")
+while [[ "$has_next_threads" == "true" ]]; do
+    if [[ -z "$threads_cursor" ]]; then
+        echo "$UNKNOWN_RESULT_LINE"
+        print_error "Incomplete review-thread pagination cursor for PR #$PR."
+        exit 3
+    fi
+    # shellcheck disable=SC2016
+    if ! threads_page=$(with_timeout gh api graphql \
+        -f owner="$OWNER" -f name="$NAME" -F pr="$PR" -f after="$threads_cursor" -f query='
+        query($owner: String!, $name: String!, $pr: Int!, $after: String!) {
+          repository(owner: $owner, name: $name) {
+            pullRequest(number: $pr) {
+              reviewThreads(first: 100, after: $after) {
+                pageInfo { hasNextPage endCursor }
+                nodes {
+                  isResolved
+                  comments(first: 1) {
+                    nodes { author { login } path line body }
+                  }
+                }
+              }
+            }
+          }
+        }'); then
+        echo "$UNKNOWN_RESULT_LINE"
+        print_error "Could not paginate PR #$PR review threads (gh api graphql failed)."
+        exit 3
+    fi
+    if ! jq -e '((.errors // []) | length == 0)
+      and (.data.repository.pullRequest.reviewThreads.nodes | type == "array")
+      and (.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage | type == "boolean")' <<<"$threads_page" >/dev/null 2>&1; then
+        echo "$UNKNOWN_RESULT_LINE"
+        print_error "Review-thread pagination response for PR #$PR was unreadable."
+        exit 3
+    fi
+    next_threads_cursor=$(jq -r '(.data.repository.pullRequest.reviewThreads.pageInfo.endCursor // "")' <<<"$threads_page")
+    has_next_threads=$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage' <<<"$threads_page")
+    if [[ "$has_next_threads" == "true" && ( -z "$next_threads_cursor" || "$next_threads_cursor" == "$threads_cursor" ) ]]; then
+        echo "$UNKNOWN_RESULT_LINE"
+        print_error "Review-thread pagination did not advance for PR #$PR."
+        exit 3
+    fi
+    all_threads_json=$(jq -s '.[0] + .[1]' <(printf '%s\n' "$all_threads_json") <(jq '.data.repository.pullRequest.reviewThreads.nodes' <<<"$threads_page"))
+    threads_cursor="$next_threads_cursor"
+done
 
 all_comments_json=$(jq '.data.repository.pullRequest.comments.nodes' <<<"$threads_json")
 has_next_comments=$(jq -r '.data.repository.pullRequest.comments.pageInfo.hasNextPage' <<<"$threads_json")
@@ -423,7 +474,7 @@ if ! FINAL_HEAD=$(read_head) || [[ "$FINAL_HEAD" != "$REVIEW_HEAD" ]]; then
     exit 3
 fi
 
-unresolved=$(jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)]' <<<"$threads_json")
+unresolved=$(jq '[.[] | select(.isResolved | not)]' <<<"$all_threads_json")
 unresolved_threads_count=$(jq 'length' <<<"$unresolved")
 
 # Qodo posts its Code Review as an issue-level PR comment (not a GraphQL
