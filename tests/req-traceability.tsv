@@ -486,7 +486,7 @@ REQ-199	unit	SourcePathSanitizerTests.TryNormalize_ParentTraversal_Rejected	Path
 REQ-199	unit	SourceInputModuleTests.TryBuild_CsvAndDirectoryTogether_ReturnsFalse	SourceInputModule rejects mutually exclusive --input-csv and --directory-template
 REQ-199	unit	SourceInputModuleTests.TryBuild_PathTraversal_ReturnsFalse	SourceInputModule rejects source path outside working directory
 REQ-199	unit	PathAndSourceInputPropertyTests.SourcePathSanitizer_TryNormalize_ShouldNormalizeSeparatorsAndRejectTraversal	Property: SourcePathSanitizer normalizes separators and rejects traversal/reserved names
-REQ-199	unit	PathAndSourceInputPropertyTests.SourcePathSanitizer_TryNormalize_ShouldBeIdempotentAndMatchOracle	Property: SourcePathSanitizer is idempotent and matches path safety oracle
+REQ-199	unit	PathAndSourceInputPropertyTests.SourcePathSanitizer_TryNormalize_ShouldBeIdempotentAndKeepAcceptedPathsSafe	Property: SourcePathSanitizer is idempotent and keeps accepted paths safe under PathValidator
 REQ-200	e2e	test-source-driven.sh	Source input validation: count match, --type/--types rejection (production-set allowed per REQ-205)
 REQ-200	unit	SourceDrivenCliTests.Build_InputCsvWithMatchingCount_Succeeds	Source input accepts matching --count
 REQ-200	unit	SourceDrivenCliTests.Build_InputCsvWithMismatchedCount_ReturnsNull	Source input rejects mismatched --count
