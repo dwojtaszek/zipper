@@ -1,73 +1,73 @@
 {
-  "_captured_on": "ubuntu-latest (5-run median, 2026-11-23)",
+  "_captured_on": "ubuntu-latest (5-run median, 2026-11-30)",
   "_methodology": "Run measure.sh 5x with --seed 42, take median(wall_s) and median(rss_kb) per scenario.",
   "_context": {
     "runner_os": "Linux",
-    "runner_image": "ubuntu26 (20261116.88.1)",
-    "dotnet_sdk": "10.0.404",
+    "runner_image": "ubuntu26 (20261122.9.1)",
+    "dotnet_sdk": "11.0.100",
     "seed": 42
   },
   "_variability": {
     "pdf_50k": {
       "wall_s": {
-        "median": 1.62,
-        "min": 1.59,
-        "max": 1.66,
-        "spread": 0.07,
-        "spread_pct": 4.3
+        "median": 1.73,
+        "min": 1.69,
+        "max": 1.77,
+        "spread": 0.08,
+        "spread_pct": 4.6
       },
       "rss_kb": {
-        "median": 188820,
-        "min": 187608,
-        "max": 189964,
-        "spread": 2356,
-        "spread_pct": 1.2
+        "median": 188128,
+        "min": 187848,
+        "max": 189160,
+        "spread": 1312,
+        "spread_pct": 0.7
       }
     },
     "eml_20k": {
       "wall_s": {
-        "median": 1.34,
-        "min": 1.32,
-        "max": 1.38,
-        "spread": 0.06,
-        "spread_pct": 4.5
+        "median": 1.41,
+        "min": 1.39,
+        "max": 1.48,
+        "spread": 0.09,
+        "spread_pct": 6.4
       },
       "rss_kb": {
-        "median": 168288,
-        "min": 167156,
-        "max": 168480,
-        "spread": 1324,
-        "spread_pct": 0.8
+        "median": 169212,
+        "min": 168196,
+        "max": 169836,
+        "spread": 1640,
+        "spread_pct": 1.0
       }
     },
     "loadfile_200k": {
       "wall_s": {
-        "median": 3.68,
-        "min": 3.61,
-        "max": 3.75,
-        "spread": 0.14,
-        "spread_pct": 3.8
+        "median": 3.72,
+        "min": 3.66,
+        "max": 3.78,
+        "spread": 0.12,
+        "spread_pct": 3.2
       },
       "rss_kb": {
-        "median": 172280,
-        "min": 172164,
-        "max": 173156,
-        "spread": 992,
-        "spread_pct": 0.6
+        "median": 172444,
+        "min": 172248,
+        "max": 172784,
+        "spread": 536,
+        "spread_pct": 0.3
       }
     }
   },
+  "_justification": "Scheduled refresh on 2026-11-30 reflects the runner image update (ubuntu26 20261116.88.1 -> 20261122.9.1) and .NET SDK update (10.0.404 -> 11.0.100, pinned in global.json via #1503). Median peak RSS remained flat (-0.4% PDF, +0.5% EML, +0.1% Loadfile-Only) and wall-time shifts (+6.8% PDF, +5.2% EML, +1.1% Loadfile-Only) track the runner/SDK environment change rather than a code regression.",
   "pdf_50k": {
-    "wall_s": 1.62,
-    "rss_kb": 188820
+    "wall_s": 1.73,
+    "rss_kb": 188128
   },
   "eml_20k": {
-    "wall_s": 1.34,
-    "rss_kb": 168288
+    "wall_s": 1.41,
+    "rss_kb": 169212
   },
   "loadfile_200k": {
-    "wall_s": 3.68,
-    "rss_kb": 172280
-  },
-  "_justification": "Paired GitHub Actions run 45957152537 rebuilt 648bca6 and 281febb with SDK 10.0.404 on the same ubuntu26 20261116.88.1 runner. Five alternating Seed 42 samples per revision measured median peak RSS changes of -0.10% for PDF, +0.19% for Email, and -0.09% for Loadfile-Only. The old source revision also measured 188052, 168280, and 172564 KB on this environment. The prior 50–66% comparison crossed environments and does not appear in the paired source comparison."
+    "wall_s": 3.72,
+    "rss_kb": 172444
+  }
 }
