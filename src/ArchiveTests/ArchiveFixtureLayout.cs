@@ -108,7 +108,8 @@ internal sealed record ArchiveFixtureLayout(
             || centralDirectorySize == Zip64SizeSentinel || centralDirectoryOffset == Zip64SizeSentinel)
         {
             var zip64 = ReadZip64EndRecord(archive, eocdOffset);
-            thisDiskEntries = totalEntries = zip64.EntryCount;
+            thisDiskEntries = zip64.ThisDiskEntryCount;
+            totalEntries = zip64.EntryCount;
             centralDirectorySize = zip64.CentralDirectorySize;
             centralDirectoryOffset = zip64.CentralDirectoryOffset;
         }
@@ -128,7 +129,7 @@ internal sealed record ArchiveFixtureLayout(
         if (totalEntries > centralDirectorySize / 46)
         {
             throw new InvalidDataException(
-                $"Declared {totalEntries} entries, more than the {centralDirectorySize}-byte central directory can hold.");
+                $"Declared {totalEntries} entries, but the {centralDirectorySize}-byte central directory holds at most {centralDirectorySize / 46}.");
         }
 
         var entries = new ArchiveFixtureEntryLayout[totalEntries];
@@ -166,7 +167,7 @@ internal sealed record ArchiveFixtureLayout(
     /// Resolves the sentinel EOCD fields through the Zip64 EOCD record, located through
     /// the locator that immediately precedes the EOCD in owned archives (never a search).
     /// </summary>
-    private static (int EntryCount, long CentralDirectorySize, long CentralDirectoryOffset) ReadZip64EndRecord(
+    private static (int ThisDiskEntryCount, int EntryCount, long CentralDirectorySize, long CentralDirectoryOffset) ReadZip64EndRecord(
         ReadOnlySpan<byte> archive,
         long eocdOffset)
     {
@@ -182,6 +183,12 @@ internal sealed record ArchiveFixtureLayout(
             throw new InvalidDataException($"Expected the Zip64 EOCD signature 0x06064b50 at offset {zip64EocdOffset}.");
         }
 
+        var thisDiskEntryCount = ReadZip64Value(archive, zip64EocdOffset + 24, "Zip64 EOCD entry count on this disk");
+        if (thisDiskEntryCount > int.MaxValue)
+        {
+            throw new InvalidDataException($"Zip64 EOCD declares {thisDiskEntryCount} entries on this disk, over the supported {int.MaxValue} maximum.");
+        }
+
         var entryCount = ReadZip64Value(archive, zip64EocdOffset + 32, "Zip64 EOCD total entry count");
         if (entryCount > int.MaxValue)
         {
@@ -190,13 +197,14 @@ internal sealed record ArchiveFixtureLayout(
 
         var centralDirectorySize = ReadZip64Value(archive, zip64EocdOffset + 40, "Zip64 EOCD central directory size");
         var centralDirectoryOffset = ReadZip64Value(archive, zip64EocdOffset + 48, "Zip64 EOCD central directory offset");
-        if (checked(centralDirectoryOffset + centralDirectorySize) != zip64EocdOffset)
+        // Subtract rather than add: both Zip64 values are 64-bit, so their sum can overflow.
+        if (centralDirectoryOffset > zip64EocdOffset || centralDirectorySize != zip64EocdOffset - centralDirectoryOffset)
         {
             throw new InvalidDataException(
                 $"Central directory span ({centralDirectoryOffset}..{centralDirectoryOffset + centralDirectorySize}) does not end at the Zip64 EOCD offset {zip64EocdOffset}.");
         }
 
-        return ((int)entryCount, centralDirectorySize, centralDirectoryOffset);
+        return ((int)thisDiskEntryCount, (int)entryCount, centralDirectorySize, centralDirectoryOffset);
     }
 
     private static ArchiveFixtureEntryLayout ReadCentralEntry(ReadOnlySpan<byte> archive, int ordinal, ref long cursor)

@@ -284,12 +284,42 @@ public class ArchiveFixtureLayoutTests
         Assert.Contains("signed 64-bit range", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Read_CentralZip64Extra_TooShortForSentinelField_ThrowsDescriptively()
+    {
+        var archive = BuildCentralZip64Variant(
+            compressedSize32: 567,
+            uncompressedSize32: 1234,
+            localHeaderOffset32: ArchiveFixtureLayout.Zip64SizeSentinel,
+            zip64Values: [8],
+            zip64DeclaredDataSize: 4);
+
+        var exception = Assert.Throws<InvalidDataException>(() => ArchiveFixtureLayout.Read(archive));
+        Assert.Contains("too few for its local header offset field", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_EntryCountLargerThanCentralDirectory_ThrowsBeforeAllocating()
+    {
+        var archive = BuildCentralZip64Variant(
+            compressedSize32: 567,
+            uncompressedSize32: 1234,
+            localHeaderOffset32: 8,
+            zip64Values: [],
+            eocdEntryCount: 2);
+
+        var exception = Assert.Throws<InvalidDataException>(() => ArchiveFixtureLayout.Read(archive));
+        Assert.Contains("holds at most", exception.Message, StringComparison.Ordinal);
+    }
+
     private static byte[] BuildCentralZip64Variant(
         uint compressedSize32,
         uint uncompressedSize32,
         uint localHeaderOffset32,
         List<ulong> zip64Values,
-        bool prependUnknownExtra = false)
+        bool prependUnknownExtra = false,
+        int eocdEntryCount = 1,
+        int? zip64DeclaredDataSize = null)
     {
         const int PrefixLength = 8;
         const int LocalHeaderLength = 30;
@@ -298,7 +328,8 @@ public class ArchiveFixtureLayoutTests
         var localHeaderOffset = PrefixLength;
         var centralDirectoryOffset = localHeaderOffset + LocalHeaderLength + name.Length + payload.Length;
         var unknownExtraLength = prependUnknownExtra ? 8 : 0;
-        var zip64ExtraLength = zip64Values.Count == 0 ? 0 : 4 + zip64Values.Count * 8;
+        var zip64DataSize = zip64Values.Count == 0 ? 0 : zip64DeclaredDataSize ?? zip64Values.Count * 8;
+        var zip64ExtraLength = zip64Values.Count == 0 ? 0 : 4 + zip64DataSize;
         var extraLength = unknownExtraLength + zip64ExtraLength;
         var centralHeaderLength = 46 + name.Length + extraLength;
         var eocdOffset = centralDirectoryOffset + centralHeaderLength;
@@ -343,8 +374,8 @@ public class ArchiveFixtureLayoutTests
             if (zip64ExtraLength > 0)
             {
                 BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(extra), 0x0001);
-                BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(extra + 2), (ushort)(zip64Values.Count * 8));
-                for (var i = 0; i < zip64Values.Count; i++)
+                BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(extra + 2), (ushort)zip64DataSize);
+                for (var i = 0; i < zip64Values.Count && (i + 1) * 8 <= zip64DataSize; i++)
                 {
                     BinaryPrimitives.WriteUInt64LittleEndian(b.Slice(extra + 4 + i * 8), zip64Values[i]);
                 }
@@ -353,8 +384,8 @@ public class ArchiveFixtureLayoutTests
 
         var eocd = eocdOffset;
         BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(eocd), 0x06054b50);
-        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(eocd + 8), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(eocd + 10), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(eocd + 8), (ushort)eocdEntryCount);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(eocd + 10), (ushort)eocdEntryCount);
         BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(eocd + 12), (uint)centralHeaderLength);
         BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(eocd + 16), (uint)centralDirectoryOffset);
         return bytes;
