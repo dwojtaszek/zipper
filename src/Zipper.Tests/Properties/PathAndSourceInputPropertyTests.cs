@@ -235,8 +235,8 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
             : outsideDir;
         Directory.CreateDirectory(targetRoot);
 
-        // Create an existing file on disk so PathValidator.ResolveLinkTargetWithSuffix exercises
-        // the File.Exists(fullPath) ? new FileInfo(fullPath) and FileInfo.Directory branches.
+        // Create an existing file on disk so the resolver exercises its file-component
+        // branch (File.Exists(fullPath) ? new FileInfo(fullPath) : new DirectoryInfo(fullPath)).
         var existingFilePath = Path.Combine(targetRoot, string.Concat(safeName, ".txt"));
         File.WriteAllText(existingFilePath, "content", Encoding.UTF8);
 
@@ -244,6 +244,16 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
         var directSafe = PathValidator.IsPathSafe(existingFilePath, baseDir);
         Assert.Equal(linkPointsInsideBase, directSafe);
         Assert.Equal(linkPointsInsideBase, directResolved is not null);
+
+        if (directResolved is not null)
+        {
+            // A successful projection is idempotent: resolving its own spelling again
+            // names the same directory.
+            var reprojected = ReceiveQuietly(
+                () => PathValidator.ResolveSecurePath(directResolved.FullName, baseDir));
+            Assert.NotNull(reprojected);
+            Assert.Equal(directResolved.FullName, reprojected.FullName);
+        }
 
         var symlinkDir = Path.Combine(baseDir, string.Concat("sym_", safeName));
         if (TryCreateDirectorySymlink(symlinkDir, targetRoot))
@@ -254,6 +264,28 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
 
             Assert.Equal(linkPointsInsideBase, symSafe);
             Assert.Equal(linkPointsInsideBase, symResolved is not null);
+
+            if (symResolved is not null)
+            {
+                // The accepted projection names the link's target, not the link, and
+                // resolving that projection again is idempotent.
+                Assert.Equal(
+                    existingFilePath,
+                    symResolved.FullName,
+                    ignoreCase: OperatingSystem.IsWindows() || OperatingSystem.IsMacOS());
+                var reprojected = ReceiveQuietly(
+                    () => PathValidator.ResolveSecurePath(symResolved.FullName, baseDir));
+                Assert.NotNull(reprojected);
+                Assert.Equal(symResolved.FullName, reprojected.FullName);
+            }
+        }
+
+        // A dangling link still resolves its target: an outside target must not pass containment.
+        var danglingLink = Path.Combine(baseDir, string.Concat("dangling_", safeName));
+        if (TryCreateDirectorySymlink(danglingLink, Path.Combine(outsideDir, "nonexistent")))
+        {
+            Assert.False(PathValidator.IsPathSafe(danglingLink, baseDir));
+            Assert.Null(ReceiveQuietly(() => PathValidator.ResolveSecurePath(danglingLink, baseDir)));
         }
     }
 
@@ -837,10 +869,10 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
             Directory.CreateSymbolicLink(linkPath, targetPath);
             return true;
         }
-        catch (Exception ex) when (OperatingSystem.IsWindows() &&
-            ex is UnauthorizedAccessException or PlatformNotSupportedException or System.ComponentModel.Win32Exception or IOException)
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
         {
-            // Unprivileged Windows processes without Developer Mode may lack SeCreateSymbolicLinkPrivilege.
+            // Symlinks are optional on hosts that deny the capability; the property still
+            // exercises the direct-path assertions. Unexpected I/O errors fail the test.
             return false;
         }
     }

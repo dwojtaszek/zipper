@@ -649,3 +649,130 @@
 - **telemetry**: host=factory mode=branch specialists=5+2 bundle=145197c + 17122c
 - **lessons**: when a review wave rewrites a rejection clause, check both the missing-family and the Loadfile-Only cases; a fail-open `total` in one gate remains a divergence even when the other gate validates it
 - **suppressions**: none
+
+### 2026-11-30 opencode:branch:issue-1513-path-traversal-closeout
+
+- **findings**: 2 Minor, no Critical/Important — shared 40-link budget can overcount symlinked ancestors; public path guards discard `IsUsable` while callers that open files honor it
+- **outcome**: consciously rejected both as INFO/hardening — budget overcount stays fail-closed, and containment guards intentionally use the projected path while file-opening callers use usability; no code change
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=61118c
+- **lessons**: path guards and file openers have different obligations — guards must reject projected escapes, openers must reject untraversable projections; do not collapse them into one return value
+- **suppressions**: none
+
+### 2026-11-30 opencode:branch:issue-1513-review-closeout
+
+- **findings**: 1 INFO — stale circular-symlink test comment and name still named removed `GetRealPathInternal` and a 32-link guard
+- **outcome**: accepted; renamed the test to `ReturnsNull` and aligned comments with `MaxLinkExpansions = 40` in `ResolveSymlinkTarget`
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=71258c
+- **lessons**: guard constants and test names drift together; check stale comments during closeout after resolver refactors
+- **suppressions**: none
+### 2026-11-30 factory:branch:issue-1513-third-review-closeout
+
+- **findings**: 6 local CodeRabbit Minor — APFS Unicode alias casing; broad symlink-capability helper; `ResolveSecurePath` discards `IsUsable` while production writers consume its projection; duplicated Windows symlink filter in the property helper; hidden/system entries skipped by casing enumeration; rooted-but-not-qualified manifest input lost its base anchor
+- **outcome**: accepted 4 — macOS normalization alias for directory names, `AttributesToSkip = (FileAttributes)0`, property helper routed through `TestPaths.IsSymlinkCreationUnsupported`, and `Path.GetFullPath(path, baseDirectory)`; documented `ResolveSecurePath`'s containment contract because both writers (`ArchiveTestRequest`, `OutputModule`) consume the contained projection and cannot escape base
+- **telemetry**: host=factory mode=branch specialists=0 bundle=~1900c
+- **lessons**: case-folding and Unicode normalization are different filesystem aliases; guards and file openers need different usability contracts
+- **suppressions**: kept the cross-platform `UnauthorizedAccessException` skip because a denied symlink syscall is a host limit for fixtures that create their own directories; rejected rejecting `IsUsable == false` in `ResolveSecurePath` because a not-yet-created destination directory must still resolve
+
+### 2026-11-30 opencode:branch:issue-1513-final-closeout
+
+- **findings**: 0 Critical, 0 Important from the final fallback autoreview of `origin/main...HEAD`
+- **outcome**: no code change; accepted the committed drive-relative manifest qualification, APFS Unicode alias indexing, extended/UNC root comparison, and direct-child unsearchable-directory rejection
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=full-branch
+- **lessons**: finish the interrupted repair by validating and committing the staged guard change before re-reviewing the full branch
+- **suppressions**: none
+
+### 2026-11-30 opencode:branch:issue-1513-fourth-review-closeout
+
+- **findings**: 2 CodeRabbit — Windows mount-point volume GUID targets treated as relative; APFS case aliases rejected when a parent is searchable but not listable
+- **outcome**: accepted both; volume targets now get the device prefix, and macOS canonicalization falls back to Darwin `realpath` when the parent listing cannot settle stored spelling; added platform-gated tests for both cases
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=uncommitted + full-branch
+- **lessons**: native `realpath` reads the real component name without a parent listing; NT-prefix stripping leaves volume GUID mount targets looking relative
+- **suppressions**: none
+
+### 2026-11-30 opencode:branch:issue-1513-interrupted-repair-closeout
+
+- **findings**: 0 Critical, 0 Important from the fallback autoreview of the full branch after the interrupted repair commits
+- **outcome**: no further code change; accepted per-run final-path caching, direct search-permission probes, reparse-target resolution, Windows volume canonicalization, and traversal-aware page-one fallback; validated all checks locally
+- **telemetry**: host=opencode mode=branch specialists=1 bundle=full-branch
+- **lessons**: when a repair mission stops after committing, verify its head, re-run the full gate, then close out instead of rewriting its work
+- **suppressions**: none
+
+### 2026-11-30 factory:branch:issue-1513-final-review-closeout
+
+- **findings**: 7 local CodeRabbit across three fresh runs — missing-candidate volume spelling; long-path native traversal probe; network-temp junction and volume-GUID fixtures; cmd percent and delayed expansion; relative report destination captured after the first await; per-reference parent resolution cost; concurrent production-root retarget
+- **outcome**: accepted 6 — canonicalize the deepest existing ancestor before appending a missing suffix, qualify `GetFileAttributesW` probes with the extended prefix, pass junction paths through environment variables with `/v:off`, skip volume fixtures on network temp roots, capture `outputPath` before the first await, and document the caller-owned stable-root contract
+- **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
+- **lessons**: native probes need the extended namespace themselves; a relative destination is as cwd-sensitive as a relative manifest; missing-volume aliases need the existing ancestor's handle
+- **suppressions**: rejected caching resolved parent paths per reference — re-resolving each row keeps a retargeted link observable and preserves per-path link-budget semantics, and the earlier cache pass deliberately bounded root-only entries
+
+### 2026-11-30 factory:branch:issue-1513-gate-closeout-2
+
+- **findings**: 4 gate CodeRabbit findings (case-distinct listing fixture, cleanup masking, oversized parent eviction, relative root on deleted cwd) plus 2 from a fresh local CodeRabbit run (oversized-parent scan cost, deleted-cwd root qualification)
+- **outcome**: accepted 5 — fixture is skippable with an entry-count check, cleanup tracks link creation versus a moved ancestor, `CacheParentIndex` rejects an over-budget index before evicting, and `ResolveProductionRoots` catches IOException/UnauthorizedAccessException; documented the per-name scan cost of oversized-parent lookups instead of adding a Windows-only native enumeration path
+- **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
+- **lessons**: the stale CI failures at the pushed head were already repaired on the local branch (93ec06a8 overlong/junction fixtures) and local Linux coverage is 68.9%, so green gates must be judged against the local head, not the published one
+- **suppressions**: rejected a native FindFirstFileW rewrite of the oversized-parent fallback — it would need an ambiguity-preserving FindNext loop and Windows-only P/Invoke that local Linux CI cannot exercise, to optimize a path reached only when a handle probe on an existing child already failed
+
+### 2026-11-30 factory:branch:issue-1513-review-rounds-3
+
+- **findings**: round 2 returned 3 (ancestor rechecks per prefix, mislabeled sibling-prefix test, root reference classified as an escape); round 3 returned 4 (directory-terminated file existence, SMB final-handle perf question, case-folded root identity, extended-prefix production root question)
+- **outcome**: accepted and fixed the ancestor memo per resolution, the test rename, root-reference equality after filesystem canonicalization, and clearing `FileExists` for a directory-terminated regular file; rejected the SMB profile request (no SMB fixture here, and final-file caching is deliberately disabled to observe retargets) and the extended-prefix root question (the validator receives `Path.GetFullPath` of the operator path; extended-spelling input is outside the documented contract and predates this change)
+- **telemetry**: host=factory mode=branch specialists=0 bundle=full-branch
+- **lessons**: the root-equality shortcut must reuse the same canonicalization as the containment check, or case-sensitive volumes get a false match; existence must be cleared together with usability when a trailing separator demands a directory
+- **suppressions**: perf questions that request profiling on hardware or network storage absent from the environment are informational unless a regression is measured
+
+### 2026-12-01 factory:branch:issue-1513-gate-closeout-3
+
+- **findings**: local CodeRabbit round: 5 (extended-prefix root equality, macOS normalization under invariant globalization, volume fixture using the containing drive, SMB share-root question, per-drive current-directory question); autoreview of the repair: 4 minor (dead normalization test, mount-point fallback, UNC junction guard, stale comment references)
+- **outcome**: accepted and fixed — replaced the root-equality shortcut with `ClassifyDirectoryRelation` (Same/Descendant/Outside) so the post-validator uses the same canonical comparison as containment; dropped the dead normalization test and documented that realpath is the primary macOS canonicalizer; made the volume-GUID fixture skip when the mount point is unavailable; rejected UNC shares in `SupportsJunctions`; updated stale comments. Rejected the SMB share-root and per-drive cwd questions as external-environment/concurrent-cwd concerns outside the CLI contract.
+- **telemetry**: host=factory mode=branch specialists=1 bundle=uncommitted
+- **lessons**: a normalization test under `InvariantGlobalization=true` can never execute; keep the limitation documented and rely on the realpath test. A fixture that silently falls back to the drive root turns an unsupported volume shape into a hard failure instead of a skip.
+- **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1513-gate-closeout-4
+
+- **findings**: gate CodeRabbit kept 2 findings open: Linux ext4 case-fold aliases rejected by `ClassifyDirectoryRelation`, and the SMB share-root question. Re-checked the SMB question against the Win32 docs: `GetFileAttributes` fails on a network share itself with `ERROR_BAD_NETPATH`, so the `Directory.Exists` precondition in `CanTraverseDirectory` can reject a share-root production set whose `DATA` files are readable.
+- **outcome**: accepted both — Linux classification now canonicalizes existing components only after the ordinal fast path fails (the listing fold adopts the stored spelling only for an alias the kernel already resolved; distinct case-sensitive siblings stay ambiguous and outside). Added `IsUncShareRoot` so a Windows share root skips the `Directory.Exists` precondition and the existing child traversal probe decides searchability. Tests: share-root spelling theory, case-fold alias fixture (skips on case-sensitive volumes), and distinct-sibling rejection. Re-ran `./dev.sh check`: 4,817 unit, mutation smoke 3/3, E2E 7/7.
+- **telemetry**: host=factory mode=branch specialists=0 bundle=uncommitted
+- **lessons**: a reviewer question rejected as external-environment can still name a real regression; check the documented Win32 behavior before closing it. Canonicalizing only existing components makes casefold support fail-closed on case-sensitive volumes.
+- **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1513-review-cycle-2
+
+- **findings**: 1 Important (casefold positive branch has no CI kill), 5 Minor (no Windows share-root test; `IsContainedByBase` still lacked the Linux alias pass; share-root probe can accept a missing share; relative inputs gained a CWD dependency; oversized parents re-enumerated per name on Linux). Re-review: 0 Critical, 0 Important, 4 Minor residual risks.
+- **outcome**: accepted and fixed — `IsContainedByBase` delegates to `ClassifyDirectoryRelation` (one containment rule for guards and the post-validator); relative or non-rooted classifier inputs now return Outside; Linux oversized-parent canonicalization resolves the requested name by bounded streaming, so the entry budget bounds index memory and not the number or length of later per-name scans; the share-root probe's missing-share limit is documented; added a missing-alias fail-closed test, a relative-input test, and a skippable `\\localhost\C$` root/subdirectory test. The casefold positive fixture now states that ordinary CI cannot kill the Linux fallback; enabling per-directory ext4 casefold needs a privileged loop mount. Re-ran unit tests (4,819 passed), format, complexity, mutation smoke 3/3, and E2E 7/7. `./dev.sh check` first hit the mutation script's 60 s baseline-test timeout (full suite is now ~59 s); reran mutation smoke with `MUTATION_SMOKE_SKIP_BASELINE=1`, the same baseline skip the pre-push hook uses.
+- **telemetry**: host=factory mode=branch specialists=1 bundle=~10.6K
+- **lessons**: reusing the classifier for `IsContainedByBase` removed the platform-drift class instead of adding a third Linux branch; a test that skips is a documented coverage hole, not coverage. `FindActualEntry` is canonicalization-only, so its fail-closed bound cannot affect normal path resolution.
+- **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1513-gate-closeout-5
+
+- **findings**: gate CodeRabbit round: 3 minor (oversized Linux parent aliases fail closed by cache budget, symlink projection unasserted, rejected sibling canonicalized both walks). Re-review of the repair: 5 minor (Windows junction spelling in the volume-GUID fixture, Unicode-equivalent ext4 aliases twice, oversized-parent scan-limit record, alternate-drive selection).
+- **outcome**: accepted and fixed — oversized Linux parents resolve the requested name by bounded streaming with exact precedence and ambiguous-fold rejection; only the candidate's root prefix is canonicalized, through one shared cache; the parent-index build stops at the entry budget and a boundary test covers it; the symlink property test asserts the target projection and its idempotence. Rejected the Unicode-equivalent ext4 findings: `Directory.Build.props` sets `InvariantGlobalization=true`, so `string.Normalize` is a no-op in this application, and filesystem identity would need a new native `stat` ABI; containment stays fail-closed for those aliases. Fixed the junction fixture canonicalization, alternate-drive selection, and the recorded scan limit. `./dev.sh check`: 4,821 unit tests passed, mutation smoke 3/3, E2E 7/7.
+- **telemetry**: host=factory mode=branch specialists=0 bundle=uncommitted
+- **lessons**: a lookup that fails closed on a cache budget still rejects valid aliases, so bounded streaming is the correct repair for oversized parents. Under invariant globalization, normalization-based alias fixes cannot be implemented with the BCL.
+- **suppressions**: Unicode-equivalent ext4 alias resolution (NFC/NFD) and searchable-but-not-listable Linux parent aliases: runtime Unicode normalization is disabled and identity comparison needs a native `stat` ABI; the rejections are false-negative containment, not traversal.
+
+### 2026-12-01 factory:branch:issue-1513-sonar-gate
+
+- **findings**: SonarCloud gate on PR #1526: 1 CRITICAL S3776 (`CanTraverseDirectory` cognitive complexity 16 > 15) and 2 MAJOR S107 (`TryUseCachedDirectoryPrefix` 10 params, `ResolvePathComponent` 11 params); 2 MINOR S8970 left advisory
+- **outcome**: accepted and fixed in one behavior-preserving refactor — mutable component-walk slots bundled into a private `PathWalkState` struct passed by `ref`, and the native/managed traversal probes split into two helpers. Security autoreview: clean, patch correct (9/10). `./dev.sh check` gates: format and complexity pass, 4,821 unit tests pass (20 skipped); mutation smoke 3/3 with `MUTATION_SMOKE_SKIP_BASELINE=1` after the known 60 s baseline-test timeout; E2E smoke 7/7.
+- **telemetry**: host=factory mode=branch specialists=1 bundle=~8.2K
+- **lessons**: Sonar S107 counts private helper parameters too; passing one `ref` walk state is smaller than inlining the helpers and keeps the containment order auditable.
+- **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1513-coderabbit-quota-gate
+
+- **findings**: runner CodeRabbit gate on PR #1526 exited 1 with only `Error: An unexpected error occurred.`; the CLI log shows the WebSocket start failing, `~/.coderabbit/rate-limit-cooldown.json` reports all 3 included reviews used, and the runner's own `state/coderabbit-rate-limit.json` shows the same exhaustion. The last successful review (head `b9430589`) returned 5 minor findings.
+- **outcome**: no product change — 3 of the 5 were fixed at `abf1f230` (junction-fixture canonicalization, all-alternate-drive selection, scan-limit record now at line 743); the other 2 are the documented fail-closed Linux alias suppressions below. Re-ran focused tests: 200 passed, 18 platform skips (Windows/macOS-only fixtures).
+- **telemetry**: host=factory mode=branch specialists=0 bundle=diff-only
+- **lessons**: the CLI reports quota exhaustion as a generic error once its cooldown timestamp has passed, so a gate failure needs the CLI log and both rate-limit records checked before it is treated as a finding.
+- **suppressions**: Unicode-equivalent ext4 alias resolution (NFC/NFD) and searchable-but-not-listable Linux parent aliases: runtime Unicode normalization is disabled and identity comparison needs a native `stat` ABI; the rejections are false-negative containment, not traversal.
+
+### 2026-12-01 factory:branch:issue-1513-coderabbit-round-6
+
+- **findings**: 6 CodeRabbit gate findings: Linux EPERM symlink fixtures failing instead of skipping; empty parent indexes growing the cache; UNC share roots invalidating the walk cache; linked fixed DAT/OPT/manifest paths question; stale folded name proving directory identity; split real/effective ID question for `access()`. Autoreview of the repair: 4 INFO — empty-index comment trigger, redundant `else if` guard, fresh-cache cost comment, UNC test skip hiding its precondition.
+- **outcome**: accepted and fixed 5 of 6 (Linux capability probe in `TestPaths`; reject zero-entry indexes without recording them as oversized; share-root boundary uses the child traversal probe; fresh listing in `ClassifyLinuxCaseAlias` so a cached folded name cannot prove identity; documented the generation-path guarantee and the equal-ID launcher assumption). Autoreview: accepted the cost-comment clarification and turned the UNC precondition skip into an assert; rejected the comment-trigger finding after an empirical probe showed `IgnoreInaccessible = true` returns an empty listing for an unreadable directory, and rejected removing the `EntryCount > 0` guard because it separates the empty case from the oversized case. Tests: 4,824 passed, 21 platform skips; new case-alias test fails without the fresh listing (proven by temporary revert); `./dev.sh check` green (unit/property, mutation smoke 3/3, E2E 7/7) on the rerun after the known 60 s baseline-test timeout.
+- **telemetry**: host=factory mode=branch specialists=1 bundle=~16.2K
+- **lessons**: an unreadable parent enumerates as empty because `IgnoreInaccessible` defaults to true, so a capability comment must name that option; a skip guarding a load-bearing cache precondition hides a regression the test exists to catch.
+- **suppressions**: none

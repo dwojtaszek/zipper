@@ -5,6 +5,26 @@ namespace Zipper.Tests;
 public class TestPathsTests
 {
     [Fact]
+    public void IsSymlinkCreationUnsupported_SkipsOnlyMissingPlatformOrWindowsPrivilege()
+    {
+        // A permission denial is a fixture defect, not a missing capability, so it must
+        // fail the test rather than silently skip its symlink assertions. Linux reports
+        // a filesystem that rejects links as UnauthorizedAccessException too, so there
+        // the predicate must follow the independently probed host capability.
+        Assert.Equal(
+            OperatingSystem.IsLinux() && !HostSupportsSymlinkCreation(),
+            TestPaths.IsSymlinkCreationUnsupported(new UnauthorizedAccessException()));
+        Assert.True(TestPaths.IsSymlinkCreationUnsupported(new PlatformNotSupportedException()));
+
+        var privilegeNotHeld = new IOException(
+            "A required privilege is not held by the client.",
+            unchecked((int)0x80070522));
+        Assert.Equal(
+            OperatingSystem.IsWindows(),
+            TestPaths.IsSymlinkCreationUnsupported(privilegeNotHeld));
+    }
+
+    [Fact]
     public void Canonicalize_PathBelowSymbolicLinkRoot_ResolvesToRealTargetDirectory()
     {
         // Mirrors the macOS layout (system temporary directory below /var -> /private/var):
@@ -93,6 +113,51 @@ public class TestPathsTests
         finally
         {
             if (Directory.Exists(parent)) Directory.Delete(parent, true);
+        }
+    }
+
+    // Independent of TestPaths: observing a real link in a directory this test created
+    // is the evidence the predicate is expected to agree with.
+    private static bool HostSupportsSymlinkCreation()
+    {
+        var probeDir = Path.Combine(
+            Path.GetTempPath(),
+            "zipper_symlink_capability_" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            Directory.CreateDirectory(probeDir);
+        }
+        catch
+        {
+            // No probe directory means no evidence either way; do not blame the capability.
+            return true;
+        }
+
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(probeDir, "link"), probeDir);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException
+                                or PlatformNotSupportedException
+                                or IOException
+                                or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(probeDir)) Directory.Delete(probeDir, true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 }

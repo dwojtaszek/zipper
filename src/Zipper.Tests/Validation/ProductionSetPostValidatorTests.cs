@@ -92,6 +92,78 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
         return string.Join(col, fields.Select(f => $"{quote}{f}{quote}"));
     }
 
+    [Fact]
+    public void Validate_WithBlankProductionPath_FailsBeforeArtifactProbe()
+    {
+        var report = ProductionSetPostValidator.Validate(string.Empty, this.CreateRequest());
+
+        Assert.Equal("failed", report.Status);
+        Assert.Equal(1, report.ErrorCount);
+        Assert.Contains(report.Findings, finding => finding.Code == "ProductionPath");
+        Assert.Equal(
+            new Dictionary<string, int>
+            {
+                ["dat"] = 0,
+                ["opt"] = 0,
+                ["native"] = 0,
+                ["text"] = 0,
+                ["image"] = 0,
+            },
+            report.CheckedFileCounts);
+        Assert.Equal(
+            new Dictionary<string, int> { ["dat"] = 0, ["opt"] = 0 },
+            report.CheckedLoadFileRowCounts);
+    }
+
+    [SkippableFact]
+    public void Validate_UntraversableProductionRootLink_FailsAsProductionPath()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Unix resolves the parent segment after the untraversable component.");
+        var realDir = Path.Combine(this.testOutputPath, "real_set");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "PAGECOUNT"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif", "1"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(realDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var regularFile = Path.Combine(this.testOutputPath, "not-a-directory");
+        File.WriteAllText(regularFile, "not a directory");
+        var rootLink = Path.Combine(this.testOutputPath, "root_link");
+        try
+        {
+            Directory.CreateSymbolicLink(rootLink, Path.Combine("not-a-directory", "..", "real_set"));
+        }
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        // The link projects to the real set, but the reference crosses a regular
+        // file. It must fail as a root error, not as missing DAT and OPT artifacts.
+        var linkedReport = ProductionSetPostValidator.Validate(rootLink, request);
+        Assert.Equal("failed", linkedReport.Status);
+        Assert.Equal(1, linkedReport.ErrorCount);
+        Assert.Contains(linkedReport.Findings, finding => finding.Code == "ProductionPath");
+        Assert.Equal(0, linkedReport.CheckedFileCounts["dat"]);
+        Assert.Equal(0, linkedReport.CheckedFileCounts["opt"]);
+
+        // The same directory addressed directly still validates its artifacts.
+        var directReport = ProductionSetPostValidator.Validate(realDir, request);
+        Assert.Equal("passed", directReport.Status);
+
+        // A regular file cannot be a production root either.
+        var fileReport = ProductionSetPostValidator.Validate(regularFile, request);
+        Assert.Equal("failed", fileReport.Status);
+        Assert.Contains(fileReport.Findings, finding => finding.Code == "ProductionPath");
+    }
+
     [Theory]
     [InlineData("Y")]
     [InlineData("1")]
@@ -663,6 +735,347 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
             && f.Path == ProductionSetPostValidator.DatRelativePath
             && f.Message.Contains("DAT image path", StringComparison.Ordinal)
             && f.Message.Contains("traversal", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("NATIVE_PATH", true)]
+    [InlineData("NATIVE_PATH", false)]
+    [InlineData("TEXT_PATH", true)]
+    [InlineData("TEXT_PATH", false)]
+    [InlineData("IMAGE_PATH", true)]
+    [InlineData("IMAGE_PATH", false)]
+    [InlineData("REDACTED_IMAGE_PATH", true)]
+    [InlineData("REDACTED_IMAGE_PATH", false)]
+    [InlineData("REDACTED_TEXT_PATH", true)]
+    [InlineData("REDACTED_TEXT_PATH", false)]
+    public void Validate_ReferencedPathOutsideProductionRoot_ReportsPathExistence(string column, bool rooted)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+
+        var prodDir = Path.Combine(this.testOutputPath, $"outside_root_{column}_{rooted}");
+        var request = this.CreateRequest(1);
+        const string validImagePath = "IMAGES\\VOL001\\DOC00000001.tif";
+
+        // A file that exists outside the Production Set root proves the validator does not
+        // simply probe the host filesystem: the reference must be rejected by containment.
+        var outsideFile = Path.Combine(this.testOutputPath, $"outside_{column}_{rooted}.txt");
+        File.WriteAllText(outsideFile, "outside");
+        var referencedPath = rooted ? outsideFile : $"../{Path.GetFileName(outsideFile)}";
+
+        var headers = new List<string> { "DOCID", "BATES_NUMBER", "VOLUME", "IMAGE_PATH" };
+        if (!headers.Contains(column, StringComparer.OrdinalIgnoreCase))
+        {
+            headers.Add(column);
+        }
+
+        var fields = new List<string> { "DOC00000001", "TEST00000001", "VOL001", validImagePath };
+        if (string.Equals(column, "IMAGE_PATH", StringComparison.OrdinalIgnoreCase))
+        {
+            fields[3] = referencedPath;
+        }
+        else
+        {
+            fields.Add(referencedPath);
+        }
+
+        var datRows = new List<string> { JoinDat(headers.ToArray()), JoinDat(fields.ToArray()) };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Equal("failed", report.Status);
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Message.Contains("outside the production set", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_ReferencedPathResolvingToProductionRoot_ReportsNotAFile()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "reference_to_production_root");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "VOLUME", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", "VOL001", "."),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        // The Production Set directory itself is not a file; it must not be reported
+        // as escaping the set, and it must not reach the page-one fallback.
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Message.Contains("is not a file", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Message.Contains("outside the production set", StringComparison.Ordinal));
+    }
+
+    [SkippableFact]
+    public void Validate_ReferencedPathThroughSymlinkOutsideRoot_ReportsPathExistence()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "symlink_outside_root");
+        var outsideFile = Path.Combine(this.testOutputPath, "symlink_target.txt");
+        File.WriteAllText(outsideFile, "outside");
+        var request = this.CreateRequest(1);
+
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "NATIVE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif", "NATIVES\\outside.txt"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var nativesDir = Path.Combine(prodDir, "NATIVES");
+        Directory.CreateDirectory(nativesDir);
+        var linkPath = Path.Combine(nativesDir, "outside.txt");
+        try
+        {
+            File.CreateSymbolicLink(linkPath, outsideFile);
+        }
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Message.Contains("outside the production set", StringComparison.Ordinal));
+    }
+
+    [SkippableFact]
+    public void Validate_DanglingImageSymlinkToOtherName_ChecksReferencePageOneFallback()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "dangling_image_reference_fallback");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "PAGECOUNT"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif", "2"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001_001.tif,Y,,,2",
+            "TEST00000001_002,VOL001,IMAGES\\VOL001\\DOC00000001_002.tif,,,,",
+        };
+        this.SetupProductionSet(
+            prodDir,
+            datRows,
+            optRows,
+            ["IMAGES/VOL001/DOC00000001_001.tif", "IMAGES/VOL001/DOC00000001_002.tif"]);
+
+        var linkPath = Path.Combine(prodDir, "IMAGES", "VOL001", "DOC00000001.tif");
+        try
+        {
+            File.CreateSymbolicLink(linkPath, "DOC00000099.tif");
+        }
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        // The missing base path must fall back to the reference spelling's page one
+        // (DOC00000001_001.tif), not the resolved link target's page one.
+        Assert.DoesNotContain(report.Findings, f =>
+            f.Code == "PathExistence" && f.Path == "DATA/loadfile.dat");
+
+        // Removing page one must report the DAT reference as missing. Without this leg the
+        // first assertion would also pass if the dangling link itself were accepted.
+        File.Delete(Path.Combine(prodDir, "IMAGES", "VOL001", "DOC00000001_001.tif"));
+
+        var withoutPageOne = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(withoutPageOne.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("IMAGES\\VOL001\\DOC00000001.tif", StringComparison.Ordinal)
+            && f.Message.Contains("does not exist", StringComparison.Ordinal));
+    }
+
+    [SkippableFact]
+    public void Validate_UnusableImageSymlink_ReportsPathExistence()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "unusable_image_symlink");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001_001.tif"]);
+
+        var imagesDir = Path.Combine(prodDir, "IMAGES", "VOL001");
+        File.WriteAllText(Path.Combine(imagesDir, "not-a-directory"), "not a directory");
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(imagesDir, "DOC00000001.tif"), "not-a-directory/");
+        }
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("does not exist", StringComparison.Ordinal));
+    }
+
+    [SkippableFact]
+    public void Validate_CircularImageSymlink_ReportsResolutionFailure()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "circular_image_symlink");
+        var request = this.CreateRequest(1);
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", "IMAGES\\VOL001\\DOC00000001.tif"),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(prodDir, datRows, optRows, []);
+
+        var imagesDir = Path.Combine(prodDir, "IMAGES", "VOL001");
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(imagesDir, "DOC00000001.tif"), "cycle-partner");
+            File.CreateSymbolicLink(Path.Combine(imagesDir, "cycle-partner"), "DOC00000001.tif");
+        }
+        catch (Exception ex) when (TestPaths.IsSymlinkCreationUnsupported(ex))
+        {
+            Skip.If(true, $"Symlink creation is not supported: {ex.Message}");
+            return;
+        }
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("could not be resolved", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("outside the production set", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("NATIVE_PATH")]
+    [InlineData("IMAGE_PATH")]
+    public void Validate_ReferencedPathEndingInSeparator_ReportsPathExistence(string column)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+
+        var prodDir = Path.Combine(this.testOutputPath, $"directory_terminated_{column}");
+        var request = this.CreateRequest(1);
+        const string validImagePath = "IMAGES\\VOL001\\DOC00000001.tif";
+        var headers = new List<string> { "DOCID", "BATES_NUMBER", "VOLUME", "IMAGE_PATH", "NATIVE_PATH" };
+        var fields = new List<string> { "DOC00000001", "TEST00000001", "VOL001", validImagePath, validImagePath };
+        fields[headers.IndexOf(column)] = validImagePath + "\\";
+        var datRows = new List<string> { JoinDat(headers.ToArray()), JoinDat(fields.ToArray()) };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(prodDir, datRows, optRows, ["IMAGES/VOL001/DOC00000001.tif"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("does not exist", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_DirectoryTerminatedImagePathWithPageOneChild_ReportsPathExistence()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "directory_terminated_page_one");
+        var request = this.CreateRequest(1);
+        const string directoryImagePath = "IMAGES\\VOL001\\DOC00000001.tif\\";
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", directoryImagePath),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(
+            prodDir,
+            datRows,
+            optRows,
+            ["IMAGES/VOL001/DOC00000001.tif/_001"]);
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("is not a file", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_ImagePathNamingExistingDirectory_DoesNotFallBackToPageOne()
+    {
+        var prodDir = Path.Combine(this.testOutputPath, "image_path_directory_page_one");
+        var request = this.CreateRequest(1);
+        const string directoryImagePath = "IMAGES\\VOL001\\DOC00000001.tif";
+        var datRows = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH"),
+            JoinDat("DOC00000001", "TEST00000001", directoryImagePath),
+        };
+        var optRows = new List<string>
+        {
+            "TEST00000001,VOL001,IMAGES\\VOL001\\DOC00000001_001.tif,Y,,,1",
+        };
+        this.SetupProductionSet(
+            prodDir,
+            datRows,
+            optRows,
+            ["IMAGES/VOL001/DOC00000001_001.tif"]);
+        Directory.CreateDirectory(
+            Path.Combine(prodDir, "IMAGES", "VOL001", "DOC00000001.tif"));
+
+        var report = ProductionSetPostValidator.Validate(prodDir, request);
+
+        Assert.Contains(report.Findings, f =>
+            f.Code == "PathExistence"
+            && f.Path == "DATA/loadfile.dat"
+            && f.Message.Contains("is not a file", StringComparison.Ordinal));
     }
 
     [Fact]

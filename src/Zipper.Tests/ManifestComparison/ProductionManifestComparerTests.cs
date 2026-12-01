@@ -148,6 +148,321 @@ public class ProductionManifestComparerTests
     }
 
     [Fact]
+    public async Task CompareAndReportAsync_WithEmptyDatPath_ShouldTreatAsDefaultAndThrowFileNotFound()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_empty_dat_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var manifest1Path = Path.Combine(tempDir, "manifest1.json");
+            var manifest2Path = Path.Combine(tempDir, "manifest2.json");
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                LoadFiles = new { Dat = string.Empty }
+            };
+
+            var json = JsonSerializer.Serialize(manifestData);
+            await File.WriteAllTextAsync(manifest1Path, json);
+            await File.WriteAllTextAsync(manifest2Path, json);
+
+            var ex = await Assert.ThrowsAsync<FileNotFoundException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync(
+                    $"{manifest1Path},{manifest2Path}", "replacement", Path.Combine(tempDir, "output.json")));
+
+            Assert.EndsWith(Path.Combine("DATA", "loadfile.dat"), ex.FileName!, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task CompareAndReportAsync_WithBareManifestFilenameInCurrentDirectory_ShouldNotThrow()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_bare_manifest_{Guid.NewGuid()}");
+        var originalCurrentDirectory = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            CreateTestProductionSet(tempDir, string.Empty, "VOL001", new[] { "ABC00000001" });
+            // Process-global CWD is safe here: the assembly disables test parallelization
+            // (LoadFileOnlyGeneratorTests.cs, issue #433).
+            Directory.SetCurrentDirectory(tempDir);
+            var outputPath = Path.Combine(tempDir, "report.json");
+
+            var success = await ProductionManifestComparer.CompareAndReportAsync(
+                "_manifest.json,_manifest.json",
+                "replacement",
+                outputPath);
+
+            Assert.True(success);
+            Assert.True(File.Exists(outputPath));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCurrentDirectory);
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public void QualifyManifestPath_WithRelativeInput_AnchorsToBaseDirectory()
+    {
+        var baseDirectory = Path.Combine(Path.GetTempPath(), $"qualify_base_{Guid.NewGuid()}");
+
+        // The process working directory differs from the captured base, so a
+        // base-anchored result proves the input was not resolved against the cwd.
+        Assert.Equal(
+            Path.Combine(baseDirectory, "prior_manifest.json"),
+            ProductionManifestComparer.QualifyManifestPath("prior_manifest.json", baseDirectory));
+    }
+
+    [SkippableFact]
+    public void QualifyManifestPath_WithWindowsDriveRelativeInput_UsesBaseDirectoryOnSameDrive()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Drive-relative paths keep a separate current directory per drive.");
+        var currentRoot = Path.GetPathRoot(Directory.GetCurrentDirectory())!;
+        Skip.If(currentRoot.Length < 2 || currentRoot[1] != ':',
+            "The working directory must be on a drive-letter path.");
+
+        var input = currentRoot[..2] + "prior.json";
+        var baseDirectory = Path.Combine(currentRoot, $"qualify_manifest_{Guid.NewGuid()}");
+
+        Assert.Equal(
+            Path.Combine(baseDirectory, "prior.json"),
+            ProductionManifestComparer.QualifyManifestPath(input, baseDirectory));
+    }
+
+    [SkippableFact]
+    public void QualifyManifestPath_WithWindowsDriveRelativeInput_PreservesDirectoryOnOtherDrive()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "Drive-relative paths keep a separate current directory per drive.");
+        var currentRoot = Path.GetPathRoot(Directory.GetCurrentDirectory())!;
+        Skip.If(currentRoot.Length < 2 || currentRoot[1] != ':',
+            "The working directory must be on a drive-letter path.");
+        // Any drive other than the current one can supply the remembered directory,
+        // so check each until one does instead of skipping after the first.
+        string? input = null;
+        string? remembered = null;
+        foreach (var drive in Directory.GetLogicalDrives())
+        {
+            if (string.Equals(drive, currentRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var candidateInput = drive[..2] + "prior.json";
+            var candidateRemembered = Path.GetFullPath(candidateInput);
+            if (string.Equals(
+                    candidateRemembered,
+                    Path.Combine(drive, "prior.json"),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            input = candidateInput;
+            remembered = candidateRemembered;
+            break;
+        }
+
+        Skip.If(input is null, "No other drive has a remembered non-root directory.");
+        var baseDirectory = Path.Combine(currentRoot, $"qualify_manifest_{Guid.NewGuid()}");
+
+        Assert.Equal(
+            remembered,
+            ProductionManifestComparer.QualifyManifestPath(input!, baseDirectory));
+    }
+
+    [Fact]
+    public async Task CompareAndReportAsync_WithParentSegmentDatPathTowardsSiblingPrefixDirectory_ShouldRejectAsEscapingManifestDirectory()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_sibling_prefix_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var prodDir = Path.Combine(tempDir, "prod1");
+            CreateTestProductionSet(tempDir, "prod1", "VOL001", new[] { "ABC00000001" });
+            CreateTestProductionSet(tempDir, "prod1_other", "VOL001", new[] { "ABC00000002" });
+
+            var manifestPath = Path.Combine(prodDir, "_manifest.json");
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                LoadFiles = new { Dat = "../prod1_other/DATA/loadfile.dat", Opt = "DATA/loadfile.opt" },
+                Settings = new { Encoding = "UTF-8", ColumnDelimiter = "\u0014", QuoteDelimiter = "þ" }
+            };
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(manifestData));
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync(
+                    $"{manifestPath},{manifestPath}",
+                    "replacement",
+                    Path.Combine(tempDir, "report.json")));
+
+            Assert.Contains("escapes the manifest directory", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task CompareAndReportAsync_WithRootedDatPathInsideManifestDirectory_ShouldRejectRootedPath()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_rooted_dat_inside_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var manifestPath = CreateTestProductionSet(tempDir, "PROD001", "VOL001", new[] { "ABC00000001" });
+            var prodDir = Path.GetDirectoryName(manifestPath)!;
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                LoadFiles = new
+                {
+                    Dat = Path.Combine(prodDir, "DATA", "loadfile.dat"),
+                    Opt = "DATA/loadfile.opt"
+                },
+                Settings = new { Encoding = "UTF-8", ColumnDelimiter = "\u0014", QuoteDelimiter = "þ" }
+            };
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(manifestData));
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync(
+                    $"{manifestPath},{manifestPath}",
+                    "replacement",
+                    Path.Combine(tempDir, "report.json")));
+
+            Assert.Contains("escapes the manifest directory", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task CompareAndReportAsync_WithDriveRootedDatPath_ShouldRejectRootedPath()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_drive_rooted_dat_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var manifestPath = CreateTestProductionSet(tempDir, "PROD001", "VOL001", new[] { "ABC00000001" });
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                LoadFiles = new { Dat = "C:/", Opt = "DATA/loadfile.opt" },
+                Settings = new { Encoding = "UTF-8", ColumnDelimiter = "\u0014", QuoteDelimiter = "þ" }
+            };
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(manifestData));
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync(
+                    $"{manifestPath},{manifestPath}",
+                    "replacement",
+                    Path.Combine(tempDir, "report.json")));
+
+            Assert.Contains("escapes the manifest directory", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [SkippableFact]
+    public async Task CompareAndReportAsync_WithCircularDatDirectoryLink_ReportsResolutionFailure()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_dat_link_cycle_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var manifestPath = CreateTestProductionSet(tempDir, "PROD001", "VOL001", new[] { "ABC00000001" });
+            var prodDir = Path.GetDirectoryName(manifestPath)!;
+            var loopPath = Path.Combine(prodDir, "LOOP");
+
+            try
+            {
+                Directory.CreateSymbolicLink(loopPath, loopPath);
+            }
+            catch (Exception linkEx) when (TestPaths.IsSymlinkCreationUnsupported(linkEx))
+            {
+                Skip.If(true, $"Symlink creation is not supported: {linkEx.Message}");
+                return;
+            }
+
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                LoadFiles = new { Dat = "LOOP/loadfile.dat", Opt = "DATA/loadfile.opt" }
+            };
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(manifestData));
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync(
+                    $"{manifestPath},{manifestPath}",
+                    "replacement",
+                    Path.Combine(tempDir, "report.json")));
+
+            Assert.Contains("cannot be resolved", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [SkippableFact]
+    public async Task CompareAndReportAsync_WithDatPathThroughSymlinkOutsideManifestDirectory_ShouldReject()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_dat_symlink_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var manifestPath = CreateTestProductionSet(tempDir, "PROD001", "VOL001", new[] { "ABC00000001" });
+            var prodDir = Path.GetDirectoryName(manifestPath)!;
+            var siblingDir = Path.Combine(tempDir, "PROD001_other");
+            CreateTestProductionSet(tempDir, "PROD001_other", "VOL001", new[] { "ABC00000002" });
+
+            var linkPath = Path.Combine(prodDir, "SIBLING");
+            try
+            {
+                Directory.CreateSymbolicLink(linkPath, siblingDir);
+            }
+            catch (Exception linkEx) when (TestPaths.IsSymlinkCreationUnsupported(linkEx))
+            {
+                Skip.If(true, $"Symlink creation is not supported: {linkEx.Message}");
+                return;
+            }
+
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                LoadFiles = new { Dat = "SIBLING/DATA/loadfile.dat", Opt = "DATA/loadfile.opt" },
+                Settings = new { Encoding = "UTF-8", ColumnDelimiter = "\u0014", QuoteDelimiter = "þ" }
+            };
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(manifestData));
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ProductionManifestComparer.CompareAndReportAsync(
+                    $"{manifestPath},{manifestPath}",
+                    "replacement",
+                    Path.Combine(tempDir, "report.json")));
+
+            Assert.Contains("escapes the manifest directory", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [Fact]
     public async Task CompareAndReportAsync_WithMissingBatesColumnInDat_ShouldThrowInvalidDataException()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"test_missing_bates_{Guid.NewGuid()}");

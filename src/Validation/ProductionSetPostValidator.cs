@@ -108,12 +108,49 @@ internal sealed class ProductionSetPostValidator
     internal const string DatRelativePath = "DATA/loadfile.dat";
     internal const string OptRelativePath = "DATA/loadfile.opt";
 
+    // The caller owns productionPath and must not retarget it while validation runs:
+    // these guards reject crafted references, not concurrent directory replacement.
     public static ProductionSetValidationReport Validate(string productionPath, FileGenerationRequest request)
     {
+        var (productionRoot, resolvedProductionRoot) = ResolveProductionRoots(productionPath);
+        if (string.IsNullOrEmpty(productionRoot) || string.IsNullOrEmpty(resolvedProductionRoot))
+        {
+            // Fail before artifact probes: the process CWD may contain another set.
+            return new ProductionSetValidationReport
+            {
+                Status = "failed",
+                ErrorCount = 1,
+                Findings =
+                [
+                    ValidationReportFinding.Error(
+                        "ProductionPath",
+                        productionPath,
+                        "Production path could not be resolved.")
+                ],
+                CheckedFileCounts = new Dictionary<string, int>
+                {
+                    ["dat"] = 0,
+                    ["opt"] = 0,
+                    ["native"] = 0,
+                    ["text"] = 0,
+                    ["image"] = 0,
+                },
+                CheckedLoadFileRowCounts = new Dictionary<string, int>
+                {
+                    ["dat"] = 0,
+                    ["opt"] = 0,
+                },
+            };
+        }
+
         var state = new ValidationState
         {
             Request = request,
-            ProductionPath = productionPath,
+            // Anchor every file access to the captured root so a working-directory
+            // change cannot mix records from two production sets.
+            ProductionPath = productionRoot,
+            ProductionRoot = productionRoot,
+            ResolvedProductionRoot = resolvedProductionRoot,
             SkipNativePathValidation = string.Equals(request.Production.WithheldNativePolicy, "replace-with-placeholder", StringComparison.OrdinalIgnoreCase),
         };
 
@@ -125,6 +162,38 @@ internal sealed class ProductionSetPostValidator
         FinalizeReport(state);
 
         return state.Report;
+    }
+
+    // The production root is walked once; every referenced file compares against the
+    // same resolved spelling. An untraversable root cannot be probed for artifacts, so
+    // it fails as a ProductionPath error instead of reporting missing artifacts.
+    //
+    // The fixed DAT, OPT, and manifest paths stay anchored to ProductionPath on purpose:
+    // the generation workflow rejects an existing Production directory and then creates
+    // DATA and the manifest inside the fresh root, so those paths cannot arrive through
+    // pre-existing links. A caller that validates a caller-supplied tree owns its layout;
+    // the containment checks in this class cover the references the Load Files name.
+    private static (string Root, string ResolvedRoot) ResolveProductionRoots(string productionPath)
+    {
+        try
+        {
+            var root = Path.GetFullPath(productionPath);
+            // Resolve with a trailing separator so the root must be an existing
+            // searchable directory, not a regular file or unsearchable directory.
+            var details = PathValidator.ResolvePathDetails(
+                root.EndsWith(Path.DirectorySeparatorChar)
+                    ? root
+                    : root + Path.DirectorySeparatorChar);
+            return details.IsUsable ? (root, details.Path) : (string.Empty, string.Empty);
+        }
+        catch (Exception ex) when (ex is ArgumentException
+                                or NotSupportedException
+                                or PathTooLongException
+                                or IOException
+                                or UnauthorizedAccessException)
+        {
+            return (string.Empty, string.Empty);
+        }
     }
 
     /// <summary>
@@ -148,6 +217,8 @@ internal sealed class ProductionSetPostValidator
 
         public required FileGenerationRequest Request { get; init; }
         public required string ProductionPath { get; init; }
+        public required string ProductionRoot { get; init; }
+        public required string ResolvedProductionRoot { get; init; }
         public required bool SkipNativePathValidation { get; init; }
 
         public string DatPath => Path.Combine(ProductionPath, DatRelativePath);
@@ -169,6 +240,9 @@ internal sealed class ProductionSetPostValidator
         public int CheckedNativesCount { get; set; }
         public int CheckedTextsCount { get; set; }
         public int CheckedImagesCount { get; set; }
+
+        // --- Casing lookups reused for every reference in this validation run ---
+        public PathValidator.PathCasingCache DirectoryCasingCache { get; } = new();
 
         // --- Uniqueness accumulators ---
         public HashSet<string> SeenDocIds { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -196,10 +270,10 @@ internal sealed class ProductionSetPostValidator
     /// for the native call site. The others reference an Extracted Text companion, a
     /// redaction derivative, or an OPT image record.
     ///
-    /// The resolved on-disk path is deliberately absent: it is always
-    /// <c>Path.Combine(ProductionPath, ReferencedPath)</c>, so accepting it as a field
-    /// would let a call site pass a path that disagrees with the one the Load File names
-    /// and have the finding blame the wrong file.
+    /// The resolved on-disk path is deliberately absent: it is always derived from
+    /// <see cref="TryResolveProductionReference"/> against the Production Set root, so
+    /// accepting it as a field would let a call site pass a path that disagrees with the
+    /// one the Load File names and have the finding blame the wrong file.
     /// </summary>
     private readonly record struct ReferencedFile(
         string RelPath,
@@ -209,14 +283,125 @@ internal sealed class ProductionSetPostValidator
 
     private static void AddReferencedFileFinding(ValidationState state, ReferencedFile reference)
     {
-        var fullPath = Path.Combine(state.ProductionPath, reference.ReferencedPath.Replace('\\', '/'));
-        if (!File.Exists(fullPath))
+        var resolution = TryResolveProductionReference(
+            state, reference.ReferencedPath, out _, out _, out var exists);
+        if (resolution != ReferenceResolution.Resolved)
+        {
+            state.Findings.Add(ValidationReportFinding.Error(
+                "PathExistence",
+                reference.RelPath,
+                ReferenceFailureMessage(resolution, $"Referenced {reference.KindLabel} file '{reference.ReferencedPath}'"),
+                reference.Line));
+            return;
+        }
+
+        if (!exists)
         {
             state.Findings.Add(ValidationReportFinding.Error(
                 "PathExistence",
                 reference.RelPath,
                 $"Referenced {reference.KindLabel} file '{reference.ReferencedPath}' does not exist.",
                 reference.Line));
+        }
+    }
+
+    private enum ReferenceResolution
+    {
+        Resolved,
+        Outside,
+        Unresolved,
+    }
+
+    private static string ReferenceFailureMessage(ReferenceResolution resolution, string subject) =>
+        resolution == ReferenceResolution.Unresolved
+            ? $"{subject} could not be resolved."
+            : $"{subject} is outside the production set.";
+
+    /// <summary>
+    /// Resolves a Load File reference against the Production Set root, rejecting rooted
+    /// paths and directory traversal segments. Reports resolution failures separately
+    /// from successful resolutions that escape the root.
+    /// </summary>
+    private static ReferenceResolution TryResolveProductionReference(
+        ValidationState state,
+        string referencedPath,
+        out string fullPath,
+        out bool isTraversable,
+        out bool exists)
+    {
+        fullPath = string.Empty;
+        isTraversable = false;
+        exists = false;
+        var normalized = referencedPath.Replace('\\', '/');
+        var directoryTerminated = normalized.EndsWith('/');
+
+        if (Path.IsPathRooted(normalized)
+            || normalized.StartsWith('/')
+            || (normalized.Length >= 3 && char.IsAsciiLetter(normalized[0]) && normalized[1] == ':' && normalized[2] == '/'))
+        {
+            return ReferenceResolution.Outside;
+        }
+
+        if (normalized.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(p => p == ".."))
+        {
+            return ReferenceResolution.Outside;
+        }
+
+        try
+        {
+            if (string.IsNullOrEmpty(state.ProductionRoot) || string.IsNullOrEmpty(state.ResolvedProductionRoot))
+            {
+                return ReferenceResolution.Unresolved;
+            }
+
+            var candidate = Path.GetFullPath(Path.Combine(state.ProductionRoot, normalized));
+            // Resolve every row: a link named by two rows may retarget between them.
+            var (resolvedCandidate, usable, resolvedExists) = PathValidator.ResolveAbsolutePathDetails(
+                candidate, state.DirectoryCasingCache);
+            if (string.IsNullOrEmpty(resolvedCandidate))
+            {
+                return ReferenceResolution.Unresolved;
+            }
+
+            var relation = PathValidator.ClassifyDirectoryRelation(
+                state.ResolvedProductionRoot,
+                resolvedCandidate,
+                state.DirectoryCasingCache);
+            if (relation == PathValidator.DirectoryRelation.Outside)
+            {
+                return ReferenceResolution.Outside;
+            }
+
+            if (relation == PathValidator.DirectoryRelation.Same)
+            {
+                // A reference that resolves to the Production Set root names the
+                // containing directory, not a file. Report it as resolved so callers
+                // use their not-a-file diagnostic instead of claiming an escape.
+                fullPath = resolvedCandidate;
+                isTraversable = usable;
+                exists = false;
+                return ReferenceResolution.Resolved;
+            }
+
+            // Use the resolved path for existence checks so a later link retarget cannot
+            // redirect the open. Directory-terminated and unusable references keep a
+            // directory-shaped spelling that the platform's file probe rejects.
+            if (usable && !directoryTerminated)
+            {
+                fullPath = resolvedCandidate;
+            }
+            else
+            {
+                fullPath = candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+            }
+            isTraversable = usable;
+            exists = usable && !directoryTerminated && resolvedExists;
+            return ReferenceResolution.Resolved;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return ReferenceResolution.Unresolved;
         }
     }
 
@@ -395,25 +580,72 @@ internal sealed class ProductionSetPostValidator
             if (!string.IsNullOrEmpty(imagePath))
             {
                 state.CheckedImagesCount++;
-                var fullImagePath = Path.Combine(state.ProductionPath, imagePath.Replace('\\', '/'));
-                if (!File.Exists(fullImagePath))
+                var resolution = TryResolveProductionReference(
+                    state, imagePath, out var imageFullPath, out var traversable, out var imageExists);
+                if (resolution != ReferenceResolution.Resolved)
                 {
-                    var dir = Path.GetDirectoryName(fullImagePath) ?? string.Empty;
-                    var fileNameWithoutExt = Path.GetFileNameWithoutExtension(fullImagePath);
-                    var ext = Path.GetExtension(fullImagePath);
-                    var pageOnePath = Path.Combine(dir, $"{fileNameWithoutExt}_001{ext}");
+                    state.Findings.Add(ValidationReportFinding.Error(
+                        "PathExistence",
+                        state.DatRelPath,
+                        ReferenceFailureMessage(resolution, $"Referenced image file '{imagePath}'"),
+                        lineNumber));
+                    return;
+                }
 
-                    if (!File.Exists(pageOnePath))
+                if (!imageExists)
+                {
+                    // An existing directory is not an image, and it is not a missing
+                    // multipage base whose page-one file can stand in.
+                    if (Directory.Exists(imageFullPath))
                     {
                         state.Findings.Add(ValidationReportFinding.Error(
                             "PathExistence",
                             state.DatRelPath,
-                            $"Referenced image file '{imagePath}' does not exist.",
+                            $"Referenced image file '{imagePath}' is not a file.",
                             lineNumber));
+                        return;
                     }
+
+                    ReportMissingDatImage(state, imagePath, lineNumber, traversable);
                 }
             }
         }
+    }
+
+    private static void ReportMissingDatImage(
+        ValidationState state,
+        string imagePath,
+        long lineNumber,
+        bool isTraversable)
+    {
+        // The page-one convention follows the Load File's reference spelling,
+        // not the resolved target of a link.
+        var normalizedReference = imagePath.Replace('\\', '/');
+        if (isTraversable && !normalizedReference.EndsWith('/'))
+        {
+            var referenceDir = Path.GetDirectoryName(normalizedReference) ?? string.Empty;
+            var fileNameWithoutExt = Path.GetFileNameWithoutExtension(normalizedReference);
+            var ext = Path.GetExtension(normalizedReference);
+            var pageOneReference = Path.Combine(referenceDir, $"{fileNameWithoutExt}_001{ext}");
+
+            if (TryResolveProductionReference(
+                    state,
+                    pageOneReference,
+                    out _,
+                    out var pageOneTraversable,
+                    out var pageOneExists) == ReferenceResolution.Resolved
+                && pageOneTraversable
+                && pageOneExists)
+            {
+                return;
+            }
+        }
+
+        state.Findings.Add(ValidationReportFinding.Error(
+            "PathExistence",
+            state.DatRelPath,
+            $"Referenced image file '{imagePath}' does not exist.",
+            lineNumber));
     }
 
     private static void ValidateDatRedactedPath(ValidationState state, int redactedIdx, List<string> fields, long lineNumber, string kindLabel)

@@ -17,6 +17,14 @@ public static class ProductionManifestComparer
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>
+    /// Compares Production Manifests. The supplied manifest paths and the directories
+    /// they name are caller-owned inputs and must not be modified while the comparison
+    /// runs: the containment guards reject crafted paths, not concurrent mutation.
+    /// The process working directory (including per-drive working directories on
+    /// Windows) is equally caller-owned; relative inputs are qualified once before the
+    /// first await.
+    /// </summary>
     public static async Task<bool> CompareAndReportAsync(
         string manifestPaths,
         string mode,
@@ -40,16 +48,20 @@ public static class ProductionManifestComparer
             throw new ArgumentException("At least two Production Manifest paths must be provided for comparison.", nameof(manifestPaths));
         }
 
-        // Normalize paths and load manifests
-        var loadedManifests = new List<(string ResolvedPath, LoadedManifest Manifest)>();
-        foreach (var path in paths)
-        {
-            var resolvedPath = path;
-            if (Directory.Exists(path))
-            {
-                resolvedPath = Path.Combine(path, "_manifest.json");
-            }
+        // Snapshot the working directory before the first await so relative manifest
+        // inputs and the report destination share one anchor for staging, publication,
+        // and cleanup. Absolute inputs need no lookup, which would fail if the
+        // process's working directory has been deleted.
+        var (baseDirectory, anchoredOutputPath) = AnchorReportPaths(paths, outputPath);
+        outputPath = anchoredOutputPath;
 
+        var resolvedPaths = ResolveManifestPaths(paths, baseDirectory);
+        var casingCache = new PathValidator.PathCasingCache();
+
+        // Load manifests
+        var loadedManifests = new List<(string ResolvedPath, LoadedManifest Manifest)>();
+        foreach (var resolvedPath in resolvedPaths)
+        {
             if (!File.Exists(resolvedPath))
             {
                 throw new FileNotFoundException($"Production Manifest file not found: {resolvedPath}", resolvedPath);
@@ -70,7 +82,7 @@ public static class ProductionManifestComparer
         var priorRecords = new List<ComparisonRecord>();
         foreach (var pm in priorManifests)
         {
-            var recs = await LoadRecordsAsync(pm.ResolvedPath, pm.Manifest).ConfigureAwait(false);
+            var recs = LoadRecords(pm.ResolvedPath, pm.Manifest, casingCache);
             foreach (var r in recs)
             {
                 r.ProductionId = pm.Manifest.ProductionId;
@@ -79,7 +91,7 @@ public static class ProductionManifestComparer
         }
         var priorDuplicates = ComparisonEngine.FindDuplicates(priorRecords, "prior");
 
-        var newRecords = await LoadRecordsAsync(newManifest.ResolvedPath, newManifest.Manifest).ConfigureAwait(false);
+        var newRecords = LoadRecords(newManifest.ResolvedPath, newManifest.Manifest, casingCache);
         foreach (var r in newRecords)
         {
             r.ProductionId = newManifest.Manifest.ProductionId;
@@ -203,73 +215,155 @@ public static class ProductionManifestComparer
         return true;
     }
 
-    private static async Task<List<ComparisonRecord>> LoadRecordsAsync(string manifestPath, LoadedManifest manifest)
+    /// <summary>
+    /// Captures the working directory an input needs and qualifies the report
+    /// destination against it.
+    /// </summary>
+    private static (string BaseDirectory, string OutputPath) AnchorReportPaths(
+        IReadOnlyList<string> paths,
+        string outputPath)
     {
-        var records = new List<ComparisonRecord>();
-        var manifestDir = Path.GetDirectoryName(manifestPath) ?? string.Empty;
+        var requiresWorkingDirectory = !Path.IsPathFullyQualified(outputPath)
+            || paths.Any(p => !Path.IsPathFullyQualified(p));
+        var baseDirectory = requiresWorkingDirectory
+            ? Directory.GetCurrentDirectory()
+            : string.Empty;
+        return (baseDirectory, Path.IsPathFullyQualified(outputPath)
+            ? Path.GetFullPath(outputPath)
+            : QualifyManifestPath(outputPath, baseDirectory));
+    }
 
-        var datRelPath = manifest.LoadFiles?.Dat ?? "DATA/loadfile.dat";
-
-        // Prevent path traversal and rooted paths
-        if (Path.IsPathRooted(datRelPath) || datRelPath.Contains("..", StringComparison.Ordinal))
+    /// <summary>
+    /// Qualifies every manifest input before the first await against the caller's
+    /// working-directory snapshot, so relative entries stay anchored to the directory
+    /// named for the report even if the working directory changes later.
+    /// </summary>
+    private static List<string> ResolveManifestPaths(
+        IReadOnlyList<string> paths,
+        string baseDirectory)
+    {
+        var resolvedPaths = new List<string>(paths.Count);
+        foreach (var path in paths)
         {
-            throw new InvalidOperationException($"Invalid DAT load file path: {datRelPath}");
+            var qualified = Path.IsPathFullyQualified(path)
+                ? Path.GetFullPath(path)
+                : QualifyManifestPath(path, baseDirectory);
+            resolvedPaths.Add(Path.GetFullPath(Directory.Exists(qualified)
+                ? Path.Combine(qualified, "_manifest.json")
+                : qualified));
+        }
+        return resolvedPaths;
+    }
+
+    /// <summary>
+    /// Qualifies one manifest input against the captured base directory.
+    /// </summary>
+    internal static string QualifyManifestPath(string path, string baseDirectory)
+    {
+        // Windows keeps a separate current directory for each drive. Anchor a
+        // drive-relative input on the captured base when it names that same drive;
+        // otherwise keep the per-drive lookup for inputs on another volume.
+        if (Path.GetPathRoot(path) is { Length: 2 } pathRoot)
+        {
+            var baseRoot = Path.GetPathRoot(baseDirectory)?.TrimEnd(
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar);
+            if (string.Equals(pathRoot, baseRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return Path.GetFullPath(Path.Combine(baseDirectory, path[pathRoot.Length..]));
+            }
+            return Path.GetFullPath(path);
         }
 
-        var datPath = Path.Combine(manifestDir, datRelPath);
-        var fullDatPath = Path.GetFullPath(datPath);
-        var fullManifestDir = Path.GetFullPath(manifestDir);
+        // The two-argument overload anchors a rooted-but-not-qualified input
+        // (for example "\reports\manifest.json") to the captured drive.
+        return Path.GetFullPath(path, baseDirectory);
+    }
 
-        if (!fullDatPath.StartsWith(fullManifestDir, StringComparison.OrdinalIgnoreCase))
+    private static string ResolveDatPath(
+        string manifestPath,
+        LoadedManifest manifest,
+        PathValidator.PathCasingCache casingCache)
+    {
+        // Resolve the manifest first: a bare filename has an empty Path.GetDirectoryName,
+        // and Path.GetFullPath("") throws ArgumentException.
+        var fullManifestPath = Path.GetFullPath(manifestPath);
+        var manifestDir = Path.GetDirectoryName(fullManifestPath) ?? Directory.GetCurrentDirectory();
+
+        var configuredDatPath = manifest.LoadFiles?.Dat;
+        var datRelPath = string.IsNullOrWhiteSpace(configuredDatPath)
+            ? "DATA/loadfile.dat"
+            : configuredDatPath;
+        var normalizedDatRelPath = datRelPath.Replace('\\', '/');
+
+        // Prevent path traversal and rooted paths before probing the filesystem.
+        if (IsUnsafeDatRelativePath(normalizedDatRelPath))
         {
             throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
         }
 
-        if (!File.Exists(datPath))
+        var fullDatPath = Path.GetFullPath(Path.Combine(manifestDir, normalizedDatRelPath));
+        var fullManifestDir = Path.GetFullPath(manifestDir);
+        var (resolvedDatPath, datPathUsable) = PathValidator.ResolvePathDetails(fullDatPath);
+        var (resolvedManifestDir, _) = PathValidator.ResolvePathDetails(fullManifestDir);
+        if (string.IsNullOrEmpty(resolvedDatPath) || string.IsNullOrEmpty(resolvedManifestDir))
         {
-            throw new FileNotFoundException($"DAT load file not found: {datPath}", datPath);
+            throw new InvalidOperationException($"DAT load file path '{datRelPath}' cannot be resolved from '{manifestDir}'.");
         }
 
-        var encodingStr = manifest.Settings?.Encoding ?? "UTF-8";
-        System.Text.Encoding encoding;
-        var resolvedEncoding = EncodingHelper.GetEncoding(encodingStr);
-        if (resolvedEncoding is null)
+        if (!PathValidator.IsContainedInDirectory(resolvedManifestDir, resolvedDatPath, casingCache))
         {
-            Console.Error.WriteLine($"Warning: Encoding {JsonSerializer.Serialize(encodingStr)} not recognized, falling back to UTF-8.");
-            encoding = System.Text.Encoding.UTF8;
-        }
-        else
-        {
-            encoding = resolvedEncoding;
+            throw new InvalidOperationException($"DAT load file path '{datRelPath}' escapes the manifest directory '{manifestDir}'.");
         }
 
+        // Read the resolved target so retargeting the original link cannot redirect the
+        // open. Directory replacement between this check and the open is outside the
+        // caller-owned input contract documented on CompareAndReportAsync.
+        if (!datPathUsable || !File.Exists(resolvedDatPath))
+        {
+            throw new FileNotFoundException($"DAT load file not found: {fullDatPath}", fullDatPath);
+        }
+
+        return resolvedDatPath;
+    }
+
+    private static bool IsUnsafeDatRelativePath(string normalizedDatRelPath)
+    {
+        if (Path.IsPathRooted(normalizedDatRelPath))
+        {
+            return true;
+        }
+
+        if (normalizedDatRelPath.Length >= 3
+            && char.IsAsciiLetter(normalizedDatRelPath[0])
+            && normalizedDatRelPath[1] == ':'
+            && normalizedDatRelPath[2] == '/')
+        {
+            return true;
+        }
+
+        return normalizedDatRelPath.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(p => p == "..");
+    }
+
+    private static List<ComparisonRecord> LoadRecords(
+        string manifestPath,
+        LoadedManifest manifest,
+        PathValidator.PathCasingCache casingCache)
+    {
+        var records = new List<ComparisonRecord>();
+        var fullDatPath = ResolveDatPath(manifestPath, manifest, casingCache);
+        var encoding = ResolveEncoding(manifest.Settings?.Encoding);
         var colDelim = ParseDelimiter(manifest.Settings?.ColumnDelimiter, '\x14');
         var quoteDelim = ParseDelimiter(manifest.Settings?.QuoteDelimiter, '\xfe');
 
-        var lines = File.ReadLines(datPath, encoding);
+        var lines = File.ReadLines(fullDatPath, encoding);
         using var enumerator = lines.GetEnumerator();
         if (!enumerator.MoveNext())
         {
             return records;
         }
 
-        var headerLine = enumerator.Current;
-        var headers = DatLineParser.Parse(headerLine, colDelim, quoteDelim);
-
-        int batesIdx = headers.FindIndex(h => string.Equals(h, "BATES_NUMBER", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "BATES", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "BEGDOC", StringComparison.OrdinalIgnoreCase));
-        if (batesIdx < 0)
-        {
-            throw new InvalidDataException("DAT load file is missing a required Bates number column (BATES_NUMBER, BATES, or BEGDOC).");
-        }
-
-        int docIdIdx = headers.FindIndex(h => string.Equals(h, "DOCID", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "CONTROL", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "CONTROL_NUMBER", StringComparison.OrdinalIgnoreCase));
-        int pathIdx = headers.FindIndex(h => string.Equals(h, "NATIVE_PATH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "PATH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "FILE_PATH", StringComparison.OrdinalIgnoreCase));
-        int volumeIdx = headers.FindIndex(h => string.Equals(h, "VOLUME", StringComparison.OrdinalIgnoreCase));
-
-        int md5Idx = headers.FindIndex(h => string.Equals(h, "MD5HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "MD5", StringComparison.OrdinalIgnoreCase));
-        int sha1Idx = headers.FindIndex(h => string.Equals(h, "SHA1HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "SHA1", StringComparison.OrdinalIgnoreCase));
-        int sha256Idx = headers.FindIndex(h => string.Equals(h, "SHA256HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "SHA256", StringComparison.OrdinalIgnoreCase));
-
+        var columns = DatColumns.FromHeader(DatLineParser.Parse(enumerator.Current, colDelim, quoteDelim));
         int lineNum = 1;
         while (enumerator.MoveNext())
         {
@@ -286,41 +380,109 @@ public static class ProductionManifestComparer
                 continue;
             }
 
-            var bates = batesIdx >= 0 && batesIdx < fields.Count ? fields[batesIdx].Trim() : string.Empty;
-            var docId = docIdIdx >= 0 && docIdIdx < fields.Count ? fields[docIdIdx].Trim() : string.Empty;
-            var filePath = pathIdx >= 0 && pathIdx < fields.Count ? fields[pathIdx].Trim() : string.Empty;
-            var volume = volumeIdx >= 0 && volumeIdx < fields.Count ? fields[volumeIdx].Trim() : string.Empty;
-
-            var hash = string.Empty;
-            if (md5Idx >= 0 && md5Idx < fields.Count && !string.IsNullOrEmpty(fields[md5Idx]))
-                hash = fields[md5Idx].Trim();
-            else if (sha256Idx >= 0 && sha256Idx < fields.Count && !string.IsNullOrEmpty(fields[sha256Idx]))
-                hash = fields[sha256Idx].Trim();
-            else if (sha1Idx >= 0 && sha1Idx < fields.Count && !string.IsNullOrEmpty(fields[sha1Idx]))
-                hash = fields[sha1Idx].Trim();
-
-            if (string.IsNullOrEmpty(volume) && !string.IsNullOrEmpty(filePath))
-            {
-                // Infer volume from file path segment
-                var normalizedPath = filePath.Replace('\\', '/');
-                var parts = normalizedPath.Split('/');
-                var volPart = parts.FirstOrDefault(p => p.StartsWith("VOL", StringComparison.OrdinalIgnoreCase) || p.Contains("volume", StringComparison.OrdinalIgnoreCase));
-                volume = volPart ?? (parts.Length > 1 ? parts[parts.Length - 2] : "VOL001");
-            }
-
-            records.Add(new ComparisonRecord
-            {
-                BatesNumber = bates,
-                ControlNumber = string.IsNullOrEmpty(docId) ? bates : docId, // fallback to bates number as control key
-                FilePath = filePath,
-                Hash = hash,
-                Volume = volume,
-                ManifestPath = manifestPath,
-                SourceLine = lineNum
-            });
+            records.Add(CreateRecord(columns, fields, manifestPath, lineNum));
         }
 
         return records;
+    }
+
+    private static System.Text.Encoding ResolveEncoding(string? encodingStr)
+    {
+        var name = encodingStr ?? "UTF-8";
+        var resolved = EncodingHelper.GetEncoding(name);
+        if (resolved is not null)
+        {
+            return resolved;
+        }
+
+        Console.Error.WriteLine($"Warning: Encoding {JsonSerializer.Serialize(name)} not recognized, falling back to UTF-8.");
+        return System.Text.Encoding.UTF8;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly record struct DatColumns(
+        int BatesIndex,
+        int DocIdIndex,
+        int PathIndex,
+        int VolumeIndex,
+        int Md5Index,
+        int Sha1Index,
+        int Sha256Index)
+    {
+        internal static DatColumns FromHeader(List<string> headers)
+        {
+            var batesIndex = headers.FindIndex(h => string.Equals(h, "BATES_NUMBER", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "BATES", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "BEGDOC", StringComparison.OrdinalIgnoreCase));
+            if (batesIndex < 0)
+            {
+                throw new InvalidDataException("DAT load file is missing a required Bates number column (BATES_NUMBER, BATES, or BEGDOC).");
+            }
+
+            return new DatColumns(
+                batesIndex,
+                headers.FindIndex(h => string.Equals(h, "DOCID", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "CONTROL", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "CONTROL_NUMBER", StringComparison.OrdinalIgnoreCase)),
+                headers.FindIndex(h => string.Equals(h, "NATIVE_PATH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "PATH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "FILE_PATH", StringComparison.OrdinalIgnoreCase)),
+                headers.FindIndex(h => string.Equals(h, "VOLUME", StringComparison.OrdinalIgnoreCase)),
+                headers.FindIndex(h => string.Equals(h, "MD5HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "MD5", StringComparison.OrdinalIgnoreCase)),
+                headers.FindIndex(h => string.Equals(h, "SHA1HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "SHA1", StringComparison.OrdinalIgnoreCase)),
+                headers.FindIndex(h => string.Equals(h, "SHA256HASH", StringComparison.OrdinalIgnoreCase) || string.Equals(h, "SHA256", StringComparison.OrdinalIgnoreCase)));
+        }
+    }
+
+    private static ComparisonRecord CreateRecord(
+        DatColumns columns,
+        List<string> fields,
+        string manifestPath,
+        int lineNum)
+    {
+        var bates = FieldValue(fields, columns.BatesIndex);
+        var docId = FieldValue(fields, columns.DocIdIndex);
+        var filePath = FieldValue(fields, columns.PathIndex);
+        var volume = FieldValue(fields, columns.VolumeIndex);
+        if (string.IsNullOrEmpty(volume) && !string.IsNullOrEmpty(filePath))
+        {
+            volume = InferVolume(filePath);
+        }
+
+        return new ComparisonRecord
+        {
+            BatesNumber = bates,
+            ControlNumber = string.IsNullOrEmpty(docId) ? bates : docId, // fallback to bates number as control key
+            FilePath = filePath,
+            Hash = ResolveHash(columns, fields),
+            Volume = volume,
+            ManifestPath = manifestPath,
+            SourceLine = lineNum
+        };
+    }
+
+    private static string FieldValue(List<string> fields, int index) =>
+        index >= 0 && index < fields.Count ? fields[index].Trim() : string.Empty;
+
+    private static string ResolveHash(DatColumns columns, List<string> fields)
+    {
+        if (HasValue(fields, columns.Md5Index))
+        {
+            return fields[columns.Md5Index].Trim();
+        }
+        if (HasValue(fields, columns.Sha256Index))
+        {
+            return fields[columns.Sha256Index].Trim();
+        }
+        if (HasValue(fields, columns.Sha1Index))
+        {
+            return fields[columns.Sha1Index].Trim();
+        }
+        return string.Empty;
+    }
+
+    private static bool HasValue(List<string> fields, int index) =>
+        index >= 0 && index < fields.Count && !string.IsNullOrEmpty(fields[index]);
+
+    private static string InferVolume(string filePath)
+    {
+        var parts = filePath.Replace('\\', '/').Split('/');
+        var volPart = parts.FirstOrDefault(p => p.StartsWith("VOL", StringComparison.OrdinalIgnoreCase) || p.Contains("volume", StringComparison.OrdinalIgnoreCase));
+        return volPart ?? (parts.Length > 1 ? parts[parts.Length - 2] : "VOL001");
     }
 
     private static char ParseDelimiter(string? formatted, char fallback)
