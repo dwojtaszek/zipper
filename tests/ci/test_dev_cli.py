@@ -694,7 +694,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("[dry-run]", dev_bat)
         self.assertIn("dotnet test src\\Zipper.Tests\\Zipper.Tests.csproj", dev_bat)
         run_step = dev_bat.split("\n:run_step", 1)[1]
-        exec_line = "\n%*\n"
+        exec_line = "\n%* %_STEP_INVOKE_EXTRA%\n"
         self.assertIn(exec_line, run_step)
         self.assertLess(
             run_step.index("DisableDelayedExpansion"),
@@ -739,11 +739,24 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         validate_section = dev_bat.split("\n:validate_delegated_args", 1)[1].split("\n:classify_file", 1)[0]
         self.assertIn("goto :validate_delegated_files", validate_section)
         self.assertNotIn("if \"%~1\"==\"--files\" (", validate_section)
-        self.assertIn('--base "!BASE_REF!" --files "!_NORMALIZED_FILES!"', dev_bat)
+        self.assertIn('--files "!_NORMALIZED_FILES!"', dev_bat)
+        self.assertNotIn('--base "!BASE_REF!" --files "!_NORMALIZED_FILES!"', dev_bat)
         self.assertIn('if /i "!_F!"=="CHANGELOG" set "_IS_DOC=1"', dev_bat)
         self.assertIn("tests/test-unified-workflow.bat", dev_bat)
         self.assertIn('set "_RAW_F=%%~F"', dev_bat)
         self.assertIn("if defined FILES_OVERRIDE (\n    if defined _NORMALIZED_FILES", dev_bat)
+        self.assertIn("_NORMALIZED_FILES_ESC:!=^^!", dev_bat)
+        self.assertIn(":run_step_exec_call", dev_bat)
+        self.assertIn("call %* %_STEP_INVOKE_EXTRA%", dev_bat)
+
+        mutation_script = (ROOT / "tests/run-mutation-smoke.sh").read_text(encoding="utf-8")
+        self.assertIn("changed during mutation; leaving", mutation_script)
+        self.assertIn("mutation-stale-build", mutation_script)
+        self.assertIn("exec 9>\"$MUTATION_LOCK_DIR\"", mutation_script)
+        self.assertNotIn("rm -rf \"$MUTATION_LOCK_DIR\"\n            if mkdir", mutation_script)
+
+        stress_script = (ROOT / "tests/stress/stress-large-loadfile.sh").read_text(encoding="utf-8")
+        self.assertIn("run_scenario_2_embedded_utf8 || return $?", stress_script)
 
     def test_mutation_smoke_restores_source_if_touch_fails_during_apply(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1034,6 +1047,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
 
             # Active lockfile must reject a second concurrent run in the same worktree.
             lock_dir = work / ".git/zipper-hooks/mutation-smoke.lock"
+            lock_dir.unlink(missing_ok=True)
             lock_dir.mkdir(parents=True, exist_ok=True)
             (lock_dir / "pid").write_text(f"{os.getpid()}\n", encoding="utf-8")
             locked_run = subprocess.run(
@@ -1047,6 +1061,44 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             shutil.rmtree(lock_dir)
             self.assertNotEqual(locked_run.returncode, 0)
             self.assertIn("another mutation smoke run is active", locked_run.stderr)
+
+            # A dead PID must not authorize deleting a possible replacement lock.
+            lock_dir.mkdir(parents=True, exist_ok=True)
+            (lock_dir / "pid").write_text("999999\n", encoding="utf-8")
+            stale_run = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(stale_run.returncode, 0)
+            self.assertIn("another mutation smoke run is active", stale_run.stderr)
+            self.assertTrue(lock_dir.exists())
+            shutil.rmtree(lock_dir)
+
+            # The OS-held lock path must also reject a concurrent run.
+            if shutil.which("flock"):
+                import fcntl
+
+                lock_file = lock_dir
+                handle = lock_file.open("w", encoding="utf-8")
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    flock_run = subprocess.run(
+                        ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                        cwd=work,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                finally:
+                    handle.close()
+                    lock_file.unlink(missing_ok=True)
+                self.assertNotEqual(flock_run.returncode, 0)
+                self.assertIn("another mutation smoke run is active", flock_run.stderr)
 
             # Missing source alongside backup + hash must stop without deleting sidecar.
             prog.unlink()

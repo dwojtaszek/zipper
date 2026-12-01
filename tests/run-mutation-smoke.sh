@@ -96,7 +96,9 @@ BUILD_OUTPUTS_CLEANED=0
 RESTORE_TOUCH_FAILED=0
 STALE_RECOVERY_INVALIDATE=0
 MUTATION_LOCK_DIR=""
+LOCK_MODE=""
 LOCK_ACQUIRED=0
+STALE_BUILD_MARKER=""
 
 restore() {
     local rc=0
@@ -105,6 +107,16 @@ restore() {
     fi
     TMP_FILE=""
     if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
+        # Do not overwrite an editor save that landed after the mutant was applied.
+        if [[ -n "$MUTANT_HASH_FILE" && -s "$MUTANT_HASH_FILE" && -f "$CURRENT_FILE" ]]; then
+            local recorded_hash actual_hash
+            recorded_hash=$(cat "$MUTANT_HASH_FILE" 2>/dev/null || echo "")
+            actual_hash=$(compute_sha256 "$CURRENT_FILE" || echo "")
+            if [[ -n "$recorded_hash" && -n "$actual_hash" && "$actual_hash" != "$recorded_hash" ]]; then
+                echo "Warning: $CURRENT_FILE changed during mutation; leaving $CURRENT_FILE and $BACKUP_FILE intact" >&2
+                return 1
+            fi
+        fi
         if mv -f "$BACKUP_FILE" "$CURRENT_FILE"; then
             if ! touch "$CURRENT_FILE" >/dev/null 2>&1; then
                 RESTORE_TOUCH_FAILED=1
@@ -129,6 +141,7 @@ restore() {
 invalidate_mutant_build_outputs() {
     dotnet clean "${TEST_PROJ:-src/Zipper.Tests/Zipper.Tests.csproj}" --nologo -v quiet >/dev/null 2>&1 || true
     rm -rf src/bin src/Zipper.Tests/bin 2>/dev/null || true
+    [[ ! -e src/bin && ! -e src/Zipper.Tests/bin ]]
 }
 
 finalize_build_outputs() {
@@ -137,15 +150,21 @@ finalize_build_outputs() {
     fi
     if [[ -z "$BACKUP_FILE" && "${RESTORE_TOUCH_FAILED:-0}" -eq 0 ]]; then
         dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
-    else
-        invalidate_mutant_build_outputs
+    elif ! invalidate_mutant_build_outputs; then
+        # Leave a durable marker so the next run retries before compiling anything.
+        [[ -n "$STALE_BUILD_MARKER" ]] && : > "$STALE_BUILD_MARKER" 2>/dev/null || true
     fi
     BUILD_OUTPUTS_CLEANED=1
 }
 
 release_mutation_lock() {
-    if [[ "${LOCK_ACQUIRED:-0}" -eq 1 && -n "${MUTATION_LOCK_DIR:-}" ]]; then
-        rm -rf "$MUTATION_LOCK_DIR" 2>/dev/null || true
+    if [[ "${LOCK_ACQUIRED:-0}" -eq 1 ]]; then
+        if [[ "${LOCK_MODE:-}" == "flock" ]]; then
+            flock -u 9 2>/dev/null || true
+            exec 9>&-
+        elif [[ -n "${MUTATION_LOCK_DIR:-}" ]]; then
+            rm -rf "$MUTATION_LOCK_DIR" 2>/dev/null || true
+        fi
         LOCK_ACQUIRED=0
     fi
 }
@@ -162,26 +181,39 @@ cleanup_and_finalize() {
 trap cleanup_and_finalize EXIT
 trap 'exit 1' INT TERM HUP QUIT
 
-# Acquire worktree-wide lock before scanning/modifying backups or source files
+# Acquire worktree-wide lock before scanning/modifying backups or source files.
+# Prefer an OS-held flock (released on process death); fall back to a directory
+# lock with no automatic stale reclamation so one run cannot delete a
+# replacement lock based on an earlier dead-PID observation.
 MUTATION_LOCK_DIR="$(git rev-parse --git-path zipper-hooks/mutation-smoke.lock 2>/dev/null || echo "")"
 if [[ -n "$MUTATION_LOCK_DIR" ]]; then
     mkdir -p "$(dirname "$MUTATION_LOCK_DIR")" 2>/dev/null || true
-    if mkdir "$MUTATION_LOCK_DIR" 2>/dev/null; then
-        printf '%s\n' "$$" > "$MUTATION_LOCK_DIR/pid"
-        LOCK_ACQUIRED=1
-    else
-        lock_pid=$(cat "$MUTATION_LOCK_DIR/pid" 2>/dev/null || echo "")
-        if [[ -n "$lock_pid" && "$lock_pid" =~ ^[0-9]+$ ]] && ! kill -0 "$lock_pid" 2>/dev/null; then
-            rm -rf "$MUTATION_LOCK_DIR"
-            if mkdir "$MUTATION_LOCK_DIR" 2>/dev/null; then
-                printf '%s\n' "$$" > "$MUTATION_LOCK_DIR/pid"
-                LOCK_ACQUIRED=1
-            fi
-        fi
-        if [[ "$LOCK_ACQUIRED" -ne 1 ]]; then
+    STALE_BUILD_MARKER="$(dirname "$MUTATION_LOCK_DIR")/mutation-stale-build"
+    if [[ -d "$MUTATION_LOCK_DIR" ]]; then
+        echo "Error: another mutation smoke run is active in this worktree ($MUTATION_LOCK_DIR)" >&2
+        echo "If no run is active, remove that stale directory and retry." >&2
+        exit 1
+    fi
+    if command -v flock >/dev/null 2>&1; then
+        exec 9>"$MUTATION_LOCK_DIR"
+        if flock -n 9; then
+            LOCK_ACQUIRED=1
+            LOCK_MODE=flock
+        else
             echo "Error: another mutation smoke run is active in this worktree ($MUTATION_LOCK_DIR)" >&2
             exit 1
         fi
+    elif mkdir "$MUTATION_LOCK_DIR" 2>/dev/null; then
+        printf '%s\n' "$$" > "$MUTATION_LOCK_DIR/pid"
+        LOCK_ACQUIRED=1
+        LOCK_MODE=dir
+    elif [[ -d "$MUTATION_LOCK_DIR" ]]; then
+        echo "Error: another mutation smoke run is active in this worktree ($MUTATION_LOCK_DIR)" >&2
+        echo "If no run is active, remove that stale directory and retry." >&2
+        exit 1
+    else
+        echo "Error: cannot acquire mutation lock $MUTATION_LOCK_DIR" >&2
+        exit 1
     fi
 fi
 
@@ -258,6 +290,22 @@ if [[ -d src ]]; then
         echo "Error: startup temp-file scan failed (find exited $find_tmp_status)" >&2
         exit 1
     fi
+fi
+
+# A previous run may have left mutant build outputs behind. Invalidate them
+# before any candidate/cache path can exit, and keep a durable marker if the
+# cleanup cannot be completed.
+if [[ -n "$STALE_BUILD_MARKER" && -f "$STALE_BUILD_MARKER" ]]; then
+    STALE_RECOVERY_INVALIDATE=1
+fi
+if [[ "${STALE_RECOVERY_INVALIDATE:-0}" -eq 1 ]]; then
+    if ! invalidate_mutant_build_outputs; then
+        [[ -n "$STALE_BUILD_MARKER" ]] && : > "$STALE_BUILD_MARKER" 2>/dev/null || true
+        echo "Error: failed to invalidate mutant build outputs; remove src/bin and src/Zipper.Tests/bin before retrying" >&2
+        exit 1
+    fi
+    [[ -n "$STALE_BUILD_MARKER" ]] && rm -f "$STALE_BUILD_MARKER"
+    STALE_RECOVERY_INVALIDATE=0
 fi
 
 # ── Guards ────────────────────────────────────────────────────
@@ -529,11 +577,6 @@ BASELINE_VERIFIED=0
 ensure_baseline_verified() {
     if [[ "$BASELINE_VERIFIED" -eq 1 ]]; then
         return 0
-    fi
-
-    if [[ "${STALE_RECOVERY_INVALIDATE:-0}" -eq 1 ]]; then
-        invalidate_mutant_build_outputs
-        STALE_RECOVERY_INVALIDATE=0
     fi
 
     # Verify baseline build before mutating (enforce baseline timeout)

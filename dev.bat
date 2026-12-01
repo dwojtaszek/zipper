@@ -329,6 +329,10 @@ set "_REM=%_NEXT_REM%"
 goto :split_files_next
 
 :finish_classify_loop
+REM Escape `!` before returning to the delayed-expansion scope, otherwise the
+REM transfer below consumes it and paths like `src/Cash!Flow.cs` are corrupted.
+set "_NORMALIZED_FILES_ESC=%_NORMALIZED_FILES%"
+set "_NORMALIZED_FILES_ESC=%_NORMALIZED_FILES_ESC:!=^^!%"
 endlocal & (
     set "NEED_BUILD=%NEED_BUILD%"
     set "NEED_FORMAT=%NEED_FORMAT%"
@@ -344,7 +348,7 @@ endlocal & (
     set "_HAS_RUNNER_FILE=%_HAS_RUNNER_FILE%"
     set "_HAS_NON_RUNNER_OR_DOC=%_HAS_NON_RUNNER_OR_DOC%"
     set "_FILE_COUNT=%_FILE_COUNT%"
-    set "_NORMALIZED_FILES=%_NORMALIZED_FILES%"
+    set "_NORMALIZED_FILES=%_NORMALIZED_FILES_ESC%"
 )
 
 :execute_check_native
@@ -386,7 +390,7 @@ if "!NEED_COMPLEXITY!"=="1" (
         if exist "%REPO_ROOT%.github\scripts\check-complexity.py" (
             if defined FILES_OVERRIDE (
                 set "_STEP_LABEL=Check diff complexity"
-                call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!BASE_REF!" --files "!_NORMALIZED_FILES!"
+                call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --files "!_NORMALIZED_FILES!"
             ) else (
                 set "_STEP_LABEL=Check diff complexity"
                 call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!_BASE_COMMIT!"
@@ -808,13 +812,26 @@ exit /b 0
 
 :run_step_execute
 echo ==^> [dev] %_STEP_LABEL%
-if defined _STEP_EXTRA goto :run_step_execute_with_extra
-%*
+set "_STEP_INVOKE_EXTRA="
+if defined _STEP_EXTRA set "_STEP_INVOKE_EXTRA=%_STEP_EXTRA%"
+REM Bare `%*` transfers control permanently to .cmd/.bat shims. Resolve the
+REM command and use `call` for those so the dispatcher resumes afterward.
+set "_STEP_TARGET=%~1"
+if /i "%_STEP_TARGET%"=="call" goto :run_step_exec_direct
+if /i "%~x1"==".cmd" goto :run_step_exec_call
+if /i "%~x1"==".bat" goto :run_step_exec_call
+set "_STEP_RESOLVED=%_STEP_TARGET%"
+for %%X in ("%_STEP_TARGET%") do set "_STEP_RESOLVED=%%~$PATH:X"
+if /i "%_STEP_RESOLVED:~-4%"==".cmd" goto :run_step_exec_call
+if /i "%_STEP_RESOLVED:~-4%"==".bat" goto :run_step_exec_call
+
+:run_step_exec_direct
+%* %_STEP_INVOKE_EXTRA%
 set "_STEP_EXIT=%ERRORLEVEL%"
 endlocal & exit /b %_STEP_EXIT%
 
-:run_step_execute_with_extra
-%* %_STEP_EXTRA%
+:run_step_exec_call
+call %* %_STEP_INVOKE_EXTRA%
 set "_STEP_EXIT=%ERRORLEVEL%"
 endlocal & exit /b %_STEP_EXIT%
 

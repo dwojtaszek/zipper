@@ -539,10 +539,10 @@ main() {
     show_test_details
 
     # Execute all scenarios
-    run_scenario_1_external_utf8
-    run_scenario_2_embedded_utf8
-    run_scenario_3_external_utf16
-    run_scenario_4_external_ansi
+    run_scenario_1_external_utf8 || return $?
+    run_scenario_2_embedded_utf8 || return $?
+    run_scenario_3_external_utf16 || return $?
+    run_scenario_4_external_ansi || return $?
 
     # Analyze performance
     analyze_performance || exit $?
