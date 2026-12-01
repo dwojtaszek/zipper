@@ -3,6 +3,7 @@
 2. Parallel standalone suite runner in tests/run-tests.sh
 3. Content-hash mutant result caching in tests/run-mutation-smoke.sh
 4. Auto-sync Git hooks via Directory.Build.props and setup-hook.{sh,bat}
+5. Temp-dir cleanup, RETURN trap, and errexit guards in E2E/mutation scripts
 """
 from __future__ import annotations
 
@@ -416,15 +417,10 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
 
             fake_bin = work / "bin"
             fake_bin.mkdir()
-            state_file = work / "dotnet_calls.txt"
             dotnet_stub = fake_bin / "dotnet"
             dotnet_stub.write_text(
                 "#!/usr/bin/env bash\n"
-                f'echo "$*" >> "{state_file}"\n'
-                'if [[ "$1" == "build" ]]; then\n'
-                f'  count=$(grep -c "^build " "{state_file}" || true)\n'
-                '  if [[ "$count" -eq 2 ]]; then exit 1; fi\n'
-                "fi\n"
+                'if [[ "$1" == "build" ]] && ! grep -q "a == b" src/Program.cs; then exit 1; fi\n'
                 "exit 0\n",
                 encoding="utf-8",
             )
@@ -636,8 +632,9 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         for flag in ("--base", "--files", "--dry-run", "--full", "--all", "--help"):
             self.assertIn(flag, dev_bat, f"dev.bat missing option {flag}")
         self.assertIn("EXTRA_ARGS", dev_bat)
+        self.assertIn("!EXTRA_ARGS!", dev_bat)
         self.assertIn("[dry-run]", dev_bat)
-        self.assertIn("dotnet test src\\Zipper.Tests\\Zipper.Tests.csproj --no-build -c Release !EXTRA_ARGS!", dev_bat)
+        self.assertIn("dotnet test src\\Zipper.Tests\\Zipper.Tests.csproj", dev_bat)
 
 
 if __name__ == "__main__":

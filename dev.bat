@@ -198,11 +198,6 @@ if "%COMMAND%"=="lint" (
     exit /b !EXIT_CODE!
 )
 
-echo Error: Unknown command '%COMMAND%'. 1>&2
-call :print_usage 1>&2
-popd
-exit /b 1
-
 :run_check_native
 set "NEED_BUILD=0"
 set "NEED_FORMAT=0"
@@ -211,6 +206,8 @@ set "NEED_DOCS_DRIFT=0"
 set "NEED_ANALYZER_TESTS=0"
 set "NEED_E2E_SMOKE=0"
 set "NEED_CI_TESTS=0"
+set "NEED_PYTHON_LINT=0"
+set "NEED_COMPLEXITY=0"
 set "_FILE_COUNT=0"
 
 if defined FILES_OVERRIDE (
@@ -270,7 +267,9 @@ goto :execute_check_native
 if not defined _REM goto :execute_check_native
 set "_NEXT_REM="
 for /f "tokens=1* delims=," %%A in ("!_REM!") do (
-    call :classify_file "%%~A"
+    set "_ENTRY="
+    for /f "tokens=* delims= " %%S in ("%%~A") do set "_ENTRY=%%S"
+    if defined _ENTRY call :classify_file "!_ENTRY!"
     set "_NEXT_REM=%%B"
 )
 set "_REM=!_NEXT_REM!"
@@ -290,6 +289,30 @@ if "!NEED_CI_TESTS!"=="1" (
     if !ERRORLEVEL! equ 0 (
         set "_STEP_LABEL=Run CI workflow contract tests"
         call :run_step python -m unittest discover -s tests\ci -p "test_*.py"
+        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    )
+)
+
+if "!NEED_PYTHON_LINT!"=="1" (
+    where ruff >nul 2>&1
+    if !ERRORLEVEL! equ 0 (
+        set "_STEP_LABEL=Run Python lint (ruff)"
+        call :run_step ruff check
+        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    ) else (
+        echo Warning: ruff not found on PATH; skipping local Python lint. 1>&2
+    )
+)
+
+if "!NEED_COMPLEXITY!"=="1" (
+    if exist "%REPO_ROOT%.github\scripts\check-complexity.py" (
+        if defined FILES_OVERRIDE (
+            set "_STEP_LABEL=Check diff complexity"
+            call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --files "!FILES_OVERRIDE!"
+        ) else (
+            set "_STEP_LABEL=Check diff complexity"
+            call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!BASE_REF!"
+        )
         if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
     )
 )
@@ -370,10 +393,17 @@ popd
 exit /b !EXIT_CODE!
 
 :classify_file
+REM Path-to-gate map; keep in sync with the dev.sh routing table (dev.sh:240-360).
 set "_F=%~1"
 if not defined _F exit /b 0
 set "_F=!_F:\=/!"
 set /a "_FILE_COUNT+=1"
+
+if not "!_F:..=!"=="!_F!" (
+    set "NEED_BUILD=1"
+    set "NEED_UNIT_TESTS=1"
+    exit /b 0
+)
 
 set "_IS_DOC=0"
 if /i "!_F:~0,5!"=="docs/" set "_IS_DOC=1"
@@ -391,6 +421,7 @@ if /i "!_F:~0,21!"=="src/Zipper.Analyzers/" (
     set "NEED_BUILD=1"
     set "NEED_FORMAT=1"
     set "NEED_ANALYZER_TESTS=1"
+    if /i "!_F:~-3!"==".cs" set "NEED_COMPLEXITY=1"
     exit /b 0
 )
 if /i "!_F:~0,27!"=="src/Zipper.Analyzers.Tests/" (
@@ -409,7 +440,10 @@ if /i "!_F:~0,4!"=="src/" (
     set "NEED_BUILD=1"
     set "NEED_FORMAT=1"
     set "NEED_UNIT_TESTS=1"
-    if /i "!_F:~-3!"==".cs" set "NEED_E2E_SMOKE=1"
+    if /i "!_F:~-3!"==".cs" (
+        set "NEED_E2E_SMOKE=1"
+        set "NEED_COMPLEXITY=1"
+    )
     exit /b 0
 )
 
@@ -426,16 +460,28 @@ for %%P in (Directory.Build.props .editorconfig zipper.sln BannedSymbols.txt Ban
 if /i "!_F:~0,9!"=="tests/ci/" (
     set "NEED_CI_TESTS=1"
     set "NEED_DOCS_DRIFT=1"
+    if /i "!_F:~-3!"==".py" (
+        set "NEED_PYTHON_LINT=1"
+        set "NEED_COMPLEXITY=1"
+    )
     exit /b 0
 )
 if /i "!_F:~0,6!"=="tools/" (
     set "NEED_CI_TESTS=1"
     set "NEED_DOCS_DRIFT=1"
+    if /i "!_F:~-3!"==".py" (
+        set "NEED_PYTHON_LINT=1"
+        set "NEED_COMPLEXITY=1"
+    )
     exit /b 0
 )
 if /i "!_F:~0,8!"==".github/" (
     set "NEED_CI_TESTS=1"
     set "NEED_DOCS_DRIFT=1"
+    if /i "!_F:~-3!"==".py" (
+        set "NEED_PYTHON_LINT=1"
+        set "NEED_COMPLEXITY=1"
+    )
     exit /b 0
 )
 for %%P in (dev.sh dev.bat setup-hook.sh setup-hook.bat) do (
@@ -447,10 +493,17 @@ for %%P in (dev.sh dev.bat setup-hook.sh setup-hook.bat) do (
 )
 if /i "!_F:~0,6!"=="tests/" (
     set "NEED_DOCS_DRIFT=1"
+    if /i "!_F:~-3!"==".py" set "NEED_PYTHON_LINT=1"
     exit /b 0
 )
 if /i "!_F:~0,15!"==".zipper-runner/" (
     set "NEED_DOCS_DRIFT=1"
+    if /i "!_F:~-3!"==".py" set "NEED_PYTHON_LINT=1"
+    exit /b 0
+)
+if /i "!_F!"==".pi-lens.json" exit /b 0
+if /i "!_F!"=="ruff.toml" (
+    set "NEED_PYTHON_LINT=1"
     exit /b 0
 )
 

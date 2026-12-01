@@ -494,9 +494,10 @@ for candidate in "${CANDIDATES[@]}"; do
     # Backup and apply mutation (touch ensures mtime is newer than baseline build outputs)
     CURRENT_FILE="$file"
     BACKUP_FILE="${file}.mutation-bak"
-    cp "$file" "$BACKUP_FILE"
-    mv "$TMP_FILE" "$file"
-    touch "$file"
+    if ! cp "$file" "$BACKUP_FILE" || ! mv "$TMP_FILE" "$file" || ! touch "$file"; then
+        echo "mutation apply failed for $file:$ln" >&2
+        exit 1
+    fi
     TMP_FILE=""
 
     # Phase 1: build — compile error = invalid mutant, skip
