@@ -534,14 +534,9 @@ public sealed class StreamingAndCliRulesPropertyTests
 
         var (built, stderr, config) = BuildDelimiter(flag, value, loadfileOnly: true, productionSet: false);
 
-        // Independent pins: strict-prefix acceptance and rejection do not come from the value under test.
-        Assert.False(DelimiterModule.IsValidStrictDelimiter("20"));
-        Assert.True(DelimiterModule.IsValidStrictDelimiter("char:;"));
-
-        // The production predicate is the single source of truth for strict-prefix acceptance.
-        bool accepted = string.IsNullOrEmpty(value)
-            || (flag == "--quote-delim" && value.Equals("none", StringComparison.OrdinalIgnoreCase))
-            || DelimiterModule.IsValidStrictDelimiter(value);
+        // Independent expectations supplied by the generated test case rather than calling
+        // DelimiterModule predicates/parsers under test.
+        bool accepted = input.IsValidStrict || (flag == "--quote-delim" && input.IsQuoteOnlyNone);
         Assert.Equal(accepted, built);
 
         if (accepted)
@@ -552,9 +547,6 @@ public sealed class StreamingAndCliRulesPropertyTests
                 return;
             }
 
-            string expected = flag == "--quote-delim" && value.Equals("none", StringComparison.OrdinalIgnoreCase)
-                ? string.Empty
-                : DelimiterModule.ParseStrictDelimiter(value);
             string actual = flag switch
             {
                 "--col-delim" => config.ColumnDelimiter,
@@ -563,7 +555,7 @@ public sealed class StreamingAndCliRulesPropertyTests
                 "--multi-delim" => config.MultiValueDelimiter,
                 _ => config.NestedValueDelimiter,
             };
-            Assert.Equal(expected, actual);
+            Assert.Equal(input.ExpectedParsed, actual);
             return;
         }
 

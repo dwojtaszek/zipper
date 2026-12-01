@@ -393,7 +393,10 @@ public readonly record struct TiffChaosPropertyInput(
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct StrictDelimiterPropertyInput(
     int RoleIndex,
-    string Value);
+    string Value,
+    bool IsValidStrict,
+    bool IsQuoteOnlyNone,
+    string ExpectedParsed);
 
 /// <summary>
 /// Bounded legacy (non-prefixed) delimiter flag and value for the DelimiterModule build
@@ -838,13 +841,28 @@ public static class ZipperArbitraries
     /// valid <c>ascii:</c>/<c>char:</c> prefixes, out-of-range and malformed prefixes, the
     /// quote-only <c>none</c> keyword, and the empty value that means "flag not supplied".
     /// </summary>
-    private static readonly string[] StrictDelimiterValues =
+    private static readonly (string Value, bool IsValidStrict, bool IsQuoteOnlyNone, string ExpectedParsed)[] StrictDelimiterValues =
     [
-        "ascii:0", "ascii:20", "ascii:65", "ascii:254", "ascii:255",
-        "ascii:256", "ascii:-1", "ascii:abc", "ascii:",
-        "char:;", "char:z", "char:1", "char:", "char",
-        "none", "NONE", "None",
-        "20", ";", string.Empty,
+        ("ascii:0", true, false, "\0"),
+        ("ascii:20", true, false, "\u0014"),
+        ("ascii:65", true, false, "A"),
+        ("ascii:254", true, false, "\u00fe"),
+        ("ascii:255", true, false, "\u00ff"),
+        ("ascii:256", false, false, string.Empty),
+        ("ascii:-1", false, false, string.Empty),
+        ("ascii:abc", false, false, string.Empty),
+        ("ascii:", false, false, string.Empty),
+        ("char:;", true, false, ";"),
+        ("char:z", true, false, "z"),
+        ("char:1", true, false, "1"),
+        ("char:", false, false, string.Empty),
+        ("char", false, false, string.Empty),
+        ("none", false, true, string.Empty),
+        ("NONE", false, true, string.Empty),
+        ("None", false, true, string.Empty),
+        ("20", false, false, string.Empty),
+        (";", false, false, string.Empty),
+        (string.Empty, true, false, string.Empty),
     ];
 
     /// <summary>
@@ -1191,8 +1209,13 @@ public static class ZipperArbitraries
     {
         var gen =
             from roleIndex in Gen.Choose(0, StrictDelimiterFlags.Count - 1)
-            from value in Gen.Elements(StrictDelimiterValues)
-            select new StrictDelimiterPropertyInput(roleIndex, value);
+            from spec in Gen.Elements(StrictDelimiterValues)
+            select new StrictDelimiterPropertyInput(
+                roleIndex,
+                spec.Value,
+                spec.IsValidStrict,
+                spec.IsQuoteOnlyNone,
+                spec.ExpectedParsed);
 
         return Arb.From(gen, ShrinkStrictDelimiterInput);
     }
@@ -1900,8 +1923,13 @@ public static class ZipperArbitraries
 
         if (input.Value.Length > 0)
         {
-            yield return input with { Value = input.Value[..(input.Value.Length / 2)] };
-            yield return input with { Value = string.Empty };
+            yield return input with
+            {
+                Value = string.Empty,
+                IsValidStrict = true,
+                IsQuoteOnlyNone = false,
+                ExpectedParsed = string.Empty,
+            };
         }
     }
 

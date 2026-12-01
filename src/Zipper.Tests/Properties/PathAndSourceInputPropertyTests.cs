@@ -87,12 +87,21 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
 
         // 1. ProductionModule either accepts the segment as a safe relative path component or
         // reports why it rejected it (REQ-170). An accepted value must be a single path
-        // component (no '/' or '\') and resolve inside the base directory through PathValidator.
+        // component (no '/' or '\', forbidden chars, control chars, or trailing dot/space)
+        // and resolve inside the base directory through PathValidator.
         var (accepted, stderr) = ValidateProductionIdSegment(raw);
         if (accepted)
         {
             Assert.False(raw.Contains('/', StringComparison.Ordinal));
             Assert.False(raw.Contains('\\', StringComparison.Ordinal));
+            Assert.Equal(-1, raw.IndexOfAny(SourcePathSanitizer.InvalidChars));
+            Assert.All(raw, c => Assert.False(char.IsControl(c)));
+            if (!raw.Contains(',', StringComparison.Ordinal))
+            {
+                Assert.False(raw.EndsWith('.'));
+                Assert.False(raw.EndsWith(' '));
+            }
+
             Assert.True(PathValidator.IsPathSafe(Path.Combine(this.sharedBaseDir, raw), this.sharedBaseDir));
         }
         else
@@ -114,11 +123,15 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
         Assert.False(string.IsNullOrEmpty(deviceError));
 
         // 3. Verify sanitized alphanumeric/underscore/hyphen segment is always accepted by both validators,
-        // while adding '/' or '\' makes it a multi-segment path that Production ID validation rejects.
+        // while path separators, trailing dots/spaces, forbidden chars, or control chars are rejected.
         var safeSegment = BuildSafeSegment(raw, input.ReplacementChar, 3);
         Assert.True(ValidateProductionIdSegment(safeSegment).Accepted);
         Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "/child")).Accepted);
         Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "\\child")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, ".")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, " ")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "*bad")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "\tbad")).Accepted);
         Assert.True(SourcePathSanitizer.TryNormalize(safeSegment, out var normalizedSafe, out var safeError));
         Assert.Equal(safeSegment, normalizedSafe);
         Assert.Null(safeError);
@@ -322,6 +335,8 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
             Assert.NotEqual("..", segment);
             Assert.False(segment.EndsWith('.'));
             Assert.False(segment.EndsWith(' '));
+            Assert.Equal(-1, segment.IndexOfAny(SourcePathSanitizer.InvalidChars));
+            Assert.All(segment, c => Assert.False(char.IsControl(c)));
         }
 
         // An accepted relative path still resolves inside the base through the real PathValidator seam.
