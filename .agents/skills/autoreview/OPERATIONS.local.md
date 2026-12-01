@@ -776,3 +776,11 @@
 - **telemetry**: host=factory mode=branch specialists=1 bundle=~16.2K
 - **lessons**: an unreadable parent enumerates as empty because `IgnoreInaccessible` defaults to true, so a capability comment must name that option; a skip guarding a load-bearing cache precondition hides a regression the test exists to catch.
 - **suppressions**: none
+
+### 2026-12-01 droid:branch:issue-1520
+
+- **findings**: 0 (nori subagent provider unreachable; correctness specialist run inline per SKILL fallback)
+- **outcome**: accepted none; CodeRabbit --committed returned 0 findings; PR #1536 opened
+- **telemetry**: host=droid mode=branch specialists=1(inline) bundle=9428c
+- **lessons**: Task worker failed with model_provider_unreachable; inline nori fallback worked.
+- **suppressions**: none
