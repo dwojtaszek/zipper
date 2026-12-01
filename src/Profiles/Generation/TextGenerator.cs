@@ -4,8 +4,20 @@ using Zipper.Profiles.Data;
 
 internal sealed class TextGenerator : IColumnValueGenerator
 {
+    private enum TextMode
+    {
+        Default,
+        FilePath,
+        FileName,
+        FileExt,
+        DataSource,
+        Named,
+    }
+
+    private readonly TextMode mode;
     private readonly string colName;
     private readonly string? generatorName;
+    private readonly string? generatorNameLower;
     private readonly string[]? dataSourceValues;
     private readonly int[]? distributionIndices;
 
@@ -13,53 +25,73 @@ internal sealed class TextGenerator : IColumnValueGenerator
     {
         this.colName = col.Name;
         this.generatorName = col.Generator;
+        this.generatorNameLower = col.Generator?.ToLowerInvariant();
         this.dataSourceValues = dataSourceValues;
         this.distributionIndices = distributionIndices;
+
+        if (this.colName.Equals("FILEPATH", StringComparison.OrdinalIgnoreCase))
+        {
+            this.mode = TextMode.FilePath;
+        }
+        else if (this.colName.Equals("FILENAME", StringComparison.OrdinalIgnoreCase))
+        {
+            this.mode = TextMode.FileName;
+        }
+        else if (this.colName.Equals("FILEEXT", StringComparison.OrdinalIgnoreCase))
+        {
+            this.mode = TextMode.FileExt;
+        }
+        else if (this.dataSourceValues is not null)
+        {
+            this.mode = TextMode.DataSource;
+        }
+        else if (!string.IsNullOrEmpty(this.generatorName))
+        {
+            this.mode = TextMode.Named;
+        }
+        else
+        {
+            this.mode = TextMode.Default;
+        }
     }
 
     public string Generate(ColumnGenerationContext context)
     {
-        if (this.colName.Equals("FILEPATH", StringComparison.OrdinalIgnoreCase))
+        switch (this.mode)
         {
-            return context.FileData?.WorkItem.FilePathInZip ?? string.Empty;
+            case TextMode.FilePath:
+                return context.FileData?.WorkItem.FilePathInZip ?? string.Empty;
+
+            case TextMode.FileName:
+                return Path.GetFileName(context.FileData?.WorkItem.FilePathInZip ?? string.Empty);
+
+            case TextMode.FileExt:
+                return Path.GetExtension(context.FileData?.WorkItem.FilePathInZip ?? string.Empty).TrimStart('.');
+
+            case TextMode.DataSource:
+                if (this.dataSourceValues!.Length == 0)
+                {
+                    return string.Empty;
+                }
+
+                if (this.distributionIndices is not null)
+                {
+                    var idx = this.distributionIndices[context.DocumentIndex % this.distributionIndices.Length];
+                    return this.dataSourceValues[idx % this.dataSourceValues.Length];
+                }
+
+                return this.dataSourceValues[context.Seeded.Next(this.dataSourceValues.Length)];
+
+            case TextMode.Named:
+                return this.GenerateFromNamed(context);
+
+            default:
+                return $"Value_{context.DocumentIndex}_{this.colName}";
         }
-
-        if (this.colName.Equals("FILENAME", StringComparison.OrdinalIgnoreCase))
-        {
-            return Path.GetFileName(context.FileData?.WorkItem.FilePathInZip ?? string.Empty);
-        }
-
-        if (this.colName.Equals("FILEEXT", StringComparison.OrdinalIgnoreCase))
-        {
-            return Path.GetExtension(context.FileData?.WorkItem.FilePathInZip ?? string.Empty).TrimStart('.');
-        }
-
-        if (this.dataSourceValues is not null)
-        {
-            if (this.dataSourceValues.Length == 0)
-            {
-                return string.Empty;
-            }
-
-            if (this.distributionIndices is not null)
-            {
-                var idx = this.distributionIndices[context.DocumentIndex % this.distributionIndices.Length];
-                return this.dataSourceValues[idx % this.dataSourceValues.Length];
-            }
-
-            return this.dataSourceValues[context.Seeded.Next(this.dataSourceValues.Length)];
-        }
-
-        if (!string.IsNullOrEmpty(this.generatorName))
-        {
-            return this.GenerateFromNamed(context);
-        }
-
-        return $"Value_{context.DocumentIndex}_{this.colName}";
     }
 
     private string GenerateFromNamed(ColumnGenerationContext context) =>
-        this.generatorName!.ToLowerInvariant() switch
+        this.generatorNameLower switch
         {
             "emailsubject" => EmailSubjects.GetRandom(context.Seeded),
             "md5hash" => GenerateHash(32, context.Seeded),

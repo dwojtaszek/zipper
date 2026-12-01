@@ -149,6 +149,7 @@ public class ParallelFileGenerator
             var resultChannel = Channel.CreateBounded<FileData>(new BoundedChannelOptions(Math.Max(inFlightBound, request.Output.Concurrency * 2))
             {
                 FullMode = BoundedChannelFullMode.Wait,
+                SingleReader = true,
             });
 
             Action<FileData> onItemCommitted = fileData =>
@@ -275,6 +276,7 @@ public class ParallelFileGenerator
                 {
                     ZipFilePath = zipFilePath ?? string.Empty,
                     LoadFilePath = actualLoadFilePath ?? string.Empty,
+                    ArchiveEntryPaths = (this.archiveSink as ZipArchiveSink)?.LastArchiveEntryPaths,
                     FilesGenerated = request.Output.FileCount,
                     GenerationTime = TimeSpan.FromMilliseconds(performanceMetrics.ElapsedMilliseconds),
                     FilesPerSecond = performanceMetrics.FilesPerSecond,
@@ -343,7 +345,7 @@ public class ParallelFileGenerator
             var candidateZip = Path.Combine(outputPath, $"{baseFileName}.zip");
             try
             {
-                var stream = new FileStream(candidateZip, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
+                var stream = new FileStream(candidateZip, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: false);
                 return (stream, candidateZip, baseFileName);
             }
             catch (IOException ex) when (File.Exists(candidateZip) || Directory.Exists(candidateZip))
@@ -400,9 +402,10 @@ public class ParallelFileGenerator
         var folders = output.Folders;
         var distribution = request.LoadFile.Distribution;
         var sourceRecords = request.SourceRecords;
-        var channel = Channel.CreateBounded<FileWorkItem>(new BoundedChannelOptions(output.Concurrency * 2)
+        var channel = Channel.CreateBounded<FileWorkItem>(new BoundedChannelOptions(Math.Max(output.Concurrency * 32, 256))
         {
             FullMode = BoundedChannelFullMode.Wait,
+            SingleWriter = true,
         });
         var writer = channel.Writer;
 
@@ -423,15 +426,26 @@ public class ParallelFileGenerator
                 }
                 else
                 {
+                    string[]? folderCache = folders > 0 && folders <= 1024 ? new string[folders + 1] : null;
+                    if (folderCache is not null)
+                    {
+                        for (int f = 1; f <= folders; f++)
+                        {
+                            folderCache[f] = $"folder_{f:D3}";
+                        }
+                    }
+
                     for (long i = 1; i <= fileCount; i++)
                     {
                         var fileType = output.ResolveFileType(i);
                         var folderNumber = Distributions.GetFolderNumber(i, fileCount, folders, distribution);
-                        var folderName = $"folder_{folderNumber:D3}";
+                        var folderName = folderCache is not null && (uint)folderNumber < (uint)folderCache.Length
+                            ? folderCache[folderNumber]
+                            : $"folder_{folderNumber:D3}";
                         var fileName = $"{i:D8}.{fileType}";
                         var filePathInZip = $"{folderName}/{fileName}";
 
-                        await writer.WriteAsync(new FileWorkItem
+                        var item = new FileWorkItem
                         {
                             Index = i,
                             FolderNumber = folderNumber,
@@ -439,7 +453,11 @@ public class ParallelFileGenerator
                             FileName = fileName,
                             FilePathInZip = filePathInZip,
                             FileType = fileType,
-                        }, cancellationToken).ConfigureAwait(false);
+                        };
+                        if (!writer.TryWrite(item))
+                        {
+                            await writer.WriteAsync(item, cancellationToken).ConfigureAwait(false);
+                        }
                     }
                 }
 
@@ -564,7 +582,7 @@ public class ParallelFileGenerator
         var totalSize = fileContent.Length + effectivePadding;
 
         var rentSize = (int)Math.Min(totalSize, PerformanceConstants.MaxPoolSize);
-        var memoryOwner = totalSize > 0 && totalSize <= PerformanceConstants.MaxPoolSize
+        var memoryOwner = effectivePadding > 0 && totalSize > 0 && totalSize <= PerformanceConstants.MaxPoolSize
             ? MemoryPool<byte>.Shared.Rent(rentSize)
             : null;
 

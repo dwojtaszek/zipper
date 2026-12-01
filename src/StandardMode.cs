@@ -101,6 +101,7 @@ internal sealed class StandardMode : IGenerationMode
             var context = new ValidationContext
             {
                 ArchiveFilePath = result.ZipFilePath,
+                ArchiveEntryPaths = result.ArchiveEntryPaths,
                 LoadFiles = result.LoadFilePaths.Count > 0
                     ? result.LoadFilePaths
                     : BuildDefaultLoadFiles(result, request),

@@ -15,7 +15,7 @@ internal sealed class DiskBackedFileDataList : IReadOnlyList<FileData>, IDisposa
     public DiskBackedFileDataList()
     {
         this.tempFilePath = Path.Combine(Path.GetTempPath(), "zipper-" + Guid.NewGuid().ToString("N") + ".tmp");
-        this.writeStream = new FileStream(this.tempFilePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
+        this.writeStream = new FileStream(this.tempFilePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, PerformanceConstants.DefaultBufferSize, FileOptions.DeleteOnClose);
         this.writer = new BinaryWriter(this.writeStream, Encoding.UTF8, leaveOpen: true);
     }
 
@@ -43,7 +43,7 @@ internal sealed class DiskBackedFileDataList : IReadOnlyList<FileData>, IDisposa
             this.writer.Flush();
             this.writeStream?.Flush();
             snapshotCount = this.count;
-            readStream = new FileStream(this.tempFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
+            readStream = new FileStream(this.tempFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, PerformanceConstants.DefaultBufferSize);
         }
 
         return new SnapshotEnumerator(readStream, snapshotCount);

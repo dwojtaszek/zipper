@@ -101,29 +101,48 @@ internal static class LoadFileEmitter
         // A StreamWriter owns the encoding preamble (written once) and chunks output to the
         // underlying stream by its internal buffer, so records stream out without the whole
         // file ever being materialized in memory.
-        var writer = new StreamWriter(stream, encoding, leaveOpen: true);
+        const int flushThresholdChars = 4096;
+        var writer = new StreamWriter(stream, encoding, bufferSize: 8192, leaveOpen: true);
         await using (writer.ConfigureAwait(false))
         {
-            var eolMemory = eol.AsMemory();
+            var sb = new StringBuilder(flushThresholdChars + 1024);
 
             if (hasHeader)
             {
-                await writer.WriteAsync(serializer.RenderHeader(headerColumns).AsMemory(), cancellationToken).ConfigureAwait(false);
-                await writer.WriteAsync(eolMemory, cancellationToken).ConfigureAwait(false);
+                sb.Append(serializer.RenderHeader(headerColumns));
+                sb.Append(eol);
             }
 
             foreach (var record in records)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                await writer.WriteAsync(serializer.RenderRecord(record).AsMemory(), cancellationToken).ConfigureAwait(false);
-                await writer.WriteAsync(eolMemory, cancellationToken).ConfigureAwait(false);
+                serializer.RenderRecordTo(record, sb);
+                sb.Append(eol);
+
+                if (sb.Length >= flushThresholdChars)
+                {
+                    foreach (var chunk in sb.GetChunks())
+                    {
+                        await writer.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    sb.Clear();
+                }
             }
 
             for (int i = 0; i < trailingEmptyRows; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await writer.WriteAsync(eolMemory, cancellationToken).ConfigureAwait(false);
+                sb.Append(eol);
+            }
+
+            if (sb.Length > 0)
+            {
+                foreach (var chunk in sb.GetChunks())
+                {
+                    await writer.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             await writer.FlushAsync(cancellationToken).ConfigureAwait(false);

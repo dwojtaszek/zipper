@@ -17,34 +17,115 @@ public static class DatLineParser
     {
         ArgumentNullException.ThrowIfNull(line);
         var fields = new List<string>();
-        var currentField = new StringBuilder();
-        bool inQuotes = false;
-        for (int i = 0; i < line.Length; i++)
+        var span = line.AsSpan();
+        int len = span.Length;
+        int i = 0;
+        StringBuilder? sb = null;
+
+        while (true)
         {
-            char c = line[i];
-            if (quoteDelim != '\0' && c == quoteDelim)
+            if (quoteDelim != '\0' && i < len && span[i] == quoteDelim)
             {
-                if (inQuotes && i + 1 < line.Length && line[i + 1] == quoteDelim)
+                int start = i + 1;
+                int cur = start;
+                bool hasEscaped = false;
+                bool closed = false;
+
+                while (cur < len)
                 {
-                    currentField.Append(quoteDelim);
+                    if (span[cur] == quoteDelim)
+                    {
+                        if (cur + 1 < len && span[cur + 1] == quoteDelim)
+                        {
+                            hasEscaped = true;
+                            cur += 2;
+                            continue;
+                        }
+
+                        closed = true;
+                        break;
+                    }
+
+                    cur++;
+                }
+
+                if (closed && !hasEscaped && (cur + 1 == len || span[cur + 1] == colDelim))
+                {
+                    fields.Add(cur == start ? string.Empty : span.Slice(start, cur - start).ToString());
+                    if (cur + 1 == len)
+                    {
+                        break;
+                    }
+
+                    i = cur + 2;
+                    continue;
+                }
+            }
+
+            // General fallback for unquoted, partially quoted, or escaped-quote fields
+            sb ??= new StringBuilder();
+            sb.Clear();
+            bool inQuotes = false;
+            int fieldStart = i;
+            bool simpleUnquoted = true;
+
+            while (i < len)
+            {
+                char c = span[i];
+                if (quoteDelim != '\0' && c == quoteDelim)
+                {
+                    if (simpleUnquoted)
+                    {
+                        simpleUnquoted = false;
+                        if (i > fieldStart)
+                        {
+                            sb.Append(span.Slice(fieldStart, i - fieldStart));
+                        }
+                    }
+
+                    if (inQuotes && i + 1 < len && span[i + 1] == quoteDelim)
+                    {
+                        sb.Append(quoteDelim);
+                        i += 2;
+                        continue;
+                    }
+
+                    inQuotes = !inQuotes;
                     i++;
+                }
+                else if (c == colDelim && !inQuotes)
+                {
+                    break;
                 }
                 else
                 {
-                    inQuotes = !inQuotes;
+                    if (!simpleUnquoted)
+                    {
+                        sb.Append(c);
+                    }
+
+                    i++;
                 }
             }
-            else if (c == colDelim && !inQuotes)
+
+            if (simpleUnquoted)
             {
-                fields.Add(currentField.ToString());
-                currentField.Clear();
+                fields.Add(i == fieldStart ? string.Empty : span.Slice(fieldStart, i - fieldStart).ToString());
             }
             else
             {
-                currentField.Append(c);
+                fields.Add(sb.ToString());
             }
+
+            if (i >= len)
+            {
+                break;
+            }
+
+            // Skip delimiter
+            i++;
         }
-        fields.Add(currentField.ToString());
+
         return fields;
     }
 }
