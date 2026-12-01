@@ -140,8 +140,8 @@ public static class PathValidator
         internal Dictionary<string, (string Path, bool IsUsable)> StableParentDirectories { get; } = new(StringComparer.Ordinal);
         internal Queue<string> StableParentOrder { get; } = new();
 
-        // Parents too large to cache a full listing. Windows looks one name up by
-        // pattern instead, so a distinct lookup does not re-enumerate the parent.
+        // Parents too large to cache a full listing. A distinct lookup streams the
+        // parent for the requested name instead of indexing it.
         internal Dictionary<string, bool> OversizedParents { get; } = new(StringComparer.Ordinal);
     }
 
@@ -280,6 +280,9 @@ public static class PathValidator
             return relation;
         }
 
+        root = Path.GetFullPath(root);
+        candidate = Path.GetFullPath(candidate);
+
         // The alias lookup matches a stored component by ordinal-ignore-case
         // equality only, so canonicalization can rewrite casing but never move a
         // component across a separator. A path outside that shape cannot become
@@ -290,12 +293,55 @@ public static class PathValidator
             return DirectoryRelation.Outside;
         }
 
-        // Both walks share the root prefix, so one parent listing serves both.
+        // Only the candidate's root prefix decides containment; directories below
+        // the root never change it. Canonicalize that prefix alone so a wide
+        // Production Set does not pay one listing scan per child directory. Both
+        // walks share the prefix, so one parent listing serves both.
         var fallbackCache = casingCache ?? new PathCasingCache();
-        return ClassifyTrimmed(
-            CanonicalizeExistingCase(root, fallbackCache),
-            CanonicalizeExistingCase(candidate, fallbackCache),
-            StringComparison.Ordinal);
+        var canonicalRoot = CanonicalizeExistingCase(root, fallbackCache);
+        var rootComponentCount = ComponentCount(canonicalRoot);
+        var candidatePrefix = TruncateToComponentCount(candidate, rootComponentCount);
+        if (candidatePrefix is null)
+        {
+            return DirectoryRelation.Outside;
+        }
+
+        var canonicalPrefix = CanonicalizeExistingCase(candidatePrefix, fallbackCache);
+        if (ClassifyTrimmed(canonicalRoot, canonicalPrefix, StringComparison.Ordinal)
+            != DirectoryRelation.Same)
+        {
+            return DirectoryRelation.Outside;
+        }
+
+        return ComponentCount(candidate) == rootComponentCount
+            ? DirectoryRelation.Same
+            : DirectoryRelation.Descendant;
+    }
+
+    private static int ComponentCount(string path)
+    {
+        var root = Path.GetPathRoot(path) ?? string.Empty;
+        return path[root.Length..].Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
+    // Returns the path truncated to its first count components, or null when it
+    // has fewer.
+    private static string? TruncateToComponentCount(string path, int count)
+    {
+        var root = Path.GetPathRoot(path) ?? string.Empty;
+        var components = path[root.Length..].Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries);
+        if (components.Length < count)
+        {
+            return null;
+        }
+
+        return Path.Combine(
+            root,
+            string.Join(Path.DirectorySeparatorChar, components[..count]));
     }
 
     private static DirectoryRelation ClassifyTrimmed(
@@ -509,23 +555,19 @@ public static class PathValidator
         }
 
         string? found;
-        var oversized = casingCache is not null
-            && casingCache.OversizedParents.ContainsKey(parent);
         try
         {
-            if (oversized && OperatingSystem.IsLinux())
+            if (casingCache is not null && casingCache.OversizedParents.ContainsKey(parent))
             {
-                // A targeted pattern cannot be literal because Unix names may contain
-                // wildcard characters, so stream the parent instead of indexing it.
-                found = FindEntryByStreamingListing(parent, name);
+                found = FindEntryInUnindexedParent(parent, name);
             }
-            else if (oversized && OperatingSystem.IsWindows())
+            else if (TryGetParentIndex(parent, casingCache) is { } index)
             {
-                found = FindEntryByListing(parent, name);
+                found = index.Find(name);
             }
             else
             {
-                found = GetParentIndex(parent, casingCache).Find(name);
+                found = FindEntryInUnindexedParent(parent, name);
             }
         }
         catch (Exception ex) when (ex is IOException
@@ -555,7 +597,15 @@ public static class PathValidator
         return new ParentIndex(matches).Find(name);
     }
 
-    // The Linux lookup for parents too large to index. Streaming keeps memory
+    // A parent outside the shared entry budget uses a one-name lookup: Windows
+    // narrows enumeration with a literal pattern, while Unix names may contain
+    // wildcard characters and are matched while streaming.
+    private static string? FindEntryInUnindexedParent(string parent, string name) =>
+        OperatingSystem.IsWindows()
+            ? FindEntryByListing(parent, name)
+            : FindEntryByStreamingListing(parent, name);
+
+    // The Unix lookup for parents too large to index. Streaming keeps memory
     // bounded while preserving the index's rules: exact spelling wins, a unique
     // folded alias resolves, and two distinct folded candidates stay unmatched.
     internal static string? FindEntryByStreamingListing(string parent, string name)
@@ -579,7 +629,10 @@ public static class PathValidator
         return ambiguous ? null : folded;
     }
 
-    private static ParentIndex GetParentIndex(string parent, PathCasingCache? casingCache)
+    // Returns null when the parent exceeds the shared budget. The build stops at
+    // the first entry over budget, so an oversized parent never materializes its
+    // whole listing.
+    internal static ParentIndex? TryGetParentIndex(string parent, PathCasingCache? casingCache)
     {
         if (casingCache is not null
             && casingCache.ParentIndexes.TryGetValue(parent, out var cachedIndex))
@@ -589,8 +642,21 @@ public static class PathValidator
             return cachedIndex;
         }
 
-        var entries = Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup).ToArray();
-        var index = new ParentIndex(entries);
+        var entries = new List<string>();
+        foreach (var entry in Directory.EnumerateFileSystemEntries(parent, "*", AllEntriesLookup))
+        {
+            entries.Add(entry);
+            if (entries.Count > MaxCachedParentEntries)
+            {
+                if (casingCache is not null)
+                {
+                    CacheCasingEntry(casingCache.OversizedParents, parent, true);
+                }
+                return null;
+            }
+        }
+
+        var index = new ParentIndex(entries.ToArray());
         if (casingCache is not null)
         {
             if (CacheParentIndex(casingCache, parent, index))

@@ -225,6 +225,38 @@ public class PathValidatorTests
     }
 
     [Fact]
+    public void TryGetParentIndex_StopsAtEntryBudget()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "ZipperParentBudget_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+
+        try
+        {
+            for (var i = 0; i < PathValidator.MaxCachedParentEntries; i++)
+            {
+                File.WriteAllText(Path.Combine(root, "entry" + i), string.Empty);
+            }
+
+            var cache = new PathValidator.PathCasingCache();
+            var index = PathValidator.TryGetParentIndex(root, cache);
+            Assert.NotNull(index);
+            Assert.Equal(PathValidator.MaxCachedParentEntries, index.EntryCount);
+            Assert.False(cache.OversizedParents.ContainsKey(root));
+
+            File.WriteAllText(Path.Combine(root, "one-too-many"), string.Empty);
+            var oversizedCache = new PathValidator.PathCasingCache();
+            Assert.Null(PathValidator.TryGetParentIndex(root, oversizedCache));
+            Assert.True(oversizedCache.OversizedParents.ContainsKey(root));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void ResolveSecurePath_PathWithTraversal_ReturnsNull()
     {
         // Arrange
