@@ -898,6 +898,28 @@ public static class PathValidator
         }
     }
 
+    // Mutable position of the component walk, grouped so the per-component helpers
+    // take one state slot instead of forwarding every piece separately.
+    private struct PathWalkState
+    {
+        public PathWalkState(string root)
+        {
+            Current = root;
+            LiteralPrefix = root;
+            CacheKey = string.Empty;
+            StablePrefix = true;
+            Usable = true;
+            Exists = false;
+        }
+
+        public string Current { get; set; }
+        public string LiteralPrefix { get; set; }
+        public string CacheKey { get; set; }
+        public bool StablePrefix { get; set; }
+        public bool Usable { get; set; }
+        public bool Exists { get; set; }
+    }
+
     private static (string Path, bool IsUsable, bool Exists) ResolvePathInFilesystemOrder(
         string path,
         ref int budget,
@@ -923,58 +945,43 @@ public static class PathValidator
         var components = path[root.Length..].Split(
             new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);
-        var current = root;
-        var literalPrefix = root;
-        var usable = true;
-        var exists = false;
-        var stablePrefix = true;
+        var state = new PathWalkState(root);
 
         for (var i = 0; i < components.Length; i++)
         {
             var isFinal = i == components.Length - 1;
             if (TryUseCachedDirectoryPrefix(
                 casingCache,
-                stablePrefix,
                 isFinal,
-                literalPrefix,
                 components[i],
                 verifiedAncestors,
-                out var cacheKey,
-                ref current,
-                ref usable,
-                ref literalPrefix))
+                ref state))
             {
-                exists = false;
+                state.Exists = false;
                 continue;
             }
 
             if (!ResolvePathComponent(
-                current,
-                components[i],
-                isFinal,
-                ref budget,
                 casingCache,
-                cacheKey,
-                ref stablePrefix,
-                ref current,
-                ref literalPrefix,
-                ref usable,
-                ref exists))
+                isFinal,
+                components[i],
+                ref budget,
+                ref state))
             {
                 return (string.Empty, false, false);
             }
         }
 
-        if (requiresDirectory && !CanTraverseDirectory(current))
+        if (requiresDirectory && !CanTraverseDirectory(state.Current))
         {
             // A directory-terminated spelling of a regular file is not a usable
             // directory and does not name an existing file either.
-            usable = false;
+            state.Usable = false;
         }
 
         // An untraversable reference cannot reach the file its projection names,
         // so existence never survives unusability.
-        return (current, usable, usable && exists);
+        return (state.Current, state.Usable, state.Usable && state.Exists);
     }
 
     private static bool TryResolveStableParent(
@@ -1018,85 +1025,73 @@ public static class PathValidator
 
     private static bool TryUseCachedDirectoryPrefix(
         PathCasingCache? casingCache,
-        bool stablePrefix,
         bool isFinal,
-        string literalPrefix,
         string component,
         HashSet<string>? verifiedAncestors,
-        out string cacheKey,
-        ref string current,
-        ref bool usable,
-        ref string literalPrefixOut)
+        ref PathWalkState state)
     {
-        cacheKey = casingCache is not null && stablePrefix && !isFinal
-            ? Path.Combine(literalPrefix, component)
+        state.CacheKey = casingCache is not null && state.StablePrefix && !isFinal
+            ? Path.Combine(state.LiteralPrefix, component)
             : string.Empty;
-        literalPrefixOut = literalPrefix;
-        if (cacheKey.Length == 0
-            || !casingCache!.DirectoryPrefixes.TryGetValue(cacheKey, out var cached))
+        if (state.CacheKey.Length == 0
+            || !casingCache!.DirectoryPrefixes.TryGetValue(state.CacheKey, out var cached))
         {
             return false;
         }
 
-        if (!HasStableAncestorChain(cacheKey, verifiedAncestors))
+        if (!HasStableAncestorChain(state.CacheKey, verifiedAncestors))
         {
             verifiedAncestors?.Clear();
             InvalidateDirectoryCaches(casingCache!);
             return false;
         }
 
-        current = cached.Path;
-        usable &= cached.IsUsable;
-        literalPrefixOut = cacheKey;
+        state.Current = cached.Path;
+        state.Usable &= cached.IsUsable;
+        state.LiteralPrefix = state.CacheKey;
         return true;
     }
 
     private static bool ResolvePathComponent(
-        string current,
-        string component,
-        bool isFinal,
-        ref int budget,
         PathCasingCache? casingCache,
-        string cacheKey,
-        ref bool stablePrefix,
-        ref string nextCurrent,
-        ref string literalPrefix,
-        ref bool usable,
-        ref bool exists)
+        bool isFinal,
+        string component,
+        ref int budget,
+        ref PathWalkState state)
     {
         var (next, componentUsable, existsNow, cacheableDirectory) = ResolveComponent(
-            current, component, ref budget, casingCache);
+            state.Current, component, ref budget, casingCache);
         if (next.Length == 0)
         {
             return false;
         }
 
-        literalPrefix = Path.Combine(literalPrefix, component);
-        stablePrefix &= cacheableDirectory;
-        nextCurrent = next;
-        usable &= componentUsable;
-        exists = existsNow;
+        state.LiteralPrefix = Path.Combine(state.LiteralPrefix, component);
+        state.StablePrefix &= cacheableDirectory;
+        state.Current = next;
+        state.Usable &= componentUsable;
+        state.Exists = existsNow;
         if (isFinal)
         {
             return true;
         }
 
-        var traversable = IsTraversableIntermediate(nextCurrent);
-        usable &= traversable;
-        if (casingCache is not null && cacheKey.Length > 0 && cacheableDirectory && traversable)
+        var traversable = IsTraversableIntermediate(state.Current);
+        state.Usable &= traversable;
+        if (casingCache is not null && state.CacheKey.Length > 0 && cacheableDirectory && traversable)
         {
             CacheDirectoryPrefix(
                 casingCache.DirectoryPrefixes,
                 casingCache.DirectoryPrefixOrder,
-                cacheKey,
-                (nextCurrent, true));
-            if (stablePrefix)
+                state.CacheKey,
+                (state.Current, true));
+            if (state.StablePrefix)
             {
                 CacheDirectoryPrefix(
                     casingCache.StableParentDirectories,
                     casingCache.StableParentOrder,
-                    literalPrefix,
-                    (nextCurrent, true));
+                    state.LiteralPrefix,
+                    (state.Current, true));
             }
         }
 
@@ -1212,6 +1207,11 @@ public static class PathValidator
         }
 
         var probe = Path.Combine(directory, ".zipper-traversal-probe");
+        return TryNativeTraversalProbe(directory, probe) ?? ManagedTraversalProbe(probe);
+    }
+
+    private static bool? TryNativeTraversalProbe(string directory, string probe)
+    {
         try
         {
             if (OperatingSystem.IsWindows())
@@ -1234,7 +1234,11 @@ public static class PathValidator
         {
             // Fall through to the managed probe when the native library is unavailable.
         }
+        return null;
+    }
 
+    private static bool ManagedTraversalProbe(string probe)
+    {
         try
         {
             File.GetAttributes(probe);
