@@ -25,6 +25,8 @@ public sealed class ColumnCountValidator
         }
     }
 
+    // Legacy overloads use the DAT/Concordance quote sentinel; callers with a configured
+    // quote delimiter use the overload below.
     public void ValidateDat(string content, int expectedColumns, char columnDelimiter, string filePath, ValidationResult result)
         => this.ValidateDat(content, expectedColumns, columnDelimiter, '\xfe', filePath, result);
 
