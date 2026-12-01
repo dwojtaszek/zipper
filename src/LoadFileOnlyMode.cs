@@ -118,6 +118,24 @@ internal sealed class LoadFileOnlyMode : IGenerationMode
         var loadFiles = new Dictionary<string, string>();
         var extraStandardLoadFiles = new Dictionary<string, string>();
 
+        if (isCrossFormat)
+        {
+            AddCrossFormatPair(loadFiles, primaryLoadFilePath, basePath);
+        }
+
+        CollectRequestedFormats(formats, isCrossFormat, isChaosMode, primaryLoadFilePath, basePath, loadFiles, extraStandardLoadFiles);
+        return (loadFiles, extraStandardLoadFiles);
+    }
+
+    private static void CollectRequestedFormats(
+        IReadOnlyList<LoadFileFormat> formats,
+        bool isCrossFormat,
+        bool isChaosMode,
+        string primaryLoadFilePath,
+        string? basePath,
+        Dictionary<string, string> loadFiles,
+        Dictionary<string, string> extraStandardLoadFiles)
+    {
         for (int i = 0; i < formats.Count; i++)
         {
             if (i > 0 && basePath is null)
@@ -128,14 +146,38 @@ internal sealed class LoadFileOnlyMode : IGenerationMode
             var format = formats[i];
             bool isExtraCrossFormat = isCrossFormat && format is not LoadFileFormat.Dat and not LoadFileFormat.Opt;
             string? filePath = ResolveFormatFilePath(format, i, primaryLoadFilePath, basePath, isCrossFormat, isExtraCrossFormat);
-            if (filePath is not null && File.Exists(filePath))
+            if (filePath is null || !File.Exists(filePath))
             {
-                var targetMap = isChaosMode && isExtraCrossFormat ? extraStandardLoadFiles : loadFiles;
-                targetMap[GetLoadFileName(format)] = filePath;
+                continue;
             }
+
+            var targetMap = isChaosMode && isExtraCrossFormat ? extraStandardLoadFiles : loadFiles;
+            targetMap[GetLoadFileName(format)] = filePath;
+        }
+    }
+
+    // Cross-format generation always emits the DAT/OPT pair, even when only an extra format
+    // was requested, so validate the pair whenever the generator produced it.
+    private static void AddCrossFormatPair(
+        Dictionary<string, string> loadFiles,
+        string primaryLoadFilePath,
+        string? basePath)
+    {
+        if (basePath is null)
+        {
+            return;
         }
 
-        return (loadFiles, extraStandardLoadFiles);
+        if (File.Exists(primaryLoadFilePath))
+        {
+            loadFiles[GetLoadFileName(LoadFileFormat.Dat)] = primaryLoadFilePath;
+        }
+
+        string optPath = basePath + GetLoadFileExtension(LoadFileFormat.Opt);
+        if (File.Exists(optPath))
+        {
+            loadFiles[GetLoadFileName(LoadFileFormat.Opt)] = optPath;
+        }
     }
 
     private static string? ResolveFormatFilePath(

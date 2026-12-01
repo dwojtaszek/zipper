@@ -365,6 +365,70 @@ public class LoadFileOnlyModeTests
     }
 
     [Fact]
+    public async Task RunAsync_CrossFormatChaosWithOnlyExtraFormatRequested_StillValidatesPrimaryDat()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"zipper_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var datPath = Path.Combine(tempDir, "loadfile.dat");
+            var csvPath = Path.Combine(tempDir, "loadfile_csv.csv");
+
+            await File.WriteAllTextAsync(datPath, "DOCID\u0014AUTHOR\r\nDOC00000001\u0014Alice\r\n");
+            await File.WriteAllTextAsync(csvPath, "DOCID,AUTHOR\r\nDOC00000001,Alice\r\n");
+
+            // The sidecar expects two data records, but the produced DAT has one.
+            var datSidecar = new
+            {
+                schemaVersion = 1,
+                loadFile = "loadfile.dat",
+                loadFileFormat = "dat",
+                totalAnomalies = 0,
+                invariants = new { expectedDataRecords = 2, remainingRecordsParseCleanly = true },
+                anomalies = Array.Empty<object>(),
+            };
+            await File.WriteAllTextAsync(
+                Path.Combine(tempDir, "loadfile_chaos_expectations.json"),
+                System.Text.Json.JsonSerializer.Serialize(datSidecar));
+
+            var mode = new LoadFileOnlyMode((_, _) => Task.FromResult(new LoadFileOnlyResult
+            {
+                LoadFilePath = datPath,
+                PropertiesFilePath = Path.Combine(tempDir, "loadfile_properties.json"),
+                TotalRecords = 1,
+            }));
+            var request = new FileGenerationRequest
+            {
+                LoadFile = new Config.LoadFileConfig
+                {
+                    Formats = [LoadFileFormat.Csv],
+                    Encoding = "UTF-8",
+                },
+                Output = new Config.OutputConfig
+                {
+                    FileCount = 1,
+                    OutputPath = tempDir,
+                },
+                Delimiters = new Config.DelimiterConfig { EndOfLine = "CRLF" },
+                Chaos = new Config.ChaosConfig
+                {
+                    ChaosMode = true,
+                    ChaosScenario = "cross-format-desync",
+                },
+            };
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => mode.RunAsync(request));
+
+            Assert.Equal("Post-generation validation failed.", exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_CrossFormatChaosWithOptFirst_ResolvesAllFormatsAndPassesWhenValid()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"zipper_{Guid.NewGuid():N}");
