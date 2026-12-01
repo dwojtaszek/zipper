@@ -51,14 +51,15 @@ public class TiffMultiPageGeneratorTests
     [Theory]
     [InlineData(0, 0, 1)]
     [InlineData(-5, -5, 1)]
+    [InlineData(1001, 1001, 1000)]
     [InlineData(5000, 5000, 1000)]
     [InlineData(1, 1, 1)]
     [InlineData(1000, 1000, 1000)]
-    public void GetPageCount_WithEqualBounds_ClampsToSupportedRange(int min, int max, int expected)
+    [InlineData(1500, 2000, 1000)]
+    [InlineData(-10, 0, 1)]
+    public void GetPageCount_WithOutOfRangeOrEqualBounds_ShouldClampToValidRange(int min, int max, int expected)
     {
-        // Direct callers may pass equal bounds outside [MinPageCount, MaxPageCount]; the fast
-        // path must clamp them like every other range instead of returning the raw value.
-        var result = TiffMultiPageGenerator.GetPageCount((min, max), null, 1);
+        var result = TiffMultiPageGenerator.GetPageCount((min, max), seed: 42, fileIndex: 1);
 
         Assert.Equal(expected, result);
     }
