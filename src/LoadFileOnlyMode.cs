@@ -70,34 +70,93 @@ internal sealed class LoadFileOnlyMode : IGenerationMode
         bool adversarialValues = ChaosScenarios.GeneratesAdversarialValues(request.Chaos.ChaosScenario);
         if (!string.IsNullOrEmpty(result.LoadFilePath))
         {
-            var formats = request.LoadFile.Formats.Count > 0 ? request.LoadFile.Formats : new[] { LoadFileFormat.Dat };
-            var loadFiles = new Dictionary<string, string>();
-            string firstExtension = GetLoadFileExtension(formats[0]);
-            string? basePath = result.LoadFilePath.EndsWith(firstExtension, StringComparison.OrdinalIgnoreCase)
-                ? result.LoadFilePath[..^firstExtension.Length]
-                : null;
-            for (int i = 0; i < formats.Count; i++)
-            {
-                if (i > 0 && basePath is null)
-                {
-                    continue;
-                }
+            ValidateGeneratedLoadFiles(request, result, adversarialValues);
+        }
+    }
 
-                var format = formats[i];
-                var name = GetLoadFileName(format);
-                var filePath = i == 0 ? result.LoadFilePath : basePath + GetLoadFileExtension(format);
-                if (File.Exists(filePath))
-                    loadFiles[name] = filePath;
-            }
+    private static void ValidateGeneratedLoadFiles(
+        FileGenerationRequest request,
+        LoadFileOnlyResult result,
+        bool adversarialValues)
+    {
+        bool isChaosMode = request.Chaos.ChaosMode && !adversarialValues;
+        var (loadFiles, extraStandardLoadFiles) = CollectGeneratedLoadFiles(request, result.LoadFilePath, isChaosMode);
 
-            var context = new ValidationContext
+        if (loadFiles.Count > 0 || !isChaosMode)
+        {
+            ValidationOrchestrator.RunAfterGeneration(new ValidationContext
             {
                 LoadFiles = loadFiles,
                 Request = request,
-                IsChaosMode = request.Chaos.ChaosMode && !adversarialValues,
-            };
-            ValidationOrchestrator.RunAfterGeneration(context);
+                IsChaosMode = isChaosMode,
+            });
         }
+
+        if (extraStandardLoadFiles.Count > 0)
+        {
+            ValidationOrchestrator.RunAfterGeneration(new ValidationContext
+            {
+                LoadFiles = extraStandardLoadFiles,
+                Request = request,
+                IsChaosMode = false,
+            });
+        }
+    }
+
+    private static (Dictionary<string, string> Primary, Dictionary<string, string> ExtraStandard) CollectGeneratedLoadFiles(
+        FileGenerationRequest request,
+        string primaryLoadFilePath,
+        bool isChaosMode)
+    {
+        var formats = request.LoadFile.Formats.Count > 0 ? request.LoadFile.Formats : new[] { LoadFileFormat.Dat };
+        bool isCrossFormat = ChaosScenarios.IsCrossFormat(request.Chaos.ChaosScenario);
+        string primaryExtension = isCrossFormat ? ".dat" : GetLoadFileExtension(formats[0]);
+        string? basePath = primaryLoadFilePath.EndsWith(primaryExtension, StringComparison.OrdinalIgnoreCase)
+            ? primaryLoadFilePath[..^primaryExtension.Length]
+            : null;
+
+        var loadFiles = new Dictionary<string, string>();
+        var extraStandardLoadFiles = new Dictionary<string, string>();
+
+        for (int i = 0; i < formats.Count; i++)
+        {
+            if (i > 0 && basePath is null)
+            {
+                continue;
+            }
+
+            var format = formats[i];
+            bool isExtraCrossFormat = isCrossFormat && format is not LoadFileFormat.Dat and not LoadFileFormat.Opt;
+            string? filePath = ResolveFormatFilePath(format, i, primaryLoadFilePath, basePath, isCrossFormat, isExtraCrossFormat);
+            if (filePath is not null && File.Exists(filePath))
+            {
+                var targetMap = isChaosMode && isExtraCrossFormat ? extraStandardLoadFiles : loadFiles;
+                targetMap[GetLoadFileName(format)] = filePath;
+            }
+        }
+
+        return (loadFiles, extraStandardLoadFiles);
+    }
+
+    private static string? ResolveFormatFilePath(
+        LoadFileFormat format,
+        int index,
+        string primaryLoadFilePath,
+        string? basePath,
+        bool isCrossFormat,
+        bool isExtraCrossFormat)
+    {
+        if (isExtraCrossFormat)
+        {
+            return basePath is null ? null : $"{basePath}_{format.ToString().ToLowerInvariant()}{GetLoadFileExtension(format)}";
+        }
+
+        if (index == 0 && (!isCrossFormat || format == LoadFileFormat.Dat))
+        {
+            return primaryLoadFilePath;
+        }
+
+        return basePath is null ? null : basePath + GetLoadFileExtension(format);
     }
 
     private static string GetLoadFileName(LoadFileFormat format) => format switch

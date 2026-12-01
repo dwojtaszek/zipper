@@ -1761,4 +1761,30 @@ public class ChaosEngineTests
     {
         Assert.Empty(ChaosEngine.NativeAnomalies(null, null));
     }
+
+    [Fact]
+    public void Intercept_WhenNoFallbackTypeApplies_DoesNotAllocateEnabledTypeArrayPerLine()
+    {
+        var engine = new ChaosEngine(
+            totalLines: 5,
+            chaosAmount: "5",
+            chaosTypes: "date-format",
+            format: LoadFileFormat.Dat,
+            columnDelimiter: "\u0014",
+            quoteDelimiter: "\u00fe",
+            eol: "\r\n",
+            seed: 42);
+
+        const string line = "\u00feDOC00000001\u00fe\u0014\u00feAlice\u00fe";
+        _ = engine.Intercept(2, line, "DOC00000001");
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            _ = engine.Intercept(2, line, "DOC00000001");
+        }
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, after - before);
+    }
 }

@@ -43,15 +43,18 @@ public class CsvSerializerTests
         Assert.Equal("1,", content);
     }
 
-    [Fact]
-    public void RenderHeader_ColumnWithComma_NotQuoted()
+    [Theory]
+    [InlineData("PlainHeaders_Unchanged", new[] { "DOCID", "FILEPATH", "CUSTODIAN" }, "DOCID,FILEPATH,CUSTODIAN")]
+    [InlineData("HeaderWithComma_Quoted", new[] { "A,B", "C" }, "\"A,B\",C")]
+    [InlineData("HeaderWithQuote_DoubledAndQuoted", new[] { "Col \"1\"", "B" }, "\"Col \"\"1\"\"\",B")]
+    [InlineData("HeaderWithNewline_Quoted", new[] { "Line1\nLine2", "B" }, "\"Line1\nLine2\",B")]
+    public void RenderHeader_EscapingRules(string scenario, string[] columns, string expected)
     {
         var serializer = new CsvSerializer();
-        var columns = new List<string> { "A,B", "C" };
 
         var content = serializer.RenderHeader(columns);
 
-        Assert.Equal("A,B,C", content);
+        Assert.True(string.Equals(expected, content, StringComparison.Ordinal), $"{scenario}: expected <{expected}> but got <{content}>.");
     }
 
     [Fact]

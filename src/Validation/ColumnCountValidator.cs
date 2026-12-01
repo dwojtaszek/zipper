@@ -26,6 +26,9 @@ public sealed class ColumnCountValidator
     }
 
     public void ValidateDat(string content, int expectedColumns, char columnDelimiter, string filePath, ValidationResult result)
+        => this.ValidateDat(content, expectedColumns, columnDelimiter, '\xfe', filePath, result);
+
+    public void ValidateDat(string content, int expectedColumns, char columnDelimiter, char quoteDelimiter, string filePath, ValidationResult result)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(result);
@@ -36,7 +39,7 @@ public sealed class ColumnCountValidator
         {
             lineNum++;
             if (line.Length == 0) continue;
-            int count = CountDatColumns(line.AsSpan(), columnDelimiter);
+            int count = CountDatColumns(line.AsSpan(), columnDelimiter, quoteDelimiter);
             if (count != expectedColumns)
             {
                 result.Add(new ValidationFinding(
@@ -49,13 +52,16 @@ public sealed class ColumnCountValidator
     }
 
     public void ValidateConcordance(string content, char columnDelimiter, string filePath, ValidationResult result)
+        => this.ValidateConcordance(content, columnDelimiter, '\xfe', filePath, result);
+
+    public void ValidateConcordance(string content, char columnDelimiter, char quoteDelimiter, string filePath, ValidationResult result)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(result);
         var reader = new StringReader(content);
         var firstLine = reader.ReadLine();
         if (firstLine is null) return;
-        int firstLineCount = CountConcordanceColumns(firstLine.AsSpan(), columnDelimiter);
+        int firstLineCount = CountConcordanceColumns(firstLine.AsSpan(), columnDelimiter, quoteDelimiter);
 
         string? line;
         int lineNum = 1;
@@ -63,7 +69,7 @@ public sealed class ColumnCountValidator
         {
             lineNum++;
             if (line.Length == 0) continue;
-            int count = CountConcordanceColumns(line.AsSpan(), columnDelimiter);
+            int count = CountConcordanceColumns(line.AsSpan(), columnDelimiter, quoteDelimiter);
             if (count != firstLineCount)
             {
                 result.Add(new ValidationFinding(
@@ -75,52 +81,23 @@ public sealed class ColumnCountValidator
         }
     }
 
-    internal static int CountCsvColumns(ReadOnlySpan<char> line)
-    {
-        int count = 1;
-        bool inQuotes = false;
-        for (int i = 0; i < line.Length; i++)
-        {
-            char c = line[i];
-            if (c == '"')
-            {
-                inQuotes = !inQuotes;
-            }
-            else if (c == ',' && !inQuotes)
-            {
-                count++;
-            }
-        }
-        return count;
-    }
+    internal static int CountCsvColumns(ReadOnlySpan<char> line) =>
+        CountDelimitedColumns(line, ',', '"');
 
-    internal static int CountDatColumns(ReadOnlySpan<char> line, char columnDelimiter)
-    {
-        int count = 1;
-        bool inQuotes = false;
-        for (int i = 0; i < line.Length; i++)
-        {
-            char c = line[i];
-            if (c == '\xfe' || c == '"')
-            {
-                inQuotes = !inQuotes;
-            }
-            else if (c == columnDelimiter && !inQuotes)
-            {
-                count++;
-            }
-        }
-        return count;
-    }
+    internal static int CountDatColumns(ReadOnlySpan<char> line, char columnDelimiter, char quoteDelimiter = '\xfe') =>
+        CountDelimitedColumns(line, columnDelimiter, quoteDelimiter);
 
-    internal static int CountConcordanceColumns(ReadOnlySpan<char> line, char columnDelimiter)
+    internal static int CountConcordanceColumns(ReadOnlySpan<char> line, char columnDelimiter, char quoteDelimiter = '\xfe') =>
+        CountDelimitedColumns(line, columnDelimiter, quoteDelimiter);
+
+    private static int CountDelimitedColumns(ReadOnlySpan<char> line, char columnDelimiter, char quoteDelimiter)
     {
         int count = 1;
         bool inQuotes = false;
         for (int i = 0; i < line.Length; i++)
         {
             char c = line[i];
-            if (c == '\xfe')
+            if (quoteDelimiter != '\0' && c == quoteDelimiter)
             {
                 inQuotes = !inQuotes;
             }

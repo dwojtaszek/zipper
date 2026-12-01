@@ -1,8 +1,8 @@
 namespace Zipper.LoadFiles;
 
 /// <summary>
-/// Renders <see cref="LoadFileRecord"/> instances to CSV (RFC 4180): comma-separated, with a
-/// raw header row and field values quoted only when they contain a comma, quote, or newline.
+/// Renders <see cref="LoadFileRecord"/> instances to CSV (RFC 4180): comma-separated, with
+/// header and field values quoted only when they contain a comma, quote, or newline.
 /// </summary>
 internal sealed class CsvSerializer : ILoadFileSerializer
 {
@@ -10,7 +10,7 @@ internal sealed class CsvSerializer : ILoadFileSerializer
 
     public string FileExtension => ".csv";
 
-    public string RenderHeader(IReadOnlyList<string> columns) => string.Join(",", columns);
+    public string RenderHeader(IReadOnlyList<string> columns) => string.Join(",", columns.Select(EscapeCsvField));
 
     public string RenderRecord(LoadFileRecord record) =>
         string.Join(",", record.Columns.Select((_, i) => EscapeCsvField(i < record.Values.Count ? record.Values[i] : string.Empty)));

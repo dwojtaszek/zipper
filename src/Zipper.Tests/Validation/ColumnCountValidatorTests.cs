@@ -168,6 +168,61 @@ public class ColumnCountValidatorTests
     }
 
     [Fact]
+    public void ColumnCountValidator_CountDatColumns_LiteralDoubleQuotesInsideXfeField_DoesNotToggleQuotes()
+    {
+        // Odd number of literal '"' inside thorn-quoted DAT fields must not flip inQuotes.
+        Assert.Equal(3, ColumnCountValidator.CountDatColumns("þsay \"hiþ\u001eþnextþ\u001eþlastþ".AsSpan(), '\x1e'));
+    }
+
+    [Theory]
+    [InlineData("'a\u001eb'\u001ec", '\x1e', '\'', 2)]
+    [InlineData("þa\u001ebþ\u001ec", '\x1e', '"', 3)]
+    [InlineData("þa\u001ebþ\u001ec", '\x1e', '\0', 3)]
+    public void ColumnCountValidator_CountDatColumns_RespectsCustomQuoteDelimiter(
+        string line,
+        char columnDelimiter,
+        char quoteDelimiter,
+        int expected)
+    {
+        Assert.Equal(expected, ColumnCountValidator.CountDatColumns(line.AsSpan(), columnDelimiter, quoteDelimiter));
+    }
+
+    [Theory]
+    [InlineData("\"a\u0014b\"\u0014c", '\x14', '"', 2)]
+    [InlineData("þa\u0014bþ\u0014c", '\x14', '\'', 3)]
+    [InlineData("þa\u0014bþ\u0014c", '\x14', '\0', 3)]
+    public void ColumnCountValidator_CountConcordanceColumns_RespectsCustomQuoteDelimiter(
+        string line,
+        char columnDelimiter,
+        char quoteDelimiter,
+        int expected)
+    {
+        Assert.Equal(expected, ColumnCountValidator.CountConcordanceColumns(line.AsSpan(), columnDelimiter, quoteDelimiter));
+    }
+
+    [Fact]
+    public void ColumnCountValidator_ValidateDat_WithCustomQuoteDelimiter_ValidatesCorrectly()
+    {
+        var result = new ValidationResult();
+        var validator = new ColumnCountValidator();
+
+        validator.ValidateDat("'COL1'|'COL2'\n'a|b'|'c'\n", 2, '|', '\'', "test.dat", result);
+
+        Assert.False(result.HasErrors);
+    }
+
+    [Fact]
+    public void ColumnCountValidator_ValidateConcordance_WithCustomQuoteDelimiter_ValidatesCorrectly()
+    {
+        var result = new ValidationResult();
+        var validator = new ColumnCountValidator();
+
+        validator.ValidateConcordance("\"COL1\"\u0014\"COL2\"\n\"a\u0014b\"\u0014\"c\"\n", '\x14', '"', "test.dat", result);
+
+        Assert.False(result.HasErrors);
+    }
+
+    [Fact]
     public void ColumnCountValidator_CountCsvColumns_QuotedEmbeddedDelimitersMultiple()
     {
         Assert.Equal(3, ColumnCountValidator.CountCsvColumns("a,\"b,c\",d".AsSpan()));

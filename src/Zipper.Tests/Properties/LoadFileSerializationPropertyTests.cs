@@ -235,6 +235,20 @@ public sealed class LoadFileSerializationPropertyTests
     }
 
     [Property]
+    public void CsvSerializer_RenderHeader_ShouldRoundTripArbitraryHeadersThroughDatLineParser(DelimitedRecordPropertyInput input)
+    {
+        var serializer = new CsvSerializer();
+        var arbitraryHeaders = input.Values
+            .Select((v, idx) => $"H{idx.ToString(CultureInfo.InvariantCulture)}_{v},\"q\"")
+            .ToArray();
+
+        var renderedHeader = serializer.RenderHeader(arbitraryHeaders);
+        var parsedHeaders = DatLineParser.Parse(renderedHeader, ',', '"');
+
+        Assert.Equal(arbitraryHeaders, parsedHeaders);
+    }
+
+    [Property]
     public void OptSerializer_RenderRecordAndHeader_ShouldPreserveCommaSeparatedFields(DelimitedRecordPropertyInput input)
     {
         var serializer = new OptSerializer();

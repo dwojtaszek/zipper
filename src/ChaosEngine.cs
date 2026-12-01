@@ -25,6 +25,7 @@ internal class ChaosEngine
     private static readonly string[] EdrmXmlChaosTypes = ChaosAnomalyTypes.EdrmXml.ToArray();
 
     private readonly HashSet<string> enabledTypes;
+    private readonly string[] enabledTypeList;
     private readonly List<ChaosAnomaly> anomalies = new();
     private int anomalyTypeIndex;
 
@@ -102,6 +103,8 @@ internal class ChaosEngine
             this.enabledTypes.Remove("concordance-quote-escape");
         }
 
+        this.enabledTypeList = this.enabledTypes.ToArray();
+
         // Initialize Applier
         this.applier = CreateApplier(
             format,
@@ -175,6 +178,7 @@ internal class ChaosEngine
         this.workItemBatesSequence = batesSequence;
         this.enabledTypes = ResolveEnabledWorkItemTypes(chaosTypes, workItemTypes);
         var sampledTypes = this.enabledTypes.OrderBy(type => type, StringComparer.Ordinal).ToArray();
+        this.enabledTypeList = sampledTypes;
 
         this.sampler = new ChaosSampler(totalItems, chaosAmount, random);
         long[] sampledOrdinals = sampledTypes.Length == 0 ? [] : this.sampler.TargetLines.Order().ToArray();
@@ -363,12 +367,12 @@ internal class ChaosEngine
         LoadFileRecord? record = null,
         ILoadFileSerializer? serializer = null)
     {
-        if (this.enabledTypes.Count == 0 || this.applier is null)
+        if (this.enabledTypeList.Length == 0 || this.applier is null)
         {
             return line;
         }
 
-        var typeList = this.enabledTypes.ToArray();
+        var typeList = this.enabledTypeList;
         var chosenType = typeList[this.anomalyTypeIndex % typeList.Length];
         this.anomalyTypeIndex++;
 

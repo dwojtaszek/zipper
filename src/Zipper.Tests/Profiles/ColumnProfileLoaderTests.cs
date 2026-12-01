@@ -533,6 +533,39 @@ public class ColumnProfileLoaderTests : WorkingDirectoryTestBase
     }
 
     [Fact]
+    public void Validate_WithNegativeDataSourceCount_ThrowsInvalidOperationException()
+    {
+        var profile = CreateMinimalProfile();
+        profile.DataSources["testDS"] = new DataSourceConfig
+        {
+            Count = -1,
+            Prefix = "V",
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            ColumnProfileLoader.Validate(profile));
+
+        Assert.Contains("testDS", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_WithNegativeDataSourceWeight_ThrowsInvalidOperationException()
+    {
+        var profile = CreateMinimalProfile();
+        profile.DataSources["testDS"] = new DataSourceConfig
+        {
+            Values = new List<string> { "A", "B" },
+            Weights = new List<int> { 10, -1 },
+            Distribution = "weighted",
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            ColumnProfileLoader.Validate(profile));
+
+        Assert.Contains("testDS", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LoadFromFile_WithRelativePathTraversal_ThrowsInvalidOperationException()
     {
         // Arrange: Create a subfolder and a file outside of it

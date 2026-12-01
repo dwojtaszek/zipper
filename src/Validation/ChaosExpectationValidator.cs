@@ -267,32 +267,37 @@ public sealed class ChaosExpectationValidator
                 return;
             }
 
-            var unmatched = anomalies.ToList();
-            foreach (var entry in injected.EnumerateArray())
+            var missing = FindFirstUnmatchedAnomaly(anomalies, injected);
+            if (missing is not null)
             {
-                string errorType = entry.TryGetProperty("errorType", out var typeElement) ? typeElement.GetString() ?? string.Empty : string.Empty;
-                string lineNumber = entry.TryGetProperty("lineNumber", out var lineElement) ? lineElement.GetString() ?? string.Empty : string.Empty;
-                string recordId = entry.TryGetProperty("recordID", out var recordElement) ? recordElement.GetString() ?? string.Empty : string.Empty;
-                int index = unmatched.FindIndex(anomaly =>
-                    string.Equals(anomaly.ErrorType, errorType, StringComparison.Ordinal)
-                    && string.Equals(anomaly.LineNumber, lineNumber, StringComparison.Ordinal)
-                    && string.Equals(anomaly.RecordId, recordId, StringComparison.Ordinal)
-                    && (anomaly.File is null || (entry.TryGetProperty("file", out var fileElement)
-                        && string.Equals(anomaly.File, fileElement.GetString(), StringComparison.Ordinal)))
-                    && (anomaly.Location is null || (entry.TryGetProperty("location", out var locationElement)
-                        && string.Equals(anomaly.Location, locationElement.GetString(), StringComparison.Ordinal))));
-                if (index >= 0)
-                {
-                    unmatched.RemoveAt(index);
-                }
-            }
-
-            if (unmatched.Count > 0)
-            {
-                var missing = unmatched[0];
                 AddError(result, auditPath, $"Expectation sidecar anomaly '{missing.ErrorType}' on record '{missing.RecordId}' is not recorded in the produced Audit File.");
             }
         }
+    }
+
+    private static SidecarAnomaly? FindFirstUnmatchedAnomaly(IReadOnlyList<SidecarAnomaly> anomalies, JsonElement injected)
+    {
+        if (anomalies.Count == 0)
+        {
+            return null;
+        }
+
+        var index = AuditAnomalyIndex.Build(anomalies);
+        int remaining = anomalies.Count;
+        foreach (var entry in injected.EnumerateArray())
+        {
+            if (remaining == 0)
+            {
+                break;
+            }
+
+            if (index.TryConsume(entry))
+            {
+                remaining--;
+            }
+        }
+
+        return remaining == 0 ? null : anomalies[index.GetFirstRemainingIndex()];
     }
 
     private static void ValidateProducedRows(
@@ -328,7 +333,7 @@ public sealed class ChaosExpectationValidator
             .Select(anomaly => long.Parse(anomaly.LineNumber, CultureInfo.InvariantCulture))
             .OrderBy(lineNumber => lineNumber)
             .ToList();
-        long PhysicalLine(long logicalLine) => logicalLine + splitLines.Count(splitLine => splitLine < logicalLine);
+        long PhysicalLine(long logicalLine) => logicalLine + CountLessThan(splitLines, logicalLine);
 
         // Byte-injection anomalies record their position as "Boundary N-N+1": invalid bytes are
         // written after line N's EOL. After the final EOL they decode as one non-record fragment
@@ -492,6 +497,26 @@ public sealed class ChaosExpectationValidator
         return EncodingHelper.GetEncodingOrDefault(request.LoadFile.Encoding);
     }
 
+    private static int CountLessThan(List<long> sortedValues, long target)
+    {
+        int low = 0;
+        int high = sortedValues.Count;
+        while (low < high)
+        {
+            int mid = low + ((high - low) >> 1);
+            if (sortedValues[mid] < target)
+            {
+                low = mid + 1;
+            }
+            else
+            {
+                high = mid;
+            }
+        }
+
+        return low;
+    }
+
     private static bool TryParseLineNumber(string value, out long lineNumber) =>
         long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out lineNumber) && lineNumber > 0;
 
@@ -526,4 +551,121 @@ public sealed class ChaosExpectationValidator
         result.Add(new ValidationFinding(ValidationSeverity.Error, Category, message, path, lineNumber));
 
     private sealed record SidecarAnomaly(string ErrorType, string OutcomeClass, string LineNumber, string RecordId, string? File, string? Location);
+
+    private sealed class AuditAnomalyIndex
+    {
+        private Dictionary<(string ErrorType, string LineNumber, string RecordId, string File, string Location), Queue<int>>? bothSpecified;
+        private Dictionary<(string ErrorType, string LineNumber, string RecordId, string File), Queue<int>>? fileOnly;
+        private Dictionary<(string ErrorType, string LineNumber, string RecordId, string Location), Queue<int>>? locationOnly;
+        private Dictionary<(string ErrorType, string LineNumber, string RecordId), Queue<int>>? neither;
+
+        public static AuditAnomalyIndex Build(IReadOnlyList<SidecarAnomaly> anomalies)
+        {
+            var result = new AuditAnomalyIndex();
+            for (int i = 0; i < anomalies.Count; i++)
+            {
+                result.Add(anomalies[i], i);
+            }
+
+            return result;
+        }
+
+        private void Add(SidecarAnomaly anomaly, int index)
+        {
+            if (anomaly.File is not null && anomaly.Location is not null)
+            {
+                Enqueue(ref this.bothSpecified, (anomaly.ErrorType, anomaly.LineNumber, anomaly.RecordId, anomaly.File, anomaly.Location), index);
+            }
+            else if (anomaly.File is not null)
+            {
+                Enqueue(ref this.fileOnly, (anomaly.ErrorType, anomaly.LineNumber, anomaly.RecordId, anomaly.File), index);
+            }
+            else if (anomaly.Location is not null)
+            {
+                Enqueue(ref this.locationOnly, (anomaly.ErrorType, anomaly.LineNumber, anomaly.RecordId, anomaly.Location), index);
+            }
+            else
+            {
+                Enqueue(ref this.neither, (anomaly.ErrorType, anomaly.LineNumber, anomaly.RecordId), index);
+            }
+        }
+
+        public bool TryConsume(JsonElement entry)
+        {
+            string errorType = ReadStringOrEmpty(entry, "errorType");
+            string lineNumber = ReadStringOrEmpty(entry, "lineNumber");
+            string recordId = ReadStringOrEmpty(entry, "recordID");
+            string? entryFile = ReadOptionalScope(entry, "file", this.bothSpecified is not null || this.fileOnly is not null);
+            string? entryLocation = ReadOptionalScope(entry, "location", this.bothSpecified is not null || this.locationOnly is not null);
+
+            return (entryFile is not null && entryLocation is not null && TryDequeue(this.bothSpecified, (errorType, lineNumber, recordId, entryFile, entryLocation)))
+                || (entryFile is not null && TryDequeue(this.fileOnly, (errorType, lineNumber, recordId, entryFile)))
+                || (entryLocation is not null && TryDequeue(this.locationOnly, (errorType, lineNumber, recordId, entryLocation)))
+                || TryDequeue(this.neither, (errorType, lineNumber, recordId));
+        }
+
+        public int GetFirstRemainingIndex()
+        {
+            int minIndex = int.MaxValue;
+            TrackMin(this.bothSpecified, ref minIndex);
+            TrackMin(this.fileOnly, ref minIndex);
+            TrackMin(this.locationOnly, ref minIndex);
+            TrackMin(this.neither, ref minIndex);
+            return minIndex;
+        }
+
+        private static string ReadStringOrEmpty(JsonElement entry, string propertyName) =>
+            entry.TryGetProperty(propertyName, out var element) ? element.GetString() ?? string.Empty : string.Empty;
+
+        private static string? ReadOptionalScope(JsonElement entry, string propertyName, bool needed) =>
+            needed && entry.TryGetProperty(propertyName, out var element) ? element.GetString() : null;
+
+        private static void Enqueue<TKey>(ref Dictionary<TKey, Queue<int>>? map, TKey key, int index)
+            where TKey : notnull
+        {
+            map ??= new Dictionary<TKey, Queue<int>>();
+            if (!map.TryGetValue(key, out var queue))
+            {
+                queue = new Queue<int>();
+                map[key] = queue;
+            }
+
+            queue.Enqueue(index);
+        }
+
+        private static bool TryDequeue<TKey>(Dictionary<TKey, Queue<int>>? map, TKey key)
+            where TKey : notnull
+        {
+            if (map is null || !map.TryGetValue(key, out var queue))
+            {
+                return false;
+            }
+
+            queue.Dequeue();
+            if (queue.Count == 0)
+            {
+                map.Remove(key);
+            }
+
+            return true;
+        }
+
+        private static void TrackMin<TKey>(Dictionary<TKey, Queue<int>>? map, ref int min)
+            where TKey : notnull
+        {
+            if (map is null)
+            {
+                return;
+            }
+
+            foreach (var queue in map.Values)
+            {
+                int idx = queue.Peek();
+                if (idx < min)
+                {
+                    min = idx;
+                }
+            }
+        }
+    }
 }
