@@ -123,10 +123,11 @@ run_step() {
             _DEV_SESSION_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/zipper-dev.XXXXXX") || return 1
         fi
         log_dir="$_DEV_SESSION_LOG_DIR"
-    else
-        mkdir -p "$log_dir"
     fi
-    python3 .github/scripts/run-check.py --log "$(mktemp "$log_dir/check.XXXXXX")" -- "$@"
+    mkdir -p "$log_dir" || return 1
+    local log_file
+    log_file=$(mktemp "$log_dir/check.XXXXXX") || return 1
+    python3 .github/scripts/run-check.py --log "$log_file" -- "$@"
 }
 
 check_dotnet_sdk() {

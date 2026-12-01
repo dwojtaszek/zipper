@@ -440,7 +440,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 [
                     "bash",
                     "-c",
-                    "PS4='OPTS=$- '; set -x; . tests/run-mutation-smoke.sh --no-cache --base HEAD",
+                    "PS4='|OPTS=$- '; set -x; . tests/run-mutation-smoke.sh --no-cache --base HEAD",
                 ],
                 cwd=work,
                 env=env,
@@ -449,7 +449,13 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-            opts_lines = [line for line in res.stderr.splitlines() if line.startswith("OPTS=")]
+            # Bash repeats the first PS4 character for nested traces (`||OPTS=`),
+            # so strip the marker before filtering or those lines are dropped.
+            opts_lines = [
+                line.lstrip("|")
+                for line in res.stderr.splitlines()
+                if line.lstrip("|").startswith("OPTS=")
+            ]
             self.assertTrue(opts_lines, "Expected PS4 OPTS trace lines")
             errexit_lines = [line for line in opts_lines if "e" in line.split()[0].split("=", 1)[1]]
             self.assertEqual(errexit_lines, [], f"errexit unexpectedly enabled: {errexit_lines[:5]}")
@@ -611,15 +617,13 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
 
         no_args = run_tool()
         self.assertNotEqual(no_args.returncode, 0)
-        self.assertTrue(no_args.stderr.strip(), "Expected stderr error message for missing argument")
-        self.assertNotIn("IndexOutOfRangeException", no_args.stderr)
+        self.assertIn("Usage: artifact-metadata", no_args.stderr)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
             missing = run_tool(str(tmp / "missing.dll"))
             self.assertNotEqual(missing.returncode, 0)
-            self.assertTrue(missing.stderr.strip(), "Expected stderr error message for missing file")
-            self.assertNotIn("FileNotFoundException", missing.stderr)
+            self.assertIn("Assembly file not found", missing.stderr)
 
             # Minimal valid PE32 header with 0 data directories (HasMetadata == false).
             pe_bytes = bytearray(0x200)
@@ -635,8 +639,8 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
 
             non_managed = run_tool(str(native_pe))
             self.assertNotEqual(non_managed.returncode, 0)
-            self.assertTrue(non_managed.stderr.strip(), "Expected stderr error message for non-managed PE")
-            self.assertNotIn("InvalidOperationException", non_managed.stderr)
+            self.assertIn("PE file does not contain .NET metadata", non_managed.stderr)
+            self.assertNotIn("Invalid PE or metadata image", non_managed.stderr)
 
     def test_dev_bat_options_and_test_arg_forwarding_parity(self):
         dev_bat = (ROOT / "dev.bat").read_text(encoding="utf-8")

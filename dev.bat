@@ -66,29 +66,8 @@ if "%_SHIFT_CMD%"=="1" shift
 if "%~1"=="" goto :args_done
 if "%~1"=="-h" goto :usage_ok
 if "%~1"=="--help" goto :usage_ok
-if "%~1"=="--base" (
-    if "%~2"=="" (
-        echo Error: --base requires a Git ref argument 1>&2
-        popd
-        exit /b 1
-    )
-    set "BASE_REF=%~2"
-    set "EXPLICIT_BASE=1"
-    shift
-    shift
-    goto :parse_args
-)
-if "%~1"=="--files" (
-    if "%~2"=="" (
-        echo Error: --files requires a comma-separated file list 1>&2
-        popd
-        exit /b 1
-    )
-    set "FILES_OVERRIDE=%~2"
-    shift
-    shift
-    goto :parse_args
-)
+if "%~1"=="--base" goto :take_base
+if "%~1"=="--files" goto :take_files
 if "%~1"=="--dry-run" (
     set "DRY_RUN=1"
     shift
@@ -116,6 +95,41 @@ if defined EXTRA_ARGS (
 )
 shift
 goto :parse_args
+
+:take_base
+if "%~2"=="" goto :missing_base
+call :is_switch "%~2"
+if !ERRORLEVEL! equ 0 goto :missing_base
+setlocal DisableDelayedExpansion
+set "_BASE_ARG=%~2"
+setlocal EnableDelayedExpansion
+set "BASE_REF=!_BASE_ARG!"
+set "EXPLICIT_BASE=1"
+shift
+shift
+goto :parse_args
+
+:missing_base
+echo Error: --base requires a Git ref argument 1>&2
+popd
+exit /b 1
+
+:take_files
+if "%~2"=="" goto :missing_files
+call :is_switch "%~2"
+if !ERRORLEVEL! equ 0 goto :missing_files
+setlocal DisableDelayedExpansion
+set "_FILES_ARG=%~2"
+setlocal EnableDelayedExpansion
+set "FILES_OVERRIDE=!_FILES_ARG!"
+shift
+shift
+goto :parse_args
+
+:missing_files
+echo Error: --files requires a comma-separated file list 1>&2
+popd
+exit /b 1
 
 :args_done
 
@@ -322,15 +336,20 @@ if "!NEED_RUNNER_TESTS!"=="1" (
 )
 
 if "!NEED_COMPLEXITY!"=="1" (
-    if exist "%REPO_ROOT%.github\scripts\check-complexity.py" (
-        if defined FILES_OVERRIDE (
-            set "_STEP_LABEL=Check diff complexity"
-            call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --files "!FILES_OVERRIDE!"
-        ) else (
-            set "_STEP_LABEL=Check diff complexity"
-            call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!_BASE_COMMIT!"
+    where python >nul 2>&1
+    if !ERRORLEVEL! equ 0 (
+        if exist "%REPO_ROOT%.github\scripts\check-complexity.py" (
+            if defined FILES_OVERRIDE (
+                set "_STEP_LABEL=Check diff complexity"
+                call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --files "!FILES_OVERRIDE!"
+            ) else (
+                set "_STEP_LABEL=Check diff complexity"
+                call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!_BASE_COMMIT!"
+            )
+            if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
         )
-        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    ) else (
+        echo Warning: python not found on PATH; skipping diff complexity. 1>&2
     )
 )
 
@@ -420,7 +439,12 @@ if not defined _F exit /b 0
 set "_F=!_F:\=/!"
 set /a "_FILE_COUNT+=1"
 
-if not "!_F:..=!"=="!_F!" (
+set "_HAS_DOTDOT=0"
+if "!_F!"==".." set "_HAS_DOTDOT=1"
+if not "!_F:/../=!"=="!_F!" set "_HAS_DOTDOT=1"
+if /i "!_F:~0,3!"=="../" set "_HAS_DOTDOT=1"
+if /i "!_F:~-3!"=="/.." set "_HAS_DOTDOT=1"
+if "!_HAS_DOTDOT!"=="1" (
     set "NEED_BUILD=1"
     set "NEED_UNIT_TESTS=1"
     exit /b 0
@@ -549,6 +573,18 @@ set "NEED_BUILD=1"
 set "NEED_UNIT_TESTS=1"
 exit /b 0
 
+:is_switch
+REM Succeeds when %1 is a recognized option, so option values are not
+REM mistaken for a missing argument.
+if "%~1"=="--base" exit /b 0
+if "%~1"=="--files" exit /b 0
+if "%~1"=="--dry-run" exit /b 0
+if "%~1"=="--full" exit /b 0
+if "%~1"=="--all" exit /b 0
+if "%~1"=="-h" exit /b 0
+if "%~1"=="--help" exit /b 0
+exit /b 1
+
 :run_step
 REM `%*` re-expands the caller's arguments; with delayed expansion on, a
 REM literal `!` in VSTest filters (FullyQualifiedName!~Slow) would be eaten.
@@ -566,7 +602,7 @@ endlocal & exit /b %_STEP_EXIT%
 
 :print_usage
 echo Usage: dev.bat [check^|test^|e2e^|mutation^|formal^|lint^|sonar^|hooks^|all^|help] [options]
-echo Options: --base ^<ref^>  --files "^<list^>"  --dry-run  --full  --all  -h/--help
+echo Options: --base ^<ref^>  --files "<list>"  --dry-run  --full  --all  -h/--help
 echo   Quote the comma-separated --files list on Windows: cmd splits unquoted commas into separate arguments.
 exit /b 0
 
