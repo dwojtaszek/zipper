@@ -445,34 +445,6 @@ pub fn valid_source_csv_case(c: &SourceCsvCase) -> bool {
     true
 }
 
-#[cfg(test)]
-mod valid_source_csv_case_tests {
-    use super::*;
-
-    fn case_with_path(path: &str) -> SourceCsvCase {
-        SourceCsvCase {
-            rows: vec![SourceCsvRow {
-                path: path.to_string(),
-                doc_type: DocType::Pdf,
-                custodian: "custodian".to_string(),
-                note: String::new(),
-            }],
-            format: LoadFormat::Dat,
-            production_set: false,
-            loadfile_only: false,
-            seed: 0,
-        }
-    }
-
-    #[test]
-    fn rejects_reserved_device_stems() {
-        assert!(!valid_source_csv_case(&case_with_path("docs/cOn.pdf")));
-        assert!(!valid_source_csv_case(&case_with_path("docs/CON.pdf")));
-        assert!(!valid_source_csv_case(&case_with_path("docs/com1.eml")));
-        assert!(valid_source_csv_case(&case_with_path("docs/console.pdf")));
-    }
-}
-
 fn safe_token_gen() -> impl Gen<Value = String> {
     gens::string_len(gens::alphanumeric(), 1..=10)
 }
@@ -1021,4 +993,32 @@ pub fn find_first_with_ext(dir: &Path, ext: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod valid_source_csv_case_tests {
+    use super::*;
+
+    fn case_with_path(path: &str) -> SourceCsvCase {
+        SourceCsvCase {
+            rows: vec![SourceCsvRow {
+                path: path.to_string(),
+                doc_type: DocType::Pdf,
+                custodian: "custodian".to_string(),
+                note: String::new(),
+            }],
+            format: LoadFormat::Dat,
+            production_set: false,
+            loadfile_only: false,
+            seed: 0,
+        }
+    }
+
+    #[test]
+    fn rejects_reserved_device_stems() {
+        assert!(!valid_source_csv_case(&case_with_path("docs/cOn.pdf")));
+        assert!(!valid_source_csv_case(&case_with_path("docs/CON.pdf")));
+        assert!(!valid_source_csv_case(&case_with_path("docs/com1.eml")));
+        assert!(valid_source_csv_case(&case_with_path("docs/console.pdf")));
+    }
 }
