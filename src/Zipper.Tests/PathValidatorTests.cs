@@ -1130,7 +1130,8 @@ public class PathValidatorTests
     public void ResolvePathDetails_RelativeTargetWithVolumeGuidName_ResolvesToTarget()
     {
         Skip.If(!OperatingSystem.IsWindows(), "Windows relative target spelling is the trigger.");
-        var baseDir = Path.Combine(Path.GetTempPath(), "ZipperVolumeName_" + Guid.NewGuid().ToString("N"));
+        var baseDir = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperVolumeName_" + Guid.NewGuid().ToString("N")));
         var relativeTarget = Path.Combine("Volume{00000000-0000-0000-0000-000000000000}", "Folder");
         var targetDir = Path.Combine(baseDir, relativeTarget);
         var linkPath = Path.Combine(baseDir, "link");

@@ -242,22 +242,38 @@ public class ProductionManifestComparerTests
         var currentRoot = Path.GetPathRoot(Directory.GetCurrentDirectory())!;
         Skip.If(currentRoot.Length < 2 || currentRoot[1] != ':',
             "The working directory must be on a drive-letter path.");
-        var otherDrive = Directory.GetLogicalDrives()
-            .FirstOrDefault(drive => !string.Equals(drive, currentRoot, StringComparison.OrdinalIgnoreCase));
-        Skip.If(otherDrive is null, "A second drive is required to test per-drive lookup.");
+        // Any drive other than the current one can supply the remembered directory,
+        // so check each until one does instead of skipping after the first.
+        string? input = null;
+        string? remembered = null;
+        foreach (var drive in Directory.GetLogicalDrives())
+        {
+            if (string.Equals(drive, currentRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
 
-        var input = otherDrive[..2] + "prior.json";
-        var remembered = Path.GetFullPath(input);
-        Skip.If(string.Equals(
-                remembered,
-                Path.Combine(otherDrive, "prior.json"),
-                StringComparison.OrdinalIgnoreCase),
-            "The other drive has no remembered non-root directory.");
+            var candidateInput = drive[..2] + "prior.json";
+            var candidateRemembered = Path.GetFullPath(candidateInput);
+            if (string.Equals(
+                    candidateRemembered,
+                    Path.Combine(drive, "prior.json"),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            input = candidateInput;
+            remembered = candidateRemembered;
+            break;
+        }
+
+        Skip.If(input is null, "No other drive has a remembered non-root directory.");
         var baseDirectory = Path.Combine(currentRoot, $"qualify_manifest_{Guid.NewGuid()}");
 
         Assert.Equal(
             remembered,
-            ProductionManifestComparer.QualifyManifestPath(input, baseDirectory));
+            ProductionManifestComparer.QualifyManifestPath(input!, baseDirectory));
     }
 
     [Fact]
