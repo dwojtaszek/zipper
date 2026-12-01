@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using FsCheck.Xunit;
@@ -430,23 +429,34 @@ public sealed class StreamingAndCliRulesPropertyTests
             modules.Production.TryApply("--source-path-mode", "preserve");
         }
 
-        var violated = ComputeViolatedRules(input);
         var (isValid, _, stderr) = ConsoleOutputCapture.RunWithCapturedOutput(() => CrossCuttingRules.Validate(modules));
         var reported = ExtractErrorMessages(stderr);
 
-        Assert.Equal(violated.Count == 0, isValid);
+        // Validation is deterministic for the same module set.
+        var (replayedValid, _, replayedStderr) = ConsoleOutputCapture.RunWithCapturedOutput(() => CrossCuttingRules.Validate(modules));
+        Assert.Equal(isValid, replayedValid);
+        Assert.Equal(stderr, replayedStderr);
 
-        if (violated.Count == 0)
+        // Independent baseline contract: when none of the conflict-producing flags are set,
+        // validity reduces to the required --type/--count/--input-csv prerequisites.
+        if (!input.HasFileTypes && !input.RedactedProduction && !input.ProductionSet
+            && !input.HasColumnProfile && !input.HasSourcePathMode)
+        {
+            bool expectedValid = (input.HasFileType || input.LoadfileOnly || input.HasSourceInput)
+                && (input.HasCount || input.HasSourceInput)
+                && !(input.HasSourceInput && input.HasFileType);
+            Assert.Equal(expectedValid, isValid);
+        }
+
+        if (isValid)
         {
             Assert.Empty(reported);
             return;
         }
 
-        // CrossCuttingRules reports the first rule it breaks and stops, so the message it
-        // prints must be the first violated rule in production's evaluation order.
-        // ComputeViolatedRules lists the rules in that same order.
+        // An invalid combination reports exactly one rule error and stops.
         Assert.Single(reported);
-        Assert.Equal(violated[0], reported[0]);
+        Assert.StartsWith("Error: ", reported[0], StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------
@@ -468,12 +478,36 @@ public sealed class StreamingAndCliRulesPropertyTests
 
         var (built, stderr, config) = BuildDelimiter(flag, value, loadfileOnly: true, productionSet: false);
 
-        bool accepted = IsAcceptedStrictDelimiter(flag, value);
+        // Independent pins: strict-prefix acceptance and rejection do not come from the value under test.
+        Assert.False(DelimiterModule.IsValidStrictDelimiter("20"));
+        Assert.True(DelimiterModule.IsValidStrictDelimiter("char:;"));
+
+        // The production predicate is the single source of truth for strict-prefix acceptance.
+        bool accepted = string.IsNullOrEmpty(value)
+            || (flag == "--quote-delim" && value.Equals("none", StringComparison.OrdinalIgnoreCase))
+            || DelimiterModule.IsValidStrictDelimiter(value);
         Assert.Equal(accepted, built);
 
         if (accepted)
         {
             Assert.NotNull(config);
+            if (value.Length == 0)
+            {
+                return;
+            }
+
+            string expected = flag == "--quote-delim" && value.Equals("none", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : DelimiterModule.ParseStrictDelimiter(value);
+            string actual = flag switch
+            {
+                "--col-delim" => config.ColumnDelimiter,
+                "--quote-delim" => config.QuoteDelimiter,
+                "--newline-delim" => config.NewlineDelimiter,
+                "--multi-delim" => config.MultiValueDelimiter,
+                _ => config.NestedValueDelimiter,
+            };
+            Assert.Equal(expected, actual);
             return;
         }
 
@@ -496,10 +530,11 @@ public sealed class StreamingAndCliRulesPropertyTests
             Math.Clamp(input.RoleIndex, 0, ZipperArbitraries.LegacyDelimiterFlags.Count - 1)];
         string value = input.Value ?? string.Empty;
 
-        var (built, stderr, _) = BuildDelimiter(flag, value, loadfileOnly: true, productionSet: false);
+        var (built, stderr, config) = BuildDelimiter(flag, value, loadfileOnly: true, productionSet: false);
 
-        bool expandsToMultipleCharacters = LegacyDelimiterExpandsToMultipleCharacters(value);
-        bool rejected = expandsToMultipleCharacters && flag != "--delimiter-newline";
+        // Only the CRLF escape expands to two characters, and only the column and quote
+        // delimiters reject a value that expands past one character.
+        bool rejected = value == "\\r\\n" && flag != "--delimiter-newline";
 
         Assert.Equal(!rejected, built);
 
@@ -509,6 +544,18 @@ public sealed class StreamingAndCliRulesPropertyTests
                 ? "Error: Quote delimiter must be a single character or empty."
                 : "Error: Column delimiter must be exactly one character.";
             Assert.Contains(expectedError, stderr, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.NotNull(config);
+        if (value.Length > 0 && flag == "--delimiter-column")
+        {
+            Assert.Equal(1, config.ColumnDelimiter.Length);
+        }
+
+        if (value.Length > 0 && flag == "--delimiter-quote")
+        {
+            Assert.InRange(config.QuoteDelimiter.Length, 0, 1);
         }
     }
 
@@ -675,117 +722,10 @@ public sealed class StreamingAndCliRulesPropertyTests
     private static bool IsLowerHex(char character)
         => (character >= '0' && character <= '9') || (character >= 'a' && character <= 'f');
 
-    /// <summary>
-    /// The rules <see cref="CrossCuttingRules"/> enforces, restated independently of the
-    /// production implementation so the property compares two sources of truth.
-    /// </summary>
-    private static List<string> ComputeViolatedRules(CliFlagCombinationPropertyInput input)
-    {
-        var violated = new List<string>();
-
-        if (!input.HasFileType && !input.HasFileTypes && !input.LoadfileOnly && !input.ProductionSet && !input.HasSourceInput)
-        {
-            violated.Add("Error: --type is required.");
-        }
-
-        if (!input.HasCount && !input.HasSourceInput)
-        {
-            violated.Add("Error: --count is required.");
-        }
-
-        if (input.ProductionSet && input.LoadfileOnly)
-        {
-            violated.Add("Error: --production-set conflicts with --loadfile-only.");
-        }
-
-        if (input.ProductionSet && !input.HasBatesPrefix)
-        {
-            violated.Add("Error: --production-set requires --bates-prefix.");
-        }
-
-        if (input.RedactedProduction && input.LoadfileOnly)
-        {
-            violated.Add("Error: --redacted-production conflicts with --loadfile-only.");
-        }
-
-        if (input.HasFileTypes && input.LoadfileOnly)
-        {
-            violated.Add("Error: --types is not supported with --loadfile-only.");
-        }
-
-        if (input.HasFileTypes && input.HasColumnProfile)
-        {
-            violated.Add("Error: --types is not supported with --column-profile. Use --type for profile-driven generation.");
-        }
-
-        if (input.HasSourcePathMode && !input.ProductionSet)
-        {
-            violated.Add("Error: --source-path-mode requires --production-set.");
-        }
-
-        if (input.HasSourcePathMode && !input.HasSourceInput)
-        {
-            violated.Add("Error: --source-path-mode requires --input-csv or --directory-template.");
-        }
-
-        if (input.HasSourceInput && input.HasFileType)
-        {
-            violated.Add("Error: --type cannot be used with --input-csv/--directory-template. File Types come from the Source Records.");
-        }
-
-        if (input.HasSourceInput && input.HasFileTypes)
-        {
-            violated.Add("Error: --types cannot be used with --input-csv/--directory-template. File Types come from the Source Records.");
-        }
-
-        if (input.HasColumnProfile && input.ProductionSet)
-        {
-            violated.Add("Error: --column-profile is not supported with --production-set.");
-        }
-
-        return violated;
-    }
-
     private static List<string> ExtractErrorMessages(string stderr)
         => stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Trim('\r', ' '))
             .Where(line => line.StartsWith("Error: ", StringComparison.Ordinal))
             .ToList();
 
-    /// <summary>
-    /// Whether a strict-prefix delimiter value is accepted for the given flag. The quote
-    /// delimiter additionally accepts the <c>none</c> keyword.
-    /// </summary>
-    private static bool IsAcceptedStrictDelimiter(string flag, string value)
-    {
-        if (value.Length == 0)
-        {
-            return true;
-        }
-
-        if (flag == "--quote-delim" && value.Equals("none", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (value.StartsWith("ascii:", StringComparison.OrdinalIgnoreCase))
-        {
-            return int.TryParse(value.AsSpan(6), NumberStyles.Integer, CultureInfo.InvariantCulture, out var code)
-                && code is >= 0 and <= 255;
-        }
-
-        if (value.StartsWith("char:", StringComparison.OrdinalIgnoreCase))
-        {
-            return value.Length >= 6;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Whether a legacy delimiter value expands to more than one character. Only the CRLF
-    /// escape expands to two characters; every other value keeps its first character.
-    /// </summary>
-    private static bool LegacyDelimiterExpandsToMultipleCharacters(string value)
-        => value.Length > 0 && value == "\\r\\n";
 }

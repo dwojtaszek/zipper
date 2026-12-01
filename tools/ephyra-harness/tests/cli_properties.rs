@@ -82,7 +82,7 @@ fn prop_loadfile_only_invariants(c: LoadfileCase) {
     assert_no_crash(&out, &format!("loadfile_only {args:?}"));
 
     if out.code != Some(0) {
-        ephyra::signature(&format!("loadfile_nonzero_exit_{:?}", c.format));
+        ephyra::signature(format!("loadfile_nonzero_exit_{:?}", c.format));
         panic!(
             "loadfile-only failed unexpectedly (exit {:?}): args={args:?}\nstderr:\n{}",
             out.code, out.stderr
@@ -104,7 +104,7 @@ fn prop_loadfile_only_invariants(c: LoadfileCase) {
         c.encoding
     };
     let text = decode_loadfile_bytes(&raw, expected_enc).unwrap_or_else(|e| {
-        ephyra::signature(&format!(
+        ephyra::signature(format!(
             "loadfile_encoding_{:?}_{:?}",
             c.format, expected_enc
         ));
@@ -127,7 +127,7 @@ fn prop_loadfile_only_invariants(c: LoadfileCase) {
     let loadfile2 = find_first_with_ext(&out_dir2, c.format.ext()).expect("second loadfile");
     let raw2 = fs::read(&loadfile2).expect("read loadfile2");
     if raw != raw2 {
-        ephyra::signature(&format!("loadfile_nondeterministic_{:?}", c.format));
+        ephyra::signature(format!("loadfile_nondeterministic_{:?}", c.format));
         panic!(
             "Non-deterministic loadfile output for {:?} with seed {}",
             c.format, c.seed
@@ -167,7 +167,7 @@ fn assert_loadfile_contents(c: &LoadfileCase, text: &str) {
                     .next()
                     .unwrap_or("");
                 if first_line.contains('\u{fe}') {
-                    ephyra::signature(&format!("quote_none_still_quoted_{:?}", c.format));
+                    ephyra::signature(format!("quote_none_still_quoted_{:?}", c.format));
                     panic!(
                         "{:?} emitted thorn quote delimiter despite --quote-delim none:\n{first_line}",
                         c.format
@@ -176,7 +176,7 @@ fn assert_loadfile_contents(c: &LoadfileCase, text: &str) {
             }
             let parsed = parse_delimited_records(text, c.col_char(), c.quote_char())
                 .unwrap_or_else(|e| {
-                    ephyra::signature(&format!(
+                    ephyra::signature(format!(
                         "delimited_parse_fail_{:?}_{:?}_{:?}",
                         c.format, c.col_style, c.quote_style
                     ));
@@ -189,7 +189,7 @@ fn assert_loadfile_contents(c: &LoadfileCase, text: &str) {
                     );
                 });
             assert!(
-                parsed.len() >= 1 + usize::from(c.count),
+                parsed.len() > usize::from(c.count),
                 "Expected at least {} rows, got {}",
                 1 + usize::from(c.count),
                 parsed.len()
@@ -197,7 +197,7 @@ fn assert_loadfile_contents(c: &LoadfileCase, text: &str) {
             let header_cols = parsed[0].len();
             for (idx, row) in parsed.iter().enumerate() {
                 if row.len() != header_cols {
-                    ephyra::signature(&format!("delimited_col_mismatch_{:?}", c.format));
+                    ephyra::signature(format!("delimited_col_mismatch_{:?}", c.format));
                     panic!(
                         "Row {idx} has {} cols, header has {header_cols} (format={:?}, col={:?}, quote={:?})",
                         row.len(),
@@ -423,7 +423,7 @@ fn prop_chaos_invariants(c: ChaosCase) {
     assert_no_crash(&out, &format!("chaos {args:?}"));
 
     if out.code != Some(0) {
-        ephyra::signature(&format!(
+        ephyra::signature(format!(
             "chaos_nonzero_{:?}",
             std::mem::discriminant(&c.mode)
         ));
@@ -441,15 +441,15 @@ fn prop_chaos_invariants(c: ChaosCase) {
                     let path = e.path();
                     if path.is_dir() {
                         walk_sidecars(&path, found);
-                    } else if let Some(name) = path.file_name().and_then(std::ffi::OsStr::to_str) {
-                        if name.ends_with("_chaos_expectations.json") {
-                            let bytes = fs::read(&path).expect("read sidecar");
-                            let _: serde_json::Value = serde_json::from_slice(&bytes)
-                                .unwrap_or_else(|err| {
-                                    panic!("Invalid sidecar JSON {}: {err}", path.display())
-                                });
-                            *found = true;
-                        }
+                    } else if let Some(name) = path.file_name().and_then(std::ffi::OsStr::to_str)
+                        && name.ends_with("_chaos_expectations.json")
+                    {
+                        let bytes = fs::read(&path).expect("read sidecar");
+                        let _: serde_json::Value =
+                            serde_json::from_slice(&bytes).unwrap_or_else(|err| {
+                                panic!("Invalid sidecar JSON {}: {err}", path.display())
+                            });
+                        *found = true;
                     }
                 }
             }
@@ -630,7 +630,7 @@ fn prop_source_csv_invariants(c: SourceCsvCase) {
     let out = run_zipper(dir.path(), &args);
     assert_no_crash(&out, &format!("source_csv {args:?}"));
     if out.code != Some(0) {
-        ephyra::signature(&format!("source_csv_nonzero_{:?}", c.format));
+        ephyra::signature(format!("source_csv_nonzero_{:?}", c.format));
         panic!(
             "Source CSV run failed (exit {:?}): args={args:?}\nstderr:\n{}",
             out.code, out.stderr
@@ -886,11 +886,11 @@ fn prop_cli_fuzz_no_crash(c: CliFuzzCase) {
             .find(|l| l.contains("Unhandled exception") || l.contains("Exception:"))
             .unwrap_or("Unhandled exception")
             .to_string();
-        ephyra::signature(&format!("cli_fuzz_unhandled: {first_exc}"));
+        ephyra::signature(format!("cli_fuzz_unhandled: {first_exc}"));
         panic!("Unhandled exception on args {args:?}:\n{}", out.stderr);
     }
     if out.code != Some(0) && out.code != Some(1) {
-        ephyra::signature(&format!("cli_fuzz_exit_{:?}", out.code));
+        ephyra::signature(format!("cli_fuzz_exit_{:?}", out.code));
         panic!(
             "Unexpected exit {:?} on args {args:?}:\nstderr:\n{}\nstdout:\n{}",
             out.code, out.stderr, out.stdout
@@ -1126,7 +1126,7 @@ fn assert_production_files(set_dir: &Path, count: u8) {
     let raw = fs::read(&dat_path).expect("read loadfile.dat");
     let text = decode_loadfile_bytes(&raw, EncodingKind::Utf8).expect("decode utf8");
     let rows = parse_delimited_records(&text, '\x14', Some('\u{fe}')).expect("parse dat");
-    assert!(rows.len() >= 1 + usize::from(count));
+    assert!(rows.len() > usize::from(count));
     let hdr = &rows[0];
     let path_indices = ["NATIVE_PATH", "TEXT_PATH", "IMAGE_PATH"].map(|column| {
         hdr.iter()

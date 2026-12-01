@@ -137,6 +137,23 @@ public readonly record struct BatesPropertyInput(
     int Digits,
     int Count);
 
+/// <summary>Bounded Bates Number increment for the monotonic sequence property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct BatesIncrementPropertyInput(long Increment);
+
+/// <summary>Bounded Production Set file, volume, and redaction shape.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct ProductionSetPlanPropertyInput(
+    int FileCount,
+    int VolumeSize,
+    bool RedactedProduction);
+
+/// <summary>Bounded Rolling Production Set file count and rolling index.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct RollingProductionSetPropertyInput(
+    int FileCount,
+    int RollingIndex);
+
 /// <summary>
 /// Bounded input for DAT / OPT document-key matching property tests. <see cref="OtherKey"/> is
 /// always distinct from <see cref="Key"/> and from its first-page form, so Bates / DocId
@@ -189,6 +206,57 @@ public readonly record struct Rfc2047SubjectPropertyInput(string Subject, int Se
 public readonly record struct PathSegmentPropertyInput(
     string RawText,
     char ReplacementChar);
+
+/// <summary>Bounded DOS device names reserved by the Production ID and Source Path sanitizers.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct DeviceNamePropertyInput(
+    string ProductionDeviceName,
+    string SourceDeviceName);
+
+/// <summary>Bounded relative-source-path segment count.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct SourcePathSegmentsPropertyInput(int SegmentCount);
+
+/// <summary>Bounded extension mapping entry, unsupported extension, and case mask for the File Type map property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct SourceFileTypeMapPropertyInput(
+    string Extension,
+    string CanonicalType,
+    string UnsupportedExtension,
+    int CaseMask);
+
+/// <summary>Bounded Source CSV shape: row count, per-row File Type indexes, and case seed.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct SourceCsvRoundTripPropertyInput(
+    int RowCount,
+    int[] TypeIndexes,
+    int CaseSeed);
+
+/// <summary>Bounded extension mapping entry for the Source Record intake property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct SourceRecordIntakePropertyInput(
+    string Extension,
+    string CanonicalType);
+
+/// <summary>Bounded header alias variants and case mask for the Source Record column mapping property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct CsvHeaderAliasPropertyInput(
+    int ControlAliasSeed,
+    int BatesAliasSeed,
+    int CaseMask);
+
+/// <summary>Bounded naming convention, case mask, and field tokens for the naming helper properties.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct NamingConventionPropertyInput(
+    string Convention,
+    int CaseMask,
+    string Token1,
+    string Token2,
+    string Token3);
+
+/// <summary>Bounded comma-run length for the MIME realism validator property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct CommaRunPropertyInput(int CommaCount);
 
 /// <summary>
 /// Bounded entry specification for Archive Test Fixture generation property tests.
@@ -391,6 +459,105 @@ public readonly record struct ChaosExpectationCaseInput(
 public readonly record struct NativeAnomalyLineInput(int Line);
 
 /// <summary>
+/// Bounded total-record, target-amount, mode, and seed for the <c>ChaosSampler</c> selection
+/// property tests. Both bounds are drawn directly so the zero-amount case is reachable.
+/// </summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct ChaosSamplerSelectionPropertyInput(
+    int TotalRecords,
+    int Amount,
+    bool UsePercentage,
+    int Seed);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct AdversarialColumnKeyPropertyInput(int KeyVariant);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct DatAnomalyTypePropertyInput(string Type, int EncodingIndex);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct EmailAnomalyTypePropertyInput(string Type);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct TiffAnomalyTypePropertyInput(string Type);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct DatRecordAnomalyTypePropertyInput(string Type);
+
+/// <summary>Bounded source-path collision depth for the DAT path-pointer anomaly property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct PathPointerCollisionPropertyInput(int CollisionDepth);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct OptAnomalyTypePropertyInput(string Type, int PageCount);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct CsvAnomalyTypePropertyInput(string Type);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct ConcordanceAnomalyTypePropertyInput(string Type);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct XmlAnomalyPropertyInput(string Type, int DocumentCount);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct CrossFormatAnomalyPropertyInput(int Seed, string Type);
+
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct MetadataBudgetRepeatPropertyInput(int RepeatCount);
+
+/// <summary>Bounded Comparison Engine bucket counts and empty-identifier mode.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct ComparisonCountsPropertyInput(
+    int Unchanged,
+    int Changed,
+    int Replaced,
+    int Removed,
+    int Added,
+    int EmptyIdentifierMode);
+
+/// <summary>Bounded supplemental comparison sizes; <see cref="OverlapCount"/> stays within <see cref="PriorCount"/>.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct SupplementalComparisonPropertyInput(
+    int PriorCount,
+    int OverlapCount,
+    int FreshCount);
+
+/// <summary>Bounded identical-manifest record count for the Comparison Engine property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct ComparisonManifestSizePropertyInput(int Count);
+
+/// <summary>Bounded contiguous, gap, and trailing segments for the Bates Range Analyzer property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct BatesRangeAnalysisPropertyInput(
+    int FirstSegmentCount,
+    int GapSize,
+    int SecondSegmentCount);
+
+/// <summary>Bounded duplicate-detection record count and supplemental inter-set gap.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct DuplicateDetectionPropertyInput(
+    int Count,
+    int InterSetGap);
+
+/// <summary>Bounded number and text generator selections for the column generator properties.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct NumberGeneratorPropertyInput(
+    int Min,
+    int Max,
+    string? Distribution,
+    int FolderNumber,
+    string Extension,
+    string NamedGenerator);
+
+/// <summary>Bounded distribution, empty-rate mode, and seed for the row generator property.</summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct ColumnDistributionPropertyInput(
+    string Distribution,
+    bool ForceAllEmpty,
+    int Seed);
+
+/// <summary>
 /// Shared FsCheck Arbitrary registrations for Zipper domain property-based tests.
 /// <para>
 /// Seed ranges are drawn from <c>0</c> (inclusive) so they match the CLI's documented
@@ -417,6 +584,63 @@ public static class ZipperArbitraries
         "Z99_"
     ];
 
+    /// <summary>
+    /// Supported extension-to-canonical-File-Type mappings shared by the Source Input
+    /// property suites and their generators.
+    /// </summary>
+    internal static readonly IReadOnlyList<(string Extension, string CanonicalType)> SupportedExtensionMappings =
+    [
+        (".pdf", "pdf"),
+        (".jpg", "jpg"),
+        (".jpeg", "jpg"),
+        (".tif", "tiff"),
+        (".tiff", "tiff"),
+        (".eml", "eml"),
+        (".docx", "docx"),
+        (".xlsx", "xlsx")
+    ];
+
+    private static readonly string[] UnsupportedExtensions =
+    [
+        ".txt", ".exe", ".zip", ".png", ".gif", ".dat", ".opt", ".xml", ".json", ".bin"
+    ];
+
+    private static readonly string[] NamingConventions =
+    [
+        "UPPERCASE",
+        "lowercase",
+        "PascalCase",
+        "snake_case"
+    ];
+
+    private static readonly string[] SampleFieldTokens =
+    [
+        "Doc", "Control", "Number", "Custodian", "Name", "Beg", "Bates",
+        "Attachment", "Count", "File", "Path", "Hash", "Value", "Sent", "Date"
+    ];
+
+    private static readonly string[] AsciiReservedDeviceNames =
+    [
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    ];
+
+    private static readonly string[] ProductionIdReservedDeviceNames =
+    [
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        "COM\u00b9", "COM\u00b2", "COM\u00b3",
+        "LPT\u00b9", "LPT\u00b2", "LPT\u00b3"
+    ];
+
+    private static readonly string[] DatApplierChaosTypes =
+        [.. ChaosAnomalyTypes.DatDefault, "unknown-type"];
+
+    private static readonly string[] OptApplierChaosTypes =
+        [.. ChaosAnomalyTypes.Opt, "unknown-opt"];
+
     private static readonly (char Col, char Quote, char Newline)[] ValidDelimiterTriples =
     [
         ('\x14', '\xfe', '\xae'),
@@ -435,6 +659,32 @@ public static class ZipperArbitraries
             select new BatesPropertyInput(prefix, start, digits, count);
 
         return Arb.From(gen, ShrinkBatesInput);
+    }
+
+    public static Arbitrary<BatesIncrementPropertyInput> BatesIncrementPropertyInputArb() =>
+        Arb.From(
+            Gen.Choose(1, 10).Select(increment => new BatesIncrementPropertyInput(increment)),
+            ShrinkBatesIncrementInput);
+
+    public static Arbitrary<ProductionSetPlanPropertyInput> ProductionSetPlanPropertyInputArb()
+    {
+        var gen =
+            from fileCount in Gen.Choose(1, 120)
+            from volumeSize in Gen.Choose(1, 50)
+            from redactedProduction in Gen.Elements(true, false)
+            select new ProductionSetPlanPropertyInput(fileCount, volumeSize, redactedProduction);
+
+        return Arb.From(gen, ShrinkProductionSetPlanInput);
+    }
+
+    public static Arbitrary<RollingProductionSetPropertyInput> RollingProductionSetPropertyInputArb()
+    {
+        var gen =
+            from fileCount in Gen.Choose(1, 60)
+            from rollingIndex in Gen.Choose(1, 5)
+            select new RollingProductionSetPropertyInput(fileCount, rollingIndex);
+
+        return Arb.From(gen, ShrinkRollingProductionSetInput);
     }
 
     public static Arbitrary<DocumentKeyMatchPropertyInput> DocumentKeyMatchPropertyInputArb()
@@ -1002,6 +1252,270 @@ public static class ZipperArbitraries
 
         return Arb.From(gen, ShrinkChaosLongPercentageInput);
     }
+
+    public static Arbitrary<ChaosSamplerSelectionPropertyInput> ChaosSamplerSelectionPropertyInputArb()
+    {
+        var gen =
+            from totalRecords in Gen.Choose(1, 500)
+            from amount in Gen.Choose(0, 100)
+            from usePercentage in Gen.Elements(true, false)
+            from seed in Gen.Choose(0, 1_000_000)
+            select new ChaosSamplerSelectionPropertyInput(totalRecords, amount, usePercentage, seed);
+
+        return Arb.From(gen, ShrinkChaosSamplerSelectionInput);
+    }
+
+    public static Arbitrary<AdversarialColumnKeyPropertyInput> AdversarialColumnKeyPropertyInputArb() =>
+        Arb.From(
+            Gen.Choose(0, 3).Select(variant => new AdversarialColumnKeyPropertyInput(variant)),
+            input => input.KeyVariant == 0
+                ? []
+                : [input with { KeyVariant = 0 }]);
+
+    public static Arbitrary<DatAnomalyTypePropertyInput> DatAnomalyTypePropertyInputArb()
+    {
+        var gen =
+            from type in Gen.Elements(DatApplierChaosTypes)
+            from encodingIndex in Gen.Choose(0, 2)
+            select new DatAnomalyTypePropertyInput(type, encodingIndex);
+
+        return Arb.From(gen, ShrinkDatAnomalyTypeInput);
+    }
+
+    public static Arbitrary<EmailAnomalyTypePropertyInput> EmailAnomalyTypePropertyInputArb() =>
+        Gen.Elements(ChaosAnomalyTypes.Email.ToArray())
+            .Select(type => new EmailAnomalyTypePropertyInput(type))
+            .ToArbitrary();
+
+    public static Arbitrary<TiffAnomalyTypePropertyInput> TiffAnomalyTypePropertyInputArb() =>
+        Gen.Elements(ChaosAnomalyTypes.Tiff.ToArray())
+            .Select(type => new TiffAnomalyTypePropertyInput(type))
+            .ToArbitrary();
+
+    public static Arbitrary<DatRecordAnomalyTypePropertyInput> DatRecordAnomalyTypePropertyInputArb() =>
+        Gen.Elements(ChaosAnomalyTypes.DatRecordOnly.ToArray())
+            .Select(type => new DatRecordAnomalyTypePropertyInput(type))
+            .ToArbitrary();
+
+    public static Arbitrary<PathPointerCollisionPropertyInput> PathPointerCollisionPropertyInputArb() =>
+        Arb.From(
+            Gen.Choose(1, 5).Select(depth => new PathPointerCollisionPropertyInput(depth)),
+            input => input.CollisionDepth == 1
+                ? []
+                : [input with { CollisionDepth = 1 }]);
+
+    public static Arbitrary<OptAnomalyTypePropertyInput> OptAnomalyTypePropertyInputArb()
+    {
+        var gen =
+            from type in Gen.Elements(OptApplierChaosTypes)
+            from pageCount in Gen.Choose(1, 20)
+            select new OptAnomalyTypePropertyInput(type, pageCount);
+
+        return Arb.From(gen, ShrinkOptAnomalyTypeInput);
+    }
+
+    public static Arbitrary<CsvAnomalyTypePropertyInput> CsvAnomalyTypePropertyInputArb() =>
+        Gen.Elements(ChaosAnomalyTypes.Csv.ToArray())
+            .Select(type => new CsvAnomalyTypePropertyInput(type))
+            .ToArbitrary();
+
+    public static Arbitrary<ConcordanceAnomalyTypePropertyInput> ConcordanceAnomalyTypePropertyInputArb() =>
+        Gen.Elements(ChaosAnomalyTypes.Concordance.ToArray())
+            .Select(type => new ConcordanceAnomalyTypePropertyInput(type))
+            .ToArbitrary();
+
+    public static Arbitrary<XmlAnomalyPropertyInput> XmlAnomalyPropertyInputArb()
+    {
+        var gen =
+            from type in Gen.Elements(ChaosAnomalyTypes.EdrmXml.ToArray())
+            from documentCount in Gen.Choose(1, 6)
+            select new XmlAnomalyPropertyInput(type, documentCount);
+
+        return Arb.From(gen, ShrinkXmlAnomalyInput);
+    }
+
+    public static Arbitrary<CrossFormatAnomalyPropertyInput> CrossFormatAnomalyPropertyInputArb()
+    {
+        var gen =
+            from seed in Gen.Choose(0, 1_000_000)
+            from type in Gen.Elements(ChaosAnomalyTypes.CrossFormat.All.ToArray())
+            select new CrossFormatAnomalyPropertyInput(seed, type);
+
+        return Arb.From(gen, ShrinkCrossFormatAnomalyInput);
+    }
+
+    public static Arbitrary<MetadataBudgetRepeatPropertyInput> MetadataBudgetRepeatPropertyInputArb() =>
+        Arb.From(
+            Gen.Choose(1, 300).Select(count => new MetadataBudgetRepeatPropertyInput(count)),
+            input => input.RepeatCount == 1
+                ? []
+                : [input with { RepeatCount = 1 }]);
+
+    public static Arbitrary<ComparisonCountsPropertyInput> ComparisonCountsPropertyInputArb()
+    {
+        var gen =
+            from unchanged in Gen.Choose(0, 14)
+            from changed in Gen.Choose(0, 14)
+            from replaced in Gen.Choose(0, 14)
+            from removed in Gen.Choose(0, 14)
+            from added in Gen.Choose(0, 14)
+            from emptyIdentifierMode in Gen.Choose(0, 2)
+            select new ComparisonCountsPropertyInput(unchanged, changed, replaced, removed, added, emptyIdentifierMode);
+
+        return Arb.From(gen, ShrinkComparisonCountsInput);
+    }
+
+    public static Arbitrary<SupplementalComparisonPropertyInput> SupplementalComparisonPropertyInputArb()
+    {
+        var gen =
+            from priorCount in Gen.Choose(1, 25)
+            from overlapCount in Gen.Choose(0, priorCount)
+            from freshCount in Gen.Choose(1, 25)
+            select new SupplementalComparisonPropertyInput(priorCount, overlapCount, freshCount);
+
+        return Arb.From(gen, ShrinkSupplementalComparisonInput);
+    }
+
+    public static Arbitrary<ComparisonManifestSizePropertyInput> ComparisonManifestSizePropertyInputArb() =>
+        Arb.From(
+            Gen.Choose(1, 60).Select(count => new ComparisonManifestSizePropertyInput(count)),
+            input => input.Count == 1
+                ? []
+                : [input with { Count = 1 }]);
+
+    public static Arbitrary<BatesRangeAnalysisPropertyInput> BatesRangeAnalysisPropertyInputArb()
+    {
+        var gen =
+            from firstSegmentCount in Gen.Choose(2, 21)
+            from gapSize in Gen.Choose(1, 10)
+            from secondSegmentCount in Gen.Choose(1, 15)
+            select new BatesRangeAnalysisPropertyInput(firstSegmentCount, gapSize, secondSegmentCount);
+
+        return Arb.From(gen, ShrinkBatesRangeAnalysisInput);
+    }
+
+    public static Arbitrary<DuplicateDetectionPropertyInput> DuplicateDetectionPropertyInputArb()
+    {
+        var gen =
+            from count in Gen.Choose(2, 16)
+            from interSetGap in Gen.Choose(2, 11)
+            select new DuplicateDetectionPropertyInput(count, interSetGap);
+
+        return Arb.From(gen, ShrinkDuplicateDetectionInput);
+    }
+
+    public static Arbitrary<NumberGeneratorPropertyInput> NumberGeneratorPropertyInputArb()
+    {
+        var gen =
+            from a in Gen.Choose(-10_000, 10_000)
+            from b in Gen.Choose(-10_000, 10_000)
+            from distribution in Gen.Elements((string?)null, "uniform", "exponential", "gaussian", "normal")
+            from folderNumber in Gen.Choose(1, 20)
+            from extension in Gen.Elements("pdf", "docx", "xlsx", "eml", "tiff")
+            from namedGenerator in Gen.Elements(
+                "emailsubject", "md5hash", "sha1hash", "sha256hash", "reviewnote", "encoding", "timezone", "customgen")
+            select new NumberGeneratorPropertyInput(
+                Math.Min(a, b),
+                Math.Max(a, b),
+                distribution,
+                folderNumber,
+                extension,
+                namedGenerator);
+
+        return Arb.From(gen, ShrinkNumberGeneratorInput);
+    }
+
+    public static Arbitrary<ColumnDistributionPropertyInput> ColumnDistributionPropertyInputArb()
+    {
+        var gen =
+            from distribution in Gen.Elements("uniform", "pareto", "weighted", "gaussian", "normal", "exponential")
+            from forceAllEmpty in Gen.Elements(true, false)
+            from seed in Gen.Choose(0, 1_000_000)
+            select new ColumnDistributionPropertyInput(distribution, forceAllEmpty, seed);
+
+        return Arb.From(gen, ShrinkColumnDistributionInput);
+    }
+
+    public static Arbitrary<DeviceNamePropertyInput> DeviceNamePropertyInputArb()
+    {
+        var gen =
+            from productionName in Gen.Elements(ProductionIdReservedDeviceNames)
+            from sourceName in Gen.Elements(AsciiReservedDeviceNames)
+            select new DeviceNamePropertyInput(productionName, sourceName);
+
+        return Arb.From(gen);
+    }
+
+    public static Arbitrary<SourcePathSegmentsPropertyInput> SourcePathSegmentsPropertyInputArb() =>
+        Arb.From(
+            Gen.Choose(1, 4).Select(count => new SourcePathSegmentsPropertyInput(count)),
+            input => input.SegmentCount == 1
+                ? []
+                : [input with { SegmentCount = 1 }]);
+
+    public static Arbitrary<SourceFileTypeMapPropertyInput> SourceFileTypeMapPropertyInputArb()
+    {
+        var gen =
+            from mapping in Gen.Elements(SupportedExtensionMappings.ToArray())
+            from unsupported in Gen.Elements(UnsupportedExtensions)
+            from caseMask in Gen.Choose(0, 255)
+            select new SourceFileTypeMapPropertyInput(
+                mapping.Extension,
+                mapping.CanonicalType,
+                unsupported,
+                caseMask);
+
+        return Arb.From(gen, ShrinkSourceFileTypeMapInput);
+    }
+
+    public static Arbitrary<SourceCsvRoundTripPropertyInput> SourceCsvRoundTripPropertyInputArb()
+    {
+        var gen =
+            from rowCount in Gen.Choose(1, 6)
+            from caseSeed in Gen.Choose(0, 255)
+            from typeIndexes in Gen.ArrayOf(Gen.Choose(0, SupportedExtensionMappings.Count - 1), rowCount)
+            select new SourceCsvRoundTripPropertyInput(rowCount, typeIndexes, caseSeed);
+
+        return Arb.From(gen, ShrinkSourceCsvRoundTripInput);
+    }
+
+    public static Arbitrary<SourceRecordIntakePropertyInput> SourceRecordIntakePropertyInputArb()
+    {
+        var gen =
+            from mapping in Gen.Elements(SupportedExtensionMappings.ToArray())
+            select new SourceRecordIntakePropertyInput(mapping.Extension, mapping.CanonicalType);
+
+        return Arb.From(gen);
+    }
+
+    public static Arbitrary<CsvHeaderAliasPropertyInput> CsvHeaderAliasPropertyInputArb()
+    {
+        var gen =
+            from controlAliasSeed in Gen.Choose(0, 1)
+            from batesAliasSeed in Gen.Choose(0, 2)
+            from caseMask in Gen.Choose(0, 255)
+            select new CsvHeaderAliasPropertyInput(controlAliasSeed, batesAliasSeed, caseMask);
+
+        return Arb.From(gen, ShrinkCsvHeaderAliasInput);
+    }
+
+    public static Arbitrary<NamingConventionPropertyInput> NamingConventionPropertyInputArb()
+    {
+        var gen =
+            from convention in Gen.Elements(NamingConventions)
+            from caseMask in Gen.Choose(0, 255)
+            from tokens in Gen.ArrayOf(Gen.Elements(SampleFieldTokens), 3)
+            select new NamingConventionPropertyInput(convention, caseMask, tokens[0], tokens[1], tokens[2]);
+
+        return Arb.From(gen, ShrinkNamingConventionInput);
+    }
+
+    public static Arbitrary<CommaRunPropertyInput> CommaRunPropertyInputArb() =>
+        Arb.From(
+            Gen.Choose(1, 20).Select(count => new CommaRunPropertyInput(count)),
+            input => input.CommaCount == 1
+                ? []
+                : [input with { CommaCount = 1 }]);
 
     private static IEnumerable<ChaosLongPercentagePropertyInput> ShrinkChaosLongPercentageInput(
         ChaosLongPercentagePropertyInput input)
@@ -2056,6 +2570,292 @@ public static class ZipperArbitraries
         if (input.MutationKind > 0)
         {
             yield return input with { MutationKind = 0 };
+        }
+    }
+
+    private static IEnumerable<BatesIncrementPropertyInput> ShrinkBatesIncrementInput(BatesIncrementPropertyInput input)
+    {
+        if (input.Increment > 1)
+        {
+            yield return input with { Increment = 1 };
+        }
+    }
+
+    private static IEnumerable<ProductionSetPlanPropertyInput> ShrinkProductionSetPlanInput(
+        ProductionSetPlanPropertyInput input)
+    {
+        if (input.FileCount > 1)
+        {
+            yield return input with { FileCount = Math.Max(1, input.FileCount / 2) };
+            yield return input with { FileCount = 1 };
+        }
+
+        if (input.VolumeSize > 1)
+        {
+            yield return input with { VolumeSize = 1 };
+        }
+
+        if (input.RedactedProduction)
+        {
+            yield return input with { RedactedProduction = false };
+        }
+    }
+
+    private static IEnumerable<RollingProductionSetPropertyInput> ShrinkRollingProductionSetInput(
+        RollingProductionSetPropertyInput input)
+    {
+        if (input.FileCount > 1)
+        {
+            yield return input with { FileCount = Math.Max(1, input.FileCount / 2) };
+            yield return input with { FileCount = 1 };
+        }
+
+        if (input.RollingIndex > 1)
+        {
+            yield return input with { RollingIndex = 1 };
+        }
+    }
+
+    private static IEnumerable<ChaosSamplerSelectionPropertyInput> ShrinkChaosSamplerSelectionInput(
+        ChaosSamplerSelectionPropertyInput input)
+    {
+        if (input.TotalRecords > 1)
+        {
+            yield return input with { TotalRecords = Math.Max(1, input.TotalRecords / 2) };
+            yield return input with { TotalRecords = 1 };
+        }
+
+        if (input.Amount > 0)
+        {
+            yield return input with { Amount = input.Amount / 2 };
+            yield return input with { Amount = 0 };
+        }
+
+        if (input.UsePercentage)
+        {
+            yield return input with { UsePercentage = false };
+        }
+
+        if (input.Seed > 0)
+        {
+            yield return input with { Seed = input.Seed / 2 };
+            yield return input with { Seed = 0 };
+        }
+    }
+
+    private static IEnumerable<DatAnomalyTypePropertyInput> ShrinkDatAnomalyTypeInput(DatAnomalyTypePropertyInput input)
+    {
+        if (input.EncodingIndex > 0)
+        {
+            yield return input with { EncodingIndex = 0 };
+        }
+    }
+
+    private static IEnumerable<OptAnomalyTypePropertyInput> ShrinkOptAnomalyTypeInput(OptAnomalyTypePropertyInput input)
+    {
+        if (input.PageCount > 1)
+        {
+            yield return input with { PageCount = 1 };
+        }
+    }
+
+    private static IEnumerable<XmlAnomalyPropertyInput> ShrinkXmlAnomalyInput(XmlAnomalyPropertyInput input)
+    {
+        if (input.DocumentCount > 1)
+        {
+            yield return input with { DocumentCount = 1 };
+        }
+    }
+
+    private static IEnumerable<CrossFormatAnomalyPropertyInput> ShrinkCrossFormatAnomalyInput(
+        CrossFormatAnomalyPropertyInput input)
+    {
+        if (input.Seed > 0)
+        {
+            yield return input with { Seed = input.Seed / 2 };
+            yield return input with { Seed = 0 };
+        }
+    }
+
+    private static IEnumerable<ComparisonCountsPropertyInput> ShrinkComparisonCountsInput(
+        ComparisonCountsPropertyInput input)
+    {
+        if (input.Unchanged > 0)
+        {
+            yield return input with { Unchanged = 0 };
+        }
+
+        if (input.Changed > 0)
+        {
+            yield return input with { Changed = 0 };
+        }
+
+        if (input.Replaced > 0)
+        {
+            yield return input with { Replaced = 0 };
+        }
+
+        if (input.Removed > 0)
+        {
+            yield return input with { Removed = 0 };
+        }
+
+        if (input.Added > 0)
+        {
+            yield return input with { Added = 0 };
+        }
+
+        if (input.EmptyIdentifierMode > 0)
+        {
+            yield return input with { EmptyIdentifierMode = 0 };
+        }
+    }
+
+    private static IEnumerable<SupplementalComparisonPropertyInput> ShrinkSupplementalComparisonInput(
+        SupplementalComparisonPropertyInput input)
+    {
+        if (input.PriorCount > 1)
+        {
+            int half = Math.Max(1, input.PriorCount / 2);
+            yield return input with { PriorCount = half, OverlapCount = Math.Min(input.OverlapCount, half) };
+            yield return input with { PriorCount = 1, OverlapCount = Math.Min(input.OverlapCount, 1) };
+        }
+
+        if (input.OverlapCount > 0)
+        {
+            yield return input with { OverlapCount = 0 };
+        }
+
+        if (input.FreshCount > 1)
+        {
+            yield return input with { FreshCount = Math.Max(1, input.FreshCount / 2) };
+            yield return input with { FreshCount = 1 };
+        }
+    }
+
+    private static IEnumerable<BatesRangeAnalysisPropertyInput> ShrinkBatesRangeAnalysisInput(
+        BatesRangeAnalysisPropertyInput input)
+    {
+        if (input.FirstSegmentCount > 2)
+        {
+            yield return input with { FirstSegmentCount = 2 };
+        }
+
+        if (input.GapSize > 1)
+        {
+            yield return input with { GapSize = 1 };
+        }
+
+        if (input.SecondSegmentCount > 1)
+        {
+            yield return input with { SecondSegmentCount = 1 };
+        }
+    }
+
+    private static IEnumerable<DuplicateDetectionPropertyInput> ShrinkDuplicateDetectionInput(
+        DuplicateDetectionPropertyInput input)
+    {
+        if (input.Count > 2)
+        {
+            yield return input with { Count = 2 };
+        }
+
+        if (input.InterSetGap > 2)
+        {
+            yield return input with { InterSetGap = 2 };
+        }
+    }
+
+    private static IEnumerable<NumberGeneratorPropertyInput> ShrinkNumberGeneratorInput(NumberGeneratorPropertyInput input)
+    {
+        if (input.Min < 0)
+        {
+            int half = Math.Min(input.Max, input.Min / 2);
+            if (half != input.Min)
+            {
+                yield return input with { Min = half };
+            }
+        }
+
+        if (input.Max > 0)
+        {
+            int half = Math.Max(input.Min, input.Max / 2);
+            if (half != input.Max)
+            {
+                yield return input with { Max = half };
+            }
+        }
+
+        if (input.Distribution is not null)
+        {
+            yield return input with { Distribution = null };
+        }
+
+        if (input.FolderNumber > 1)
+        {
+            yield return input with { FolderNumber = 1 };
+        }
+    }
+
+    private static IEnumerable<ColumnDistributionPropertyInput> ShrinkColumnDistributionInput(
+        ColumnDistributionPropertyInput input)
+    {
+        if (input.ForceAllEmpty)
+        {
+            yield return input with { ForceAllEmpty = false };
+        }
+
+        if (input.Seed > 0)
+        {
+            yield return input with { Seed = input.Seed / 2 };
+            yield return input with { Seed = 0 };
+        }
+    }
+
+    private static IEnumerable<SourceFileTypeMapPropertyInput> ShrinkSourceFileTypeMapInput(
+        SourceFileTypeMapPropertyInput input)
+    {
+        if (input.CaseMask > 0)
+        {
+            yield return input with { CaseMask = 0 };
+        }
+    }
+
+    private static IEnumerable<SourceCsvRoundTripPropertyInput> ShrinkSourceCsvRoundTripInput(
+        SourceCsvRoundTripPropertyInput input)
+    {
+        if (input.RowCount > 1)
+        {
+            int half = Math.Max(1, input.RowCount / 2);
+            yield return input with { RowCount = half, TypeIndexes = input.TypeIndexes[..half] };
+            yield return input with { RowCount = 1, TypeIndexes = [input.TypeIndexes[0]] };
+        }
+
+        if (input.CaseSeed > 0)
+        {
+            yield return input with { CaseSeed = 0 };
+        }
+
+        if (input.TypeIndexes.Any(index => index > 0))
+        {
+            yield return input with { TypeIndexes = Array.ConvertAll(input.TypeIndexes, index => index > 0 ? 0 : index) };
+        }
+    }
+
+    private static IEnumerable<CsvHeaderAliasPropertyInput> ShrinkCsvHeaderAliasInput(CsvHeaderAliasPropertyInput input)
+    {
+        if (input.ControlAliasSeed > 0 || input.BatesAliasSeed > 0 || input.CaseMask > 0)
+        {
+            yield return new CsvHeaderAliasPropertyInput(0, 0, 0);
+        }
+    }
+
+    private static IEnumerable<NamingConventionPropertyInput> ShrinkNamingConventionInput(
+        NamingConventionPropertyInput input)
+    {
+        if (input.CaseMask > 0)
+        {
+            yield return input with { CaseMask = 0 };
         }
     }
 }

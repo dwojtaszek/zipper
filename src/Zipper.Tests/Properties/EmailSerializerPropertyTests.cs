@@ -100,10 +100,9 @@ public sealed class EmailSerializerPropertyTests
     }
 
     [Property]
-    public void MimeRealismOptions_TryValidate_CommaOnlyOrEmptyEntries_ShouldFail(int commaSeed)
+    public void MimeRealismOptions_TryValidate_CommaOnlyOrEmptyEntries_ShouldFail(CommaRunPropertyInput input)
     {
-        int count = (int)(Math.Abs((long)commaSeed) % 20) + 1;
-        string commaOnly = new(',', count);
+        string commaOnly = new(',', input.CommaCount);
         Assert.False(MimeRealismOptions.TryValidate(commaOnly, out var error1));
         Assert.NotNull(error1);
 

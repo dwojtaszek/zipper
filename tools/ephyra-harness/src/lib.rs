@@ -411,6 +411,23 @@ pub struct SourceCsvCase {
     pub seed: u32,
 }
 
+const RESERVED_DEVICE_STEMS: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+fn is_reserved_device_stem(path: &str) -> bool {
+    let file_name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let stem = file_name
+        .split('.')
+        .next()
+        .unwrap_or(file_name)
+        .trim_end_matches([' ', '.']);
+    RESERVED_DEVICE_STEMS
+        .iter()
+        .any(|reserved| stem.eq_ignore_ascii_case(reserved))
+}
+
 #[ephyra::generator]
 pub fn valid_source_csv_case(c: &SourceCsvCase) -> bool {
     if c.rows.is_empty() || c.rows.len() > 8 {
@@ -421,11 +438,39 @@ pub fn valid_source_csv_case(c: &SourceCsvCase) -> bool {
     }
     let mut seen = BTreeSet::new();
     for r in &c.rows {
-        if r.path.is_empty() || !seen.insert(&r.path) {
+        if r.path.is_empty() || !seen.insert(&r.path) || is_reserved_device_stem(&r.path) {
             return false;
         }
     }
     true
+}
+
+#[cfg(test)]
+mod valid_source_csv_case_tests {
+    use super::*;
+
+    fn case_with_path(path: &str) -> SourceCsvCase {
+        SourceCsvCase {
+            rows: vec![SourceCsvRow {
+                path: path.to_string(),
+                doc_type: DocType::Pdf,
+                custodian: "custodian".to_string(),
+                note: String::new(),
+            }],
+            format: LoadFormat::Dat,
+            production_set: false,
+            loadfile_only: false,
+            seed: 0,
+        }
+    }
+
+    #[test]
+    fn rejects_reserved_device_stems() {
+        assert!(!valid_source_csv_case(&case_with_path("docs/cOn.pdf")));
+        assert!(!valid_source_csv_case(&case_with_path("docs/CON.pdf")));
+        assert!(!valid_source_csv_case(&case_with_path("docs/com1.eml")));
+        assert!(valid_source_csv_case(&case_with_path("docs/console.pdf")));
+    }
 }
 
 fn safe_token_gen() -> impl Gen<Value = String> {
@@ -495,7 +540,7 @@ pub fn source_csv_cases() -> impl Gen<Value = SourceCsvCase> {
             },
         )
         .filter(
-            "unique non-empty paths and valid mode",
+            "unique non-empty non-reserved paths and valid mode",
             valid_source_csv_case,
         )
 }
