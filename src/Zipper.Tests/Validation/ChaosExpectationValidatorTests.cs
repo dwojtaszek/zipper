@@ -609,6 +609,60 @@ public class ChaosExpectationValidatorTests : TempDirectoryTestBase
     }
 
     [Fact]
+    public void Validate_OverlappingPartialScopes_MatchesAuditEntriesWithoutFalseMissing()
+    {
+        var loadFile = this.WriteLoadFile(DatHeader, DatRow("DOC1", "Alice"));
+        var sidecar = this.WriteFile("loadfile_chaos_expectations.json", SidecarJson(1, anomalies: new object[]
+        {
+            new { errorType = "tiff-truncated-ifd", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "1", recordID = "DOC1", file = (string?)null, location = "IFD 1" },
+            new { errorType = "tiff-truncated-ifd", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "1", recordID = "DOC1", file = "a.tiff", location = (string?)null },
+        }));
+        WriteFile("loadfile_properties.json", JsonSerializer.Serialize(new
+        {
+            chaosMode = new
+            {
+                totalAnomalies = 2,
+                injectedAnomalies = new[]
+                {
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "1", recordID = "DOC1", file = "a.tiff", location = "IFD 1" },
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "1", recordID = "DOC1", file = "a.tiff", location = "IFD 2" },
+                },
+            },
+        }));
+
+        var result = new ChaosExpectationValidator().Validate(loadFile, sidecar, CreateDatRequest());
+
+        Assert.False(result.HasErrors, result.GetSummary());
+    }
+
+    [Fact]
+    public void Validate_UnscopedAnomalies_RequireAuditEntryWithSameBaseKey()
+    {
+        var loadFile = this.WriteFile("loadfile.xml", "<Records></Records>");
+        var sidecar = this.WriteFile("loadfile_chaos_expectations.json", SidecarJson(0, loadFile: "loadfile.xml", format: "edrmxml", anomalies: new object[]
+        {
+            new { errorType = "tiff-truncated-ifd", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "1", recordID = "DOC1", file = (string?)null, location = (string?)null },
+            new { errorType = "tiff-truncated-ifd", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "2", recordID = "DOC2", file = (string?)null, location = (string?)null },
+        }));
+        WriteFile("loadfile_properties.json", JsonSerializer.Serialize(new
+        {
+            chaosMode = new
+            {
+                totalAnomalies = 2,
+                injectedAnomalies = new[]
+                {
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "1", recordID = "DOC1" },
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "3", recordID = "DOC3" },
+                },
+            },
+        }));
+
+        var result = new ChaosExpectationValidator().Validate(loadFile, sidecar, new FileGenerationRequest());
+
+        Assert.Contains(result.Findings, finding => finding.Message.Contains("not recorded in the produced Audit File", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Validate_ManyRecordSplittingAndValueAnomalies_ShiftsPhysicalLinesAndStaysLinear()
     {
         const int recordCount = 5000;

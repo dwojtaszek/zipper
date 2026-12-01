@@ -283,22 +283,111 @@ public sealed class ChaosExpectationValidator
         }
 
         var index = AuditAnomalyIndex.Build(anomalies);
+        var entries = new List<AuditAnomaly>();
         int remaining = anomalies.Count;
-        foreach (var entry in injected.EnumerateArray())
+        foreach (var element in injected.EnumerateArray())
         {
             if (remaining == 0)
             {
                 break;
             }
 
+            var entry = AuditAnomaly.From(element);
+            entries.Add(entry);
             if (index.TryConsume(entry))
             {
                 remaining--;
             }
         }
 
-        return remaining == 0 ? null : anomalies[index.GetFirstRemainingIndex()];
+        if (remaining == 0)
+        {
+            return null;
+        }
+
+        // The specific-first fast path is optimal unless file-only and location-only scopes
+        // compete for the same both-specified entries. Confirm an impossible assignment
+        // before failing in that case; generator-produced sidecars never carry a location
+        // without a file, so this slower path stays off the normal audit-check path.
+        return index.HasPartialScopeOverlap
+            ? FindFirstUnassignedAnomaly(anomalies, entries)
+            : anomalies[index.GetFirstRemainingIndex()];
     }
+
+    private static SidecarAnomaly? FindFirstUnassignedAnomaly(
+        IReadOnlyList<SidecarAnomaly> anomalies,
+        IReadOnlyList<AuditAnomaly> entries)
+    {
+        if (anomalies.Count > entries.Count)
+        {
+            return anomalies[0];
+        }
+
+        var entriesByKey = new Dictionary<(string ErrorType, string LineNumber, string RecordId), List<int>>();
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            var key = (entry.ErrorType, entry.LineNumber, entry.RecordId);
+            if (!entriesByKey.TryGetValue(key, out var candidates))
+            {
+                candidates = new List<int>();
+                entriesByKey[key] = candidates;
+            }
+
+            candidates.Add(i);
+        }
+
+        var owners = new int[entries.Count];
+        Array.Fill(owners, -1);
+        for (int i = 0; i < anomalies.Count; i++)
+        {
+            if (!TryAssignAnomaly(i, anomalies, entries, entriesByKey, owners, new HashSet<int>()))
+            {
+                return anomalies[i];
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryAssignAnomaly(
+        int anomalyIndex,
+        IReadOnlyList<SidecarAnomaly> anomalies,
+        IReadOnlyList<AuditAnomaly> entries,
+        Dictionary<(string ErrorType, string LineNumber, string RecordId), List<int>> entriesByKey,
+        int[] owners,
+        HashSet<int> visitedEntries)
+    {
+        var anomaly = anomalies[anomalyIndex];
+        if (!entriesByKey.TryGetValue((anomaly.ErrorType, anomaly.LineNumber, anomaly.RecordId), out var candidates))
+        {
+            return false;
+        }
+
+        foreach (int entryIndex in candidates)
+        {
+            if (!IsMatch(anomaly, entries[entryIndex]) || !visitedEntries.Add(entryIndex))
+            {
+                continue;
+            }
+
+            if (owners[entryIndex] < 0
+                || TryAssignAnomaly(owners[entryIndex], anomalies, entries, entriesByKey, owners, visitedEntries))
+            {
+                owners[entryIndex] = anomalyIndex;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsMatch(SidecarAnomaly anomaly, AuditAnomaly entry) =>
+        string.Equals(anomaly.ErrorType, entry.ErrorType, StringComparison.Ordinal)
+        && string.Equals(anomaly.LineNumber, entry.LineNumber, StringComparison.Ordinal)
+        && string.Equals(anomaly.RecordId, entry.RecordId, StringComparison.Ordinal)
+        && (anomaly.File is null || string.Equals(anomaly.File, entry.File, StringComparison.Ordinal))
+        && (anomaly.Location is null || string.Equals(anomaly.Location, entry.Location, StringComparison.Ordinal));
 
     private static void ValidateProducedRows(
         string loadFilePath,
@@ -552,6 +641,23 @@ public sealed class ChaosExpectationValidator
 
     private sealed record SidecarAnomaly(string ErrorType, string OutcomeClass, string LineNumber, string RecordId, string? File, string? Location);
 
+    private sealed record AuditAnomaly(string ErrorType, string LineNumber, string RecordId, string? File, string? Location)
+    {
+        public static AuditAnomaly From(JsonElement entry) =>
+            new(
+                ReadStringOrEmpty(entry, "errorType"),
+                ReadStringOrEmpty(entry, "lineNumber"),
+                ReadStringOrEmpty(entry, "recordID"),
+                ReadOptionalString(entry, "file"),
+                ReadOptionalString(entry, "location"));
+
+        private static string ReadStringOrEmpty(JsonElement entry, string propertyName) =>
+            entry.TryGetProperty(propertyName, out var element) ? element.GetString() ?? string.Empty : string.Empty;
+
+        private static string? ReadOptionalString(JsonElement entry, string propertyName) =>
+            entry.TryGetProperty(propertyName, out var element) ? element.GetString() : null;
+    }
+
     private sealed class AuditAnomalyIndex
     {
         private Dictionary<(string ErrorType, string LineNumber, string RecordId, string File, string Location), Queue<int>>? bothSpecified;
@@ -590,19 +696,13 @@ public sealed class ChaosExpectationValidator
             }
         }
 
-        public bool TryConsume(JsonElement entry)
-        {
-            string errorType = ReadStringOrEmpty(entry, "errorType");
-            string lineNumber = ReadStringOrEmpty(entry, "lineNumber");
-            string recordId = ReadStringOrEmpty(entry, "recordID");
-            string? entryFile = ReadOptionalScope(entry, "file", this.bothSpecified is not null || this.fileOnly is not null);
-            string? entryLocation = ReadOptionalScope(entry, "location", this.bothSpecified is not null || this.locationOnly is not null);
+        public bool HasPartialScopeOverlap => this.fileOnly is not null && this.locationOnly is not null;
 
-            return (entryFile is not null && entryLocation is not null && TryDequeue(this.bothSpecified, (errorType, lineNumber, recordId, entryFile, entryLocation)))
-                || (entryFile is not null && TryDequeue(this.fileOnly, (errorType, lineNumber, recordId, entryFile)))
-                || (entryLocation is not null && TryDequeue(this.locationOnly, (errorType, lineNumber, recordId, entryLocation)))
-                || TryDequeue(this.neither, (errorType, lineNumber, recordId));
-        }
+        public bool TryConsume(AuditAnomaly entry) =>
+            (entry.File is not null && entry.Location is not null && TryDequeue(this.bothSpecified, (entry.ErrorType, entry.LineNumber, entry.RecordId, entry.File, entry.Location)))
+            || (entry.File is not null && TryDequeue(this.fileOnly, (entry.ErrorType, entry.LineNumber, entry.RecordId, entry.File)))
+            || (entry.Location is not null && TryDequeue(this.locationOnly, (entry.ErrorType, entry.LineNumber, entry.RecordId, entry.Location)))
+            || TryDequeue(this.neither, (entry.ErrorType, entry.LineNumber, entry.RecordId));
 
         public int GetFirstRemainingIndex()
         {
@@ -613,12 +713,6 @@ public sealed class ChaosExpectationValidator
             TrackMin(this.neither, ref minIndex);
             return minIndex;
         }
-
-        private static string ReadStringOrEmpty(JsonElement entry, string propertyName) =>
-            entry.TryGetProperty(propertyName, out var element) ? element.GetString() ?? string.Empty : string.Empty;
-
-        private static string? ReadOptionalScope(JsonElement entry, string propertyName, bool needed) =>
-            needed && entry.TryGetProperty(propertyName, out var element) ? element.GetString() : null;
 
         private static void Enqueue<TKey>(ref Dictionary<TKey, Queue<int>>? map, TKey key, int index)
             where TKey : notnull
