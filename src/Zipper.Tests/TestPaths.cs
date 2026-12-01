@@ -7,17 +7,72 @@ internal static class TestPaths
 {
     private const int MaxSymbolicLinkHops = 32;
 
+    // Probed at most once per test process: creating a link is the only way to tell a
+    // filesystem that cannot store links from an ordinary access denial.
+    private static readonly Lazy<bool> SymlinkCreationProbe = new(ProbeSymlinkCreation);
+
     /// <summary>
     /// True when a symlink fixture could not be created because the host does not provide
-    /// symlink support: missing platform support, or Windows rejecting the symlink syscall
+    /// symlink support: missing platform support, Windows rejecting the symlink syscall
     /// without Developer Mode or SeCreateSymbolicLinkPrivilege (ERROR_PRIVILEGE_NOT_HELD
-    /// 0x80070522 surfaces as an <see cref="IOException"/>). Access denials are excluded
-    /// because they can also mean a broken fixture directory.
+    /// 0x80070522 surfaces as an <see cref="IOException"/>), or a Linux filesystem that
+    /// rejects symlink creation with EPERM (surfaces as an
+    /// <see cref="UnauthorizedAccessException"/>). The Linux case asks a capability probe
+    /// so an ordinary access denial inside a fixture directory still fails the test.
     /// </summary>
     public static bool IsSymlinkCreationUnsupported(Exception ex) =>
         ex is PlatformNotSupportedException
         || (OperatingSystem.IsWindows()
-            && ex is IOException { HResult: unchecked((int)0x80070522) });
+            && ex is IOException { HResult: unchecked((int)0x80070522) })
+        || (OperatingSystem.IsLinux()
+            && ex is UnauthorizedAccessException
+            && !SymlinkCreationProbe.Value);
+
+    // The probe directory is created by this method, so a link created inside it proves
+    // the filesystem supports links. A probe that cannot even set up its directory
+    // reports support, keeping the original fixture failure visible.
+    private static bool ProbeSymlinkCreation()
+    {
+        var probeDir = Path.Combine(
+            Path.GetTempPath(),
+            "zipper_symlink_probe_" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            Directory.CreateDirectory(probeDir);
+        }
+        catch
+        {
+            return true;
+        }
+
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(probeDir, "link"), probeDir);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(probeDir)) Directory.Delete(probeDir, true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
 
     /// <summary>
     /// Returns the symbolic-link-free absolute form of <paramref name="path"/> (the equivalent of

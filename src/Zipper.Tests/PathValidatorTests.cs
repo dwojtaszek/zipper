@@ -95,6 +95,34 @@ public class PathValidatorTests
         Assert.True(childDetails.IsUsable);
     }
 
+    [SkippableFact]
+    public void ResolvePathDetails_ReadableAdminShareRoot_KeepsCachedWalkAcrossReferences()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "UNC share roots only exist on Windows.");
+        var shareRoot = @"\\localhost\C$\";
+        var dir = Path.Combine(shareRoot, "Windows", "System32");
+        Skip.If(!Directory.Exists(dir), "The local admin share is not readable.");
+
+        var dirFile = Path.Combine(dir, "kernel32.dll");
+        var secondFile = Path.Combine(dir, "notepad.exe");
+        var cache = new PathValidator.PathCasingCache();
+
+        var first = PathValidator.ResolvePathDetails(dirFile, cache);
+        Assert.True(first.IsUsable);
+        var cachedParentKey = Path.GetDirectoryName(dirFile)!;
+        Assert.True(cache.StableParentDirectories.ContainsKey(cachedParentKey),
+            "The share did not produce a reusable walk cache.");
+
+        // The sentinel survives only if the ancestor check on the second reference
+        // accepts the share root instead of clearing the walk caches.
+        cache.StableParentDirectories["zipper-sentinel"] = (shareRoot, true);
+
+        var second = PathValidator.ResolvePathDetails(secondFile, cache);
+
+        Assert.True(second.IsUsable);
+        Assert.True(cache.StableParentDirectories.ContainsKey("zipper-sentinel"));
+    }
+
     [Fact]
     public void ToExtendedWindowsPath_WithUncPath_UsesUncPrefix()
     {
@@ -222,6 +250,46 @@ public class PathValidatorTests
         Assert.False(PathValidator.CacheParentIndex(cache, "/oversized", oversized));
         Assert.True(cache.ParentIndexes.ContainsKey("/filler"));
         Assert.Equal(PathValidator.MaxCachedParentEntries, cache.CachedParentEntryCount);
+    }
+
+    [Fact]
+    public void CacheParentIndex_RejectsEmptyIndexWithoutRetainingRecency()
+    {
+        // A denied listing yields an index with no entries. It must not consume the
+        // recency queue, which has no entry-count bound of its own.
+        var cache = new PathValidator.PathCasingCache();
+        var empty = new PathValidator.ParentIndex([]);
+
+        Assert.False(PathValidator.CacheParentIndex(cache, "/empty", empty));
+        Assert.False(cache.ParentIndexes.ContainsKey("/empty"));
+        Assert.Empty(cache.ParentIndexRecency);
+        Assert.Equal(0, cache.CachedParentEntryCount);
+    }
+
+    [Fact]
+    public void TryGetParentIndex_EmptyParentIsNotCachedOrMarkedOversized()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "ZipperEmptyParent_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+
+        try
+        {
+            var cache = new PathValidator.PathCasingCache();
+
+            var index = PathValidator.TryGetParentIndex(root, cache);
+
+            Assert.NotNull(index);
+            Assert.Equal(0, index.EntryCount);
+            Assert.False(cache.ParentIndexes.ContainsKey(root));
+            Assert.False(cache.OversizedParents.ContainsKey(root));
+            Assert.Empty(cache.ParentIndexRecency);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [Fact]
@@ -2105,6 +2173,41 @@ public class PathValidatorTests
             PathValidator.ClassifyDirectoryRelation(
                 relative,
                 Path.Combine(relative, "loadfile.dat")));
+    }
+
+    [SkippableFact]
+    public void ClassifyDirectoryRelation_CaseDistinctSiblingCreatedAfterCachedLookup_ReturnsOutside()
+    {
+        Skip.If(!OperatingSystem.IsLinux(), "The folded-name fallback only runs on Linux.");
+        var root = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperStaleCase_" + Guid.NewGuid().ToString("N")));
+        var storedDir = Path.Combine(root, "Production");
+        var siblingDir = Path.Combine(root, "production");
+
+        try
+        {
+            Directory.CreateDirectory(storedDir);
+            var cache = new PathValidator.PathCasingCache();
+
+            // Prime the cache while the case-distinct sibling does not exist yet.
+            PathValidator.CanonicalizeExistingCase(storedDir, cache);
+
+            Directory.CreateDirectory(siblingDir);
+            Skip.If(Directory.EnumerateDirectories(root).Take(2).Count() < 2,
+                "The temp volume does not support distinct case-sensitive sibling names.");
+
+            // The cached folded name must not make the new sibling look like the root.
+            Assert.Equal(
+                PathValidator.DirectoryRelation.Outside,
+                PathValidator.ClassifyDirectoryRelation(
+                    storedDir,
+                    Path.Combine(siblingDir, "loadfile.dat"),
+                    cache));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
     }
 
     [SkippableFact]

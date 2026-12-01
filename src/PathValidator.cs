@@ -280,15 +280,14 @@ public static class PathValidator
             return relation;
         }
 
-        return ClassifyLinuxCaseAlias(root, candidate, casingCache);
+        return ClassifyLinuxCaseAlias(root, candidate);
     }
 
     // Canonicalizes the candidate's root prefix alone: directories below the root
     // never change containment.
     private static DirectoryRelation ClassifyLinuxCaseAlias(
         string root,
-        string candidate,
-        PathCasingCache? casingCache)
+        string candidate)
     {
         root = Path.GetFullPath(root);
         candidate = Path.GetFullPath(candidate);
@@ -307,7 +306,12 @@ public static class PathValidator
         // the root never change it. Canonicalize that prefix alone so a wide
         // Production Set does not pay one listing scan per child directory. Both
         // walks share the prefix, so one parent listing serves both.
-        var fallbackCache = casingCache ?? new PathCasingCache();
+        // This classification must prove identity from the current listing: a cached
+        // folded name can predate a case-distinct sibling, which would make that
+        // sibling look like the root. The shared cache is not used here for that
+        // reason, so each fallback classification lists the root prefix again; the
+        // ordinal comparison keeps the fallback off the common path.
+        var fallbackCache = new PathCasingCache();
         var canonicalRoot = CanonicalizeExistingCase(root, fallbackCache);
         var rootComponentCount = ComponentCount(canonicalRoot);
         var candidatePrefix = TruncateToComponentCount(candidate, rootComponentCount);
@@ -673,7 +677,7 @@ public static class PathValidator
             {
                 casingCache.OversizedParents.Remove(parent);
             }
-            else
+            else if (index.EntryCount > 0)
             {
                 CacheCasingEntry(casingCache.OversizedParents, parent, true);
             }
@@ -687,6 +691,15 @@ public static class PathValidator
         // before evicting, so one oversized parent does not discard every index
         // that could still be reused.
         if (index.EntryCount > MaxCachedParentEntries)
+        {
+            return false;
+        }
+
+        // An unlistable parent yields an empty index because AllEntriesLookup ignores
+        // inaccessible listings. It charges no entry budget, so retaining it would let
+        // distinct parents grow the index and recency maps without bound; each lookup
+        // simply re-enumerates instead.
+        if (index.EntryCount == 0)
         {
             return false;
         }
@@ -1167,6 +1180,16 @@ public static class PathValidator
 
     private static bool IsStillStableDirectory(string path)
     {
+        // A share root answers no attribute query directly (GetFileAttributesEx fails
+        // with ERROR_BAD_NETPATH even for a readable share), and a share root cannot
+        // be a reparse point, so the child traversal probe is the whole check there.
+        // Without this branch a readable share would invalidate its cached walk on
+        // every later reference.
+        if (OperatingSystem.IsWindows() && IsUncShareRoot(path))
+        {
+            return CanTraverseDirectory(path);
+        }
+
         try
         {
             var attributes = File.GetAttributes(path);
@@ -1221,6 +1244,10 @@ public static class PathValidator
             }
             if (OperatingSystem.IsLinux())
             {
+                // access(2) checks the real IDs. Every supported launcher runs the CLI
+                // (dotnet, dev.sh, E2E scripts) with real and effective IDs equal, so
+                // this matches the identity that opens the DAT file. A launcher that
+                // splits the IDs would need faccessat(AT_EACCESS); none is supported.
                 return UnixAccess(directory, ExecuteAccess) == 0
                     || Marshal.GetLastPInvokeError() == UnixEnoent;
             }

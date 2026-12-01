@@ -167,6 +167,12 @@ internal sealed class ProductionSetPostValidator
     // The production root is walked once; every referenced file compares against the
     // same resolved spelling. An untraversable root cannot be probed for artifacts, so
     // it fails as a ProductionPath error instead of reporting missing artifacts.
+    //
+    // The fixed DAT, OPT, and manifest paths stay anchored to ProductionPath on purpose:
+    // the generation workflow rejects an existing Production directory and then creates
+    // DATA and the manifest inside the fresh root, so those paths cannot arrive through
+    // pre-existing links. A caller that validates a caller-supplied tree owns its layout;
+    // the containment checks in this class cover the references the Load Files name.
     private static (string Root, string ResolvedRoot) ResolveProductionRoots(string productionPath)
     {
         try
