@@ -271,6 +271,8 @@ run_check() {
                     src/ParallelFileGenerator.cs|src/ZipArchiveSink.cs|src/DiskBackedFileDataList.cs|src/ArchiveTests/ArchiveTestSuiteGenerator.cs)
                         need_formal=1
                         ;;
+                    *)
+                        ;;
                 esac
                 ;;
             specs/formal/*)

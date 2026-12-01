@@ -41,7 +41,7 @@ internal sealed class DiskBackedFileDataList : IReadOnlyList<FileData>, IDisposa
         {
             ObjectDisposedException.ThrowIf(this.writer is null, this);
             this.writer.Flush();
-            this.writeStream!.Flush();
+            this.writeStream?.Flush();
             snapshotCount = this.count;
             readStream = new FileStream(this.tempFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
         }
