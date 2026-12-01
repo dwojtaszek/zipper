@@ -1044,7 +1044,7 @@ internal static class ArchiveFixtureBuilder
             var eocdOffset = checked((int)layout.EocdOffset);
             BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(eocdOffset + 8, 2), checked((ushort)layout.EntryCount));
             BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(eocdOffset + 10, 2), checked((ushort)layout.EntryCount));
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(eocdOffset + 12, 4), layout.CentralDirectorySize);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(eocdOffset + 12, 4), checked((uint)layout.CentralDirectorySize));
             BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(eocdOffset + 16, 4), checked((uint)layout.CentralDirectoryOffset));
         }
 

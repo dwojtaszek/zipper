@@ -897,10 +897,10 @@ internal static class ArchiveFixtureMutator
                 entry.Ordinal, 4, 4, DeclaredValue: declaredValue),
         ], after =>
         {
-            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)localCompressedOffset, 4), declaredCompressedSize);
-            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)localUncompressedOffset, 4), declaredUncompressedSize);
-            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)centralCompressedOffset, 4), declaredCompressedSize);
-            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)centralUncompressedOffset, 4), declaredUncompressedSize);
+            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)localCompressedOffset, 4), checked((uint)declaredCompressedSize));
+            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)localUncompressedOffset, 4), checked((uint)declaredUncompressedSize));
+            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)centralCompressedOffset, 4), checked((uint)declaredCompressedSize));
+            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)centralUncompressedOffset, 4), checked((uint)declaredUncompressedSize));
         });
     }
 
@@ -1355,7 +1355,7 @@ internal static class ArchiveFixtureMutator
                 ArchiveTestMutationKind.SizeLocalCentralMismatch.ToCaseKey(), "local-header", localCompressedSizeOffset,
                 $"Changes the local header's compressed size from {entry.CompressedSize} to {declaredSize} while the entry content and the central header's compressed size ({entry.CompressedSize}) stay unchanged.",
                 entry.Ordinal, 4, 4, DeclaredValue: $"local-compressed-size={declaredSize} central-compressed-size={entry.CompressedSize}"),
-        ], after => BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)localCompressedSizeOffset, 4), declaredSize));
+        ], after => BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)localCompressedSizeOffset, 4), checked((uint)declaredSize)));
     }
 
     /// <summary>

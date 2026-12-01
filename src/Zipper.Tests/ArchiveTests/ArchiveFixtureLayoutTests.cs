@@ -204,6 +204,149 @@ public class ArchiveFixtureLayoutTests
         return (archive, localExtraOffset + 5, centralExtraOffset + 5);
     }
 
+    [Theory]
+    [InlineData(false, false, true)] // offset-only: the packed extra holds one 8-byte field
+    [InlineData(true, false, false)] // uncompressed-size-only
+    [InlineData(false, true, false)] // compressed-size-only
+    [InlineData(true, true, false)] // both sizes, no offset
+    [InlineData(false, true, true)] // compressed size then offset
+    [InlineData(true, false, true)] // uncompressed size then offset
+    [InlineData(true, true, true)] // all three, specification order
+    public void Read_CentralZip64Extra_ParsesOnlyPackedSentinelFields(
+        bool uncompressedSentinel, bool compressedSentinel, bool offsetSentinel)
+    {
+        // Values above uint.MaxValue prove the reader keeps 64-bit sizes instead of
+        // truncating them; the physical bytes stay tiny because the layout reader
+        // does not follow the declared payload sizes for a descriptor-free entry.
+        const ulong DeclaredUncompressed = 5_000_000_123;
+        const ulong DeclaredCompressed = 5_000_000_456;
+        const ulong LocalHeaderOffset = 8;
+
+        var zip64Values = new List<ulong>(3);
+        if (uncompressedSentinel)
+        {
+            zip64Values.Add(DeclaredUncompressed);
+        }
+
+        if (compressedSentinel)
+        {
+            zip64Values.Add(DeclaredCompressed);
+        }
+
+        if (offsetSentinel)
+        {
+            zip64Values.Add(LocalHeaderOffset);
+        }
+
+        var archive = BuildCentralZip64Variant(
+            compressedSize32: compressedSentinel ? ArchiveFixtureLayout.Zip64SizeSentinel : 567,
+            uncompressedSize32: uncompressedSentinel ? ArchiveFixtureLayout.Zip64SizeSentinel : 1234,
+            localHeaderOffset32: offsetSentinel ? ArchiveFixtureLayout.Zip64SizeSentinel : (uint)LocalHeaderOffset,
+            zip64Values);
+
+        var layout = ArchiveFixtureLayout.Read(archive);
+        var entry = Assert.Single(layout.Entries);
+        Assert.Equal(uncompressedSentinel ? DeclaredUncompressed : 1234UL, (ulong)entry.UncompressedSize);
+        Assert.Equal(compressedSentinel ? DeclaredCompressed : 567UL, (ulong)entry.CompressedSize);
+        Assert.Equal(LocalHeaderOffset, (ulong)entry.LocalHeaderOffset);
+    }
+
+    [Fact]
+    public void Read_CentralZip64Extra_AfterUnrelatedSubfield_UsesPackedValues()
+    {
+        const ulong DeclaredUncompressed = 5_000_000_123;
+        const ulong DeclaredCompressed = 5_000_000_456;
+
+        var archive = BuildCentralZip64Variant(
+            compressedSize32: ArchiveFixtureLayout.Zip64SizeSentinel,
+            uncompressedSize32: ArchiveFixtureLayout.Zip64SizeSentinel,
+            localHeaderOffset32: 8,
+            zip64Values: [DeclaredUncompressed, DeclaredCompressed],
+            prependUnknownExtra: true);
+
+        var layout = ArchiveFixtureLayout.Read(archive);
+        var entry = Assert.Single(layout.Entries);
+        Assert.Equal(DeclaredUncompressed, (ulong)entry.UncompressedSize);
+        Assert.Equal(DeclaredCompressed, (ulong)entry.CompressedSize);
+        Assert.Equal(8, entry.LocalHeaderOffset);
+    }
+
+    private static byte[] BuildCentralZip64Variant(
+        uint compressedSize32,
+        uint uncompressedSize32,
+        uint localHeaderOffset32,
+        List<ulong> zip64Values,
+        bool prependUnknownExtra = false)
+    {
+        const int PrefixLength = 8;
+        const int LocalHeaderLength = 30;
+        var name = "a"u8.ToArray();
+        var payload = new byte[] { 0x42 };
+        var localHeaderOffset = PrefixLength;
+        var centralDirectoryOffset = localHeaderOffset + LocalHeaderLength + name.Length + payload.Length;
+        var unknownExtraLength = prependUnknownExtra ? 8 : 0;
+        var zip64ExtraLength = zip64Values.Count == 0 ? 0 : 4 + zip64Values.Count * 8;
+        var extraLength = unknownExtraLength + zip64ExtraLength;
+        var centralHeaderLength = 46 + name.Length + extraLength;
+        var eocdOffset = centralDirectoryOffset + centralHeaderLength;
+        var bytes = new byte[eocdOffset + 22];
+        var b = bytes.AsSpan();
+
+        // Local header at a non-zero offset, so a wrong fixed-offset read cannot
+        // accidentally land on the correct value.
+        var local = localHeaderOffset;
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(local), 0x04034b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(local + 4), 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(local + 8), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(local + 14), ArchiveFixtureBuilder.Crc32(payload));
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(local + 18), (uint)payload.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(local + 22), (uint)payload.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(local + 26), (ushort)name.Length);
+        name.CopyTo(b.Slice(local + 30));
+        payload.CopyTo(b.Slice(local + 30 + name.Length));
+
+        var central = centralDirectoryOffset;
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(central), 0x02014b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(central + 4), 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(central + 6), 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(central + 10), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(central + 16), ArchiveFixtureBuilder.Crc32(payload));
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(central + 20), compressedSize32);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(central + 24), uncompressedSize32);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(central + 28), (ushort)name.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(central + 30), (ushort)extraLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(central + 42), localHeaderOffset32);
+        name.CopyTo(b.Slice(central + 46));
+        if (extraLength > 0)
+        {
+            var extra = central + 46 + name.Length;
+            if (prependUnknownExtra)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(extra), 0x5455);
+                BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(extra + 2), 4);
+                extra += unknownExtraLength;
+            }
+
+            if (zip64ExtraLength > 0)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(extra), 0x0001);
+                BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(extra + 2), (ushort)(zip64Values.Count * 8));
+                for (var i = 0; i < zip64Values.Count; i++)
+                {
+                    BinaryPrimitives.WriteUInt64LittleEndian(b.Slice(extra + 4 + i * 8), zip64Values[i]);
+                }
+            }
+        }
+
+        var eocd = eocdOffset;
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(eocd), 0x06054b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(eocd + 8), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(b.Slice(eocd + 10), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(eocd + 12), (uint)centralHeaderLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.Slice(eocd + 16), (uint)centralDirectoryOffset);
+        return bytes;
+    }
+
     [Fact]
     public void Read_EmptyArchive_EocdOnlyLayout()
     {
