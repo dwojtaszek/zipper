@@ -465,9 +465,54 @@ public sealed class StreamingAndCliRulesPropertyTests
             return;
         }
 
-        // An invalid combination reports exactly one rule error and stops.
+        // An invalid combination reports exactly one rule error identifying the missing
+        // prerequisite or one of the active conflict flags.
         Assert.Single(reported);
-        Assert.StartsWith("Error: ", reported[0], StringComparison.Ordinal);
+        string diagnostic = reported[0];
+        if (missingRequiredType)
+        {
+            Assert.Contains("--type", diagnostic, StringComparison.Ordinal);
+            return;
+        }
+
+        if (missingRequiredCount)
+        {
+            Assert.Contains("--count", diagnostic, StringComparison.Ordinal);
+            return;
+        }
+
+        var expectedConflictTokens = new List<string>();
+        if (hasProductionConflict)
+        {
+            expectedConflictTokens.Add("--production-set");
+        }
+
+        if (hasRedactedConflict)
+        {
+            expectedConflictTokens.Add("--redacted-production");
+        }
+
+        if (hasTypesConflict)
+        {
+            expectedConflictTokens.Add("--types");
+        }
+
+        if (hasSourcePathConflict)
+        {
+            expectedConflictTokens.Add("--source-path-mode");
+        }
+
+        if (hasSourceInputConflict)
+        {
+            expectedConflictTokens.Add("--input-csv");
+        }
+
+        if (hasProfileConflict)
+        {
+            expectedConflictTokens.Add("--column-profile");
+        }
+
+        Assert.Contains(expectedConflictTokens, token => diagnostic.Contains(token, StringComparison.Ordinal));
     }
 
     // ------------------------------------------------------------------
