@@ -624,11 +624,13 @@ exit /b 0
 
 :resolve_dotdot
 set "_RESOLVED_REL="
-if not "!_F:*=!"=="!_F!" exit /b 1
+for /f "eol=? tokens=1* delims=*" %%A in ("x!_F!x") do if not "%%B"=="" exit /b 1
 if not "!_F:?=!"=="!_F!" exit /b 1
 for %%Z in ("%REPO_ROOT%.") do set "_REPO_ABS=%%~fZ"
 set "_JOIN=%_REPO_ABS%\!_F!"
+set "_ABS_F="
 for %%R in ("!_JOIN!") do set "_ABS_F=%%~fR"
+if not defined _ABS_F exit /b 1
 set "_CHECK=|:|!_ABS_F!"
 set "_PRE=|:|!_REPO_ABS!\"
 set "_AFTER="

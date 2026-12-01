@@ -86,11 +86,9 @@ while IFS= read -r -d '' bak; do
         fi
     fi
 done < <(find src -name '*.mutation-bak' -print0 2>/dev/null)
-shopt -s globstar nullglob 2>/dev/null || true
-for tmp in src/**/*.mutation-tmp src/*.mutation-tmp; do
+while IFS= read -r -d '' tmp; do
     [[ -f "$tmp" ]] && rm -f "$tmp"
-done 2>/dev/null || true
-shopt -u globstar 2>/dev/null || true
+done < <(find src -name '*.mutation-tmp' -print0 2>/dev/null)
 
 # ── Guards ────────────────────────────────────────────────────
 BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")

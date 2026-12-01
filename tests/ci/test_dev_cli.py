@@ -709,6 +709,8 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("if %ERRORLEVEL% equ 0 set \"_BASH_BIN=%~1\"", dev_bat)
         self.assertIn(":strip_dot_slash", dev_bat)
         self.assertIn(":resolve_dotdot", dev_bat)
+        self.assertIn("delims=*", dev_bat)
+        self.assertIn('set "_ABS_F="', dev_bat)
         self.assertIn("tools/ephyra-harness/", dev_bat)
         self.assertIn('if exist "%REPO_ROOT%.git"', dev_bat)
 
