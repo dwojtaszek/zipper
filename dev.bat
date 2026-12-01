@@ -483,12 +483,15 @@ exit /b %EXIT_CODE%
 shift
 :validate_delegated_loop
 if "%~1"=="" exit /b 0
-if "%~1"=="--files" (
-    if "%~2"=="" goto :missing_files_sub
-    call :is_switch "%~2"
-    if %ERRORLEVEL% equ 0 goto :missing_files_sub
-    shift
-)
+if "%~1"=="--files" goto :validate_delegated_files
+shift
+goto :validate_delegated_loop
+
+:validate_delegated_files
+if "%~2"=="" goto :missing_files_sub
+call :is_switch "%~2"
+if %ERRORLEVEL% equ 0 goto :missing_files_sub
+shift
 shift
 goto :validate_delegated_loop
 

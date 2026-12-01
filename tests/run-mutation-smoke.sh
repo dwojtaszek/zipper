@@ -75,10 +75,13 @@ while [[ $# -gt 0 ]]; do
 done
 
 compute_sha256() {
+    local out
     if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$@" | awk '{print $1}'
+        out=$(sha256sum "$@") || return $?
+        printf '%s\n' "$out" | awk '{print $1}'
     elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$@" | awk '{print $1}'
+        out=$(shasum -a 256 "$@") || return $?
+        printf '%s\n' "$out" | awk '{print $1}'
     else
         python3 -c 'import hashlib,sys; h=hashlib.sha256(); [h.update(open(f,"rb").read()) for f in sys.argv[1:]] if len(sys.argv)>1 else h.update(sys.stdin.buffer.read()); print(h.hexdigest())' "$@"
     fi
@@ -101,11 +104,19 @@ if [[ -d src ]]; then
                     exit 1
                 fi
                 rm -f "$hash_file"
-            elif [[ -f "$hash_file" && "$(compute_sha256 "$orig")" == "$(cat "$hash_file")" ]]; then
-                if mv -f "$bak" "$orig"; then
-                    rm -f "$hash_file"
+            elif [[ -s "$hash_file" ]]; then
+                recorded_hash=$(cat "$hash_file")
+                actual_hash=$(compute_sha256 "$orig" || echo "")
+                if [[ -n "$recorded_hash" && -n "$actual_hash" && "$actual_hash" == "$recorded_hash" ]]; then
+                    if mv -f "$bak" "$orig"; then
+                        touch "$orig" >/dev/null 2>&1 || true
+                        rm -f "$hash_file"
+                    else
+                        echo "Error: failed to restore stale backup $bak to $orig" >&2
+                        exit 1
+                    fi
                 else
-                    echo "Error: failed to restore stale backup $bak to $orig" >&2
+                    echo "Error: $orig has edits that differ from recorded mutant; leaving $orig and $bak intact" >&2
                     exit 1
                 fi
             else
@@ -126,7 +137,7 @@ if [[ -d src ]]; then
             continue
         fi
         [[ -f "$tmp" ]] && rm -f "$tmp"
-    done < <(find src -name '*.mutation-tmp' -print0; printf '__FIND_STATUS__%d\0' $?)
+    done < <(find src \( -name '*.mutation-tmp' -o -name '*.mutation-hash' \) -print0; printf '__FIND_STATUS__%d\0' $?)
     if [[ "$find_tmp_status" -ne 0 ]]; then
         echo "Error: startup temp-file scan failed (find exited $find_tmp_status)" >&2
         exit 1
@@ -181,6 +192,7 @@ MUTANT_HASH_FILE=""
 TMP_FILE=""
 BASELINE_VERIFIED=0
 BUILD_OUTPUTS_CLEANED=0
+RESTORE_TOUCH_FAILED=0
 
 restore() {
     local rc=0
@@ -190,6 +202,9 @@ restore() {
     TMP_FILE=""
     if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
         if mv -f "$BACKUP_FILE" "$CURRENT_FILE"; then
+            if ! touch "$CURRENT_FILE" >/dev/null 2>&1; then
+                RESTORE_TOUCH_FAILED=1
+            fi
             [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
             BACKUP_FILE=""
             CURRENT_FILE=""
@@ -211,10 +226,10 @@ finalize_build_outputs() {
     if [[ "${BASELINE_VERIFIED:-0}" -ne 1 || "${BUILD_OUTPUTS_CLEANED:-0}" -eq 1 ]]; then
         return 0
     fi
-    if [[ -z "$BACKUP_FILE" ]]; then
+    if [[ -z "$BACKUP_FILE" && "${RESTORE_TOUCH_FAILED:-0}" -eq 0 ]]; then
         dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
     else
-        dotnet clean "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
+        dotnet clean "$TEST_PROJ" --nologo -v quiet >/dev/null 2>&1 || true
         rm -rf src/bin src/Zipper.Tests/bin 2>/dev/null || true
     fi
     BUILD_OUTPUTS_CLEANED=1
@@ -394,8 +409,6 @@ if [[ "$USE_CACHE" == "1" && -n "$CACHE_DIR" ]]; then
 else
     USE_CACHE=0
 fi
-
-    # Avoid duplicate compute_sha256 (moved above startup recovery)
 
 hash_stdin_files() {
     local file_hashes=""

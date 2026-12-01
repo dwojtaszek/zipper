@@ -736,6 +736,9 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("call :run_python_lint", all_native_section)
         self.assertIn("check-complexity.py", all_native_section)
         self.assertIn("call :validate_delegated_args", dev_bat)
+        validate_section = dev_bat.split("\n:validate_delegated_args", 1)[1].split("\n:classify_file", 1)[0]
+        self.assertIn("goto :validate_delegated_files", validate_section)
+        self.assertNotIn("if \"%~1\"==\"--files\" (", validate_section)
         self.assertIn('--base "!BASE_REF!" --files "!_NORMALIZED_FILES!"', dev_bat)
         self.assertIn('if /i "!_F!"=="CHANGELOG" set "_IS_DOC=1"', dev_bat)
 
@@ -860,7 +863,9 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertIn("[1/", res.stdout)
             self.assertNotIn("[2/", res.stdout)
             dotnet_calls = dotnet_log.read_text(encoding="utf-8").splitlines()
-            self.assertIn("clean src/Zipper.Tests/Zipper.Tests.csproj", "\n".join(dotnet_calls))
+            clean_calls = [c for c in dotnet_calls if c.startswith("clean src/Zipper.Tests/Zipper.Tests.csproj")]
+            self.assertTrue(clean_calls, f"Expected dotnet clean on restore failure: {dotnet_calls}")
+            self.assertNotIn("--no-restore", clean_calls[0])
             self.assertFalse(dotnet_calls[-1].startswith("build "), f"Must not rebuild from mutated source: {dotnet_calls}")
             backup = work / "src/Program.cs.mutation-bak"
             self.assertTrue(backup.exists(), "Backup should be preserved when restore mv fails")
