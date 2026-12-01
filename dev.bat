@@ -104,7 +104,11 @@ if "%~1"=="--all" (
     shift
     goto :parse_args
 )
-set _ARG=%1
+REM Nested setlocals capture the arg with delayed expansion off so `!` in
+REM values like VSTest's --filter "FullyQualifiedName!~Slow" survives.
+setlocal DisableDelayedExpansion
+set "_ARG=%~1"
+setlocal EnableDelayedExpansion
 if defined EXTRA_ARGS (
     set "EXTRA_ARGS=!EXTRA_ARGS! !_ARG!"
 ) else (
@@ -292,6 +296,8 @@ if "!NEED_CI_TESTS!"=="1" (
         set "_STEP_LABEL=Run CI workflow contract tests"
         call :run_step python -m unittest discover -s tests\ci -p "test_*.py"
         if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    ) else (
+        echo Warning: python not found on PATH; skipping CI workflow contract tests. 1>&2
     )
 )
 
@@ -408,7 +414,7 @@ popd
 exit /b !EXIT_CODE!
 
 :classify_file
-REM Path-to-gate map; keep in sync with dev.sh run_check routing.
+REM Path-to-gate map; bash-only gates are omitted on Windows, so over-running is safe.
 set "_F=%~1"
 if not defined _F exit /b 0
 set "_F=!_F:\=/!"

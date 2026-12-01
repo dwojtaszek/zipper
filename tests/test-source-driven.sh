@@ -144,8 +144,6 @@ done
 scratch_dir=$(mktemp -d)
 unzip -q "$zip_file" -d "$scratch_dir"
 if grep -rq "real content" "$scratch_dir"; then
-  rm -rf "$scratch_dir"
-  scratch_dir=""
   print_error "Test 2: Source bytes were copied into the archive (placeholders required)"
 fi
 rm -rf "$scratch_dir"

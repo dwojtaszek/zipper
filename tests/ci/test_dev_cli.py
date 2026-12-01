@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -435,9 +436,12 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
 
             env = os.environ.copy()
             env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
-            env["PS4"] = "OPTS=$- "
             res = subprocess.run(
-                ["bash", "-x", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                [
+                    "bash",
+                    "-c",
+                    "PS4='OPTS=$- '; set -x; . tests/run-mutation-smoke.sh --no-cache --base HEAD",
+                ],
                 cwd=work,
                 env=env,
                 capture_output=True,
@@ -642,6 +646,9 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("!EXTRA_ARGS!", dev_bat)
         self.assertIn("[dry-run]", dev_bat)
         self.assertIn("dotnet test src\\Zipper.Tests\\Zipper.Tests.csproj", dev_bat)
+        labels = set(re.findall(r"^:(\w+)", dev_bat, re.MULTILINE))
+        targets = set(re.findall(r"\b(?:goto|call)\s+:(\w+)", dev_bat, re.IGNORECASE))
+        self.assertEqual(sorted(targets - labels), [], "dev.bat has unresolved goto/call labels")
 
 
 if __name__ == "__main__":
