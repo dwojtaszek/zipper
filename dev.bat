@@ -9,121 +9,159 @@ set "REPO_ROOT=%~dp0"
 pushd "%REPO_ROOT%"
 
 set "COMMAND=%~1"
-if "%COMMAND%"=="" set "COMMAND=check"
+set "_SHIFT_CMD=1"
+if "%COMMAND%"=="" (
+    set "COMMAND=check"
+    set "_SHIFT_CMD=0"
+)
 
 if "%COMMAND%"=="-h" goto :usage_ok
 if "%COMMAND%"=="--help" goto :usage_ok
 if "%COMMAND%"=="help" goto :usage_ok
 
 set "_FIRST_CHAR=%COMMAND:~0,1%"
-if "%_FIRST_CHAR%"=="-" set "COMMAND=check"
-
-if "%COMMAND%"=="hooks" (
-    echo ==^> [dev] Sync local Git hooks
-    call "%REPO_ROOT%setup-hook.bat"
-    set "EXIT_CODE=!ERRORLEVEL!"
-    popd
-    exit /b !EXIT_CODE!
+if "%_FIRST_CHAR%"=="-" (
+    set "COMMAND=check"
+    set "_SHIFT_CMD=0"
 )
 
-REM If bash is available, delegate check/mutation/all to dev.sh for full parity
+set "_KNOWN_CMD=0"
+for %%C in (check test e2e mutation formal lint sonar hooks all help) do (
+    if "%COMMAND%"=="%%C" set "_KNOWN_CMD=1"
+)
+if "%_KNOWN_CMD%"=="0" (
+    echo Error: Unknown command '%COMMAND%'. 1>&2
+    call :print_usage 1>&2
+    popd
+    exit /b 1
+)
+
+REM If bash is available, delegate check/mutation/formal/all/lint/sonar to dev.sh for full parity
 where bash >nul 2>&1
 if %ERRORLEVEL% equ 0 (
-    if "%COMMAND%"=="check" (
-        bash "%REPO_ROOT%dev.sh" %*
-        set "EXIT_CODE=!ERRORLEVEL!"
-        popd
-        exit /b !EXIT_CODE!
-    )
-    if "%COMMAND%"=="mutation" (
-        bash "%REPO_ROOT%dev.sh" %*
-        set "EXIT_CODE=!ERRORLEVEL!"
-        popd
-        exit /b !EXIT_CODE!
-    )
-    if "%COMMAND%"=="formal" (
-        bash "%REPO_ROOT%dev.sh" %*
-        set "EXIT_CODE=!ERRORLEVEL!"
-        popd
-        exit /b !EXIT_CODE!
-    )
-    if "%COMMAND%"=="all" (
-        bash "%REPO_ROOT%dev.sh" %*
-        set "EXIT_CODE=!ERRORLEVEL!"
-        popd
-        exit /b !EXIT_CODE!
-    )
-    if "%COMMAND%"=="lint" (
-        bash "%REPO_ROOT%dev.sh" %*
-        set "EXIT_CODE=!ERRORLEVEL!"
-        popd
-        exit /b !EXIT_CODE!
-    )
-    if "%COMMAND%"=="sonar" (
-        bash "%REPO_ROOT%dev.sh" %*
-        set "EXIT_CODE=!ERRORLEVEL!"
-        popd
-        exit /b !EXIT_CODE!
-    )
-) else (
-    if "%COMMAND%"=="mutation" (
-        echo Warning: 'mutation' smoke requires Git Bash ^(bash on PATH^); skipping mutation smoke on Windows without bash. 1>&2
-        popd
-        exit /b 0
-    )
-    if "%COMMAND%"=="formal" (
-        echo Warning: 'formal' checks require Git Bash ^(bash on PATH^); skipping formal checks on Windows without bash. 1>&2
-        popd
-        exit /b 0
-    )
-    if "%COMMAND%"=="check" (
-        echo Warning: Git Bash not found; falling back to native Windows verification gates. 1>&2
-        set "COMMAND=all_native"
-    )
-    if "%COMMAND%"=="all" (
-        echo Warning: Git Bash not found; falling back to native Windows verification gates. 1>&2
-        set "COMMAND=all_native"
-    )
-    if "%COMMAND%"=="sonar" (
-        python "%REPO_ROOT%.github\scripts\check-sonar.py" %2 %3 %4 %5 %6 %7 %8 %9
-        set "EXIT_CODE=!ERRORLEVEL!"
-        popd
-        exit /b !EXIT_CODE!
+    for %%B in (check mutation formal all lint sonar) do (
+        if "%COMMAND%"=="%%B" (
+            bash "%REPO_ROOT%dev.sh" %*
+            set "EXIT_CODE=!ERRORLEVEL!"
+            popd
+            exit /b !EXIT_CODE!
+        )
     )
 )
 
-if "%COMMAND%"=="all_native" (
-    echo ==^> [dev] Build solution ^(Release^)
-    dotnet build zipper.sln -c Release
-    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    echo ==^> [dev] Verify code formatting
-    dotnet format --verify-no-changes zipper.sln
-    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    echo ==^> [dev] Run unit + property tests
-    dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release
-    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    echo ==^> [dev] Run Roslyn analyzer tests
-    dotnet test src\Zipper.Analyzers.Tests\Zipper.Analyzers.Tests.csproj --no-build -c Release
-    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    call "%REPO_ROOT%tests\_zipper-cli.bat"
-    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    echo ==^> [dev] Run basic E2E smoke
-    call "%REPO_ROOT%tests\run-e2e-basic.bat"
+REM Parse options for native Windows commands and fallback paths
+set "BASE_REF=main"
+if defined DEV_BASE_REF set "BASE_REF=%DEV_BASE_REF%"
+set "EXPLICIT_BASE=0"
+if defined DEV_BASE_REF set "EXPLICIT_BASE=1"
+set "DRY_RUN=0"
+set "FULL_E2E=0"
+set "ALL_TESTS=0"
+set "FILES_OVERRIDE="
+set "EXTRA_ARGS="
+
+if "%_SHIFT_CMD%"=="1" shift
+
+:parse_args
+if "%~1"=="" goto :args_done
+if "%~1"=="-h" goto :usage_ok
+if "%~1"=="--help" goto :usage_ok
+if "%~1"=="--base" (
+    if "%~2"=="" (
+        echo Error: --base requires a Git ref argument 1>&2
+        popd
+        exit /b 1
+    )
+    set "BASE_REF=%~2"
+    set "EXPLICIT_BASE=1"
+    shift
+    shift
+    goto :parse_args
+)
+if "%~1"=="--files" (
+    if "%~2"=="" (
+        echo Error: --files requires a comma-separated file list 1>&2
+        popd
+        exit /b 1
+    )
+    set "FILES_OVERRIDE=%~2"
+    shift
+    shift
+    goto :parse_args
+)
+if "%~1"=="--dry-run" (
+    set "DRY_RUN=1"
+    shift
+    goto :parse_args
+)
+if "%~1"=="--full" (
+    set "FULL_E2E=1"
+    shift
+    goto :parse_args
+)
+if "%~1"=="--all" (
+    set "ALL_TESTS=1"
+    shift
+    goto :parse_args
+)
+set _ARG=%1
+if defined EXTRA_ARGS (
+    set "EXTRA_ARGS=!EXTRA_ARGS! !_ARG!"
+) else (
+    set "EXTRA_ARGS=!_ARG!"
+)
+shift
+goto :parse_args
+
+:args_done
+
+if "%COMMAND%"=="hooks" (
+    set "_STEP_LABEL=Sync local Git hooks"
+    call :run_step call "%REPO_ROOT%setup-hook.bat"
     set "EXIT_CODE=!ERRORLEVEL!"
     popd
     exit /b !EXIT_CODE!
+)
+
+if "%COMMAND%"=="mutation" (
+    echo Warning: 'mutation' smoke requires Git Bash ^(bash on PATH^); skipping mutation smoke on Windows without bash. 1>&2
+    popd
+    exit /b 0
+)
+
+if "%COMMAND%"=="formal" (
+    echo Warning: 'formal' checks require Git Bash ^(bash on PATH^); skipping formal checks on Windows without bash. 1>&2
+    popd
+    exit /b 0
+)
+
+if "%COMMAND%"=="sonar" (
+    python "%REPO_ROOT%.github\scripts\check-sonar.py" !EXTRA_ARGS!
+    set "EXIT_CODE=!ERRORLEVEL!"
+    popd
+    exit /b !EXIT_CODE!
+)
+
+if "%COMMAND%"=="check" (
+    echo Warning: Git Bash not found; falling back to native Windows verification gates. 1>&2
+    goto :run_check_native
+)
+
+if "%COMMAND%"=="all" (
+    echo Warning: Git Bash not found; falling back to native Windows verification gates. 1>&2
+    goto :run_all_native
 )
 
 if "%COMMAND%"=="test" (
-    echo ==^> [dev] Build solution ^(Release^)
-    dotnet build zipper.sln -c Release
+    set "_STEP_LABEL=Build solution (Release)"
+    call :run_step dotnet build zipper.sln -c Release
     if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    echo ==^> [dev] Run unit + property tests
-    dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release
+    set "_STEP_LABEL=Run unit + property tests"
+    call :run_step dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release !EXTRA_ARGS!
     if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    if "%~2"=="--all" (
-        echo ==^> [dev] Run Roslyn analyzer tests
-        dotnet test src\Zipper.Analyzers.Tests\Zipper.Analyzers.Tests.csproj --no-build -c Release
+    if "!ALL_TESTS!"=="1" (
+        set "_STEP_LABEL=Run Roslyn analyzer tests"
+        call :run_step dotnet test src\Zipper.Analyzers.Tests\Zipper.Analyzers.Tests.csproj --no-build -c Release
         if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
     )
     popd
@@ -131,17 +169,19 @@ if "%COMMAND%"=="test" (
 )
 
 if "%COMMAND%"=="e2e" (
-    echo ==^> [dev] Build solution ^(Release^)
-    dotnet build zipper.sln -c Release
+    set "_STEP_LABEL=Build solution (Release)"
+    call :run_step dotnet build zipper.sln -c Release
     if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    call "%REPO_ROOT%tests\_zipper-cli.bat"
-    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    if "%~2"=="--full" (
-        echo ==^> [dev] Run full E2E suite
-        call "%REPO_ROOT%tests\run-tests.bat"
+    if not "!DRY_RUN!"=="1" (
+        call "%REPO_ROOT%tests\_zipper-cli.bat"
+        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    )
+    if "!FULL_E2E!"=="1" (
+        set "_STEP_LABEL=Run full E2E suite"
+        call :run_step call "%REPO_ROOT%tests\run-tests.bat"
     ) else (
-        echo ==^> [dev] Run basic E2E smoke
-        call "%REPO_ROOT%tests\run-e2e-basic.bat"
+        set "_STEP_LABEL=Run basic E2E smoke"
+        call :run_step call "%REPO_ROOT%tests\run-e2e-basic.bat"
     )
     set "EXIT_CODE=!ERRORLEVEL!"
     popd
@@ -150,19 +190,277 @@ if "%COMMAND%"=="e2e" (
 
 if "%COMMAND%"=="lint" (
     echo Warning: Git Bash not found; running dotnet format only ^(skipping ruff and shellcheck^). 1>&2
-    echo ==^> [dev] Verify code formatting
-    dotnet format --verify-no-changes zipper.sln
+    set "_STEP_LABEL=Verify code formatting"
+    call :run_step dotnet format --verify-no-changes zipper.sln
     set "EXIT_CODE=!ERRORLEVEL!"
     popd
     exit /b !EXIT_CODE!
 )
 
 echo Error: Unknown command '%COMMAND%'. 1>&2
-echo Usage: dev.bat [check^|test^|e2e^|mutation^|formal^|lint^|sonar^|hooks^|all^|help] [options] 1>&2
+call :print_usage 1>&2
 popd
 exit /b 1
 
-:usage_ok
+:run_check_native
+set "NEED_BUILD=0"
+set "NEED_FORMAT=0"
+set "NEED_UNIT_TESTS=0"
+set "NEED_DOCS_DRIFT=0"
+set "NEED_ANALYZER_TESTS=0"
+set "NEED_E2E_SMOKE=0"
+set "NEED_CI_TESTS=0"
+set "_FILE_COUNT=0"
+
+if defined FILES_OVERRIDE (
+    for %%F in (!FILES_OVERRIDE!) do (
+        call :classify_file "%%~F"
+    )
+    goto :execute_check_native
+)
+
+git rev-parse --is-inside-work-tree >nul 2>&1
+if !ERRORLEVEL! neq 0 goto :run_all_native
+
+set "_BASE_COMMIT="
+git rev-parse --verify "!BASE_REF!^{commit}" >nul 2>&1
+if !ERRORLEVEL! equ 0 (
+    set "_BASE_COMMIT=!BASE_REF!"
+) else (
+    git rev-parse --verify "origin/!BASE_REF!^{commit}" >nul 2>&1
+    if !ERRORLEVEL! equ 0 (
+        set "_BASE_COMMIT=origin/!BASE_REF!"
+    ) else if "!EXPLICIT_BASE!"=="0" (
+        git rev-parse --verify "HEAD~1^{commit}" >nul 2>&1
+        if !ERRORLEVEL! equ 0 (
+            echo Warning: Default base ref '!BASE_REF!' not found; falling back to 'HEAD~1'. 1>&2
+            set "_BASE_COMMIT=HEAD~1"
+        ) else (
+            git rev-parse --verify "HEAD^{commit}" >nul 2>&1
+            if !ERRORLEVEL! equ 0 (
+                echo Warning: Default base ref '!BASE_REF!' not found; falling back to 'HEAD'. 1>&2
+                set "_BASE_COMMIT=HEAD"
+            )
+        )
+    )
+)
+
+if not defined _BASE_COMMIT (
+    echo Error: Cannot resolve base ref '!BASE_REF!' ^(checked '!BASE_REF!' and 'origin/!BASE_REF!'^). 1>&2
+    popd
+    exit /b 1
+)
+
+set "_CHANGED_TMP=%TEMP%\zipper-dev-files-%RANDOM%-%TIME:~6,2%.tmp"
+(
+    git diff --name-only --no-renames "!_BASE_COMMIT!...HEAD"
+    git diff --cached --name-only --no-renames
+    git diff --name-only --no-renames
+    git ls-files --others --exclude-standard
+) > "!_CHANGED_TMP!" 2>nul
+
+for /f "usebackq delims=" %%F in ("!_CHANGED_TMP!") do (
+    call :classify_file "%%~F"
+)
+del /q "!_CHANGED_TMP!" >nul 2>&1
+
+:execute_check_native
+if "!_FILE_COUNT!"=="0" (
+    echo [dev] No changed files detected relative to '!BASE_REF!'. Nothing to run.
+    popd
+    exit /b 0
+)
+
+if "!NEED_UNIT_TESTS!"=="1" set "NEED_DOCS_DRIFT=0"
+
+if "!NEED_CI_TESTS!"=="1" (
+    where python >nul 2>&1
+    if !ERRORLEVEL! equ 0 (
+        set "_STEP_LABEL=Run CI workflow contract tests"
+        call :run_step python -m unittest discover -s tests\ci -p "test_*.py"
+        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    )
+)
+
+set "_DO_BUILD=0"
+if "!NEED_BUILD!"=="1" set "_DO_BUILD=1"
+if "!NEED_UNIT_TESTS!"=="1" set "_DO_BUILD=1"
+if "!NEED_DOCS_DRIFT!"=="1" set "_DO_BUILD=1"
+if "!NEED_ANALYZER_TESTS!"=="1" set "_DO_BUILD=1"
+if "!NEED_E2E_SMOKE!"=="1" set "_DO_BUILD=1"
+
+if "!_DO_BUILD!"=="1" (
+    set "_STEP_LABEL=Build solution (Release)"
+    call :run_step dotnet build zipper.sln -c Release
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+)
+
+if "!NEED_FORMAT!"=="1" (
+    set "_STEP_LABEL=Verify code formatting"
+    call :run_step dotnet format --verify-no-changes zipper.sln
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+)
+
+if "!NEED_DOCS_DRIFT!"=="1" (
+    set "_STEP_LABEL=Run DocsDriftTests"
+    call :run_step dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~DocsDriftTests"
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+)
+
+if "!NEED_UNIT_TESTS!"=="1" (
+    set "_STEP_LABEL=Run unit + property tests"
+    call :run_step dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+)
+
+if "!NEED_ANALYZER_TESTS!"=="1" (
+    set "_STEP_LABEL=Run Roslyn analyzer tests"
+    call :run_step dotnet test src\Zipper.Analyzers.Tests\Zipper.Analyzers.Tests.csproj --no-build -c Release
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+)
+
+if "!NEED_E2E_SMOKE!"=="1" (
+    if not "!DRY_RUN!"=="1" (
+        call "%REPO_ROOT%tests\_zipper-cli.bat"
+        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    )
+    set "_STEP_LABEL=Run basic E2E smoke"
+    call :run_step call "%REPO_ROOT%tests\run-e2e-basic.bat"
+    set "EXIT_CODE=!ERRORLEVEL!"
+    popd
+    exit /b !EXIT_CODE!
+)
+
+popd
+exit /b 0
+
+:run_all_native
+set "_STEP_LABEL=Build solution (Release)"
+call :run_step dotnet build zipper.sln -c Release
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+set "_STEP_LABEL=Verify code formatting"
+call :run_step dotnet format --verify-no-changes zipper.sln
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+set "_STEP_LABEL=Run unit + property tests"
+call :run_step dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+set "_STEP_LABEL=Run Roslyn analyzer tests"
+call :run_step dotnet test src\Zipper.Analyzers.Tests\Zipper.Analyzers.Tests.csproj --no-build -c Release
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+if not "!DRY_RUN!"=="1" (
+    call "%REPO_ROOT%tests\_zipper-cli.bat"
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+)
+set "_STEP_LABEL=Run basic E2E smoke"
+call :run_step call "%REPO_ROOT%tests\run-e2e-basic.bat"
+set "EXIT_CODE=!ERRORLEVEL!"
+popd
+exit /b !EXIT_CODE!
+
+:classify_file
+set "_F=%~1"
+if not defined _F exit /b 0
+set "_F=!_F:\=/!"
+set /a "_FILE_COUNT+=1"
+
+set "_IS_DOC=0"
+if /i "!_F:~0,5!"=="docs/" set "_IS_DOC=1"
+if /i "!_F:~0,9!"=="CHANGELOG" set "_IS_DOC=1"
+if /i "!_F:~-3!"==".md" (
+    if /i not "!_F!"==".zipper-runner/AGENT_PREFERENCES.md" set "_IS_DOC=1"
+)
+if /i "!_F:~-9!"==".markdown" set "_IS_DOC=1"
+if "!_IS_DOC!"=="1" (
+    set "NEED_DOCS_DRIFT=1"
+    exit /b 0
+)
+
+if /i "!_F:~0,21!"=="src/Zipper.Analyzers/" (
+    set "NEED_BUILD=1"
+    set "NEED_FORMAT=1"
+    set "NEED_ANALYZER_TESTS=1"
+    exit /b 0
+)
+if /i "!_F:~0,27!"=="src/Zipper.Analyzers.Tests/" (
+    set "NEED_BUILD=1"
+    set "NEED_FORMAT=1"
+    set "NEED_ANALYZER_TESTS=1"
+    exit /b 0
+)
+if /i "!_F:~0,17!"=="src/Zipper.Tests/" (
+    set "NEED_BUILD=1"
+    set "NEED_FORMAT=1"
+    set "NEED_UNIT_TESTS=1"
+    exit /b 0
+)
+if /i "!_F:~0,4!"=="src/" (
+    set "NEED_BUILD=1"
+    set "NEED_FORMAT=1"
+    set "NEED_UNIT_TESTS=1"
+    if /i "!_F:~-3!"==".cs" set "NEED_E2E_SMOKE=1"
+    exit /b 0
+)
+
+for %%P in (Directory.Build.props .editorconfig zipper.sln BannedSymbols.txt BannedSyntaxes.txt global.json) do (
+    if /i "!_F!"=="%%P" (
+        set "NEED_BUILD=1"
+        set "NEED_FORMAT=1"
+        set "NEED_UNIT_TESTS=1"
+        set "NEED_ANALYZER_TESTS=1"
+        exit /b 0
+    )
+)
+
+if /i "!_F:~0,9!"=="tests/ci/" (
+    set "NEED_CI_TESTS=1"
+    set "NEED_DOCS_DRIFT=1"
+    exit /b 0
+)
+if /i "!_F:~0,6!"=="tools/" (
+    set "NEED_CI_TESTS=1"
+    set "NEED_DOCS_DRIFT=1"
+    exit /b 0
+)
+if /i "!_F:~0,8!"==".github/" (
+    set "NEED_CI_TESTS=1"
+    set "NEED_DOCS_DRIFT=1"
+    exit /b 0
+)
+for %%P in (dev.sh dev.bat setup-hook.sh setup-hook.bat) do (
+    if /i "!_F!"=="%%P" (
+        set "NEED_CI_TESTS=1"
+        set "NEED_DOCS_DRIFT=1"
+        exit /b 0
+    )
+)
+if /i "!_F:~0,6!"=="tests/" (
+    set "NEED_DOCS_DRIFT=1"
+    exit /b 0
+)
+if /i "!_F:~0,15!"==".zipper-runner/" (
+    set "NEED_DOCS_DRIFT=1"
+    exit /b 0
+)
+
+set "NEED_BUILD=1"
+set "NEED_UNIT_TESTS=1"
+exit /b 0
+
+:run_step
+if "!DRY_RUN!"=="1" (
+    echo [dry-run] !_STEP_LABEL! -^> %*
+    exit /b 0
+)
+echo ==^> [dev] !_STEP_LABEL!
+%*
+exit /b !ERRORLEVEL!
+
+:print_usage
 echo Usage: dev.bat [check^|test^|e2e^|mutation^|formal^|lint^|sonar^|hooks^|all^|help] [options]
+echo Options: --base ^<ref^>  --files ^<list^>  --dry-run  --full  --all  -h/--help
+exit /b 0
+
+:usage_ok
+call :print_usage
 popd
 exit /b 0

@@ -502,10 +502,8 @@ for candidate in "${CANDIDATES[@]}"; do
     # Phase 1: build — compile error = invalid mutant, skip
     BUILD=(dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}")
     [[ -n "$TCMD" ]] && BUILD=("$TCMD" "$BUILD_TIMEOUT" "${BUILD[@]}")
-    set +e
-    "${BUILD[@]}" >/dev/null 2>&1
-    build_exit=$?
-    set -e
+    build_exit=0
+    "${BUILD[@]}" >/dev/null 2>&1 || build_exit=$?
     if [[ $build_exit -eq 124 ]]; then
         echo "timeout (build >${BUILD_TIMEOUT}s) ⚠"
         SURVIVORS+=("$file:$ln — $desc (build timed out)")
@@ -526,10 +524,8 @@ for candidate in "${CANDIDATES[@]}"; do
     if [[ -n "$stem_test_file" ]]; then
         FAST_TEST=(dotnet test "$TEST_PROJ" --nologo --no-build --filter "FullyQualifiedName~${stem}Tests")
         [[ -n "$TCMD" ]] && FAST_TEST=("$TCMD" "$TEST_TIMEOUT" "${FAST_TEST[@]}")
-        set +e
-        "${FAST_TEST[@]}" >/dev/null 2>&1
-        fast_exit=$?
-        set -e
+        fast_exit=0
+        "${FAST_TEST[@]}" >/dev/null 2>&1 || fast_exit=$?
         if [[ $fast_exit -ne 0 && $fast_exit -ne 124 ]]; then
             echo "killed ✓"
             KILLED=$((KILLED + 1))
@@ -548,10 +544,8 @@ for candidate in "${CANDIDATES[@]}"; do
     # Phase 2b: fallback to full unit test suite (~31 s)
     TEST=(dotnet test "$TEST_PROJ" --nologo --no-build)
     [[ -n "$TCMD" ]] && TEST=("$TCMD" "$TEST_TIMEOUT" "${TEST[@]}")
-    set +e
-    "${TEST[@]}" >/dev/null 2>&1
-    test_exit=$?
-    set -e
+    test_exit=0
+    "${TEST[@]}" >/dev/null 2>&1 || test_exit=$?
     if [[ $test_exit -eq 124 ]]; then
         echo "timeout (test >${TEST_TIMEOUT}s) ⚠"
         SURVIVORS+=("$file:$ln — $desc (test timed out)")

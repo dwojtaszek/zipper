@@ -226,9 +226,14 @@ run_scenario_2_embedded_utf8() {
     local zip_size_mb=$(to_mb "$zip_size")
 
     # Extract and check embedded load file
-    local temp_dir=$(mktemp -d)
-    trap "rm -rf $temp_dir" RETURN
-    unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null
+    local temp_dir
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN
+    if ! unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null; then
+        rm -rf "$temp_dir"
+        trap - RETURN
+        return 1
+    fi
     local embedded_dat=$(find "$temp_dir" -name "*.dat" -print -quit)
     local dat_size=$(get_file_size "$embedded_dat")
     local dat_size_mb=$(to_mb "$dat_size")
@@ -355,8 +360,9 @@ analyze_performance() {
     if [ -d "$OUTPUT_DIR/scenario2_embedded_utf8" ]; then
         local zip_file=$(find "$OUTPUT_DIR/scenario2_embedded_utf8" -name "*.zip" -print -quit 2>/dev/null || true)
         if [ -n "$zip_file" ]; then
-            local temp_dir=$(mktemp -d)
-            trap "rm -rf '$temp_dir'; trap - RETURN" RETURN
+            local temp_dir
+            temp_dir=$(mktemp -d)
+            trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN
             unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null 2>&1 || true
             local embedded_dat=$(find "$temp_dir" -name "*.dat" -print -quit 2>/dev/null || true)
             if [ -n "$embedded_dat" ]; then

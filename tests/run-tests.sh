@@ -433,10 +433,14 @@ function verify_load_file_included() {
     print_info ".dat file correctly included in zip archive."
 
     # Extract .dat file temporarily to verify content
-    local temp_dir=$(mktemp -d)
-    trap "rm -rf $temp_dir" RETURN
+    local temp_dir
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN
 
-    unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null
+    if ! unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null; then
+        print_error "Failed to extract .dat file from $zip_file."
+        AGGREGATE_FAILURE=1; return 0
+    fi
     local extracted_dat=$(find "$temp_dir" -name "*.dat" -print -quit)
 
     local dat_content_cmd="cat"

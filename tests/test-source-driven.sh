@@ -36,7 +36,14 @@ rm -rf "$TEST_OUTPUT_DIR"
 mkdir -p "$TEST_OUTPUT_DIR"
 
 val_err_dir=$(mktemp -d)
-trap 'rm -rf "$val_err_dir"' EXIT
+scratch_dir=""
+cleanup() {
+  rm -rf "$val_err_dir"
+  if [[ -n "${scratch_dir:-}" ]]; then
+    rm -rf "$scratch_dir"
+  fi
+}
+trap cleanup EXIT
 
 # --- Test Case 1: Source CSV drives archive paths and Load File identity ---
 
@@ -138,9 +145,11 @@ scratch_dir=$(mktemp -d)
 unzip -q "$zip_file" -d "$scratch_dir"
 if grep -rq "real content" "$scratch_dir"; then
   rm -rf "$scratch_dir"
+  scratch_dir=""
   print_error "Test 2: Source bytes were copied into the archive (placeholders required)"
 fi
 rm -rf "$scratch_dir"
+scratch_dir=""
 
 dat_file=$(find "$TEST_OUTPUT_DIR/dir_archive" -name "*.dat" -print -quit)
 data_rows=$(($(wc -l < "$dat_file") - 1))

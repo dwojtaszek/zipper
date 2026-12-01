@@ -19,6 +19,7 @@ FULL_E2E=0
 ALL_TESTS=0
 FILES_OVERRIDE=""
 EXTRA_ARGS=()
+_DEV_SESSION_LOG_DIR=""
 
 usage() {
     cat <<'EOF'
@@ -118,7 +119,10 @@ run_step() {
     echo "==> [dev] $label"
     local log_dir="${DEV_CHECK_LOG_DIR:-}"
     if [[ -z "$log_dir" ]]; then
-        log_dir=$(mktemp -d "${TMPDIR:-/tmp}/zipper-dev.XXXXXX") || return 1
+        if [[ -z "${_DEV_SESSION_LOG_DIR:-}" ]]; then
+            _DEV_SESSION_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/zipper-dev.XXXXXX") || return 1
+        fi
+        log_dir="$_DEV_SESSION_LOG_DIR"
     else
         mkdir -p "$log_dir"
     fi

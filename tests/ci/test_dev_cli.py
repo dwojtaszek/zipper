@@ -296,6 +296,349 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 if changed.endswith(".py") and shutil.which("ruff"):
                     self.assertIn("Run Python lint (ruff)", res.stdout)
 
+    def test_run_tests_sh_return_trap_handles_spaces_and_clears_return_trap(self):
+        import zipfile
+
+        run_tests_lines = (ROOT / "tests/run-tests.sh").read_text(encoding="utf-8").splitlines()
+        start_idx = next(i for i, line in enumerate(run_tests_lines) if line.startswith("function print_success()"))
+        end_idx = next(i for i, line in enumerate(run_tests_lines) if line.startswith("# --- Test Cases ---"))
+        helpers_src = "\n".join(run_tests_lines[start_idx:end_idx])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            spaced_tmp = root / "sp ace tmp"
+            spaced_tmp.mkdir()
+            test_dir = root / "case"
+            test_dir.mkdir()
+            zip_path = test_dir / "archive.zip"
+            dat_bytes = b"\xef\xbb\xbfControl Number\x14File Path\nDOC1\x14a.pdf\n"
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.writestr("loadfile.dat", dat_bytes)
+                zf.writestr("a.pdf", b"%PDF")
+
+            script = root / "run_helper.sh"
+            script.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                "TOTAL_FAILURES=0\n"
+                "AGGREGATE_FAILURE=0\n"
+                f"{helpers_src}\n"
+                f'verify_load_file_included "{test_dir}" 1 "Control Number,File Path" "pdf" "UTF-8"\n'
+                'echo "TRAP_AFTER=$(trap -p RETURN)"\n'
+                'echo "AGG=$AGGREGATE_FAILURE FAIL=$TOTAL_FAILURES"\n',
+                encoding="utf-8",
+            )
+            env = os.environ.copy()
+            env["TMPDIR"] = str(spaced_tmp)
+            res = subprocess.run(
+                ["bash", str(script)],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("TRAP_AFTER=\n", res.stdout)
+            self.assertIn("AGG=0 FAIL=0", res.stdout)
+            self.assertEqual(list(spaced_tmp.iterdir()), [], f"Leaked temp dir: {list(spaced_tmp.iterdir())}")
+
+    def test_stress_large_loadfile_return_trap_handles_spaces_and_clears_return_trap(self):
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            spaced_tmp = root / "sp ace tmp"
+            spaced_tmp.mkdir()
+            out_dir = root / "out"
+            out_dir.mkdir()
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+
+            sample_zip = root / "sample.zip"
+            with zipfile.ZipFile(sample_zip, "w") as zf:
+                zf.writestr("loadfile.dat", b"Control Number\nDOC1\n")
+
+            dotnet_stub = fake_bin / "dotnet"
+            dotnet_stub.write_text(
+                "#!/usr/bin/env bash\n"
+                'out=""\n'
+                'while [[ $# -gt 0 ]]; do\n'
+                '  if [[ "$1" == "--output-path" ]]; then out="$2"; shift 2; else shift; fi\n'
+                "done\n"
+                f'cp "{sample_zip}" "$out/archive.zip"\n',
+                encoding="utf-8",
+            )
+            dotnet_stub.chmod(0o755)
+
+            env = os.environ.copy()
+            env["TMPDIR"] = str(spaced_tmp)
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+            env["OUTPUT_DIR"] = str(out_dir)
+            env["FILE_COUNT"] = "1"
+            res = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    f'source "{ROOT / "tests/stress/stress-large-loadfile.sh"}"; '
+                    'run_scenario_2_embedded_utf8; '
+                    'echo "TRAP_AFTER=$(trap -p RETURN)"',
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("TRAP_AFTER=\n", res.stdout)
+            self.assertEqual(list(spaced_tmp.iterdir()), [], f"Leaked temp dir: {list(spaced_tmp.iterdir())}")
+
+    def test_mutation_smoke_never_enables_errexit_mid_script(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            work = Path(tmpdir)
+            subprocess.run(["git", "init", "-q"], cwd=work, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=work, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=work, check=True)
+            (work / "tests").mkdir()
+            (work / "src/Zipper.Tests/obj").mkdir(parents=True)
+            shutil.copy(ROOT / "tests/run-mutation-smoke.sh", work / "tests/run-mutation-smoke.sh")
+            (work / "Directory.Build.props").write_text("<Project />\n", encoding="utf-8")
+            (work / "global.json").write_text("{}\n", encoding="utf-8")
+            (work / "BannedSymbols.txt").write_text("", encoding="utf-8")
+            (work / "src/Zipper.Tests/Zipper.Tests.csproj").write_text("<Project />\n", encoding="utf-8")
+            (work / "src/Zipper.Tests/obj/project.assets.json").write_text("{}\n", encoding="utf-8")
+            prog = work / "src/Program.cs"
+            prog.write_text("class P { static bool Same(int a, int b) => false; }\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=work, check=True)
+            subprocess.run(["git", "commit", "-qm", "init"], cwd=work, check=True)
+            prog.write_text("class P { static bool Same(int a, int b) => a == b; }\n", encoding="utf-8")
+
+            fake_bin = work / "bin"
+            fake_bin.mkdir()
+            state_file = work / "dotnet_calls.txt"
+            dotnet_stub = fake_bin / "dotnet"
+            dotnet_stub.write_text(
+                "#!/usr/bin/env bash\n"
+                f'echo "$*" >> "{state_file}"\n'
+                'if [[ "$1" == "build" ]]; then\n'
+                f'  count=$(grep -c "^build " "{state_file}" || true)\n'
+                '  if [[ "$count" -eq 2 ]]; then exit 1; fi\n'
+                "fi\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            dotnet_stub.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+            env["PS4"] = "OPTS=$- "
+            res = subprocess.run(
+                ["bash", "-x", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            opts_lines = [line for line in res.stderr.splitlines() if line.startswith("OPTS=")]
+            self.assertTrue(opts_lines, "Expected PS4 OPTS trace lines")
+            errexit_lines = [line for line in opts_lines if "e" in line.split()[0].split("=", 1)[1]]
+            self.assertEqual(errexit_lines, [], f"errexit unexpectedly enabled: {errexit_lines[:5]}")
+
+    def test_run_goldens_cleans_actual_fixture_on_early_exit(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            goldens = root / "goldens"
+            (goldens / "lib").mkdir(parents=True)
+            (goldens / "fixtures/s1").mkdir(parents=True)
+            shutil.copy(ROOT / "tests/goldens/run-goldens.sh", goldens / "run-goldens.sh")
+            (goldens / "scenarios.tsv").write_text(
+                "scenario_name | cli_args | seed | description\ns1 | --type pdf | 42 | test\n",
+                encoding="utf-8",
+            )
+            (goldens / "lib/sha-manifest.sh").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+            (goldens / "lib/sha-manifest.sh").chmod(0o755)
+
+            zipper_stub = root / "zipper"
+            zipper_stub.write_text("#!/usr/bin/env bash\necho ok > out.dat\n", encoding="utf-8")
+            zipper_stub.chmod(0o755)
+
+            tmp_sandbox = root / "sandbox_tmp"
+            tmp_sandbox.mkdir()
+            env = os.environ.copy()
+            env["TMPDIR"] = str(tmp_sandbox)
+            env["ZIPPER_CLI"] = str(zipper_stub)
+
+            res = subprocess.run(
+                ["bash", str(goldens / "run-goldens.sh")],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertEqual(list(tmp_sandbox.iterdir()), [], f"Leaked temp dir: {list(tmp_sandbox.iterdir())}")
+
+    def test_source_driven_cleans_scratch_dir_on_early_exit(self):
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            shutil.copy(ROOT / "tests/test-source-driven.sh", tests_dir / "test-source-driven.sh")
+            shutil.copy(ROOT / "tests/_zipper-cli.sh", tests_dir / "_zipper-cli.sh")
+
+            sample_zip = root / "sample.zip"
+            with zipfile.ZipFile(sample_zip, "w") as zf:
+                zf.writestr("docs/a.pdf", b"%PDF")
+
+            zipper_stub = root / "zipper"
+            zipper_stub.write_text(
+                "#!/usr/bin/env bash\n"
+                'out=""\n'
+                'while [[ $# -gt 0 ]]; do\n'
+                '  if [[ "$1" == "--output-path" ]]; then out="$2"; shift 2; else shift; fi\n'
+                "done\n"
+                'mkdir -p "$out"\n'
+                f'cp "{sample_zip}" "$out/archive.zip"\n'
+                'printf "þControl Numberþ\\x14þFile Pathþ\\x14þFile Typeþ\\n'
+                'þCTRL-001þ\\x14þdocs/a.pdfþ\\x14þPDFþ\\n'
+                'þCTRL-002þ\\x14þb.emlþ\\x14þEMLþ\\n'
+                'þCTRL-003þ\\x14þdeep/nested/c.tiffþ\\x14þTIFFþ\\n" > "$out/loadfile.dat"\n'
+                'touch "$out/loadfile.opt"\n',
+                encoding="utf-8",
+            )
+            zipper_stub.chmod(0o755)
+
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            unzip_stub = fake_bin / "unzip"
+            unzip_stub.write_text(
+                "#!/usr/bin/env bash\n"
+                'if [[ "${1:-}" == "-l" ]]; then\n'
+                '  if [[ "${2:-}" == *"csv_archive"* ]]; then\n'
+                '    printf "docs/a.pdf\\nb.eml\\ndeep/nested/c.tiff\\n"\n'
+                '  else\n'
+                '    printf "root.pdf\\nfolder_a/inner.eml\\nfolder_a/deep/x.tiff\\n"\n'
+                '  fi\n'
+                "  exit 0\n"
+                "fi\n"
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            unzip_stub.chmod(0o755)
+
+            tmp_sandbox = root / "sandbox_tmp"
+            tmp_sandbox.mkdir()
+            env = os.environ.copy()
+            env["TMPDIR"] = str(tmp_sandbox)
+            env["ZIPPER_EXECUTABLE"] = str(zipper_stub)
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+
+            res = subprocess.run(
+                ["bash", str(tests_dir / "test-source-driven.sh")],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("Test Case 1: Source CSV archive passed", res.stdout, res.stdout + res.stderr)
+            self.assertEqual(list(tmp_sandbox.iterdir()), [], f"Leaked temp dir: {list(tmp_sandbox.iterdir())}")
+
+    def test_dev_sh_reuses_single_log_dir_per_invocation(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            for tool in ("dotnet", "ruff", "shellcheck"):
+                stub = fake_bin / tool
+                stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+                stub.chmod(0o755)
+
+            tmp_sandbox = root / "sandbox_tmp"
+            tmp_sandbox.mkdir()
+            env = os.environ.copy()
+            env.pop("DEV_CHECK_LOG_DIR", None)
+            env["TMPDIR"] = str(tmp_sandbox)
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+
+            res = subprocess.run(
+                ["bash", str(ROOT / "dev.sh"), "lint"],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            log_dirs = list(tmp_sandbox.glob("zipper-dev.*"))
+            self.assertEqual(len(log_dirs), 1, f"Expected 1 reused log dir, got: {log_dirs}")
+            self.assertGreaterEqual(len(list(log_dirs[0].glob("check.*"))), 2)
+
+    @unittest.skipUnless(_has_compatible_dotnet_sdk(), "Compatible .NET SDK and restored project required")
+    def test_artifact_metadata_guards_missing_args_missing_file_and_non_managed_pe(self):
+        build = subprocess.run(
+            ["dotnet", "build", str(ROOT / "tools/artifact-metadata/artifact-metadata.csproj"), "-c", "Release", "--nologo"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+        tool_dll = ROOT / "tools/artifact-metadata/bin/Release/net10.0/artifact-metadata.dll"
+
+        def run_tool(*args: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["dotnet", str(tool_dll), *args],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        no_args = run_tool()
+        self.assertNotEqual(no_args.returncode, 0)
+        self.assertTrue(no_args.stderr.strip(), "Expected stderr error message for missing argument")
+        self.assertNotIn("IndexOutOfRangeException", no_args.stderr)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            missing = run_tool(str(tmp / "missing.dll"))
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertTrue(missing.stderr.strip(), "Expected stderr error message for missing file")
+            self.assertNotIn("FileNotFoundException", missing.stderr)
+
+            # Minimal valid PE32 header with 0 data directories (HasMetadata == false).
+            pe_bytes = bytearray(0x200)
+            pe_bytes[0:2] = b"MZ"
+            pe_bytes[0x3C:0x40] = (0x80).to_bytes(4, "little")
+            pe_bytes[0x80:0x84] = b"PE\x00\x00"
+            pe_bytes[0x84:0x86] = (0x014C).to_bytes(2, "little")  # x86
+            pe_bytes[0x94:0x96] = (0x00E0).to_bytes(2, "little")  # SizeOfOptionalHeader
+            pe_bytes[0x96:0x98] = (0x0102).to_bytes(2, "little")  # Characteristics
+            pe_bytes[0x98:0x9A] = (0x010B).to_bytes(2, "little")  # PE32 magic
+            native_pe = tmp / "native.dll"
+            native_pe.write_bytes(bytes(pe_bytes))
+
+            non_managed = run_tool(str(native_pe))
+            self.assertNotEqual(non_managed.returncode, 0)
+            self.assertTrue(non_managed.stderr.strip(), "Expected stderr error message for non-managed PE")
+            self.assertNotIn("InvalidOperationException", non_managed.stderr)
+
+    def test_dev_bat_options_and_test_arg_forwarding_parity(self):
+        dev_bat = (ROOT / "dev.bat").read_text(encoding="utf-8")
+        for flag in ("--base", "--files", "--dry-run", "--full", "--all", "--help"):
+            self.assertIn(flag, dev_bat, f"dev.bat missing option {flag}")
+        self.assertIn("EXTRA_ARGS", dev_bat)
+        self.assertIn("[dry-run]", dev_bat)
+        self.assertIn("dotnet test src\\Zipper.Tests\\Zipper.Tests.csproj --no-build -c Release !EXTRA_ARGS!", dev_bat)
+
 
 if __name__ == "__main__":
     unittest.main()

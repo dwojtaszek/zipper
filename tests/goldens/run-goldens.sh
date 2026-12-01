@@ -207,6 +207,20 @@ snapshot_fixture() {
 
 # ── Main loop ────────────────────────────────────────────────────────────
 
+work_dir=""
+actual_fixture=""
+
+cleanup_scenario() {
+  if [[ -n "${work_dir:-}" ]]; then
+    rm -rf "$work_dir"
+    work_dir=""
+  fi
+  if [[ -n "${actual_fixture:-}" ]]; then
+    rm -rf "$actual_fixture"
+    actual_fixture=""
+  fi
+}
+
 ran=0
 failed=0
 
@@ -233,7 +247,8 @@ while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
 
   fixture_dir="$FIXTURES_DIR/$scenario_name"
   work_dir="$(mktemp -d)"
-  trap 'rm -rf "$work_dir"' EXIT
+  actual_fixture=""
+  trap cleanup_scenario EXIT
 
   # Execute the CLI. Catch non-zero exits so `set -e` doesn't abort the whole suite.
   # shellcheck disable=SC2086 # cli_args is intentionally word-split here.
@@ -241,7 +256,7 @@ while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
     echo "    CLI crashed with non-zero exit code" >&2
     failed=$((failed + 1))
     scenario_failed=1
-    rm -rf "$work_dir"
+    cleanup_scenario
     trap - EXIT
     continue
   fi
@@ -256,7 +271,7 @@ while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
     if [[ ! -d "$fixture_dir" ]]; then
       echo "    MISSING fixture dir: $fixture_dir" >&2
       failed=$((failed + 1))
-      rm -rf "$work_dir"
+      cleanup_scenario
       trap - EXIT
       continue
     fi
@@ -304,9 +319,10 @@ while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
     fi
 
     rm -rf "$actual_fixture"
+    actual_fixture=""
   fi
 
-  rm -rf "$work_dir"
+  cleanup_scenario
   trap - EXIT
 done <"$SCENARIOS_FILE"
 
