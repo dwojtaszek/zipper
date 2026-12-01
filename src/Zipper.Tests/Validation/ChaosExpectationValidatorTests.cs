@@ -580,4 +580,190 @@ public class ChaosExpectationValidatorTests : TempDirectoryTestBase
         Assert.True(result.HasErrors);
         Assert.Contains(result.Findings, finding => finding.Message.Contains("empty", StringComparison.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public void Validate_WildcardAndSpecificAuditEntries_MatchesWithoutWildcardStealing()
+    {
+        var loadFile = this.WriteLoadFile(DatHeader, DatRow("DOC1", "Alice"));
+        var sidecar = this.WriteFile("loadfile_chaos_expectations.json", SidecarJson(1, anomalies: new object[]
+        {
+            new { errorType = "tiff-truncated-ifd", outcomeClass = "parse-fails", lineNumber = "1", recordID = "DOC1", file = (string?)null, location = (string?)null },
+            new { errorType = "tiff-truncated-ifd", outcomeClass = "parse-fails", lineNumber = "1", recordID = "DOC1", file = "a.tiff", location = (string?)null },
+        }));
+        WriteFile("loadfile_properties.json", JsonSerializer.Serialize(new
+        {
+            chaosMode = new
+            {
+                totalAnomalies = 2,
+                injectedAnomalies = new[]
+                {
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "1", recordID = "DOC1", file = "a.tiff", location = "IFD 1" },
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "1", recordID = "DOC1", file = "b.tiff", location = "IFD 1" },
+                },
+            },
+        }));
+
+        var result = new ChaosExpectationValidator().Validate(loadFile, sidecar, CreateDatRequest());
+
+        Assert.False(result.HasErrors, result.GetSummary());
+    }
+
+    [Fact]
+    public void Validate_OverlappingPartialScopes_MatchesAuditEntriesWithoutFalseMissing()
+    {
+        var loadFile = this.WriteLoadFile(DatHeader, DatRow("DOC1", "Alice"));
+        var sidecar = this.WriteFile("loadfile_chaos_expectations.json", SidecarJson(1, anomalies: new object[]
+        {
+            new { errorType = "tiff-truncated-ifd", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "1", recordID = "DOC1", file = (string?)null, location = "IFD 1" },
+            new { errorType = "tiff-truncated-ifd", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "1", recordID = "DOC1", file = "a.tiff", location = (string?)null },
+        }));
+        WriteFile("loadfile_properties.json", JsonSerializer.Serialize(new
+        {
+            chaosMode = new
+            {
+                totalAnomalies = 2,
+                injectedAnomalies = new[]
+                {
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "1", recordID = "DOC1", file = "a.tiff", location = "IFD 1" },
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "1", recordID = "DOC1", file = "a.tiff", location = "IFD 2" },
+                },
+            },
+        }));
+
+        var result = new ChaosExpectationValidator().Validate(loadFile, sidecar, CreateDatRequest());
+
+        Assert.False(result.HasErrors, result.GetSummary());
+    }
+
+    [Fact]
+    public void Validate_UnscopedAnomalies_RequireAuditEntryWithSameBaseKey()
+    {
+        var loadFile = this.WriteFile("loadfile.xml", "<Records></Records>");
+        var sidecar = this.WriteFile("loadfile_chaos_expectations.json", SidecarJson(0, loadFile: "loadfile.xml", format: "edrmxml", anomalies: new object[]
+        {
+            new { errorType = "tiff-truncated-ifd", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "1", recordID = "DOC1", file = (string?)null, location = (string?)null },
+            new { errorType = "tiff-truncated-ifd", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "2", recordID = "DOC2", file = (string?)null, location = (string?)null },
+        }));
+        WriteFile("loadfile_properties.json", JsonSerializer.Serialize(new
+        {
+            chaosMode = new
+            {
+                totalAnomalies = 2,
+                injectedAnomalies = new[]
+                {
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "1", recordID = "DOC1" },
+                    new { errorType = "tiff-truncated-ifd", lineNumber = "3", recordID = "DOC3" },
+                },
+            },
+        }));
+
+        var result = new ChaosExpectationValidator().Validate(loadFile, sidecar, new FileGenerationRequest());
+
+        Assert.Contains(result.Findings, finding => finding.Message.Contains("not recorded in the produced Audit File", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_ManyRecordSplittingAndValueAnomalies_ShiftsPhysicalLinesAndStaysLinear()
+    {
+        const int recordCount = 5000;
+        var rows = new List<string>(recordCount);
+        var anomalies = new List<object>();
+        var auditAnomalies = new List<object>();
+
+        for (int i = 1; i <= recordCount; i++)
+        {
+            string docId = $"DOC{i:D5}";
+            if (i % 5 == 0)
+            {
+                // Split record into 2 physical lines (logical line i + 1 becomes 2 physical lines).
+                rows.Add($"{docId}\u0014Al\r\nice");
+                anomalies.Add(new
+                {
+                    errorType = "eol",
+                    outcomeClass = ChaosOutcomeClasses.ParseFails,
+                    lineNumber = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    recordID = docId,
+                });
+                auditAnomalies.Add(new
+                {
+                    errorType = "eol",
+                    lineNumber = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    recordID = docId,
+                });
+            }
+            else if (i % 2 == 0)
+            {
+                rows.Add(DatRow(docId, "Alice"));
+                anomalies.Add(ValueAnomaly((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), docId));
+                auditAnomalies.Add(new
+                {
+                    errorType = "path-pointer",
+                    lineNumber = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    recordID = docId,
+                });
+            }
+            else
+            {
+                rows.Add(DatRow(docId, "Alice"));
+            }
+        }
+
+        var loadFile = this.WriteLoadFile([DatHeader, .. rows]);
+        var sidecar = this.WriteFile("loadfile_chaos_expectations.json", SidecarJson(recordCount, anomalies: [.. anomalies]));
+        WriteFile("loadfile_properties.json", JsonSerializer.Serialize(new
+        {
+            chaosMode = new
+            {
+                totalAnomalies = auditAnomalies.Count,
+                injectedAnomalies = auditAnomalies,
+            },
+        }));
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var result = new ChaosExpectationValidator().Validate(loadFile, sidecar, CreateDatRequest());
+        sw.Stop();
+
+        Assert.False(result.HasErrors, result.GetSummary());
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Validation took too long: {sw.Elapsed}");
+    }
+
+    [Fact]
+    public void Validate_MultipleSplitsAndMissingDuplicateAuditEntry_DetectsExactMismatch()
+    {
+        // Two record splits on logical lines 2 and 3 shift logical line 4 by +2 to physical line 6,
+        // and a missing duplicate audit entry on line 2 should still be flagged.
+        var loadFile = this.WriteLoadFile(
+            DatHeader,
+            "DOC1\u0014A\r\nlice",
+            "DOC2\u0014B\r\nob",
+            "DOC3\u0014Charlie");
+        var sidecar = this.WriteFile("loadfile_chaos_expectations.json", SidecarJson(3, anomalies: new object[]
+        {
+            new { errorType = "eol", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "2", recordID = "DOC1" },
+            ValueAnomaly("2", "DOC1"),
+            ValueAnomaly("2", "DOC1"),
+            new { errorType = "eol", outcomeClass = ChaosOutcomeClasses.ParseFails, lineNumber = "3", recordID = "DOC2" },
+            ValueAnomaly("4", "DOC3"),
+        }));
+        WriteFile("loadfile_properties.json", JsonSerializer.Serialize(new
+        {
+            chaosMode = new
+            {
+                totalAnomalies = 5,
+                injectedAnomalies = new[]
+                {
+                    new { errorType = "eol", lineNumber = "2", recordID = "DOC1" },
+                    new { errorType = "path-pointer", lineNumber = "2", recordID = "DOC1" },
+                    new { errorType = "eol", lineNumber = "3", recordID = "DOC2" },
+                    new { errorType = "path-pointer", lineNumber = "4", recordID = "DOC3" },
+                },
+            },
+        }));
+
+        var result = new ChaosExpectationValidator().Validate(loadFile, sidecar, CreateDatRequest());
+
+        Assert.Contains(result.Findings, f => f.Message.Contains("not recorded in the produced Audit File", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Findings, f => f.Message.Contains("does not parse cleanly", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Findings, f => f.Message.Contains("record count", StringComparison.OrdinalIgnoreCase));
+    }
 }

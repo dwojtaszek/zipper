@@ -227,18 +227,37 @@ public static class ColumnProfileLoader
             }
         }
 
-        // Validate data source weights
-        foreach (var (name, cfg) in profile.DataSources)
+        // Validate data source counts and weights
+        ValidateDataSources(profile.DataSources);
+    }
+
+    private static void ValidateDataSources(Dictionary<string, DataSourceConfig> dataSources)
+    {
+        foreach (var (name, cfg) in dataSources)
         {
-            if (cfg.Weights is not null && cfg.Weights.Count > 0)
+            if (cfg.Count < 0)
             {
-                var valCount = (cfg.Values is not null && cfg.Values.Count > 0) ? cfg.Values.Count : cfg.Count;
-                if (cfg.Weights.Count > valCount)
-                {
-                    throw new InvalidOperationException(
-                        $"Data source '{name}' has an invalid configuration: it has more weights than values " +
-                        $"({cfg.Weights.Count} weights specified, but only {valCount} values exist).");
-                }
+                throw new InvalidOperationException(
+                    $"Data source '{name}' has invalid count {cfg.Count}. Count must be non-negative.");
+            }
+
+            if (cfg.Weights is null || cfg.Weights.Count == 0)
+            {
+                continue;
+            }
+
+            if (cfg.Weights.Any(w => w < 0))
+            {
+                throw new InvalidOperationException(
+                    $"Data source '{name}' has negative weight(s). Weights must be non-negative.");
+            }
+
+            var valCount = (cfg.Values is not null && cfg.Values.Count > 0) ? cfg.Values.Count : cfg.Count;
+            if (cfg.Weights.Count > valCount)
+            {
+                throw new InvalidOperationException(
+                    $"Data source '{name}' has an invalid configuration: it has more weights than values " +
+                    $"({cfg.Weights.Count} weights specified, but only {valCount} values exist).");
             }
         }
     }
