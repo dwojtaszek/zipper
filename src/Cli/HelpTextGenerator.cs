@@ -79,8 +79,8 @@ internal static class HelpTextGenerator
             Production Set Options:
               --production-set         Generate structured production with DATA/IMAGES/NATIVES/TEXT
               --production-id <string> Configurable production ID (requires --production-set; non-empty; supports lists, defaults to auto-incrementing/timestamp), max 250 UTF-8 bytes per generated element, single safe path segment per element
-              --rolling-count <number> Generate multiple rolling production sets (default: 1)
-              --rolling-bates-mode <continuous|restart> Bates numbering mode across rolling sets (default: continuous)
+              --rolling-count <number> Generate multiple rolling production sets (requires --production-set; default: 1)
+              --rolling-bates-mode <continuous|restart> Bates numbering mode across rolling sets (requires --production-set; default: continuous)
               --source-path-mode <bates|preserve|originals> Source Path Mode for Source-Driven Production Sets (default: bates)
               --production-zip         Wrap production set output in a ZIP archive
               --volume-size <number>   Max files per volume subfolder (default: 5000)

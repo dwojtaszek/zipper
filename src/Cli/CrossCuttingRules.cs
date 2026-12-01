@@ -4,9 +4,9 @@ namespace Zipper.Cli;
 
 /// <summary>
 /// Cross-domain CLI validation that no single domain module owns: required-flag gates
-/// (--type/--count) plus the Standard / Production Set / cross-domain conflict checks.
-/// Runs after parse, before any TryBuild. Successor of CliValidator + the three mode
-/// validators (StandardModeValidator, ProductionSetValidator, CrossCuttingValidator).
+/// (--type/--count) plus the Production Set and cross-domain conflict checks.
+/// Runs after parse, before any TryBuild. Successor of CliValidator and the mode
+/// validators it absorbed.
 /// Comparison-mode validation lives in ComparisonModule — it short-circuits before this
 /// ever runs (REQ-179).
 /// </summary>
@@ -30,8 +30,7 @@ internal static class CrossCuttingRules
             return false;
         }
 
-        if (!ValidateStandardMode(modules) ||
-            !ValidateProductionSet(modules) ||
+        if (!ValidateProductionSet(modules) ||
             !ValidateCrossCutting(modules) ||
             !ValidateChaosTypes(modules))
         {
@@ -87,22 +86,6 @@ internal static class CrossCuttingRules
                     }
                 }
             }
-        }
-
-        return true;
-    }
-
-    private static bool ValidateStandardMode(CliModuleSet modules)
-    {
-        if (string.IsNullOrEmpty(modules.Output.TargetZipSize))
-        {
-            return true;
-        }
-
-        if (!modules.Output.Count.HasValue && !modules.SourceInput.HasSourceInput)
-        {
-            Console.Error.WriteLine("Error: --target-zip-size requires --count to be specified.");
-            return false;
         }
 
         return true;

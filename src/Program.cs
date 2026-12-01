@@ -22,16 +22,16 @@ public static class Program
             return 0;
         }
 
-        if (args.Length > 0 && string.Equals(args[0], "--zip-workload", StringComparison.OrdinalIgnoreCase))
-        {
-            return await RunWithCancellationAsync(
-                ct => PerformanceBenchmarkRunner.RunZipWorkloadAsync(args[1..], ct)).ConfigureAwait(false);
-        }
-
         if (ContainsFlag(args, "--zip-workload") && ContainsFlag(args, "--benchmark", "--chaos-list"))
         {
             await Console.Error.WriteLineAsync("Error: --zip-workload must be a standalone command.");
             return 1;
+        }
+
+        if (args.Length > 0 && string.Equals(args[0], "--zip-workload", StringComparison.OrdinalIgnoreCase))
+        {
+            return await RunWithCancellationAsync(
+                ct => PerformanceBenchmarkRunner.RunZipWorkloadAsync(args[1..], ct)).ConfigureAwait(false);
         }
 
         // ADR-0008 / REQ-208: the Archive Test workflow is a closed flag set, but

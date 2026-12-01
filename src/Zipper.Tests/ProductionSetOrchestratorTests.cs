@@ -1136,6 +1136,59 @@ public class ProductionSetOrchestratorTests
     }
 
 
+    [Fact]
+    public async Task GenerateAsync_ContinuousRollingStartOverflow_FailsCleanlyAndCleansUpCompletedSet()
+    {
+        var materializer = new FakeMaterializer();
+        var request = CreateRequest(count: 2, fileType: "pdf", outputPath: Path.GetTempPath());
+        request.Production = request.Production with { RollingCount = 2, ProductionId = "FIRST,SECOND" };
+        request.Bates = request.Bates! with { Start = long.MaxValue - 3, Increment = 2 };
+
+        var (exception, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ProductionSetOrchestrator.GenerateAsync(request, materializer, new HashComputer())));
+
+        Assert.NotNull(exception);
+        Assert.Contains("Error: Rolling Production Set 'FIRST' (1 of 2) failed:", stderr, StringComparison.Ordinal);
+        Assert.Contains("Bates Number range for rolling set 2 is outside the supported 64-bit range.", stderr, StringComparison.Ordinal);
+        Assert.Contains(materializer.DeletedDirectories, path => path.EndsWith("FIRST", StringComparison.Ordinal));
+        Assert.DoesNotContain(materializer.WrittenTexts, item => item.path.Contains("SECOND", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_ContinuousRollingSingleSetAtBatesMax_CompletesWithoutUnusedNextStart()
+    {
+        var materializer = new FakeMaterializer();
+        var request = CreateRequest(count: 1, fileType: "pdf", outputPath: Path.GetTempPath());
+        request.Production = request.Production with { RollingCount = 1, ProductionId = "ONLY" };
+        request.Bates = request.Bates! with { Start = long.MaxValue, Increment = 1 };
+
+        var result = await ProductionSetOrchestrator.GenerateAsync(request, materializer, new HashComputer());
+
+        Assert.NotNull(result);
+        Assert.Contains(materializer.WrittenBytes, item => item.path.Contains("ONLY", StringComparison.Ordinal) && item.path.EndsWith(".pdf", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_ContinuousRollingNextSetHasExplicitStart_SkipsUnusedNextStart()
+    {
+        var materializer = new FakeMaterializer();
+        var request = CreateRequest(count: 2, fileType: "pdf", outputPath: Path.GetTempPath());
+        request.Production = request.Production with { RollingCount = 2, ProductionId = "FIRST,SECOND" };
+        request.Bates = request.Bates! with
+        {
+            Start = long.MaxValue - 3,
+            Increment = 2,
+            Starts = new[] { long.MaxValue - 3, 100L },
+        };
+
+        var result = await ProductionSetOrchestrator.GenerateAsync(request, materializer, new HashComputer());
+
+        Assert.NotNull(result);
+        Assert.Contains(materializer.WrittenBytes, item => item.path.EndsWith("DOC00000100.pdf", StringComparison.Ordinal));
+        Assert.Contains(materializer.WrittenBytes, item => item.path.EndsWith("DOC00000102.pdf", StringComparison.Ordinal));
+    }
+
     private sealed class FakeMaterializer : IFileMaterializer
     {
         public bool DirectoryExistsResult { get; set; }

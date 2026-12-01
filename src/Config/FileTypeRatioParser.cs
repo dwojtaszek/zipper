@@ -6,7 +6,7 @@ namespace Zipper.Config;
 /// </summary>
 public static class FileTypeRatioParser
 {
-    // Bounds keep the allocation math (fileCount * weight) safely inside Int64 range.
+    // Bounds keep user-supplied weights in a practical range; the plan allocates with Int128 arithmetic.
     internal const long MaxWeight = 1_000_000;
 
     public static bool TryParse(string? input, out IReadOnlyList<FileTypeRatio> ratios, out string? error)

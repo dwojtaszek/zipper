@@ -315,6 +315,17 @@ public class ProgramTests : WorkingDirectoryTestBase
     }
 
     [Fact]
+    public async Task Main_WithZipWorkloadAndBenchmarkFlag_ReturnsStandaloneCommandError()
+    {
+        string[] args = { "--zip-workload", "--benchmark" };
+
+        var (exitCode, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() => Program.Main(args));
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Error: --zip-workload must be a standalone command.", stderr, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Main_WithVersionFlag_PrintsVersionAndReturnsZero()
     {
         // Arrange

@@ -276,8 +276,8 @@ All command-line flags recognized by Zipper:
 | `--production-set` | `false` | flag | Structured Production Set output |
 | `--volume-size` | `5000` | positive integer | Maximum documents per volume subfolder |
 | `--production-id` | auto | string, requires `--production-set`, non-empty, maximum 250 UTF-8 bytes per generated element (after rolling derivation), single safe path segment per element | Production ID for the Production Set |
-| `--rolling-count` | `1` | positive integer | Generate multiple Rolling Production Sets; validate each before ZIP creation |
-| `--rolling-bates-mode` | `continuous` | `continuous`, `restart` | Bates sequence behavior across Rolling Production Sets |
+| `--rolling-count` | `1` | positive integer | Generate multiple Rolling Production Sets; requires `--production-set`; validate each before ZIP creation |
+| `--rolling-bates-mode` | `continuous` | `continuous`, `restart` | Bates sequence behavior across Rolling Production Sets; requires `--production-set` |
 | `--source-path-mode` | `bates` | `bates`, `preserve`, `originals` | Source path placement policy |
 | `--production-zip` | `false` | flag | Wrap Production Set output in ZIP Archive |
 | `--redacted-production` | `false` | flag | Redacted production placeholders |

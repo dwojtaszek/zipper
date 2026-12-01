@@ -99,11 +99,14 @@ public sealed class DelimiterModule : CliModule
             return false;
         }
 
+        string parsedColumnDelimiter = string.Empty;
+        string parsedQuoteDelimiter = string.Empty;
+        string parsedNewlineDelimiter = string.Empty;
         try
         {
-            if (!string.IsNullOrEmpty(_delimiterColumn)) ParseDelimiterArgument(_delimiterColumn!);
-            if (!string.IsNullOrEmpty(_delimiterQuote)) ParseDelimiterArgument(_delimiterQuote!);
-            if (!string.IsNullOrEmpty(_delimiterNewline)) ParseDelimiterArgument(_delimiterNewline!);
+            if (!string.IsNullOrEmpty(_delimiterColumn)) parsedColumnDelimiter = ParseDelimiterArgument(_delimiterColumn!);
+            if (!string.IsNullOrEmpty(_delimiterQuote)) parsedQuoteDelimiter = ParseDelimiterArgument(_delimiterQuote!);
+            if (!string.IsNullOrEmpty(_delimiterNewline)) parsedNewlineDelimiter = ParseDelimiterArgument(_delimiterNewline!);
             if (!string.IsNullOrEmpty(_colDelim)) ParseStrictDelimiter(_colDelim!);
             if (!string.IsNullOrEmpty(_quoteDelim)) { if (!_quoteDelim.Equals("none", StringComparison.OrdinalIgnoreCase)) ParseStrictDelimiter(_quoteDelim); }
             if (!string.IsNullOrEmpty(_newlineDelim)) ParseStrictDelimiter(_newlineDelim!);
@@ -128,9 +131,9 @@ public sealed class DelimiterModule : CliModule
             newlineDelim = " ";
         }
 
-        if (!string.IsNullOrEmpty(_delimiterColumn)) columnDelim = ParseDelimiterArgument(_delimiterColumn!);
-        if (!string.IsNullOrEmpty(_delimiterQuote)) quoteDelim = ParseDelimiterArgument(_delimiterQuote!);
-        if (!string.IsNullOrEmpty(_delimiterNewline)) newlineDelim = ParseDelimiterArgument(_delimiterNewline!);
+        if (!string.IsNullOrEmpty(_delimiterColumn)) columnDelim = parsedColumnDelimiter;
+        if (!string.IsNullOrEmpty(_delimiterQuote)) quoteDelim = parsedQuoteDelimiter;
+        if (!string.IsNullOrEmpty(_delimiterNewline)) newlineDelim = parsedNewlineDelimiter;
         if (!string.IsNullOrEmpty(_colDelim)) columnDelim = ParseStrictDelimiter(_colDelim!);
         if (!string.IsNullOrEmpty(_quoteDelim)) quoteDelim = _quoteDelim.Equals("none", StringComparison.OrdinalIgnoreCase) ? string.Empty : ParseStrictDelimiter(_quoteDelim);
         if (!string.IsNullOrEmpty(_newlineDelim)) newlineDelim = ParseStrictDelimiter(_newlineDelim!);
