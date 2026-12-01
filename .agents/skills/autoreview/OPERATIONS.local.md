@@ -776,3 +776,11 @@
 - **telemetry**: host=factory mode=branch specialists=1 bundle=~16.2K
 - **lessons**: an unreadable parent enumerates as empty because `IgnoreInaccessible` defaults to true, so a capability comment must name that option; a skip guarding a load-bearing cache precondition hides a regression the test exists to catch.
 - **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1521
+
+- **findings**: 0 actionable after fixes. Inline nori review (nori subagent unavailable in this host) plus CodeRabbit CLI: CodeRabbit raised an overlapping file-only/location-only audit-scope match gap (fixed with an exact-assignment fallback) and a cross-format DAT/OPT validation gap when only an extra format was requested (fixed by seeding the emitted pair). Its remaining query about the legacy `ValidateDat` quote overload was refuted: `ColumnCountValidator` has no production callers and the legacy default is documented inline.
+- **outcome**: accepted both behavior findings with regression tests; pushed three follow-up commits to PR #1537.
+- **telemetry**: host=factory mode=branch specialists=1(inline) bundle=~47K
+- **lessons**: CodeRabbit cannot see the full call graph and repeatedly asks whether public overloads have production callers; verify with `rg` and document the contract inline instead of reshaping the API.
+- **suppressions**: Legacy `ColumnCountValidator` overload defaults are intentional when the class has no production call sites; configured-delimiter callers use the explicit overload.
