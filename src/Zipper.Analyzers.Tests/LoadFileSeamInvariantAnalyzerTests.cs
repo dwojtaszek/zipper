@@ -278,6 +278,24 @@ struct DatSerializer
     }
 
     [Fact]
+    public async Task DirectWriteInNestedStructInsideComposer_ReportsDiagnostic()
+    {
+        const string source = @"
+class DatStandardComposer
+{
+    private struct Helper
+    {
+        public void WriteSomething(System.IO.TextWriter writer)
+        {
+            {|ZIP001:writer.Write|}(""x"");
+        }
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public async Task StringCreateInComposer_NoDiagnostic()
     {
         const string source = @"

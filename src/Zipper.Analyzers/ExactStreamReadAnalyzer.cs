@@ -68,15 +68,11 @@ public sealed class ExactStreamReadAnalyzer : ZipperAnalyzerBase
             return false;
         }
 
-        var containing = method.ContainingType;
-        if (containing is null)
+        // Follow the override chain so only the real Stream.Read/ReadAsync
+        // contract is flagged, not unrelated overloads declared by a subclass.
+        for (var current = method; current is not null; current = current.OverriddenMethod)
         {
-            return false;
-        }
-
-        for (var type = containing; type is not null; type = type.BaseType)
-        {
-            if (string.Equals(type.ToDisplayString(), "System.IO.Stream", StringComparison.Ordinal))
+            if (string.Equals(current.ContainingType?.ToDisplayString(), "System.IO.Stream", StringComparison.Ordinal))
             {
                 return true;
             }

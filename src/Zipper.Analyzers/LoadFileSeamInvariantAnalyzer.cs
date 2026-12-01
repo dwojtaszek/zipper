@@ -70,14 +70,12 @@ public sealed class LoadFileSeamInvariantAnalyzer : ZipperAnalyzerBase
             return;
         }
 
-        var typeDecl = memberAccess.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault();
-        if (typeDecl is null)
-        {
-            return;
-        }
-
-        var className = typeDecl.Identifier.Text;
-        if (!IsLoadFileTargetLayer(className))
+        // Any enclosing composer/serializer makes the write a seam bypass,
+        // including writes in nested helper types.
+        var isInTargetLayer = memberAccess.Ancestors()
+            .OfType<TypeDeclarationSyntax>()
+            .Any(typeDecl => IsLoadFileTargetLayer(typeDecl.Identifier.Text));
+        if (!isInTargetLayer)
         {
             return;
         }

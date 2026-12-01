@@ -96,6 +96,22 @@ record struct MyConfig
     }
 
     [Fact]
+    public async Task SealedPartialRecord_NoDiagnostic()
+    {
+        const string source = @"
+partial record MyConfig
+{
+    public string Value { get; set; }
+}
+
+sealed partial record MyConfig
+{
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public async Task AbstractClassBaseConfig_NoDiagnostic()
     {
         const string source = @"

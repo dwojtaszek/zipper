@@ -42,14 +42,17 @@ public sealed class SealedDomainTypeAnalyzer : ZipperAnalyzerBase
             return;
         }
 
-        if (typeDecl.Modifiers.Any(SyntaxKind.SealedKeyword)
-            || typeDecl.Modifiers.Any(SyntaxKind.AbstractKeyword)
-            || typeDecl.Modifiers.Any(SyntaxKind.StaticKeyword))
+        if (!IsDomainType(typeDecl.Identifier.Text))
         {
             return;
         }
 
-        if (!IsDomainType(typeDecl.Identifier.Text))
+        // Use the symbol so modifiers combined across partial declarations
+        // (for example, sealed on one part) are respected.
+        if (context.SemanticModel.GetDeclaredSymbol(typeDecl, context.CancellationToken) is not INamedTypeSymbol symbol
+            || symbol.IsSealed
+            || symbol.IsAbstract
+            || symbol.IsStatic)
         {
             return;
         }
