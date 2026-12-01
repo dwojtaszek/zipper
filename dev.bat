@@ -41,6 +41,12 @@ if %ERRORLEVEL% equ 0 (
         popd
         exit /b !EXIT_CODE!
     )
+    if "%COMMAND%"=="formal" (
+        bash "%REPO_ROOT%dev.sh" %*
+        set "EXIT_CODE=!ERRORLEVEL!"
+        popd
+        exit /b !EXIT_CODE!
+    )
     if "%COMMAND%"=="all" (
         bash "%REPO_ROOT%dev.sh" %*
         set "EXIT_CODE=!ERRORLEVEL!"
@@ -62,6 +68,11 @@ if %ERRORLEVEL% equ 0 (
 ) else (
     if "%COMMAND%"=="mutation" (
         echo Warning: 'mutation' smoke requires Git Bash ^(bash on PATH^); skipping mutation smoke on Windows without bash. 1>&2
+        popd
+        exit /b 0
+    )
+    if "%COMMAND%"=="formal" (
+        echo Warning: 'formal' checks require Git Bash ^(bash on PATH^); skipping formal checks on Windows without bash. 1>&2
         popd
         exit /b 0
     )
@@ -147,11 +158,11 @@ if "%COMMAND%"=="lint" (
 )
 
 echo Error: Unknown command '%COMMAND%'. 1>&2
-echo Usage: dev.bat [check^|test^|e2e^|mutation^|lint^|sonar^|hooks^|all^|help] [options] 1>&2
+echo Usage: dev.bat [check^|test^|e2e^|mutation^|formal^|lint^|sonar^|hooks^|all^|help] [options] 1>&2
 popd
 exit /b 1
 
 :usage_ok
-echo Usage: dev.bat [check^|test^|e2e^|mutation^|lint^|sonar^|hooks^|all^|help] [options]
+echo Usage: dev.bat [check^|test^|e2e^|mutation^|formal^|lint^|sonar^|hooks^|all^|help] [options]
 popd
 exit /b 0

@@ -17,3 +17,8 @@ Test classes and methods follow the pattern:
 - **Method:** `{Method}_{Scenario}_{Expected}` (e.g., `Generate_WithCustomPrefix_ShouldIncludePrefix`)
 
 This convention is enforced by code review and the existing test corpus. All new unit and `[Property]` tests must follow it (see [docs/property-based-testing.md](../docs/property-based-testing.md)).
+
+## Stateful & Concurrent Changes (Stately + Everystate)
+
+- **State-bug review (Stately):** When a PR changes concurrency, channels, locks, timers, disposal, cancellation, or runner lock/state files, review against impossible states, unchecked transitions, stuck states, event order, check-then-act races, lifecycle/exit parity, and error paths.
+- **Formal model checks (Everystate):** Keep `specs/formal/*.tla` and their mutant configs in sync with modeled C# seams (`ParallelFileGenerator`, `ZipArchiveSink`, `DiskBackedFileDataList`, `ArchiveTestSuiteGenerator`). Add a new bounded TLA+ model + mutant config when introducing a new multi-actor or cancellation protocol, and verify with `./dev.sh formal`.

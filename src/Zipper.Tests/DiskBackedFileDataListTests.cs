@@ -452,4 +452,33 @@ public class DiskBackedFileDataListTests
         Assert.Throws<ObjectDisposedException>(() => list.ToList());
         Assert.Throws<ObjectDisposedException>(() => list.GetEnumerator());
     }
+
+    [Fact]
+    public void GetEnumerator_DisposedBeforeMoveNext_StillEnumeratesSnapshot()
+    {
+        var list = new DiskBackedFileDataList();
+        list.Add(new FileData { WorkItem = new FileWorkItem { Index = 7, FileName = "seven.pdf" }, DataLength = 128 });
+
+        using var enumerator = list.GetEnumerator();
+        list.Dispose();
+
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(7, enumerator.Current.WorkItem.Index);
+        Assert.False(enumerator.MoveNext());
+    }
+
+    [Fact]
+    public void GetEnumerator_AddAfterGetEnumerator_EnumeratesSnapshotWithoutEndOfStream()
+    {
+        using var list = new DiskBackedFileDataList();
+        list.Add(new FileData { WorkItem = new FileWorkItem { Index = 1, FileName = "one.pdf" }, DataLength = 10 });
+
+        using var enumerator = list.GetEnumerator();
+        // Add an unflushed item after GetEnumerator() captured its snapshot.
+        list.Add(new FileData { WorkItem = new FileWorkItem { Index = 2, FileName = "two.pdf" }, DataLength = 20 });
+
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(1, enumerator.Current.WorkItem.Index);
+        Assert.False(enumerator.MoveNext());
+    }
 }

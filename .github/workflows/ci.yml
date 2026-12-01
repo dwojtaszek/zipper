@@ -73,7 +73,7 @@ jobs:
           args: check
       - name: Lint shell scripts
         shell: bash
-        run: shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit
+        run: shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
       - if: ${{ !inputs.runner_only && !inputs.scripts_only }}
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -92,6 +92,9 @@ jobs:
       - name: Validate E2E .sh/.bat parity
         shell: bash
         run: bash tests/validate-e2e-parity.sh --strict
+      - name: Run formal model checks (everystate)
+        shell: bash
+        run: bash specs/formal/run-formal-checks.sh
       - name: Check for oversized files
         shell: bash
         run: |

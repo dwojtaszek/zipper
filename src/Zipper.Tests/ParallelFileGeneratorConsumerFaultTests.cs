@@ -320,11 +320,84 @@ public class ParallelFileGeneratorConsumerFaultTests
         }
     }
 
+    [Fact(Timeout = 15000)]
+    public async Task GenerateFilesAsync_ProducerFaultsFirstThenConsumerFaultsOnCancel_SurfacesProducerFault()
+    {
+        var outputDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var consumerFaulted = new ManualResetEventSlim(false);
+            var sink = new FaultOnCancelSink(consumerFaulted);
+            var generators = new Dictionary<string, IFileGenerator>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["pdf"] = new FirstItemFaultingSecondWaitingGenerator(consumerFaulted),
+            };
+            var generator = new ParallelFileGenerator(sink, generators);
+            var request = new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = outputDirectory.FullName,
+                    FileCount = 2,
+                    FileType = "pdf",
+                    Concurrency = 2,
+                },
+            };
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                generator.GenerateFilesAsync(request).WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Equal("Simulated producer root fault", ex.Message);
+        }
+        finally
+        {
+            outputDirectory.Delete(recursive: true);
+        }
+    }
+
     private sealed class ImmediateFaultSink : IArchiveSink
     {
         public Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
         {
             throw new IOException("Simulated consumer fault");
+        }
+    }
+
+    private sealed class FaultOnCancelSink(ManualResetEventSlim consumerFaulted) : IArchiveSink
+    {
+        public async Task<string> CreateArchiveAsync(string zipFilePath, string loadFileName, string loadFilePath, FileGenerationRequest request, ChannelReader<FileData> fileDataReader, Action<FileData>? onItemCommitted = null, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await foreach (var _ in fileDataReader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+                {
+                }
+            }
+            catch (OperationCanceledException ex)
+            {
+                consumerFaulted.Set();
+                throw new IOException("Secondary consumer cleanup fault", ex);
+            }
+
+            return loadFilePath;
+        }
+    }
+
+    private sealed class FirstItemFaultingSecondWaitingGenerator(ManualResetEventSlim consumerFaulted) : IFileGenerator
+    {
+        public string FileType => "pdf";
+
+        public bool IsPlaceholderBased => false;
+
+        public GeneratedFileContent Generate(FileWorkItem workItem, FileGenerationRequest request)
+        {
+            if (workItem.Index == 1)
+            {
+                throw new InvalidOperationException("Simulated producer root fault");
+            }
+
+            // Delay sibling producer until consumer has already faulted so Task.WhenAny picks consumerTask first.
+            consumerFaulted.Wait(TimeSpan.FromSeconds(5));
+            return new GeneratedFileContent { Content = [1, 2, 3] };
         }
     }
 }

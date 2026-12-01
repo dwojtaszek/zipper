@@ -12,7 +12,7 @@ public class PerformanceMonitor
     private long startTimestamp;
     private TimeSpan elapsed;
     private bool isRunning;
-    private DateTime lastProgressUpdate = DateTime.UtcNow;
+    private DateTimeOffset lastProgressUpdate;
     private double lastDisplayedPercentage;
     private readonly Lock syncRoot = new();
 
@@ -23,6 +23,7 @@ public class PerformanceMonitor
     internal PerformanceMonitor(TimeProvider timeProvider)
     {
         this.timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        this.lastProgressUpdate = this.timeProvider.GetUtcNow();
     }
 
     /// <summary>
@@ -31,13 +32,16 @@ public class PerformanceMonitor
     /// <param name="totalFiles">Total number of files to process.</param>
     public void Start(long totalFiles)
     {
-        this.totalFiles = totalFiles;
-        this.filesCompleted = 0;
-        this.lastDisplayedPercentage = 0;
-        this.lastProgressUpdate = DateTime.UtcNow;
-        this.startTimestamp = this.timeProvider.GetTimestamp();
-        this.elapsed = TimeSpan.Zero;
-        this.isRunning = true;
+        lock (this.syncRoot)
+        {
+            this.totalFiles = totalFiles;
+            Interlocked.Exchange(ref this.filesCompleted, 0);
+            this.lastDisplayedPercentage = 0;
+            this.lastProgressUpdate = this.timeProvider.GetUtcNow();
+            this.startTimestamp = this.timeProvider.GetTimestamp();
+            this.elapsed = TimeSpan.Zero;
+            this.isRunning = true;
+        }
     }
 
     /// <summary>
@@ -46,15 +50,15 @@ public class PerformanceMonitor
     /// <param name="count">Number of files completed in this batch.</param>
     public void ReportFilesCompleted(long count)
     {
-        Interlocked.Add(ref this.filesCompleted, count);
+        var completed = Interlocked.Add(ref this.filesCompleted, count);
 
-        var now = DateTime.UtcNow;
+        var now = this.timeProvider.GetUtcNow();
         lock (this.syncRoot)
         {
             if ((now - this.lastProgressUpdate).TotalMilliseconds >= 100) // Update every 100ms
             {
                 this.lastProgressUpdate = now;
-                this.ReportProgress(this.filesCompleted, this.totalFiles);
+                this.ReportProgress(completed, this.totalFiles);
             }
         }
     }
@@ -62,7 +66,16 @@ public class PerformanceMonitor
     /// <summary>
     /// Gets the total number of files passed to the most recent <see cref="Start"/> call.
     /// </summary>
-    internal long TotalFiles => Interlocked.Read(ref this.totalFiles);
+    internal long TotalFiles
+    {
+        get
+        {
+            lock (this.syncRoot)
+            {
+                return this.totalFiles;
+            }
+        }
+    }
 
     /// <summary>
     /// Get current completion count.
@@ -122,26 +135,40 @@ public class PerformanceMonitor
     /// <returns>Performance metrics for the completed operation.</returns>
     public PerformanceMetrics Stop()
     {
-        if (this.isRunning)
+        TimeSpan capturedElapsed;
+        long capturedCompleted;
+        lock (this.syncRoot)
         {
-            this.elapsed = this.timeProvider.GetElapsedTime(this.startTimestamp);
-            this.isRunning = false;
+            if (this.isRunning)
+            {
+                this.elapsed = this.timeProvider.GetElapsedTime(this.startTimestamp);
+                this.isRunning = false;
+            }
+
+            capturedElapsed = this.elapsed;
+            capturedCompleted = Interlocked.Read(ref this.filesCompleted);
         }
 
-        var rate = this.elapsed.TotalSeconds > 0 ? this.filesCompleted / this.elapsed.TotalSeconds : 0;
+        var rate = capturedElapsed.TotalSeconds > 0 ? capturedCompleted / capturedElapsed.TotalSeconds : 0;
 
         return new PerformanceMetrics
         {
-            ElapsedMilliseconds = this.elapsed.TotalMilliseconds,
-            FilesCompleted = this.filesCompleted,
+            ElapsedMilliseconds = capturedElapsed.TotalMilliseconds,
+            FilesCompleted = capturedCompleted,
             FilesPerSecond = rate,
-            AverageTimePerFile = this.elapsed.TotalMilliseconds / Math.Max(this.filesCompleted, 1),
+            AverageTimePerFile = capturedElapsed.TotalMilliseconds / Math.Max(capturedCompleted, 1),
         };
     }
 
-    private TimeSpan GetElapsedTime() => this.isRunning
-        ? this.timeProvider.GetElapsedTime(this.startTimestamp)
-        : this.elapsed;
+    private TimeSpan GetElapsedTime()
+    {
+        lock (this.syncRoot)
+        {
+            return this.isRunning
+                ? this.timeProvider.GetElapsedTime(this.startTimestamp)
+                : this.elapsed;
+        }
+    }
 }
 
 /// <summary>

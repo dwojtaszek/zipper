@@ -771,6 +771,77 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
     }
 
     [Fact]
+    public async Task CreateArchiveAsync_WhenWriteFailsOnPathCollision_DoesNotInvokeOnItemCommitted()
+    {
+        var zipPath = this.GetTempFilePath();
+        var loadPath = this.GetTempFilePath();
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileType = "pdf", FileCount = 2, Concurrency = 1 }
+        };
+
+        var channel = Channel.CreateUnbounded<FileData>();
+        await channel.Writer.WriteAsync(new FileData { WorkItem = new FileWorkItem { Index = 1, FileName = "dup.pdf", FilePathInZip = "folder_001/dup.pdf" }, Data = new byte[] { 1 } });
+        await channel.Writer.WriteAsync(new FileData { WorkItem = new FileWorkItem { Index = 2, FileName = "dup.pdf", FilePathInZip = "folder_001/dup.pdf" }, Data = new byte[] { 2 } });
+        channel.Writer.Complete();
+
+        var committedIndices = new List<long>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ZipArchiveSink().CreateArchiveAsync(zipPath, "load.dat", loadPath, request, channel.Reader, fd => committedIndices.Add(fd.WorkItem.Index)));
+
+        Assert.Equal([1L], committedIndices);
+    }
+
+    [Fact]
+    public async Task CreateArchiveAsync_WhenChannelEndsWithOutOfOrderGap_ThrowsInvalidOperationException()
+    {
+        var zipPath = this.GetTempFilePath();
+        var loadPath = this.GetTempFilePath();
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileType = "pdf", FileCount = 2, Concurrency = 1 }
+        };
+
+        var channel = Channel.CreateUnbounded<FileData>();
+        await channel.Writer.WriteAsync(this.CreateZipTestFileData(2));
+        channel.Writer.Complete();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ZipArchiveSink().CreateArchiveAsync(zipPath, "load.dat", loadPath, request, channel.Reader));
+        Assert.Contains("out-of-order", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateArchiveAsync_ReusingSinkAfterArchiveStream_ClearsDisposedStream()
+    {
+        var sink = new ZipArchiveSink();
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileType = "pdf", FileCount = 1, Concurrency = 1, IncludeLoadFile = true }
+        };
+
+        var zip1 = this.GetTempFilePath();
+        var load1 = this.GetTempFilePath();
+        sink.ArchiveStream = new MemoryStream();
+        var ch1 = Channel.CreateUnbounded<FileData>();
+        await ch1.Writer.WriteAsync(this.CreateZipTestFileData(1));
+        ch1.Writer.Complete();
+        await sink.CreateArchiveAsync(zip1, "load1.dat", load1, request, ch1.Reader);
+
+        Assert.Null(sink.ArchiveStream);
+
+        var zip2 = this.GetTempFilePath();
+        var load2 = this.GetTempFilePath();
+        var ch2 = Channel.CreateUnbounded<FileData>();
+        await ch2.Writer.WriteAsync(this.CreateZipTestFileData(1));
+        ch2.Writer.Complete();
+        await sink.CreateArchiveAsync(zip2, "load2.dat", load2, request, ch2.Reader);
+
+        Assert.True(File.Exists(zip2));
+    }
+
+    [Fact]
     public async Task CreateArchiveAsync_DuplicateNativeFilePath_ThrowsInvalidOperationException()
     {
         var tempDir = Path.Combine(TempDir, Guid.NewGuid().ToString("N"));

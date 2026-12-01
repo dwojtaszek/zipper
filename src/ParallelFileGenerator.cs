@@ -143,6 +143,7 @@ public class ParallelFileGenerator
             }
 
             var orderingWindow = new OrderingWindow(inFlightBound);
+            var faultTracker = new PipelineFaultTracker();
             using var pipelineCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
             var resultChannel = Channel.CreateBounded<FileData>(new BoundedChannelOptions(Math.Max(inFlightBound, request.Output.Concurrency * 2))
@@ -185,6 +186,7 @@ public class ParallelFileGenerator
                     request,
                     generators,
                     pipelineCts,
+                    faultTracker,
                     emailChaosEngine,
                     tiffChaosEngine);
 
@@ -203,13 +205,14 @@ public class ParallelFileGenerator
                 {
                     if (consumerExitedEarly)
                     {
+                        faultTracker.TryClaimConsumerExit();
                         await pipelineCts.CancelAsync().ConfigureAwait(false);
                         orderingWindow.CancelAll(consumerTask.Exception);
                     }
 
                     await allProducersTask.ConfigureAwait(false);
                 }
-                catch when (consumerExitedEarly && (consumerTask.IsFaulted || allProducersTask.IsCanceled))
+                catch when (consumerExitedEarly && !faultTracker.IsProducerFirst && (consumerTask.IsFaulted || allProducersTask.IsCanceled))
                 {
                     // Preserve the consumer fault and ignore worker cancellation caused by shutdown.
                 }
@@ -489,10 +492,26 @@ public class ParallelFileGenerator
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            if (ex is not OperationCanceledException)
+            {
+                context.FaultTracker.TryClaimProducerFault();
+            }
+
             await context.PipelineCts.CancelAsync().ConfigureAwait(false);
             context.OrderingWindow.CancelAll(ex);
             throw;
         }
+    }
+
+    private sealed class PipelineFaultTracker
+    {
+        private int _firstFaultSource; // 0 = none, 1 = producer, 2 = consumer
+
+        public bool IsProducerFirst => Volatile.Read(ref _firstFaultSource) == 1;
+
+        public void TryClaimProducerFault() => Interlocked.CompareExchange(ref _firstFaultSource, 1, 0);
+
+        public void TryClaimConsumerExit() => Interlocked.CompareExchange(ref _firstFaultSource, 2, 0);
     }
 
     private sealed record WorkerContext(
@@ -503,6 +522,7 @@ public class ParallelFileGenerator
         FileGenerationRequest Request,
         IReadOnlyDictionary<string, IFileGenerator> Generators,
         CancellationTokenSource PipelineCts,
+        PipelineFaultTracker FaultTracker,
         ChaosEngine? EmailChaosEngine = null,
         ChaosEngine? TiffChaosEngine = null);
 

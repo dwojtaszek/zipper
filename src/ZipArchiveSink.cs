@@ -51,6 +51,7 @@ internal class ZipArchiveSink : IArchiveSink
         Func<IReadOnlyList<ChaosAnomaly>>? anomalyProvider)
     {
         var archiveStream = this.ArchiveStream;
+        this.ArchiveStream = null;
         if (archiveStream is null)
         {
             archiveStream = new FileStream(zipFilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
@@ -191,6 +192,12 @@ internal class ZipArchiveSink : IArchiveSink
                 outOfOrderBuffer[incomingFileData.WorkItem.Index] = incomingFileData;
             }
         }
+
+        if (outOfOrderBuffer.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Archive stream ended with {outOfOrderBuffer.Count} out-of-order item(s) waiting for index {nextExpectedIndex}.");
+        }
     }
 
     private static void CleanupOperations(Dictionary<long, FileData> outOfOrderBuffer, ChannelReader<FileData> fileDataReader)
@@ -211,8 +218,6 @@ internal class ZipArchiveSink : IArchiveSink
     {
         try
         {
-            context.ProcessedFiles.Add(fileData);
-
             WriteFileToArchive(context.Archive, fileData, context.UsedEntryPaths, context.CompressionLevel);
 
             if (context.Request.Output.WithText)
@@ -247,11 +252,13 @@ internal class ZipArchiveSink : IArchiveSink
                         context.CompressionLevel);
                 }
             }
+
+            context.ProcessedFiles.Add(fileData);
+            context.OnItemCommitted?.Invoke(fileData);
         }
         finally
         {
             fileData.MemoryOwner?.Dispose();
-            context.OnItemCommitted?.Invoke(fileData);
         }
     }
 
