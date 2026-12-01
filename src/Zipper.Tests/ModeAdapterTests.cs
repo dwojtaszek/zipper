@@ -470,12 +470,17 @@ public class LoadFileOnlyModeTests
                 Path.Combine(tempDir, "loadfile.opt_chaos_expectations.json"),
                 System.Text.Json.JsonSerializer.Serialize(optSidecar));
 
-            var mode = new LoadFileOnlyMode((_, _) => Task.FromResult(new LoadFileOnlyResult
+            int generationCalls = 0;
+            var mode = new LoadFileOnlyMode((_, _) =>
             {
-                LoadFilePath = datPath,
-                PropertiesFilePath = Path.Combine(tempDir, "loadfile_properties.json"),
-                TotalRecords = 1,
-            }));
+                generationCalls++;
+                return Task.FromResult(new LoadFileOnlyResult
+                {
+                    LoadFilePath = datPath,
+                    PropertiesFilePath = Path.Combine(tempDir, "loadfile_properties.json"),
+                    TotalRecords = 1,
+                });
+            });
             var request = new FileGenerationRequest
             {
                 LoadFile = new Config.LoadFileConfig
@@ -497,6 +502,8 @@ public class LoadFileOnlyModeTests
             };
 
             await mode.RunAsync(request);
+
+            Assert.Equal(1, generationCalls);
         }
         finally
         {

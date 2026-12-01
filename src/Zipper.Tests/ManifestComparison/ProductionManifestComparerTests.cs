@@ -5,6 +5,8 @@ using Zipper.ManifestComparison;
 
 namespace Zipper.Tests;
 
+// Serialized with WorkingDirectoryTestBase tests because this class changes process CWD.
+[Collection("ConsoleTests")]
 public class ProductionManifestComparerTests
 {
     [Fact]
