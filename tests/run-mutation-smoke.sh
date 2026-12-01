@@ -137,9 +137,11 @@ BACKUP_FILE=""
 TMP_FILE=""
 
 restore() {
+    local rc=0
     if [[ -n "$TMP_FILE" && -f "$TMP_FILE" ]]; then
         rm -f "$TMP_FILE"
     fi
+    TMP_FILE=""
     if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
         if cp "$BACKUP_FILE" "$CURRENT_FILE"; then
             rm -f "$BACKUP_FILE"
@@ -147,12 +149,13 @@ restore() {
             CURRENT_FILE=""
         else
             echo "Warning: failed to restore $CURRENT_FILE from $BACKUP_FILE" >&2
+            rc=1
         fi
     else
         CURRENT_FILE=""
         BACKUP_FILE=""
     fi
-    TMP_FILE=""
+    return "$rc"
 }
 trap restore EXIT INT TERM HUP QUIT
 
@@ -520,7 +523,7 @@ for candidate in "${CANDIDATES[@]}"; do
     if [[ $build_exit -eq 124 ]]; then
         echo "timeout (build >${BUILD_TIMEOUT}s) ⚠"
         SURVIVORS+=("$file:$ln — $desc (build timed out)")
-        restore
+        restore || exit 1
         continue
     elif [[ $build_exit -ne 0 ]]; then
         echo "skipped (compile error)"
@@ -528,7 +531,7 @@ for candidate in "${CANDIDATES[@]}"; do
         if [[ "$USE_CACHE" == "1" && -n "$compile_key" ]]; then
             touch "$CACHE_DIR/compile_${compile_key}" 2>/dev/null || true
         fi
-        restore
+        restore || exit 1
         continue
     fi
 
@@ -550,7 +553,7 @@ for candidate in "${CANDIDATES[@]}"; do
     fi
 
     if [[ $targeted_killed -eq 1 ]]; then
-        restore
+        restore || exit 1
         continue
     fi
 
@@ -573,7 +576,7 @@ for candidate in "${CANDIDATES[@]}"; do
         SURVIVORS+=("$file:$ln — $desc")
     fi
 
-    restore
+    restore || exit 1
 done
 
 # If any mutant was compiled, restore clean build outputs so subsequent --no-build runs never see a mutated DLL

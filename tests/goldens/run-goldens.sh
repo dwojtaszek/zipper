@@ -211,14 +211,16 @@ work_dir=""
 actual_fixture=""
 
 cleanup_scenario() {
+  local rc=0
   if [[ -n "${work_dir:-}" ]]; then
-    rm -rf "$work_dir"
+    rm -rf "$work_dir" || rc=$?
     work_dir=""
   fi
   if [[ -n "${actual_fixture:-}" ]]; then
-    rm -rf "$actual_fixture"
+    rm -rf "$actual_fixture" || rc=$?
     actual_fixture=""
   fi
+  return "$rc"
 }
 
 ran=0
@@ -317,9 +319,6 @@ while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
     else
       echo "    OK"
     fi
-
-    rm -rf "$actual_fixture"
-    actual_fixture=""
   fi
 
   cleanup_scenario

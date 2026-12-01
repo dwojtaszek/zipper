@@ -46,23 +46,23 @@ goto :after_bash_check
 set "_BASH_BIN="
 for /f "eol=? delims=" %%I in ('where bash 2^>nul') do (
     if not defined _BASH_BIN (
-        if /i not "%%~fI"=="%SystemRoot%\System32\bash.exe" set "_BASH_BIN=%%~fI"
+        if /i not "%%~fI"=="%SystemRoot%\System32\bash.exe" call :probe_bash "%%~fI"
     )
 )
 if not defined _BASH_BIN (
     for %%G in ("%ProgramFiles%\Git\bin\bash.exe" "%ProgramFiles(x86)%\Git\bin\bash.exe" "%LocalAppData%\Programs\Git\bin\bash.exe") do (
         if not defined _BASH_BIN (
-            if exist "%%~G" set "_BASH_BIN=%%~G"
+            if exist "%%~G" call :probe_bash "%%~G"
         )
     )
 )
-if not defined _BASH_BIN goto :after_bash_check
-"%_BASH_BIN%" -c "test -f \"$1\"" _ "%REPO_ROOT%dev.sh" >nul 2>&1
-if errorlevel 1 (
-    set "_BASH_BIN="
-    goto :after_bash_check
-)
-goto :delegate_bash
+if defined _BASH_BIN goto :delegate_bash
+goto :after_bash_check
+
+:probe_bash
+"%~1" -c "test -f \"$1\"" _ "%REPO_ROOT%dev.sh" >nul 2>&1
+if not errorlevel 1 set "_BASH_BIN=%~1"
+exit /b 0
 
 :after_bash_check
 
@@ -461,6 +461,12 @@ REM Path-to-gate map; bash-only gates are omitted on Windows, so over-running is
 set "_F=%~1"
 if not defined _F exit /b 0
 set "_F=!_F:\=/!"
+:strip_dot_slash
+if "!_F:~0,2!"=="./" (
+    set "_F=!_F:~2!"
+    if not defined _F exit /b 0
+    goto :strip_dot_slash
+)
 set /a "_FILE_COUNT+=1"
 
 set "_HAS_DOTDOT=0"
@@ -546,6 +552,14 @@ if /i "!_F:~0,11!"=="tests/perf/" (
 )
 if /i "!_F:~0,13!"=="specs/formal/" (
     set "NEED_FORMAL=1"
+    exit /b 0
+)
+if /i "!_F:~0,21!"=="tools/ephyra-harness/" (
+    set "NEED_CI_TESTS=1"
+    set "NEED_DOCS_DRIFT=1"
+    if /i "!_F:~-3!"==".rs" set "NEED_COMPLEXITY=1"
+    if /i "!_F:~-5!"==".toml" set "NEED_COMPLEXITY=1"
+    if /i "!_F!"=="tools/ephyra-harness/Cargo.lock" set "NEED_COMPLEXITY=1"
     exit /b 0
 )
 if /i "!_F:~0,6!"=="tools/" (

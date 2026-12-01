@@ -685,6 +685,9 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("eol=?", dev_bat)
         self.assertIn("_STEP_EXTRA", dev_bat)
         self.assertIn(r"System32\bash.exe", dev_bat)
+        self.assertIn("call :probe_bash", dev_bat)
+        self.assertIn(":strip_dot_slash", dev_bat)
+        self.assertIn("tools/ephyra-harness/", dev_bat)
 
     def test_mutation_smoke_restores_source_if_touch_fails_during_apply(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -755,7 +758,78 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(res.returncode, 0)
+            self.assertIn(bad_log_dir.name, res.stderr)
             self.assertFalse(dotnet_marker.exists(), "dotnet should not run when DEV_CHECK_LOG_DIR creation fails")
+
+    def test_mutation_smoke_stops_and_preserves_backup_if_mid_loop_restore_fails(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            work = Path(tmpdir)
+            prog, fake_bin, _ = self._setup_mutation_smoke_sandbox(work)
+            original_source = "class P { static bool Same(int a, int b) => a == b && b != 0; }\n"
+            prog.write_text(original_source, encoding="utf-8")
+
+            dotnet_stub = fake_bin / "dotnet"
+            dotnet_stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            dotnet_stub.chmod(0o755)
+            real_cp = shutil.which("cp")
+            self.assertIsNotNone(real_cp)
+            cp_stub = fake_bin / "cp"
+            cp_stub.write_text(
+                "#!/usr/bin/env bash\n"
+                'if [[ "${1:-}" == *.mutation-bak ]]; then exit 1; fi\n'
+                f'exec "{real_cp}" "$@"\n',
+                encoding="utf-8",
+            )
+            cp_stub.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+            res = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("failed to restore", res.stderr)
+            self.assertIn("[1/", res.stdout)
+            self.assertNotIn("[2/", res.stdout)
+            backup = work / "src/Program.cs.mutation-bak"
+            self.assertTrue(backup.exists(), "Backup should be preserved when restore copy fails")
+            self.assertEqual(backup.read_text(encoding="utf-8"), original_source)
+
+    def test_run_goldens_cleanup_scenario_attempts_both_dirs_if_first_rm_fails(self):
+        golden_lines = (ROOT / "tests/goldens/run-goldens.sh").read_text(encoding="utf-8").splitlines()
+        start = golden_lines.index('work_dir=""')
+        end = golden_lines.index("ran=0")
+        cleanup_src = "\n".join(golden_lines[start:end])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            work_dir = root / "work"
+            actual_fixture = root / "actual"
+            work_dir.mkdir()
+            actual_fixture.mkdir()
+            real_rm = shutil.which("rm")
+            self.assertIsNotNone(real_rm)
+            script = root / "test_cleanup.sh"
+            script.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                f"{cleanup_src}\n"
+                'rm() { if [[ "$*" == *"work"* ]]; then return 1; fi; '
+                f'"{real_rm}" "$@"; }}\n'
+                f'work_dir="{work_dir}"\n'
+                f'actual_fixture="{actual_fixture}"\n'
+                "cleanup_scenario\n",
+                encoding="utf-8",
+            )
+            res = subprocess.run(["bash", str(script)], capture_output=True, text=True, check=False)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertTrue(work_dir.exists())
+            self.assertFalse(actual_fixture.exists(), "actual_fixture should still be deleted if work_dir rm fails")
 
 
 if __name__ == "__main__":
