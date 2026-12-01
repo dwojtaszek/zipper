@@ -437,16 +437,27 @@ public sealed class StreamingAndCliRulesPropertyTests
         Assert.Equal(isValid, replayedValid);
         Assert.Equal(stderr, replayedStderr);
 
-        // Independent baseline contract: when none of the conflict-producing flags are set,
-        // validity reduces to the required --type/--count/--input-csv prerequisites.
-        if (!input.HasFileTypes && !input.RedactedProduction && !input.ProductionSet
-            && !input.HasColumnProfile && !input.HasSourcePathMode)
-        {
-            bool expectedValid = (input.HasFileType || input.LoadfileOnly || input.HasSourceInput)
-                && (input.HasCount || input.HasSourceInput)
-                && !(input.HasSourceInput && input.HasFileType);
-            Assert.Equal(expectedValid, isValid);
-        }
+        // Every documented prerequisite and cross-flag conflict must cause rejection, and
+        // combinations free of conflicts and missing prerequisites must succeed.
+        bool missingRequiredType = !input.HasFileType && !input.HasFileTypes
+            && !input.LoadfileOnly && !input.ProductionSet && !input.HasSourceInput;
+        bool missingRequiredCount = !input.HasCount && !input.HasSourceInput;
+        bool hasProductionConflict = input.ProductionSet && (input.LoadfileOnly || !input.HasBatesPrefix);
+        bool hasRedactedConflict = input.RedactedProduction && input.LoadfileOnly;
+        bool hasTypesConflict = input.HasFileTypes && (input.LoadfileOnly || input.HasColumnProfile);
+        bool hasSourcePathConflict = input.HasSourcePathMode && (!input.ProductionSet || !input.HasSourceInput);
+        bool hasSourceInputConflict = input.HasSourceInput && (input.HasFileType || input.HasFileTypes);
+        bool hasProfileConflict = input.HasColumnProfile && input.ProductionSet;
+
+        bool expectedValid = !missingRequiredType
+            && !missingRequiredCount
+            && !hasProductionConflict
+            && !hasRedactedConflict
+            && !hasTypesConflict
+            && !hasSourcePathConflict
+            && !hasSourceInputConflict
+            && !hasProfileConflict;
+        Assert.Equal(expectedValid, isValid);
 
         if (isValid)
         {

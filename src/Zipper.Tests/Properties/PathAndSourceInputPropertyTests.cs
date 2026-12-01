@@ -86,11 +86,13 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
         var raw = input.RawText ?? string.Empty;
 
         // 1. ProductionModule either accepts the segment as a safe relative path component or
-        // reports why it rejected it (REQ-170). An accepted value must still resolve inside the
-        // base directory through the real PathValidator seam.
+        // reports why it rejected it (REQ-170). An accepted value must be a single path
+        // component (no '/' or '\') and resolve inside the base directory through PathValidator.
         var (accepted, stderr) = ValidateProductionIdSegment(raw);
         if (accepted)
         {
+            Assert.False(raw.Contains('/', StringComparison.Ordinal));
+            Assert.False(raw.Contains('\\', StringComparison.Ordinal));
             Assert.True(PathValidator.IsPathSafe(Path.Combine(this.sharedBaseDir, raw), this.sharedBaseDir));
         }
         else
@@ -111,9 +113,12 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
         Assert.False(SourcePathSanitizer.TryNormalize(asciiDeviceWithExt, out _, out var deviceError));
         Assert.False(string.IsNullOrEmpty(deviceError));
 
-        // 3. Verify sanitized alphanumeric/underscore/hyphen segment is always accepted by both validators.
+        // 3. Verify sanitized alphanumeric/underscore/hyphen segment is always accepted by both validators,
+        // while adding '/' or '\' makes it a multi-segment path that Production ID validation rejects.
         var safeSegment = BuildSafeSegment(raw, input.ReplacementChar, 3);
         Assert.True(ValidateProductionIdSegment(safeSegment).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "/child")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "\\child")).Accepted);
         Assert.True(SourcePathSanitizer.TryNormalize(safeSegment, out var normalizedSafe, out var safeError));
         Assert.Equal(safeSegment, normalizedSafe);
         Assert.Null(safeError);
