@@ -141,11 +141,17 @@ restore() {
         rm -f "$TMP_FILE"
     fi
     if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
-        cp "$BACKUP_FILE" "$CURRENT_FILE"
-        rm -f "$BACKUP_FILE"
+        if cp "$BACKUP_FILE" "$CURRENT_FILE"; then
+            rm -f "$BACKUP_FILE"
+            BACKUP_FILE=""
+            CURRENT_FILE=""
+        else
+            echo "Warning: failed to restore $CURRENT_FILE from $BACKUP_FILE" >&2
+        fi
+    else
+        CURRENT_FILE=""
+        BACKUP_FILE=""
     fi
-    CURRENT_FILE=""
-    BACKUP_FILE=""
     TMP_FILE=""
 }
 trap restore EXIT INT TERM HUP QUIT

@@ -36,13 +36,35 @@ if "%_KNOWN_CMD%"=="0" (
     exit /b 1
 )
 
-REM If bash is available, delegate check/mutation/formal/all/lint/sonar to dev.sh for full parity
-where bash >nul 2>&1
-if %ERRORLEVEL% equ 0 (
-    for %%B in (check mutation formal all lint sonar) do (
-        if "%COMMAND%"=="%%B" goto :delegate_bash
+REM Delegate check/mutation/formal/all/lint/sonar only to a Bash that can open dev.sh (e.g. Git Bash, not WSL).
+for %%B in (check mutation formal all lint sonar) do (
+    if "%COMMAND%"=="%%B" goto :try_delegate_bash
+)
+goto :after_bash_check
+
+:try_delegate_bash
+set "_BASH_BIN="
+for /f "eol=? delims=" %%I in ('where bash 2^>nul') do (
+    if not defined _BASH_BIN (
+        if /i not "%%~fI"=="%SystemRoot%\System32\bash.exe" set "_BASH_BIN=%%~fI"
     )
 )
+if not defined _BASH_BIN (
+    for %%G in ("%ProgramFiles%\Git\bin\bash.exe" "%ProgramFiles(x86)%\Git\bin\bash.exe" "%LocalAppData%\Programs\Git\bin\bash.exe") do (
+        if not defined _BASH_BIN (
+            if exist "%%~G" set "_BASH_BIN=%%~G"
+        )
+    )
+)
+if not defined _BASH_BIN goto :after_bash_check
+"%_BASH_BIN%" -c "test -f \"$1\"" _ "%REPO_ROOT%dev.sh" >nul 2>&1
+if errorlevel 1 (
+    set "_BASH_BIN="
+    goto :after_bash_check
+)
+goto :delegate_bash
+
+:after_bash_check
 
 REM Parse options for native Windows commands and fallback paths
 set "BASE_REF=main"
@@ -54,6 +76,8 @@ set "FULL_E2E=0"
 set "ALL_TESTS=0"
 set "FILES_OVERRIDE="
 set "EXTRA_ARGS="
+set "_STEP_EXTRA="
+set "_COMMIT_SUFFIX=^{commit}"
 
 if "%_SHIFT_CMD%"=="1" shift
 
@@ -144,8 +168,10 @@ if "%COMMAND%"=="formal" (
 
 if "%COMMAND%"=="sonar" (
     set "_STEP_LABEL=Query SonarCloud quality gate"
-    call :run_step python "%REPO_ROOT%.github\scripts\check-sonar.py" !EXTRA_ARGS!
+    set "_STEP_EXTRA=!EXTRA_ARGS!"
+    call :run_step python "%REPO_ROOT%.github\scripts\check-sonar.py"
     set "EXIT_CODE=!ERRORLEVEL!"
+    set "_STEP_EXTRA="
     popd
     exit /b !EXIT_CODE!
 )
@@ -165,8 +191,11 @@ if "%COMMAND%"=="test" (
     call :run_step dotnet build zipper.sln -c Release
     if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
     set "_STEP_LABEL=Run unit + property tests"
-    call :run_step dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release !EXTRA_ARGS!
-    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    set "_STEP_EXTRA=!EXTRA_ARGS!"
+    call :run_step dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release
+    set "EXIT_CODE=!ERRORLEVEL!"
+    set "_STEP_EXTRA="
+    if !EXIT_CODE! neq 0 ( popd & exit /b !EXIT_CODE! )
     if "!ALL_TESTS!"=="1" (
         set "_STEP_LABEL=Run Roslyn analyzer tests"
         call :run_step dotnet test src\Zipper.Analyzers.Tests\Zipper.Analyzers.Tests.csproj --no-build -c Release
@@ -228,20 +257,20 @@ git rev-parse --is-inside-work-tree >nul 2>&1
 if !ERRORLEVEL! neq 0 goto :run_all_native
 
 set "_BASE_COMMIT="
-git rev-parse --verify "!BASE_REF!^{commit}" >nul 2>&1
+git rev-parse --verify "!BASE_REF!!_COMMIT_SUFFIX!" >nul 2>&1
 if !ERRORLEVEL! equ 0 (
     set "_BASE_COMMIT=!BASE_REF!"
 ) else (
-    git rev-parse --verify "origin/!BASE_REF!^{commit}" >nul 2>&1
+    git rev-parse --verify "origin/!BASE_REF!!_COMMIT_SUFFIX!" >nul 2>&1
     if !ERRORLEVEL! equ 0 (
         set "_BASE_COMMIT=origin/!BASE_REF!"
     ) else if "!EXPLICIT_BASE!"=="0" (
-        git rev-parse --verify "HEAD~1^{commit}" >nul 2>&1
+        git rev-parse --verify "HEAD~1!_COMMIT_SUFFIX!" >nul 2>&1
         if !ERRORLEVEL! equ 0 (
             echo Warning: Default base ref '!BASE_REF!' not found; falling back to 'HEAD~1'. 1>&2
             set "_BASE_COMMIT=HEAD~1"
         ) else (
-            git rev-parse --verify "HEAD^{commit}" >nul 2>&1
+            git rev-parse --verify "HEAD!_COMMIT_SUFFIX!" >nul 2>&1
             if !ERRORLEVEL! equ 0 (
                 echo Warning: Default base ref '!BASE_REF!' not found; falling back to 'HEAD'. 1>&2
                 set "_BASE_COMMIT=HEAD"
@@ -266,7 +295,7 @@ if !ERRORLEVEL! neq 0 ( del /q "!_CHANGED_TMP!" >nul 2>&1 & popd & exit /b 1 )
 git ls-files --others --exclude-standard >> "!_CHANGED_TMP!"
 if !ERRORLEVEL! neq 0 ( del /q "!_CHANGED_TMP!" >nul 2>&1 & popd & exit /b 1 )
 
-for /f "usebackq delims=" %%F in ("!_CHANGED_TMP!") do (
+for /f "usebackq eol=? delims=" %%F in ("!_CHANGED_TMP!") do (
     call :classify_file "%%~F"
 )
 del /q "!_CHANGED_TMP!" >nul 2>&1
@@ -275,7 +304,7 @@ goto :execute_check_native
 :split_files_loop
 if not defined _REM goto :execute_check_native
 set "_NEXT_REM="
-for /f "tokens=1* delims=," %%A in ("!_REM!") do (
+for /f "eol=? tokens=1* delims=," %%A in ("!_REM!") do (
     set "_ENTRY="
     for /f "tokens=* delims= " %%S in ("%%~A") do set "_ENTRY=%%S"
     if defined _ENTRY call :classify_file "!_ENTRY!"
@@ -422,7 +451,7 @@ popd
 exit /b !EXIT_CODE!
 
 :delegate_bash
-bash "%REPO_ROOT%dev.sh" %*
+"%_BASH_BIN%" "%REPO_ROOT%dev.sh" %*
 set "EXIT_CODE=%ERRORLEVEL%"
 popd
 exit /b %EXIT_CODE%
@@ -585,13 +614,25 @@ REM `%*` re-expands the caller's arguments; with delayed expansion on, a
 REM literal `!` in VSTest filters (FullyQualifiedName!~Slow) would be eaten.
 setlocal DisableDelayedExpansion
 if not "%DRY_RUN%"=="1" goto :run_step_execute
+if defined _STEP_EXTRA goto :run_step_dry_extra
 echo [dry-run] %_STEP_LABEL% -^> %*
+endlocal
+exit /b 0
+
+:run_step_dry_extra
+echo [dry-run] %_STEP_LABEL% -^> %* %_STEP_EXTRA%
 endlocal
 exit /b 0
 
 :run_step_execute
 echo ==^> [dev] %_STEP_LABEL%
+if defined _STEP_EXTRA goto :run_step_execute_with_extra
 %*
+set "_STEP_EXIT=%ERRORLEVEL%"
+endlocal & exit /b %_STEP_EXIT%
+
+:run_step_execute_with_extra
+%* %_STEP_EXTRA%
 set "_STEP_EXIT=%ERRORLEVEL%"
 endlocal & exit /b %_STEP_EXIT%
 

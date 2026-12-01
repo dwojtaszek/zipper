@@ -390,7 +390,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                     "bash",
                     "-c",
                     f'source "{ROOT / "tests/stress/stress-large-loadfile.sh"}"; '
-                    'run_scenario_2_embedded_utf8; '
+                    'run_scenario_2_embedded_utf8 && '
                     'echo "TRAP_AFTER=$(trap -p RETURN)"',
                 ],
                 cwd=ROOT,
@@ -403,28 +403,32 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertIn("TRAP_AFTER=\n", res.stdout)
             self.assertEqual(list(spaced_tmp.iterdir()), [], f"Leaked temp dir: {list(spaced_tmp.iterdir())}")
 
+    def _setup_mutation_smoke_sandbox(self, work: Path) -> tuple[Path, Path, str]:
+        subprocess.run(["git", "init", "-q"], cwd=work, check=True)
+        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=work, check=True)
+        subprocess.run(["git", "config", "user.name", "Test"], cwd=work, check=True)
+        (work / "tests").mkdir()
+        (work / "src/Zipper.Tests/obj").mkdir(parents=True)
+        shutil.copy(ROOT / "tests/run-mutation-smoke.sh", work / "tests/run-mutation-smoke.sh")
+        (work / "Directory.Build.props").write_text("<Project />\n", encoding="utf-8")
+        (work / "global.json").write_text("{}\n", encoding="utf-8")
+        (work / "BannedSymbols.txt").write_text("", encoding="utf-8")
+        (work / "src/Zipper.Tests/Zipper.Tests.csproj").write_text("<Project />\n", encoding="utf-8")
+        (work / "src/Zipper.Tests/obj/project.assets.json").write_text("{}\n", encoding="utf-8")
+        prog = work / "src/Program.cs"
+        prog.write_text("class P { static bool Same(int a, int b) => false; }\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=work, check=True)
+        subprocess.run(["git", "commit", "-qm", "init"], cwd=work, check=True)
+        modified_source = "class P { static bool Same(int a, int b) => a == b; }\n"
+        prog.write_text(modified_source, encoding="utf-8")
+        fake_bin = work / "bin"
+        fake_bin.mkdir()
+        return prog, fake_bin, modified_source
+
     def test_mutation_smoke_never_enables_errexit_mid_script(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             work = Path(tmpdir)
-            subprocess.run(["git", "init", "-q"], cwd=work, check=True)
-            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=work, check=True)
-            subprocess.run(["git", "config", "user.name", "Test"], cwd=work, check=True)
-            (work / "tests").mkdir()
-            (work / "src/Zipper.Tests/obj").mkdir(parents=True)
-            shutil.copy(ROOT / "tests/run-mutation-smoke.sh", work / "tests/run-mutation-smoke.sh")
-            (work / "Directory.Build.props").write_text("<Project />\n", encoding="utf-8")
-            (work / "global.json").write_text("{}\n", encoding="utf-8")
-            (work / "BannedSymbols.txt").write_text("", encoding="utf-8")
-            (work / "src/Zipper.Tests/Zipper.Tests.csproj").write_text("<Project />\n", encoding="utf-8")
-            (work / "src/Zipper.Tests/obj/project.assets.json").write_text("{}\n", encoding="utf-8")
-            prog = work / "src/Program.cs"
-            prog.write_text("class P { static bool Same(int a, int b) => false; }\n", encoding="utf-8")
-            subprocess.run(["git", "add", "."], cwd=work, check=True)
-            subprocess.run(["git", "commit", "-qm", "init"], cwd=work, check=True)
-            prog.write_text("class P { static bool Same(int a, int b) => a == b; }\n", encoding="utf-8")
-
-            fake_bin = work / "bin"
-            fake_bin.mkdir()
+            _, fake_bin, _ = self._setup_mutation_smoke_sandbox(work)
             dotnet_stub = fake_bin / "dotnet"
             dotnet_stub.write_text(
                 "#!/usr/bin/env bash\n"
@@ -471,7 +475,11 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 "scenario_name | cli_args | seed | description\ns1 | --type pdf | 42 | test\n",
                 encoding="utf-8",
             )
-            (goldens / "lib/sha-manifest.sh").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+            marker = root / "manifest_reached"
+            (goldens / "lib/sha-manifest.sh").write_text(
+                f'#!/usr/bin/env bash\n: > "{marker}"\nexit 1\n',
+                encoding="utf-8",
+            )
             (goldens / "lib/sha-manifest.sh").chmod(0o755)
 
             zipper_stub = root / "zipper"
@@ -493,6 +501,8 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(res.returncode, 0)
+            self.assertIn("==> scenario: s1", res.stdout, res.stdout + res.stderr)
+            self.assertTrue(marker.exists(), "Expected run-goldens.sh to reach sha-manifest.sh failure")
             self.assertEqual(list(tmp_sandbox.iterdir()), [], f"Leaked temp dir: {list(tmp_sandbox.iterdir())}")
 
     def test_source_driven_cleans_scratch_dir_on_early_exit(self):
@@ -670,6 +680,82 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             "\n".join(parse_code_lines).lower(),
             "parse_args loop must not nest setlocal per argument",
         )
+        self.assertIn('set "_COMMIT_SUFFIX=^{commit}"', dev_bat)
+        self.assertIn("!_COMMIT_SUFFIX!", dev_bat)
+        self.assertIn("eol=?", dev_bat)
+        self.assertIn("_STEP_EXTRA", dev_bat)
+        self.assertIn(r"System32\bash.exe", dev_bat)
+
+    def test_mutation_smoke_restores_source_if_touch_fails_during_apply(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            work = Path(tmpdir)
+            prog, fake_bin, original_source = self._setup_mutation_smoke_sandbox(work)
+            dotnet_stub = fake_bin / "dotnet"
+            dotnet_stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            dotnet_stub.chmod(0o755)
+            real_touch = shutil.which("touch")
+            self.assertIsNotNone(real_touch)
+            touch_stub = fake_bin / "touch"
+            touch_stub.write_text(
+                "#!/usr/bin/env bash\n"
+                'for arg in "$@"; do\n'
+                '  if [[ "$arg" == *"Program.cs" ]]; then exit 1; fi\n'
+                "done\n"
+                f'exec "{real_touch}" "$@"\n',
+                encoding="utf-8",
+            )
+            touch_stub.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+            res = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("mutation apply failed", res.stderr)
+            self.assertEqual(prog.read_text(encoding="utf-8"), original_source)
+            self.assertFalse((work / "src/Program.cs.mutation-bak").exists())
+
+    def test_dev_sh_test_aborts_before_build_if_log_dir_is_regular_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            bad_log_dir = root / "not-a-dir"
+            bad_log_dir.write_text("file\n", encoding="utf-8")
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            dotnet_marker = root / "dotnet_ran"
+            dotnet_stub = fake_bin / "dotnet"
+            dotnet_stub.write_text(
+                "#!/usr/bin/env bash\n"
+                'if [[ "${1:-}" == "--list-sdks" ]]; then\n'
+                '  sdk=$(python3 -c \'import json; print(json.load(open("global.json", encoding="utf-8"))["sdk"]["version"])\')\n'
+                '  echo "${sdk} [/tmp/sdk]"\n'
+                "  exit 0\n"
+                "fi\n"
+                f': > "{dotnet_marker}"\n'
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            dotnet_stub.chmod(0o755)
+
+            env = os.environ.copy()
+            env["DEV_CHECK_LOG_DIR"] = str(bad_log_dir)
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+            res = subprocess.run(
+                ["bash", str(ROOT / "dev.sh"), "test"],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertFalse(dotnet_marker.exists(), "dotnet should not run when DEV_CHECK_LOG_DIR creation fails")
 
 
 if __name__ == "__main__":
