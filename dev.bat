@@ -362,7 +362,7 @@ if "!NEED_COMPLEXITY!"=="1" (
         if exist "%REPO_ROOT%.github\scripts\check-complexity.py" (
             if defined FILES_OVERRIDE (
                 set "_STEP_LABEL=Check diff complexity"
-                call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --files "!_NORMALIZED_FILES!"
+                call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!BASE_REF!" --files "!_NORMALIZED_FILES!"
             ) else (
                 set "_STEP_LABEL=Check diff complexity"
                 call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!_BASE_COMMIT!"
@@ -468,10 +468,33 @@ popd
 exit /b !EXIT_CODE!
 
 :delegate_bash
+if "%_SHIFT_CMD%"=="1" (
+    call :validate_delegated_args %*
+) else (
+    call :validate_delegated_args check %*
+)
+if %ERRORLEVEL% neq 0 ( popd & exit /b 1 )
 "%_BASH_BIN%" "%REPO_ROOT%dev.sh" %*
 set "EXIT_CODE=%ERRORLEVEL%"
 popd
 exit /b %EXIT_CODE%
+
+:validate_delegated_args
+shift
+:validate_delegated_loop
+if "%~1"=="" exit /b 0
+if "%~1"=="--files" (
+    if "%~2"=="" goto :missing_files_sub
+    call :is_switch "%~2"
+    if %ERRORLEVEL% equ 0 goto :missing_files_sub
+    shift
+)
+shift
+goto :validate_delegated_loop
+
+:missing_files_sub
+echo Error: --files requires a comma-separated file list 1>&2
+exit /b 1
 
 :classify_file
 REM Path-to-gate map; bash-only gates are omitted on Windows, so over-running is safe.
@@ -509,7 +532,7 @@ if defined _NORMALIZED_FILES (
 
 set "_IS_DOC=0"
 if /i "!_F:~0,5!"=="docs/" set "_IS_DOC=1"
-if /i "!_F:~0,9!"=="CHANGELOG" set "_IS_DOC=1"
+if /i "!_F!"=="CHANGELOG" set "_IS_DOC=1"
 if /i "!_F:~-3!"==".md" (
     if /i not "!_F!"==".zipper-runner/AGENT_PREFERENCES.md" set "_IS_DOC=1"
 )

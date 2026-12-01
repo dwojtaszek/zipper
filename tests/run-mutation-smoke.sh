@@ -74,24 +74,64 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+compute_sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$@" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$@" | awk '{print $1}'
+    else
+        python3 -c 'import hashlib,sys; h=hashlib.sha256(); [h.update(open(f,"rb").read()) for f in sys.argv[1:]] if len(sys.argv)>1 else h.update(sys.stdin.buffer.read()); print(h.hexdigest())' "$@"
+    fi
+}
+
 # Clean up / restore any stale backup or temp files from prior interrupted runs
-while IFS= read -r -d '' bak; do
-    orig="${bak%.mutation-bak}"
-    if [[ -f "$orig" ]]; then
-        if cp "$bak" "$orig"; then
-            if ! rm -f "$bak"; then
-                echo "Error: restored $orig but failed to remove stale backup $bak" >&2
+if [[ -d src ]]; then
+    find_status=1
+    while IFS= read -r -d '' bak; do
+        if [[ "$bak" == __FIND_STATUS__* ]]; then
+            find_status="${bak#__FIND_STATUS__}"
+            continue
+        fi
+        orig="${bak%.mutation-bak}"
+        hash_file="${orig}.mutation-hash"
+        if [[ -f "$orig" ]]; then
+            if cmp -s "$orig" "$bak"; then
+                if ! rm -f "$bak"; then
+                    echo "Error: failed to remove stale backup $bak" >&2
+                    exit 1
+                fi
+                rm -f "$hash_file"
+            elif [[ -f "$hash_file" && "$(compute_sha256 "$orig")" == "$(cat "$hash_file")" ]]; then
+                if mv -f "$bak" "$orig"; then
+                    rm -f "$hash_file"
+                else
+                    echo "Error: failed to restore stale backup $bak to $orig" >&2
+                    exit 1
+                fi
+            else
+                echo "Error: $orig has edits that differ from recorded mutant; leaving $orig and $bak intact" >&2
                 exit 1
             fi
-        else
-            echo "Error: failed to restore stale backup $bak to $orig" >&2
-            exit 1
         fi
+    done < <(find src -name '*.mutation-bak' -print0; printf '__FIND_STATUS__%d\0' $?)
+    if [[ "$find_status" -ne 0 ]]; then
+        echo "Error: startup backup scan failed (find exited $find_status)" >&2
+        exit 1
     fi
-done < <(find src -name '*.mutation-bak' -print0 2>/dev/null)
-while IFS= read -r -d '' tmp; do
-    [[ -f "$tmp" ]] && rm -f "$tmp"
-done < <(find src -name '*.mutation-tmp' -print0 2>/dev/null)
+
+    find_tmp_status=1
+    while IFS= read -r -d '' tmp; do
+        if [[ "$tmp" == __FIND_STATUS__* ]]; then
+            find_tmp_status="${tmp#__FIND_STATUS__}"
+            continue
+        fi
+        [[ -f "$tmp" ]] && rm -f "$tmp"
+    done < <(find src -name '*.mutation-tmp' -print0; printf '__FIND_STATUS__%d\0' $?)
+    if [[ "$find_tmp_status" -ne 0 ]]; then
+        echo "Error: startup temp-file scan failed (find exited $find_tmp_status)" >&2
+        exit 1
+    fi
+fi
 
 # ── Guards ────────────────────────────────────────────────────
 BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
@@ -137,7 +177,10 @@ echo "  Changed source files: ${#FILES[@]}"
 # ── Backup / restore (safe even with uncommitted edits) ───────
 CURRENT_FILE=""
 BACKUP_FILE=""
+MUTANT_HASH_FILE=""
 TMP_FILE=""
+BASELINE_VERIFIED=0
+BUILD_OUTPUTS_CLEANED=0
 
 restore() {
     local rc=0
@@ -146,25 +189,47 @@ restore() {
     fi
     TMP_FILE=""
     if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
-        if cp "$BACKUP_FILE" "$CURRENT_FILE"; then
-            if rm -f "$BACKUP_FILE"; then
-                BACKUP_FILE=""
-                CURRENT_FILE=""
-            else
-                echo "Error: restored $CURRENT_FILE but failed to remove backup $BACKUP_FILE" >&2
-                rc=1
-            fi
+        if mv -f "$BACKUP_FILE" "$CURRENT_FILE"; then
+            [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
+            BACKUP_FILE=""
+            CURRENT_FILE=""
+            MUTANT_HASH_FILE=""
         else
             echo "Warning: failed to restore $CURRENT_FILE from $BACKUP_FILE" >&2
             rc=1
         fi
     else
+        [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
         CURRENT_FILE=""
         BACKUP_FILE=""
+        MUTANT_HASH_FILE=""
     fi
     return "$rc"
 }
-trap restore EXIT INT TERM HUP QUIT
+
+finalize_build_outputs() {
+    if [[ "${BASELINE_VERIFIED:-0}" -ne 1 || "${BUILD_OUTPUTS_CLEANED:-0}" -eq 1 ]]; then
+        return 0
+    fi
+    if [[ -z "$BACKUP_FILE" ]]; then
+        dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
+    else
+        dotnet clean "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
+        rm -rf src/bin src/Zipper.Tests/bin 2>/dev/null || true
+    fi
+    BUILD_OUTPUTS_CLEANED=1
+}
+
+cleanup_and_finalize() {
+    local exit_code=$?
+    restore || true
+    finalize_build_outputs
+    if [[ "$exit_code" -ne 0 ]]; then
+        exit "$exit_code"
+    fi
+}
+trap cleanup_and_finalize EXIT
+trap 'exit 1' INT TERM HUP QUIT
 
 # ── Changed line numbers from unified diff ────────────────────
 changed_lines() {
@@ -330,15 +395,7 @@ else
     USE_CACHE=0
 fi
 
-compute_sha256() {
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$@" | awk '{print $1}'
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$@" | awk '{print $1}'
-    else
-        python3 -c 'import hashlib,sys; h=hashlib.sha256(); [h.update(open(f,"rb").read()) for f in sys.argv[1:]] if len(sys.argv)>1 else h.update(sys.stdin.buffer.read()); print(h.hexdigest())' "$@"
-    fi
-}
+    # Avoid duplicate compute_sha256 (moved above startup recovery)
 
 hash_stdin_files() {
     local file_hashes=""
@@ -510,19 +567,22 @@ for candidate in "${CANDIDATES[@]}"; do
     # Backup and apply mutation (touch ensures mtime is newer than baseline build outputs)
     CURRENT_FILE="$file"
     BACKUP_FILE="${file}.mutation-bak"
-    if [[ -e "$BACKUP_FILE" ]]; then
+    MUTANT_HASH_FILE="${file}.mutation-hash"
+    if [[ -e "$BACKUP_FILE" || -e "$MUTANT_HASH_FILE" ]]; then
         echo "Error: existing mutation backup found at $BACKUP_FILE; restore or remove it before retrying" >&2
         BACKUP_FILE=""
         CURRENT_FILE=""
+        MUTANT_HASH_FILE=""
         exit 1
     fi
     if ! cp "$file" "$BACKUP_FILE"; then
         rm -f "$BACKUP_FILE"
         BACKUP_FILE=""
+        MUTANT_HASH_FILE=""
         echo "mutation backup failed for $file:$ln" >&2
         exit 1
     fi
-    if ! mv "$TMP_FILE" "$file" || ! touch "$file"; then
+    if ! compute_sha256 "$TMP_FILE" > "$MUTANT_HASH_FILE" || ! mv "$TMP_FILE" "$file" || ! touch "$file"; then
         echo "mutation apply failed for $file:$ln" >&2
         exit 1
     fi
@@ -593,9 +653,7 @@ for candidate in "${CANDIDATES[@]}"; do
 done
 
 # If any mutant was compiled, restore clean build outputs so subsequent --no-build runs never see a mutated DLL
-if [[ "$BASELINE_VERIFIED" -eq 1 ]]; then
-    dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
-fi
+finalize_build_outputs
 
 # ── Summary ───────────────────────────────────────────────────
 echo ""

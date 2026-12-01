@@ -559,6 +559,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
 
             fake_bin = root / "bin"
             fake_bin.mkdir()
+            extract_marker = root / "extract_dir.txt"
             unzip_stub = fake_bin / "unzip"
             unzip_stub.write_text(
                 "#!/usr/bin/env bash\n"
@@ -569,6 +570,14 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 '    printf "root.pdf\\nfolder_a/inner.eml\\nfolder_a/deep/x.tiff\\n"\n'
                 '  fi\n'
                 "  exit 0\n"
+                "fi\n"
+                'if [[ "${1:-}" == "-q" ]]; then\n'
+                '  dest=""\n'
+                '  while [[ $# -gt 0 ]]; do\n'
+                '    if [[ "$1" == "-d" ]]; then dest="$2"; shift 2; else shift; fi\n'
+                "  done\n"
+                f'  printf "%s\\n" "$dest" > "{extract_marker}"\n'
+                "  exit 1\n"
                 "fi\n"
                 "exit 1\n",
                 encoding="utf-8",
@@ -592,6 +601,10 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             )
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("Test Case 1: Source CSV archive passed", res.stdout, res.stdout + res.stderr)
+            self.assertTrue(extract_marker.exists(), "Expected Case 2 unzip -q extraction failure to be reached")
+            recorded_scratch = Path(extract_marker.read_text(encoding="utf-8").strip())
+            self.assertEqual(recorded_scratch.parent, tmp_sandbox)
+            self.assertFalse(recorded_scratch.exists(), f"Leaked recorded scratch dir: {recorded_scratch}")
             self.assertEqual(list(tmp_sandbox.iterdir()), [], f"Leaked temp dir: {list(tmp_sandbox.iterdir())}")
 
     def test_dev_sh_reuses_single_log_dir_per_invocation(self):
@@ -722,6 +735,9 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("call :run_runner_tests", all_native_section)
         self.assertIn("call :run_python_lint", all_native_section)
         self.assertIn("check-complexity.py", all_native_section)
+        self.assertIn("call :validate_delegated_args", dev_bat)
+        self.assertIn('--base "!BASE_REF!" --files "!_NORMALIZED_FILES!"', dev_bat)
+        self.assertIn('if /i "!_F!"=="CHANGELOG" set "_IS_DOC=1"', dev_bat)
 
     def test_mutation_smoke_restores_source_if_touch_fails_during_apply(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -796,6 +812,21 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertIn("mkdir:", res.stderr)
             self.assertFalse(dotnet_marker.exists(), "dotnet should not run when DEV_CHECK_LOG_DIR creation fails")
 
+    def _install_failing_mv_stub(self, fake_bin: Path) -> Path:
+        real_mv = shutil.which("mv")
+        self.assertIsNotNone(real_mv)
+        mv_stub = fake_bin / "mv"
+        mv_stub.write_text(
+            "#!/usr/bin/env bash\n"
+            'for arg in "$@"; do\n'
+            '  if [[ "$arg" == *.mutation-bak ]]; then exit 1; fi\n'
+            "done\n"
+            f'exec "{real_mv}" "$@"\n',
+            encoding="utf-8",
+        )
+        mv_stub.chmod(0o755)
+        return mv_stub
+
     def test_mutation_smoke_stops_and_preserves_backup_if_mid_loop_restore_fails(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             work = Path(tmpdir)
@@ -803,19 +834,16 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             original_source = "class P { static bool Same(int a, int b) => a == b && b != 0; }\n"
             prog.write_text(original_source, encoding="utf-8")
 
+            dotnet_log = work / "dotnet_calls.log"
             dotnet_stub = fake_bin / "dotnet"
-            dotnet_stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
-            dotnet_stub.chmod(0o755)
-            real_cp = shutil.which("cp")
-            self.assertIsNotNone(real_cp)
-            cp_stub = fake_bin / "cp"
-            cp_stub.write_text(
+            dotnet_stub.write_text(
                 "#!/usr/bin/env bash\n"
-                'if [[ "${1:-}" == *.mutation-bak ]]; then exit 1; fi\n'
-                f'exec "{real_cp}" "$@"\n',
+                f'printf "%s\\n" "$*" >> "{dotnet_log}"\n'
+                "exit 0\n",
                 encoding="utf-8",
             )
-            cp_stub.chmod(0o755)
+            dotnet_stub.chmod(0o755)
+            mv_stub = self._install_failing_mv_stub(fake_bin)
 
             env = os.environ.copy()
             env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
@@ -831,11 +859,14 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertIn("failed to restore", res.stderr)
             self.assertIn("[1/", res.stdout)
             self.assertNotIn("[2/", res.stdout)
+            dotnet_calls = dotnet_log.read_text(encoding="utf-8").splitlines()
+            self.assertIn("clean src/Zipper.Tests/Zipper.Tests.csproj", "\n".join(dotnet_calls))
+            self.assertFalse(dotnet_calls[-1].startswith("build "), f"Must not rebuild from mutated source: {dotnet_calls}")
             backup = work / "src/Program.cs.mutation-bak"
-            self.assertTrue(backup.exists(), "Backup should be preserved when restore copy fails")
+            self.assertTrue(backup.exists(), "Backup should be preserved when restore mv fails")
             self.assertEqual(backup.read_text(encoding="utf-8"), original_source)
 
-            # A retry while restore cp still fails must abort during stale-backup
+            # A retry while restore mv still fails must abort during stale-backup
             # recovery without removing or overwriting the backup.
             retry_failed = subprocess.run(
                 ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
@@ -850,10 +881,10 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertTrue(backup.exists())
             self.assertEqual(backup.read_text(encoding="utf-8"), original_source)
 
-            # Removing the failing cp stub and retrying recovers the original source
+            # Removing the failing mv stub and retrying recovers the original source
             # from the backup before running candidates again.
-            cp_stub.unlink()
-            subprocess.run(
+            mv_stub.unlink()
+            retry_ok = subprocess.run(
                 ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
                 cwd=work,
                 env=env,
@@ -861,6 +892,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 text=True,
                 check=False,
             )
+            self.assertIn("[1/", retry_ok.stdout, retry_ok.stdout + retry_ok.stderr)
             self.assertEqual(prog.read_text(encoding="utf-8"), original_source)
             self.assertFalse(backup.exists())
 
@@ -935,25 +967,14 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertNotEqual(res_cleanup_err.returncode, 0)
             self.assertFalse(scratch.exists())
 
-    def test_mutation_smoke_stops_and_retains_backup_if_backup_rm_fails(self):
+    def test_mutation_smoke_refuses_replay_over_newer_edits_and_incomplete_find_scan(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             work = Path(tmpdir)
             prog, fake_bin, original_source = self._setup_mutation_smoke_sandbox(work)
             dotnet_stub = fake_bin / "dotnet"
             dotnet_stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
             dotnet_stub.chmod(0o755)
-            real_rm = shutil.which("rm")
-            self.assertIsNotNone(real_rm)
-            rm_stub = fake_bin / "rm"
-            rm_stub.write_text(
-                "#!/usr/bin/env bash\n"
-                'for arg in "$@"; do\n'
-                '  if [[ "$arg" == *.mutation-bak ]]; then exit 1; fi\n'
-                "done\n"
-                f'exec "{real_rm}" "$@"\n',
-                encoding="utf-8",
-            )
-            rm_stub.chmod(0o755)
+            mv_stub = self._install_failing_mv_stub(fake_bin)
 
             env = os.environ.copy()
             env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
@@ -966,11 +987,15 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(res.returncode, 0)
-            self.assertIn("failed to remove backup", res.stderr)
-            self.assertEqual(prog.read_text(encoding="utf-8"), original_source)
-            self.assertTrue((work / "src/Program.cs.mutation-bak").exists())
+            backup = work / "src/Program.cs.mutation-bak"
+            self.assertTrue(backup.exists())
 
-            retry = subprocess.run(
+            # Remove failing mv stub, make a newer edit in Program.cs, and confirm
+            # startup recovery refuses to overwrite newer edits with stale backup.
+            mv_stub.unlink()
+            newer_edit = "class P { static bool NewerEdit() => true; }\n"
+            prog.write_text(newer_edit, encoding="utf-8")
+            retry_newer = subprocess.run(
                 ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
                 cwd=work,
                 env=env,
@@ -978,9 +1003,25 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            self.assertNotEqual(retry.returncode, 0)
-            self.assertIn("failed to remove stale backup", retry.stderr)
-            self.assertTrue((work / "src/Program.cs.mutation-bak").exists())
+            self.assertNotEqual(retry_newer.returncode, 0)
+            self.assertIn("differ from recorded mutant", retry_newer.stderr)
+            self.assertEqual(prog.read_text(encoding="utf-8"), newer_edit)
+            self.assertEqual(backup.read_text(encoding="utf-8"), original_source)
+
+            # Failing find scan must abort startup recovery before candidate discovery.
+            find_stub = fake_bin / "find"
+            find_stub.write_text("#!/usr/bin/env bash\necho 'find error' >&2\nexit 1\n", encoding="utf-8")
+            find_stub.chmod(0o755)
+            scan_fail = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(scan_fail.returncode, 0)
+            self.assertIn("startup backup scan failed", scan_fail.stderr)
 
     def test_run_tests_case15_gates_pass_banner_on_case_failures(self):
         run_tests = (ROOT / "tests/run-tests.sh").read_text(encoding="utf-8")
