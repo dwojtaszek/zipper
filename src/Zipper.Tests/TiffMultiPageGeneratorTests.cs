@@ -48,6 +48,22 @@ public class TiffMultiPageGeneratorTests
         Assert.Equal(5, result);
     }
 
+    [Theory]
+    [InlineData(0, 0, 1)]
+    [InlineData(-5, -5, 1)]
+    [InlineData(1001, 1001, 1000)]
+    [InlineData(5000, 5000, 1000)]
+    [InlineData(1, 1, 1)]
+    [InlineData(1000, 1000, 1000)]
+    [InlineData(1500, 2000, 1000)]
+    [InlineData(-10, 0, 1)]
+    public void GetPageCount_WithOutOfRangeOrEqualBounds_ShouldClampToValidRange(int min, int max, int expected)
+    {
+        var result = TiffMultiPageGenerator.GetPageCount((min, max), seed: 42, fileIndex: 1);
+
+        Assert.Equal(expected, result);
+    }
+
     [Fact]
     public void GetPageCount_WithValidRangeAndDifferentIndex_ShouldReturnDifferentPageCounts()
     {
