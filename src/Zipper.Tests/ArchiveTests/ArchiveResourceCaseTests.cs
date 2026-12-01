@@ -118,10 +118,10 @@ public class ArchiveResourceCaseTests : WorkingDirectoryTestBase
         var localUncompressedSizeOffset = entry.LocalHeaderOffset + 22;
         var centralCompressedSizeOffset = entry.CentralDirectoryOffset + 20;
         var centralUncompressedSizeOffset = entry.CentralDirectoryOffset + 24;
-        WriteUInt32(localCompressedSizeOffset, declaredCompressedSize);
-        WriteUInt32(localUncompressedSizeOffset, declaredUncompressedSize);
-        WriteUInt32(centralCompressedSizeOffset, declaredCompressedSize);
-        WriteUInt32(centralUncompressedSizeOffset, declaredUncompressedSize);
+        WriteUInt32(localCompressedSizeOffset, checked((uint)declaredCompressedSize));
+        WriteUInt32(localUncompressedSizeOffset, checked((uint)declaredUncompressedSize));
+        WriteUInt32(centralCompressedSizeOffset, checked((uint)declaredCompressedSize));
+        WriteUInt32(centralUncompressedSizeOffset, checked((uint)declaredUncompressedSize));
 
         Assert.Equal(expectedBytes, artifact.ArchiveBytes);
         Assert.Equal(4, artifact.Mutations.Count);
