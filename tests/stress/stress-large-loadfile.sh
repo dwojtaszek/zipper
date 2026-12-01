@@ -182,7 +182,7 @@ run_scenario_1_external_utf8() {
         --distribution "$DISTRIBUTION" \
         --encoding "UTF-8" \
         --with-metadata \
-        --with-text
+        --with-text || return $?
 
     local end_time=$(date +%s)
     local duration=$((end_time - start_time))
@@ -215,7 +215,7 @@ run_scenario_2_embedded_utf8() {
         --encoding "UTF-8" \
         --with-metadata \
         --with-text \
-        --include-load-file
+        --include-load-file || return $?
 
     local end_time=$(date +%s)
     local duration=$((end_time - start_time))
@@ -260,7 +260,7 @@ run_scenario_3_external_utf16() {
         --distribution "$DISTRIBUTION" \
         --encoding "UTF-16" \
         --with-metadata \
-        --with-text
+        --with-text || return $?
 
     local end_time=$(date +%s)
     local duration=$((end_time - start_time))
@@ -292,7 +292,7 @@ run_scenario_4_external_ansi() {
         --distribution "$DISTRIBUTION" \
         --encoding "ANSI" \
         --with-metadata \
-        --with-text
+        --with-text || return $?
 
     local end_time=$(date +%s)
     local duration=$((end_time - start_time))

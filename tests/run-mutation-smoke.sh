@@ -100,6 +100,61 @@ LOCK_MODE=""
 LOCK_ACQUIRED=0
 STALE_BUILD_MARKER=""
 
+mark_stale_build() {
+    STALE_RECOVERY_INVALIDATE=1
+    if [[ -n "$STALE_BUILD_MARKER" ]]; then
+        : > "$STALE_BUILD_MARKER" 2>/dev/null || true
+    fi
+}
+
+# Replace the mutant with its backup while preserving any editor save that
+# lands around the restore. Requires a recorded mutant hash: without it the
+# current source cannot be proven to be the script's mutant.
+restore_backup_safely() {
+    local orig="$1" bak="$2" hash_file="$3"
+    local displaced="${orig}.mutation-displaced"
+    local recorded_hash actual_hash
+    recorded_hash=$(cat "$hash_file" 2>/dev/null || echo "")
+    if [[ -z "$recorded_hash" ]]; then
+        echo "Warning: cannot verify mutant hash for $orig; leaving $orig and $bak intact" >&2
+        return 1
+    fi
+
+    # Move the current source aside atomically, then verify what was displaced.
+    if ! mv -f "$orig" "$displaced"; then
+        echo "Warning: failed to restore $orig: cannot move it aside; leaving $bak intact" >&2
+        return 1
+    fi
+    actual_hash=$(compute_sha256 "$displaced" || echo "")
+    if [[ -z "$actual_hash" || "$actual_hash" != "$recorded_hash" ]]; then
+        if ! mv -f "$displaced" "$orig"; then
+            echo "Warning: failed to restore $orig; newer contents preserved at $displaced" >&2
+        fi
+        echo "Warning: $orig changed during mutation; leaving $bak intact" >&2
+        return 1
+    fi
+
+    # -n keeps an editor save that appeared after the move above.
+    mv -n "$bak" "$orig" 2>/dev/null || true
+    if [[ -f "$bak" ]]; then
+        if [[ -e "$orig" ]]; then
+            rm -f "$displaced"
+            echo "Warning: $orig changed during mutation; leaving $bak intact" >&2
+        elif ! mv -f "$displaced" "$orig"; then
+            echo "Warning: failed to restore $orig; mutant contents preserved at $displaced" >&2
+        else
+            echo "Warning: failed to restore $orig from $bak; leaving $bak intact" >&2
+        fi
+        return 1
+    fi
+    rm -f "$displaced"
+    [[ -n "$hash_file" ]] && rm -f "$hash_file"
+    if ! touch "$orig" >/dev/null 2>&1; then
+        RESTORE_TOUCH_FAILED=1
+    fi
+    return 0
+}
+
 restore() {
     local rc=0
     if [[ -n "$TMP_FILE" && -f "$TMP_FILE" ]]; then
@@ -107,26 +162,15 @@ restore() {
     fi
     TMP_FILE=""
     if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
-        # Do not overwrite an editor save that landed after the mutant was applied.
-        if [[ -n "$MUTANT_HASH_FILE" && -s "$MUTANT_HASH_FILE" && -f "$CURRENT_FILE" ]]; then
-            local recorded_hash actual_hash
-            recorded_hash=$(cat "$MUTANT_HASH_FILE" 2>/dev/null || echo "")
-            actual_hash=$(compute_sha256 "$CURRENT_FILE" || echo "")
-            if [[ -n "$recorded_hash" && -n "$actual_hash" && "$actual_hash" != "$recorded_hash" ]]; then
-                echo "Warning: $CURRENT_FILE changed during mutation; leaving $CURRENT_FILE and $BACKUP_FILE intact" >&2
-                return 1
-            fi
+        if [[ -z "$MUTANT_HASH_FILE" || ! -s "$MUTANT_HASH_FILE" || ! -f "$CURRENT_FILE" ]]; then
+            echo "Warning: cannot verify $CURRENT_FILE; leaving $CURRENT_FILE and $BACKUP_FILE intact" >&2
+            return 1
         fi
-        if mv -f "$BACKUP_FILE" "$CURRENT_FILE"; then
-            if ! touch "$CURRENT_FILE" >/dev/null 2>&1; then
-                RESTORE_TOUCH_FAILED=1
-            fi
-            [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
+        if restore_backup_safely "$CURRENT_FILE" "$BACKUP_FILE" "$MUTANT_HASH_FILE"; then
             BACKUP_FILE=""
             CURRENT_FILE=""
             MUTANT_HASH_FILE=""
         else
-            echo "Warning: failed to restore $CURRENT_FILE from $BACKUP_FILE" >&2
             rc=1
         fi
     else
@@ -140,8 +184,8 @@ restore() {
 
 invalidate_mutant_build_outputs() {
     dotnet clean "${TEST_PROJ:-src/Zipper.Tests/Zipper.Tests.csproj}" --nologo -v quiet >/dev/null 2>&1 || true
-    rm -rf src/bin src/Zipper.Tests/bin 2>/dev/null || true
-    [[ ! -e src/bin && ! -e src/Zipper.Tests/bin ]]
+    rm -rf src/bin src/Zipper.Tests/bin src/obj/Release src/Zipper.Tests/obj/Release 2>/dev/null || true
+    [[ ! -e src/bin && ! -e src/Zipper.Tests/bin && ! -e src/obj/Release && ! -e src/Zipper.Tests/obj/Release ]]
 }
 
 finalize_build_outputs() {
@@ -149,10 +193,15 @@ finalize_build_outputs() {
         return 0
     fi
     if [[ -z "$BACKUP_FILE" && "${RESTORE_TOUCH_FAILED:-0}" -eq 0 ]]; then
-        dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
+        if ! dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1; then
+            echo "Warning: final rebuild after mutation smoke failed; invalidating build outputs" >&2
+            if ! invalidate_mutant_build_outputs; then
+                mark_stale_build
+            fi
+        fi
     elif ! invalidate_mutant_build_outputs; then
         # Leave a durable marker so the next run retries before compiling anything.
-        [[ -n "$STALE_BUILD_MARKER" ]] && : > "$STALE_BUILD_MARKER" 2>/dev/null || true
+        mark_stale_build
     fi
     BUILD_OUTPUTS_CLEANED=1
 }
@@ -207,6 +256,10 @@ if [[ -n "$MUTATION_LOCK_DIR" ]]; then
         printf '%s\n' "$$" > "$MUTATION_LOCK_DIR/pid"
         LOCK_ACQUIRED=1
         LOCK_MODE=dir
+    elif [[ -f "$MUTATION_LOCK_DIR" ]]; then
+        echo "Error: lock file $MUTATION_LOCK_DIR exists from a flock-based run and flock is unavailable." >&2
+        echo "Verify no mutation run is active, then remove that file and retry." >&2
+        exit 1
     elif [[ -d "$MUTATION_LOCK_DIR" ]]; then
         echo "Error: another mutation smoke run is active in this worktree ($MUTATION_LOCK_DIR)" >&2
         echo "If no run is active, remove that stale directory and retry." >&2
@@ -227,6 +280,7 @@ if [[ -d src ]]; then
         fi
         orig="${bak%.mutation-bak}"
         hash_file="${orig}.mutation-hash"
+        mark_stale_build
         if [[ ! -f "$orig" ]]; then
             echo "Error: stale backup $bak exists without source $orig; retaining recovery metadata" >&2
             exit 1
@@ -237,16 +291,11 @@ if [[ -d src ]]; then
                 exit 1
             fi
             rm -f "$hash_file"
-            STALE_RECOVERY_INVALIDATE=1
         elif [[ -s "$hash_file" ]]; then
             recorded_hash=$(cat "$hash_file")
             actual_hash=$(compute_sha256 "$orig" || echo "")
             if [[ -n "$recorded_hash" && -n "$actual_hash" && "$actual_hash" == "$recorded_hash" ]]; then
-                if mv -f "$bak" "$orig"; then
-                    touch "$orig" >/dev/null 2>&1 || true
-                    rm -f "$hash_file"
-                    STALE_RECOVERY_INVALIDATE=1
-                else
+                if ! restore_backup_safely "$orig" "$bak" "$hash_file"; then
                     echo "Error: failed to restore stale backup $bak to $orig" >&2
                     exit 1
                 fi
@@ -273,6 +322,7 @@ if [[ -d src ]]; then
         if [[ "$tmp" == *.mutation-hash ]]; then
             hash_orig="${tmp%.mutation-hash}"
             hash_bak="${hash_orig}.mutation-bak"
+            mark_stale_build
             if [[ -e "$hash_bak" ]]; then
                 echo "Error: recovery sidecar $tmp exists alongside $hash_bak; leaving intact" >&2
                 exit 1
@@ -282,7 +332,6 @@ if [[ -d src ]]; then
                 exit 1
             fi
             touch "$hash_orig" >/dev/null 2>&1 || true
-            STALE_RECOVERY_INVALIDATE=1
         fi
         [[ -f "$tmp" ]] && rm -f "$tmp"
     done < <(find src \( -name '*.mutation-tmp' -o -name '*.mutation-hash' \) -print0; printf '__FIND_STATUS__%d\0' $?)
@@ -300,8 +349,8 @@ if [[ -n "$STALE_BUILD_MARKER" && -f "$STALE_BUILD_MARKER" ]]; then
 fi
 if [[ "${STALE_RECOVERY_INVALIDATE:-0}" -eq 1 ]]; then
     if ! invalidate_mutant_build_outputs; then
-        [[ -n "$STALE_BUILD_MARKER" ]] && : > "$STALE_BUILD_MARKER" 2>/dev/null || true
-        echo "Error: failed to invalidate mutant build outputs; remove src/bin and src/Zipper.Tests/bin before retrying" >&2
+        mark_stale_build
+        echo "Error: failed to invalidate mutant build outputs; remove src/bin, src/Zipper.Tests/bin, and their obj/Release outputs before retrying" >&2
         exit 1
     fi
     [[ -n "$STALE_BUILD_MARKER" ]] && rm -f "$STALE_BUILD_MARKER"

@@ -820,8 +820,9 @@ set "_STEP_TARGET=%~1"
 if /i "%_STEP_TARGET%"=="call" goto :run_step_exec_direct
 if /i "%~x1"==".cmd" goto :run_step_exec_call
 if /i "%~x1"==".bat" goto :run_step_exec_call
-set "_STEP_RESOLVED=%_STEP_TARGET%"
-for %%X in ("%_STEP_TARGET%") do set "_STEP_RESOLVED=%%~$PATH:X"
+set "_STEP_RESOLVED="
+if not "%~x1"=="" set "_STEP_RESOLVED=%_STEP_TARGET%"
+if not defined _STEP_RESOLVED for /f "delims=" %%P in ('where "%_STEP_TARGET%" 2^>nul') do if not defined _STEP_RESOLVED set "_STEP_RESOLVED=%%P"
 if /i "%_STEP_RESOLVED:~-4%"==".cmd" goto :run_step_exec_call
 if /i "%_STEP_RESOLVED:~-4%"==".bat" goto :run_step_exec_call
 

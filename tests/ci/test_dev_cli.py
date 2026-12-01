@@ -748,15 +748,23 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("_NORMALIZED_FILES_ESC:!=^^!", dev_bat)
         self.assertIn(":run_step_exec_call", dev_bat)
         self.assertIn("call %* %_STEP_INVOKE_EXTRA%", dev_bat)
+        self.assertIn('where "%_STEP_TARGET%"', dev_bat)
 
         mutation_script = (ROOT / "tests/run-mutation-smoke.sh").read_text(encoding="utf-8")
         self.assertIn("changed during mutation; leaving", mutation_script)
+        self.assertIn("cannot verify mutant hash", mutation_script)
         self.assertIn("mutation-stale-build", mutation_script)
+        self.assertIn("mark_stale_build", mutation_script)
+        self.assertIn("mutation-displaced", mutation_script)
+        self.assertIn('mv -n "$bak" "$orig"', mutation_script)
+        self.assertIn("src/obj/Release", mutation_script)
         self.assertIn("exec 9>\"$MUTATION_LOCK_DIR\"", mutation_script)
         self.assertNotIn("rm -rf \"$MUTATION_LOCK_DIR\"\n            if mkdir", mutation_script)
 
         stress_script = (ROOT / "tests/stress/stress-large-loadfile.sh").read_text(encoding="utf-8")
+        self.assertIn("run_scenario_1_external_utf8 || return $?", stress_script)
         self.assertIn("run_scenario_2_embedded_utf8 || return $?", stress_script)
+        self.assertIn("--with-text || return $?", stress_script)
 
     def test_mutation_smoke_restores_source_if_touch_fails_during_apply(self):
         with tempfile.TemporaryDirectory() as tmpdir:
