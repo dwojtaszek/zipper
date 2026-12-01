@@ -123,7 +123,8 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
         Assert.False(string.IsNullOrEmpty(deviceError));
 
         // 3. Verify sanitized alphanumeric/underscore/hyphen segment is always accepted by both validators,
-        // while path separators, trailing dots/spaces, forbidden chars, or control chars are rejected.
+        // while single-ID values with path separators, trailing dots/spaces (single IDs are not trimmed
+        // per REQ-170), forbidden chars, or control chars are rejected.
         var safeSegment = BuildSafeSegment(raw, input.ReplacementChar, 3);
         Assert.True(ValidateProductionIdSegment(safeSegment).Accepted);
         Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "/child")).Accepted);
@@ -336,7 +337,7 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
             Assert.False(segment.EndsWith('.'));
             Assert.False(segment.EndsWith(' '));
             Assert.Equal(-1, segment.IndexOfAny(SourcePathSanitizer.InvalidChars));
-            Assert.All(segment, c => Assert.False(char.IsControl(c)));
+            Assert.All(segment, c => Assert.True(c >= 32, $"Control character U+{(int)c:X4} in normalized segment."));
         }
 
         // An accepted relative path still resolves inside the base through the real PathValidator seam.

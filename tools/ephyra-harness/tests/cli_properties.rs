@@ -441,8 +441,10 @@ fn prop_chaos_invariants(c: ChaosCase) {
                     let path = e.path();
                     if path.is_dir() {
                         walk_sidecars(&path, found);
-                    } else if let Some(name) = path.file_name().and_then(std::ffi::OsStr::to_str)
-                        && name.ends_with("_chaos_expectations.json")
+                    } else if path
+                        .file_name()
+                        .and_then(std::ffi::OsStr::to_str)
+                        .is_some_and(|name| name.ends_with("_chaos_expectations.json"))
                     {
                         let bytes = fs::read(&path).expect("read sidecar");
                         let _: serde_json::Value =
