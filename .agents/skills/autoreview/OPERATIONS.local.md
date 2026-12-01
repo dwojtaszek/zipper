@@ -752,3 +752,11 @@
 - **telemetry**: host=factory mode=branch specialists=0 bundle=uncommitted
 - **lessons**: a lookup that fails closed on a cache budget still rejects valid aliases, so bounded streaming is the correct repair for oversized parents. Under invariant globalization, normalization-based alias fixes cannot be implemented with the BCL.
 - **suppressions**: Unicode-equivalent ext4 alias resolution (NFC/NFD) and searchable-but-not-listable Linux parent aliases: runtime Unicode normalization is disabled and identity comparison needs a native `stat` ABI; the rejections are false-negative containment, not traversal.
+
+### 2026-12-01 factory:branch:issue-1513-sonar-gate
+
+- **findings**: SonarCloud gate on PR #1526: 1 CRITICAL S3776 (`CanTraverseDirectory` cognitive complexity 16 > 15) and 2 MAJOR S107 (`TryUseCachedDirectoryPrefix` 10 params, `ResolvePathComponent` 11 params); 2 MINOR S8970 left advisory
+- **outcome**: accepted and fixed in one behavior-preserving refactor — mutable component-walk slots bundled into a private `PathWalkState` struct passed by `ref`, and the native/managed traversal probes split into two helpers. Security autoreview: clean, patch correct (9/10). `./dev.sh check` gates: format and complexity pass, 4,821 unit tests pass (20 skipped); mutation smoke 3/3 with `MUTATION_SMOKE_SKIP_BASELINE=1` after the known 60 s baseline-test timeout; E2E smoke 7/7.
+- **telemetry**: host=factory mode=branch specialists=1 bundle=~8.2K
+- **lessons**: Sonar S107 counts private helper parameters too; passing one `ref` walk state is smaller than inlining the helpers and keeps the containment order auditable.
+- **suppressions**: none
