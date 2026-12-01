@@ -784,3 +784,11 @@
 - **telemetry**: host=droid mode=branch specialists=1(inline) bundle=9428c
 - **lessons**: Task worker failed with model_provider_unreachable; inline nori fallback worked.
 - **suppressions**: none
+
+### 2026-12-01 droid:branch:issue-1520-closeout
+
+- **findings**: 0; local CodeRabbit `--committed --base main --agent --fresh` returned `review_completed` with 0 findings on the first success (an earlier attempt ended in `TRPCWebSocketClosedError` and was retried)
+- **outcome**: accepted none; closed the runner WIP-gate block by committing this closeout record as a normal commit after the fix commit, so the branch head is no longer a `wip:` checkpoint
+- **telemetry**: host=droid mode=branch specialists=0 bundle=9428c
+- **lessons**: the runner refuses to publish completion while the latest local commit starts with `wip:`; the auto-committed checkpoint must be followed by a real completion commit, not an empty or renamed one
+- **suppressions**: none
