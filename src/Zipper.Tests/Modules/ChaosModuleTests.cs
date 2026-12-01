@@ -196,6 +196,16 @@ public class ChaosModuleTests
         Assert.False(ChaosModule.IsValidChaosAmount("-5"));
     }
 
+    [Theory]
+    [InlineData("1%%")]
+    [InlineData("Infinity%")]
+    [InlineData("-Infinity%")]
+    [InlineData("NaN%")]
+    public void IsValidChaosAmount_WithMalformedOrNonFinitePercentage_ReturnsFalse(string value)
+    {
+        Assert.False(ChaosModule.IsValidChaosAmount(value));
+    }
+
     [Fact]
     public void TryBuild_ValidScenario_BuildsConfig()
     {

@@ -178,6 +178,12 @@ public class ChaosSamplerTests
     }
 
     [Fact]
+    public void ParseChaosAmount_RepeatedPercentSign_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() => ChaosSampler.ParseChaosAmount("1%%", 100));
+    }
+
+    [Fact]
     public void ParseChaosAmount_NaNPercentage_ThrowsArgumentException()
     {
         Assert.Throws<ArgumentException>(() => ChaosSampler.ParseChaosAmount("NaN%", 100));

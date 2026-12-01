@@ -168,7 +168,11 @@ internal static class ProductionSetOrchestrator
 
                 if (request.Production.RollingBatesMode == Config.RollingBatesMode.Continuous)
                 {
-                    currentBatesStart = startToUse + batesConsumed * (request.Bates?.Increment ?? 1);
+                    currentBatesStart = ComputeNextBatesStart(
+                        startToUse,
+                        batesConsumed,
+                        request.Bates?.Increment ?? 1,
+                        i + 2);
                 }
             }
             catch (Exception ex)
@@ -222,6 +226,19 @@ internal static class ProductionSetOrchestrator
         }
 
         throw new InvalidOperationException("No production sets were generated.");
+    }
+
+    private static long ComputeNextBatesStart(long start, int consumed, long increment, int nextSetNumber)
+    {
+        try
+        {
+            // The cast documents the 64-bit widening; checked turns a silent wrap into a failure.
+            return checked(start + ((long)consumed * increment));
+        }
+        catch (OverflowException ex)
+        {
+            throw new InvalidOperationException($"Bates Number range for rolling set {nextSetNumber} is outside the supported 64-bit range.", ex);
+        }
     }
 
     private static async Task<ProductionSetResult> GenerateCoreAsync(

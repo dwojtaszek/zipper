@@ -358,6 +358,25 @@ public sealed class BatesAndDistributionPropertyTests
     }
 
     [Property]
+    public void FileTypePlan_WithExtremePositiveWeightsAndCounts_ShouldConserveTotalFiles(
+        byte rawFileCount,
+        byte rawWeightSeed)
+    {
+        long fileCount = long.MaxValue - rawFileCount;
+        var ratios = new FileTypeRatio[]
+        {
+            new() { Type = "pdf", Weight = long.MaxValue - rawWeightSeed },
+            new() { Type = "eml", Weight = rawWeightSeed + 1L },
+        };
+
+        var plan = new FileTypePlan(ratios, fileCount);
+
+        Assert.Equal(fileCount, plan.GetTypeCount("pdf") + plan.GetTypeCount("eml"));
+        Assert.True(plan.GetTypeCount("pdf") > 0);
+        Assert.True(plan.GetTypeCount("eml") > 0);
+    }
+
+    [Property]
     public void FileTypeRatioParser_Parse_ShouldRoundTripFormattedSpec(
         byte rawW1,
         byte rawW2,

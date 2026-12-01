@@ -189,6 +189,18 @@ public class DelimiterModuleTests
     }
 
     [Fact]
+    public void TryBuild_MultiCharDelimiterArgument_WarnsOnce()
+    {
+        var stderr = ConsoleOutputCapture.RunWithCapturedOutput(() =>
+        {
+            Assert.True(TryBuild(new[] { "--delimiter-column", "ab" }, out var config));
+            Assert.Equal("a", config.ColumnDelimiter);
+        }).stderr;
+
+        Assert.Equal(1, stderr.Split("Warning: Delimiter argument", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
     public void TryBuild_InvalidNewlineDelim_ReturnsFalse()
     {
         Assert.False(TryBuild(new[] { "--newline-delim", "20" }, out _, loadfileOnly: true));

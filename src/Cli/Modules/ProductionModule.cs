@@ -16,7 +16,9 @@ public sealed class ProductionModule : CliModule
     private string? _supplementalGapPolicy;
     private string? _productionId;
     private int _rollingCount = 1;
+    private bool _rollingCountSpecified;
     private string _rollingBatesMode = "continuous";
+    private bool _rollingBatesModeSpecified;
     private bool _redactedProduction;
     private string? _withheldNativePolicy;
     private string? _sourcePathMode;
@@ -60,6 +62,7 @@ public sealed class ProductionModule : CliModule
                 if (int.TryParse(value, CultureInfo.InvariantCulture, out var rollingCount))
                 {
                     _rollingCount = rollingCount;
+                    _rollingCountSpecified = true;
                     return true;
                 }
                 Console.Error.WriteLine($"Error: Invalid value for --rolling-count: '{value}'");
@@ -95,6 +98,7 @@ public sealed class ProductionModule : CliModule
                     return false;
                 }
                 _rollingBatesMode = value;
+                _rollingBatesModeSpecified = true;
                 return true;
             case "--withheld-native-policy":
                 if (value is null)
@@ -219,72 +223,14 @@ public sealed class ProductionModule : CliModule
             }
         }
 
-        List<string>? prodIds = null;
-        if (_productionId is not null)
+        if (!TryValidateProductionId(out var prodIds) || !TryValidateRollingOptions())
         {
-            // REQ-170: an empty value is a supplied value, not an omission. The auto-generated
-            // default only applies when the flag is absent, so fail before GenerateProductionIds
-            // can silently take its IsNullOrEmpty auto-ID branch.
-            if (_productionId.Length == 0)
-            {
-                Console.Error.WriteLine("Error: --production-id cannot be empty; omit the flag to auto-generate the Production ID.");
-                config = default!;
-                return false;
-            }
-
-            prodIds = GenerateProductionIds(_productionId, _rollingCount);
-
-            // The byte cap is checked first and outside the Production Set branch on purpose:
-            // REQ-170 rejects oversized elements in every mode in which --production-id is
-            // supplied, so the size error must keep winning over the requires-production-set
-            // error below.
-            if (prodIds.Any(id => System.Text.Encoding.UTF8.GetByteCount(id) > MaxProductionIdBytes))
-            {
-                Console.Error.WriteLine($"Error: --production-id must not exceed {MaxProductionIdBytes} UTF-8 bytes.");
-                config = default!;
-                return false;
-            }
-
-            if (!_productionSet)
-            {
-                Console.Error.WriteLine("Error: --production-id requires --production-set.");
-                config = default!;
-                return false;
-            }
-
-            // REQ-170: every Production ID becomes one directory-name segment beneath
-            // --output-path, so each element must be a Safe Path Segment. The whitespace test is
-            // load-bearing, not redundant: it routes whitespace-only elements (a bare tab) to the
-            // more specific "Production ID cannot be empty." error further down instead of letting
-            // them fall through to this rule.
-            if (prodIds.Any(id => !string.IsNullOrWhiteSpace(id) && !IsSafePathSegment(id)))
-            {
-                Console.Error.WriteLine("Error: --production-id must be a Safe Path Segment: no path separators, reserved characters, trailing spaces or dots, or dot segments.");
-                config = default!;
-                return false;
-            }
+            config = default!;
+            return false;
         }
 
         if (_productionSet)
         {
-            if (_rollingCount <= 0)
-            {
-                Console.Error.WriteLine("Error: --rolling-count must be a positive number.");
-                config = default!;
-                return false;
-            }
-
-            if (!string.IsNullOrEmpty(_rollingBatesMode))
-            {
-                var mode = _rollingBatesMode.ToLowerInvariant();
-                if (mode != "continuous" && mode != "restart")
-                {
-                    Console.Error.WriteLine("Error: --rolling-bates-mode must be 'continuous' or 'restart'.");
-                    config = default!;
-                    return false;
-                }
-            }
-
             if (!string.IsNullOrEmpty(_sourcePathMode))
             {
                 var pathMode = _sourcePathMode.ToLowerInvariant();
@@ -348,6 +294,106 @@ public sealed class ProductionModule : CliModule
         return true;
     }
 
+    private bool TryValidateRollingOptions()
+    {
+        if (_rollingCount <= 0)
+        {
+            Console.Error.WriteLine("Error: --rolling-count must be a positive number.");
+            return false;
+        }
+
+        var rollingMode = _rollingBatesMode.ToLowerInvariant();
+        if (rollingMode != "continuous" && rollingMode != "restart")
+        {
+            Console.Error.WriteLine("Error: --rolling-bates-mode must be 'continuous' or 'restart'.");
+            return false;
+        }
+
+        if (_rollingCountSpecified && !_productionSet)
+        {
+            Console.Error.WriteLine("Error: --rolling-count requires --production-set.");
+            return false;
+        }
+
+        if (_rollingBatesModeSpecified && !_productionSet)
+        {
+            Console.Error.WriteLine("Error: --rolling-bates-mode requires --production-set.");
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool TryValidateProductionId(out List<string>? prodIds)
+    {
+        prodIds = null;
+        if (_productionId is null)
+        {
+            return true;
+        }
+
+        // REQ-170: an empty value is a supplied value, not an omission. The auto-generated
+        // default only applies when the flag is absent, so fail before GenerateProductionIds
+        // can silently take its IsNullOrEmpty auto-ID branch.
+        if (_productionId.Length == 0)
+        {
+            Console.Error.WriteLine("Error: --production-id cannot be empty; omit the flag to auto-generate the Production ID.");
+            return false;
+        }
+
+        // The byte cap is checked first and outside the Production Set branch on purpose:
+        // REQ-170 rejects oversized elements in every mode in which --production-id is
+        // supplied, so the size error must keep winning over the requires-production-set
+        // error below. Check the supplied elements directly so a huge --rolling-count cannot
+        // allocate a derived-ID list before the missing-set rejection.
+        var suppliedIds = _productionId.Contains(',', StringComparison.Ordinal)
+            ? _productionId.Split(',').Select(id => id.Trim())
+            : new[] { _productionId };
+        if (!TryValidateProductionIdByteCap(suppliedIds))
+        {
+            return false;
+        }
+
+        if (!_productionSet)
+        {
+            Console.Error.WriteLine("Error: --production-id requires --production-set.");
+            return false;
+        }
+
+        prodIds = GenerateProductionIds(_productionId, _rollingCount);
+
+        // A derived element can grow past the cap even when its supplied base fits, so
+        // re-check every generated element.
+        if (!TryValidateProductionIdByteCap(prodIds))
+        {
+            return false;
+        }
+
+        // REQ-170: every Production ID becomes one directory-name segment beneath
+        // --output-path, so each element must be a Safe Path Segment. The whitespace test is
+        // load-bearing, not redundant: it routes whitespace-only elements (a bare tab) to the
+        // more specific "Production ID cannot be empty." error further down instead of letting
+        // them fall through to this rule.
+        if (prodIds.Any(id => !string.IsNullOrWhiteSpace(id) && !IsSafePathSegment(id)))
+        {
+            Console.Error.WriteLine("Error: --production-id must be a Safe Path Segment: no path separators, reserved characters, trailing spaces or dots, or dot segments.");
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryValidateProductionIdByteCap(IEnumerable<string> ids)
+    {
+        if (ids.All(id => System.Text.Encoding.UTF8.GetByteCount(id) <= MaxProductionIdBytes))
+        {
+            return true;
+        }
+
+        Console.Error.WriteLine($"Error: --production-id must not exceed {MaxProductionIdBytes} UTF-8 bytes.");
+        return false;
+    }
+
     internal static List<string> GenerateProductionIds(string? baseId, int count)
     {
         if (string.IsNullOrEmpty(baseId))
@@ -375,34 +421,48 @@ public sealed class ProductionModule : CliModule
             return new List<string> { baseId };
         }
 
+        if (TryDeriveIdsFromTrailingDigits(baseId, count, out var derived))
+        {
+            return derived;
+        }
+
         var result = new List<string> { baseId };
+        for (int i = 2; i <= count; i++)
+        {
+            result.Add($"{baseId}_{i}");
+        }
+        return result;
+    }
+
+    private static bool TryDeriveIdsFromTrailingDigits(string baseId, int count, out List<string> result)
+    {
+        result = new List<string> { baseId };
         int digitCount = 0;
         while (digitCount < baseId.Length && char.IsDigit(baseId[baseId.Length - 1 - digitCount]))
         {
             digitCount++;
         }
 
-        if (digitCount > 0)
+        if (digitCount == 0)
         {
-            var prefix = baseId[..^digitCount];
-            var numberStr = baseId[^digitCount..];
-            var width = numberStr.Length;
-            if (long.TryParse(numberStr, System.Globalization.CultureInfo.InvariantCulture, out var startNumber))
-            {
-                for (int i = 1; i < count; i++)
-                {
-                    var nextNum = startNumber + i;
-                    result.Add($"{prefix}{nextNum.ToString($"D{width}", System.Globalization.CultureInfo.InvariantCulture)}");
-                }
-                return result;
-            }
+            return false;
         }
 
-        for (int i = 2; i <= count; i++)
+        var prefix = baseId[..^digitCount];
+        var numberStr = baseId[^digitCount..];
+        var width = numberStr.Length;
+        if (!long.TryParse(numberStr, System.Globalization.CultureInfo.InvariantCulture, out var startNumber)
+            || startNumber > long.MaxValue - (count - 1))
         {
-            result.Add($"{baseId}_{i}");
+            return false;
         }
-        return result;
+
+        for (int i = 1; i < count; i++)
+        {
+            var nextNum = startNumber + i;
+            result.Add($"{prefix}{nextNum.ToString($"D{width}", System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+        return true;
     }
 
     /// <summary>

@@ -416,4 +416,36 @@ public class BatesModuleTests
     {
         Assert.True(TryBuild(true, 2, "restart", 5, new[] { "--bates-prefix", "PROD", "--bates-start", "1" }, out _));
     }
+
+    [Fact]
+    public void TryBuild_ProductionSet_RangeEndOverflow_ReturnsFalseAndEmitsError()
+    {
+        bool result = true;
+        var error = CaptureError(() =>
+        {
+            result = TryBuild(
+                true,
+                1,
+                "continuous",
+                2,
+                new[] { "--bates-prefix", "PROD", "--bates-start", long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                out _);
+        });
+
+        Assert.False(result);
+        Assert.Contains("Error: Bates Number range for set 1 is outside the supported 64-bit range.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryBuild_ProductionSet_NextSetStartOverflow_ReturnsFalseAndEmitsError()
+    {
+        bool result = true;
+        var error = CaptureError(() =>
+        {
+            result = TryBuild(true, 2, "continuous", long.MaxValue, new[] { "--bates-prefix", "PROD", "--bates-start", "1" }, out _);
+        });
+
+        Assert.False(result);
+        Assert.Contains("Error: Bates Number range for set 2 is outside the supported 64-bit range.", error, StringComparison.Ordinal);
+    }
 }

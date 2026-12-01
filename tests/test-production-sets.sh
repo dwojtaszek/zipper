@@ -233,6 +233,38 @@ fi
 
 print_success "Test Case 1c: --production-id rejects unsafe path segments, dot segments, and empty values"
 
+# --- Test Case 1d: Rolling flags require --production-set ---
+
+print_info "Test Case 1d: Rolling flags require --production-set"
+
+rolling_count_no_set_error="$TEST_OUTPUT_DIR/test1d-rolling-count.err"
+if zipper \
+  --count 1 \
+  --output-path "$TEST_OUTPUT_DIR/test1d-rolling-count" \
+  --type pdf \
+  --rolling-count 2 2> "$rolling_count_no_set_error"; then
+  print_error "Test 1d: --rolling-count without --production-set succeeded but should have failed."
+fi
+if ! grep -q "Error: --rolling-count requires --production-set" "$rolling_count_no_set_error"; then
+  print_error "Test 1d: --rolling-count without --production-set did not report the requires error."
+  cat "$rolling_count_no_set_error"
+fi
+
+rolling_mode_no_set_error="$TEST_OUTPUT_DIR/test1d-rolling-mode.err"
+if zipper \
+  --count 1 \
+  --output-path "$TEST_OUTPUT_DIR/test1d-rolling-mode" \
+  --type pdf \
+  --rolling-bates-mode restart 2> "$rolling_mode_no_set_error"; then
+  print_error "Test 1d: --rolling-bates-mode without --production-set succeeded but should have failed."
+fi
+if ! grep -q "Error: --rolling-bates-mode requires --production-set" "$rolling_mode_no_set_error"; then
+  print_error "Test 1d: --rolling-bates-mode without --production-set did not report the requires error."
+  cat "$rolling_mode_no_set_error"
+fi
+
+print_success "Test Case 1d: Rolling flags require --production-set"
+
 # --- Test Case 2: Production ZIP ---
 
 print_info "Test Case 2: Production set with --production-zip"

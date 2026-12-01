@@ -204,6 +204,7 @@ public sealed class BatesModule : CliModule
         var ranges = new List<(string Prefix, long Start, long End)>();
         long currentStart = _start ?? 1;
         long fileCount = count ?? 0;
+        var mode = rollingBatesMode?.ToLowerInvariant() ?? "continuous";
 
         for (int i = 0; i < rollingCount; i++)
         {
@@ -212,7 +213,6 @@ public sealed class BatesModule : CliModule
                 : _prefix ?? string.Empty;
 
             long start;
-            var mode = rollingBatesMode?.ToLowerInvariant() ?? "continuous";
             if (mode == "restart")
             {
                 start = _starts is not null && _starts.Count > i
@@ -229,14 +229,46 @@ public sealed class BatesModule : CliModule
                 {
                     start = currentStart;
                 }
-                currentStart = start + fileCount;
             }
 
-            long end = start + fileCount - 1;
+            if (!TryAddRangeOffset(start, (Int128)fileCount - 1, i + 1, out var end))
+            {
+                return false;
+            }
+
             ranges.Add((prefix, start, end));
+
+            // Only the next set's continuous start depends on this range, so compute it only
+            // when a following set exists and does not supply its own start.
+            if (NeedsContinuousNextStart(mode, i, rollingCount)
+                && !TryAddRangeOffset(end, 1, i + 2, out currentStart))
+            {
+                return false;
+            }
         }
 
-        var modeStr = rollingBatesMode?.ToLowerInvariant() ?? "continuous";
+        return ValidateNoOverlappingRanges(ranges, mode);
+    }
+
+    private bool NeedsContinuousNextStart(string mode, int index, int rollingCount) =>
+        mode == "continuous" && index + 1 < rollingCount && (_starts is null || _starts.Count <= index + 1);
+
+    private static bool TryAddRangeOffset(long value, Int128 offset, int setNumber, out long result)
+    {
+        Int128 sum = (Int128)value + offset;
+        if (sum < long.MinValue || sum > long.MaxValue)
+        {
+            Console.Error.WriteLine($"Error: Bates Number range for set {setNumber} is outside the supported 64-bit range.");
+            result = 0;
+            return false;
+        }
+
+        result = (long)sum;
+        return true;
+    }
+
+    private static bool ValidateNoOverlappingRanges(List<(string Prefix, long Start, long End)> ranges, string modeStr)
+    {
         for (int i = 0; i < ranges.Count; i++)
         {
             for (int j = i + 1; j < ranges.Count; j++)

@@ -227,6 +227,48 @@ if errorlevel 1 (
 
 echo [ SUCCESS ] Test Case 1c: --production-id rejects unsafe path segments, dot segments, and empty values
 
+:: --- Test Case 1d: Rolling flags require --production-set ---
+
+echo [ INFO ] Test Case 1d: Rolling flags require --production-set
+
+%ZIPPER_CMD% ^
+  --count 1 ^
+  --output-path "%TEST_OUTPUT_DIR%\test1d-rolling-count" ^
+  --type pdf ^
+  --rolling-count 2 2>"%TEST_OUTPUT_DIR%\test1d-rolling-count.err"
+
+if not errorlevel 1 (
+  echo [ ERROR ] Test 1d: --rolling-count without --production-set succeeded but should have failed.
+  exit /b 1
+)
+
+findstr /C:"Error: --rolling-count requires --production-set" "%TEST_OUTPUT_DIR%\test1d-rolling-count.err" >nul
+if errorlevel 1 (
+  echo [ ERROR ] Test 1d: --rolling-count without --production-set did not report the requires error.
+  type "%TEST_OUTPUT_DIR%\test1d-rolling-count.err"
+  exit /b 1
+)
+
+%ZIPPER_CMD% ^
+  --count 1 ^
+  --output-path "%TEST_OUTPUT_DIR%\test1d-rolling-mode" ^
+  --type pdf ^
+  --rolling-bates-mode restart 2>"%TEST_OUTPUT_DIR%\test1d-rolling-mode.err"
+
+if not errorlevel 1 (
+  echo [ ERROR ] Test 1d: --rolling-bates-mode without --production-set succeeded but should have failed.
+  exit /b 1
+)
+
+findstr /C:"Error: --rolling-bates-mode requires --production-set" "%TEST_OUTPUT_DIR%\test1d-rolling-mode.err" >nul
+if errorlevel 1 (
+  echo [ ERROR ] Test 1d: --rolling-bates-mode without --production-set did not report the requires error.
+  type "%TEST_OUTPUT_DIR%\test1d-rolling-mode.err"
+  exit /b 1
+)
+
+echo [ SUCCESS ] Test Case 1d: Rolling flags require --production-set
+
 :: --- Test Case 2: Production ZIP ---
 
 echo [ INFO ] Test Case 2: Production set with --production-zip

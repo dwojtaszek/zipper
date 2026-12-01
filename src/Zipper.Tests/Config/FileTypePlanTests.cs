@@ -147,6 +147,41 @@ public class FileTypePlanTests
         Assert.Throws<ArgumentNullException>(() => plan.ContainsType(null!));
     }
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-1L)]
+    public void Constructor_NonPositiveWeight_ThrowsArgumentException(long weight)
+    {
+        var ratios = new[] { new FileTypeRatio { Type = "pdf", Weight = 1 }, new FileTypeRatio { Type = "eml", Weight = weight } };
+
+        Assert.Throws<ArgumentException>(() => new FileTypePlan(ratios, 10));
+    }
+
+    [Fact]
+    public void Plan_WeightsNearInt64Max_AllocatesExactlyWithoutOverflow()
+    {
+        var ratios = new[]
+        {
+            new FileTypeRatio { Type = "pdf", Weight = long.MaxValue },
+            new FileTypeRatio { Type = "eml", Weight = long.MaxValue },
+        };
+
+        var plan = new FileTypePlan(ratios, long.MaxValue);
+
+        // long.MaxValue is odd, so the largest-remainder tie gives the extra file to the first type.
+        Assert.Equal(4_611_686_018_427_387_904L, plan.GetTypeCount("pdf"));
+        Assert.Equal(4_611_686_018_427_387_903L, plan.GetTypeCount("eml"));
+        Assert.Equal(long.MaxValue, plan.GetTypeCount("pdf") + plan.GetTypeCount("eml"));
+    }
+
+    [Fact]
+    public void Plan_FileCountTimesWeightOverflowsInt64_StillAllocatesExactly()
+    {
+        var plan = new FileTypePlan([new FileTypeRatio { Type = "pdf", Weight = long.MaxValue }], long.MaxValue);
+
+        Assert.Equal(long.MaxValue, plan.GetTypeCount("pdf"));
+    }
+
     [Fact]
     public void GetTypeCount_UnevenRatiosWithDifferentRemainders_OrdersByDescendingFractionThenIndex()
     {

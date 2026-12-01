@@ -261,6 +261,36 @@ public class ProductionModuleTests
     }
 
     [Fact]
+    public void TryBuild_RollingCountWithoutProductionSet_ReturnsFalseAndEmitsError()
+    {
+        var error = CaptureError(() =>
+        {
+            Assert.False(TryBuild(new[] { "--rolling-count", "2" }, out _));
+        });
+        Assert.Contains("Error: --rolling-count requires --production-set.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryBuild_RollingBatesModeWithoutProductionSet_ReturnsFalseAndEmitsError()
+    {
+        var error = CaptureError(() =>
+        {
+            Assert.False(TryBuild(new[] { "--rolling-bates-mode", "restart" }, out _));
+        });
+        Assert.Contains("Error: --rolling-bates-mode requires --production-set.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryBuild_ProductionIdWithExcessiveRollingCountWithoutProductionSet_RejectsWithoutDerivingIds()
+    {
+        var error = CaptureError(() =>
+        {
+            Assert.False(TryBuild(new[] { "--production-id", "PROD", "--rolling-count", "2147483647" }, out _));
+        });
+        Assert.Contains("Error: --production-id requires --production-set.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TryBuild_SourcePathModeInvalid_ReturnsFalse()
     {
         var error = CaptureError(() =>
@@ -583,6 +613,14 @@ public class ProductionModuleTests
     {
         var baseId = "99999999999999999999";
         Assert.Equal(new[] { baseId, $"{baseId}_2", $"{baseId}_3" }, ProductionModule.GenerateProductionIds(baseId, 3));
+    }
+
+    [Fact]
+    public void GenerateProductionIds_TrailingDigitsNearLongMax_FallsBackToSuffix()
+    {
+        const string BaseId = "9223372036854775806"; // long.MaxValue - 1
+
+        Assert.Equal(new[] { BaseId, $"{BaseId}_2", $"{BaseId}_3" }, ProductionModule.GenerateProductionIds(BaseId, 3));
     }
 
     [Fact]

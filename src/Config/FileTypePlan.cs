@@ -27,6 +27,14 @@ public sealed class FileTypePlan
             throw new ArgumentOutOfRangeException(nameof(fileCount), "File count must be positive.");
         }
 
+        foreach (var ratio in ratios)
+        {
+            if (ratio.Weight <= 0)
+            {
+                throw new ArgumentException($"File type weight for '{ratio.Type}' must be positive.", nameof(ratios));
+            }
+        }
+
         this.ratios = ratios;
         this.types = ratios.Select(r => r.Type).ToArray();
         this.fileCount = fileCount;
@@ -80,19 +88,19 @@ public sealed class FileTypePlan
 
     private static long[] Allocate(IReadOnlyList<FileTypeRatio> ratios, long fileCount)
     {
-        long totalWeight = 0;
+        Int128 totalWeight = 0;
         foreach (var ratio in ratios)
         {
             totalWeight += ratio.Weight;
         }
 
         var counts = new long[ratios.Count];
-        var fractionalRemainders = new long[ratios.Count];
+        var fractionalRemainders = new Int128[ratios.Count];
         long allocated = 0;
         for (int i = 0; i < ratios.Count; i++)
         {
-            long scaled = fileCount * ratios[i].Weight;
-            counts[i] = scaled / totalWeight;
+            Int128 scaled = (Int128)fileCount * ratios[i].Weight;
+            counts[i] = (long)(scaled / totalWeight);
             fractionalRemainders[i] = scaled % totalWeight;
             allocated += counts[i];
         }
