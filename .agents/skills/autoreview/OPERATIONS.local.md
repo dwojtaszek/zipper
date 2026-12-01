@@ -728,3 +728,11 @@
 - **telemetry**: host=factory mode=branch specialists=1 bundle=uncommitted
 - **lessons**: a normalization test under `InvariantGlobalization=true` can never execute; keep the limitation documented and rely on the realpath test. A fixture that silently falls back to the drive root turns an unsupported volume shape into a hard failure instead of a skip.
 - **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1513-gate-closeout-4
+
+- **findings**: gate CodeRabbit kept 2 findings open: Linux ext4 case-fold aliases rejected by `ClassifyDirectoryRelation`, and the SMB share-root question. Re-checked the SMB question against the Win32 docs: `GetFileAttributes` fails on a network share itself with `ERROR_BAD_NETPATH`, so the `Directory.Exists` precondition in `CanTraverseDirectory` can reject a share-root production set whose `DATA` files are readable.
+- **outcome**: accepted both — Linux classification now canonicalizes existing components only after the ordinal fast path fails (the listing fold adopts the stored spelling only for an alias the kernel already resolved; distinct case-sensitive siblings stay ambiguous and outside). Added `IsUncShareRoot` so a Windows share root skips the `Directory.Exists` precondition and the existing child traversal probe decides searchability. Tests: share-root spelling theory, case-fold alias fixture (skips on case-sensitive volumes), and distinct-sibling rejection. Re-ran `./dev.sh check`: 4,817 unit, mutation smoke 3/3, E2E 7/7.
+- **telemetry**: host=factory mode=branch specialists=0 bundle=uncommitted
+- **lessons**: a reviewer question rejected as external-environment can still name a real regression; check the documented Win32 behavior before closing it. Canonicalizing only existing components makes casefold support fail-closed on case-sensitive volumes.
+- **suppressions**: none

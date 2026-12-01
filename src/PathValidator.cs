@@ -217,8 +217,8 @@ public static class PathValidator
     /// <summary>
     /// Classifies <paramref name="candidate"/> against <paramref name="root"/> using one
     /// canonical comparison. Existing components are compared by filesystem casing on
-    /// platforms whose volumes can be case-sensitive or case-insensitive, so a sibling is
-    /// not mistaken for an alias.
+    /// platforms and volumes that can resolve case aliases, so a sibling is not mistaken
+    /// for an alias.
     /// </summary>
     internal static DirectoryRelation ClassifyDirectoryRelation(
         string root,
@@ -264,6 +264,29 @@ public static class PathValidator
             comparison = StringComparison.Ordinal;
         }
 
+        var relation = ClassifyTrimmed(root, candidate, comparison);
+
+        // ext4 can enable case folding for one directory without changing the rest
+        // of the volume. The kernel then resolves an alias spelling to the stored
+        // directory, so the resolver keeps the alias. Adopt the stored spelling
+        // only after the ordinal fast path fails; a folded name that matches two
+        // distinct case-sensitive siblings stays unmatched and outside the root.
+        if (relation != DirectoryRelation.Outside || !OperatingSystem.IsLinux())
+        {
+            return relation;
+        }
+
+        return ClassifyTrimmed(
+            CanonicalizeExistingCase(root, casingCache),
+            CanonicalizeExistingCase(candidate, casingCache),
+            StringComparison.Ordinal);
+    }
+
+    private static DirectoryRelation ClassifyTrimmed(
+        string root,
+        string candidate,
+        StringComparison comparison)
+    {
         var trimmedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var trimmedCandidate = candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
@@ -580,6 +603,24 @@ public static class PathValidator
         return path.StartsWith(@"\\", StringComparison.Ordinal)
             ? @"\\?\UNC\" + path[2..]
             : @"\\?\" + path;
+    }
+
+    // Windows cannot read attributes for a share root itself; only a path inside the
+    // share is inspectable. Recognize the share-root spelling so that a traversal
+    // probe of its child decides searchability.
+    internal static bool IsUncShareRoot(string path)
+    {
+        var spelling = path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)
+            ? @"\\" + path[8..]
+            : path;
+        if (!spelling.StartsWith(@"\\", StringComparison.Ordinal)
+            || spelling.StartsWith(@"\\?\", StringComparison.Ordinal)
+            || spelling.StartsWith(@"\\.\", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return spelling[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries).Length == 2;
     }
 
     private static bool IsContainedByBase(string path, string baseDirectory)
@@ -1073,7 +1114,11 @@ public static class PathValidator
     // requires search permission, which a file open needs before a parent segment.
     private static bool CanTraverseDirectory(string directory)
     {
-        if (!Directory.Exists(directory))
+        // GetFileAttributesEx (which backs Directory.Exists) fails on the root of a
+        // network share even when the share is searchable. The child probe below is
+        // the traversal evidence for that shape.
+        if (!Directory.Exists(directory)
+            && !(OperatingSystem.IsWindows() && IsUncShareRoot(directory)))
         {
             return false;
         }

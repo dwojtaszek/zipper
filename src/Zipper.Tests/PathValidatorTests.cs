@@ -62,6 +62,22 @@ public class PathValidatorTests
             PathValidator.ToExtendedWindowsPath(@"\\.\C:\production\DATA\loadfile.dat"));
     }
 
+    [Theory]
+    [InlineData(@"\\server\share", true)]
+    [InlineData(@"\\server\share\", true)]
+    [InlineData(@"\\server", false)]
+    [InlineData(@"\\server\share\DATA", false)]
+    [InlineData(@"\\?\UNC\server\share", true)]
+    [InlineData(@"\\?\UNC\server\share\", true)]
+    [InlineData(@"\\?\UNC\server\share\DATA", false)]
+    [InlineData(@"\\?\C:\", false)]
+    [InlineData(@"\\.\C:\", false)]
+    [InlineData(@"/tmp/production", false)]
+    public void IsUncShareRoot_ClassifiesShareRootSpelling(string path, bool expected)
+    {
+        Assert.Equal(expected, PathValidator.IsUncShareRoot(path));
+    }
+
     [Fact]
     public void ToExtendedWindowsPath_WithUncPath_UsesUncPrefix()
     {
@@ -1935,6 +1951,69 @@ public class PathValidatorTests
         {
             Directory.Delete(siblingDir, true);
             Directory.Delete(baseDir, true);
+        }
+    }
+
+    [SkippableFact]
+    public void ClassifyDirectoryRelation_WithCaseFoldedDirectoryAlias_ReturnsDescendant()
+    {
+        // ext4 can enable case folding for one directory; APFS and Windows resolve
+        // the alias too. A case-sensitive volume cannot produce this fixture.
+        var root = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperCaseFold_" + Guid.NewGuid().ToString("N")));
+        var storedDir = Path.Combine(root, "Production");
+        var aliasDir = Path.Combine(root, "production");
+
+        try
+        {
+            Directory.CreateDirectory(storedDir);
+            if (!Directory.Exists(aliasDir))
+            {
+                Skip.If(true, "The fixture volume is case-sensitive.");
+                return;
+            }
+
+            Assert.Equal(
+                PathValidator.DirectoryRelation.Descendant,
+                PathValidator.ClassifyDirectoryRelation(
+                    storedDir,
+                    Path.Combine(aliasDir, "loadfile.dat")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [SkippableFact]
+    public void ClassifyDirectoryRelation_WithCaseDistinctSiblings_ReturnsOutside()
+    {
+        var root = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperCaseSiblings_" + Guid.NewGuid().ToString("N")));
+        var storedDir = Path.Combine(root, "Production");
+        var siblingDir = Path.Combine(root, "production");
+
+        try
+        {
+            Directory.CreateDirectory(storedDir);
+            Directory.CreateDirectory(siblingDir);
+            Skip.If(Directory.EnumerateDirectories(root).Take(2).Count() < 2,
+                "The temp volume does not support distinct case-sensitive sibling names.");
+
+            Assert.Equal(
+                PathValidator.DirectoryRelation.Descendant,
+                PathValidator.ClassifyDirectoryRelation(
+                    storedDir,
+                    Path.Combine(storedDir, "loadfile.dat")));
+            Assert.Equal(
+                PathValidator.DirectoryRelation.Outside,
+                PathValidator.ClassifyDirectoryRelation(
+                    storedDir,
+                    Path.Combine(siblingDir, "loadfile.dat")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
         }
     }
 
