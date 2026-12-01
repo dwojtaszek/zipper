@@ -414,6 +414,18 @@ public class ArchiveFixtureLayoutTests
         Assert.Contains("EOCD entry counts disagree", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Read_Zip64LocatorOffsetBeyondArchive_ThrowsDescriptively()
+    {
+        var archive = ArchiveFixtureBuilder.BuildControl("valid-zip64-small", 42, CancellationToken.None).ArchiveBytes;
+        var layout = ArchiveFixtureLayout.Read(archive);
+        var locatorOffset = checked((int)layout.EocdOffset - 20);
+        BinaryPrimitives.WriteUInt64LittleEndian(archive.AsSpan(locatorOffset + 8, 8), long.MaxValue - 1);
+
+        var exception = Assert.Throws<InvalidDataException>(() => ArchiveFixtureLayout.Read(archive));
+        Assert.Contains("out of range", exception.Message, StringComparison.Ordinal);
+    }
+
     private static int Zip64EocdOffsetOf(byte[] archive)
     {
         var layout = ArchiveFixtureLayout.Read(archive);

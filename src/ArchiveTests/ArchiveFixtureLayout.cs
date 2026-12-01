@@ -513,7 +513,9 @@ internal sealed record ArchiveFixtureLayout(
 
     private static ReadOnlySpan<byte> Slice(ReadOnlySpan<byte> archive, long offset, int length, string field)
     {
-        if (offset < 0 || length < 0 || checked(offset + length) > archive.Length)
+        // Compare by subtraction: Zip64 offsets can be near long.MaxValue, so the
+        // checked sum would throw OverflowException instead of the descriptive error.
+        if (offset < 0 || length < 0 || offset > archive.Length || length > archive.Length - offset)
         {
             throw new InvalidDataException($"Field '{field}' at offset {offset} with length {length} is out of range for a {archive.Length}-byte Archive.");
         }
