@@ -109,6 +109,37 @@ public class ProductionFileMaterializerTests
         }
     }
 
+    [Theory]
+    [InlineData(Config.ZipCompressionMethod.Deflate64)]
+    [InlineData(Config.ZipCompressionMethod.BZip2)]
+    public async Task CreateZipAsync_WithUnsupportedCompressionMethod_ThrowsInsteadOfDowngrading(Config.ZipCompressionMethod method)
+    {
+        // REQ-223 fail-loud contract: Production Set ZIPs must reject methods the writer cannot
+        // honor, matching ZipArchiveSink, instead of silently writing Deflate/Optimal.
+        var root = Path.Combine(Path.GetTempPath(), "ZipUnsupportedMethod_" + Guid.NewGuid().ToString("N"));
+        var sourceDir = Path.Combine(root, "PROD_SET");
+        var zipPath = Path.Combine(root, "PROD_SET.zip");
+        Directory.CreateDirectory(sourceDir);
+        await File.WriteAllTextAsync(Path.Combine(sourceDir, "NATIVES.pdf"), "AAA");
+
+        try
+        {
+            var ex = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                new ProductionFileMaterializer().CreateZipAsync(sourceDir, zipPath, method, CancellationToken.None));
+
+            Assert.Equal("method", ex.ParamName);
+            Assert.Contains("Unsupported compression method", ex.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(zipPath));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
     [Fact]
     public void ShouldValidate_Always_ReturnsTrue()
     {

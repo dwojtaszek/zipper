@@ -101,6 +101,46 @@ public class TiffRendererTests
     }
 
     [Fact]
+    public void FindB1_MatchesBitByBitReferenceScan()
+    {
+        // FindB1 locates the reference-line transition for Group 4 coding. The byte-level
+        // fast-skip must return exactly the index a naive bit scan returns, including rows made
+        // entirely of 0x00/0xFF bytes, rows with padding bits set past width, and reference
+        // pixels that disagree with a0Color.
+        var random = new Random(1520);
+        for (int iteration = 0; iteration < 200; iteration++)
+        {
+            int width = random.Next(1, 130);
+            var row = new byte[(width + 7) / 8];
+            switch (iteration % 4)
+            {
+                case 0:
+                    Array.Fill(row, (byte)0x00);
+                    break;
+                case 1:
+                    Array.Fill(row, (byte)0xFF);
+                    break;
+                default:
+                    random.NextBytes(row);
+                    break;
+            }
+
+            for (int a0 = -1; a0 < width; a0++)
+            {
+                for (int a0Color = 0; a0Color <= 1; a0Color++)
+                {
+                    int expected = FindB1BitByBit(row, a0, a0Color, width);
+                    int actual = TiffRenderer.FindB1(row, a0, a0Color, width);
+
+                    Assert.True(
+                        expected == actual,
+                        $"width={width} a0={a0} a0Color={a0Color}: expected {expected}, got {actual}.");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void CreatePageRaster_WithFourHundredCharacterLabel_KeepsLastCharacterOnPage()
     {
         // REQ-238 documents labels up to 400 characters as unclipped. At that length the last glyph is the
@@ -475,6 +515,29 @@ public class TiffRendererTests
         }
 
         throw new InvalidDataException("StripOffsets (tag 273) not found.");
+    }
+
+    /// <summary>
+    /// Bit-by-bit specification of <see cref="TiffRenderer.FindB1"/> used as the oracle for the
+    /// byte-level fast-skip: first pixel after <paramref name="a0"/> that differs from its left
+    /// neighbor and from <paramref name="a0Color"/>.
+    /// </summary>
+    private static int FindB1BitByBit(byte[] row, int a0, int a0Color, int width)
+    {
+        int start = Math.Max(0, a0 + 1);
+        int prevColor = start == 0 ? 0 : (row[(start - 1) >> 3] >> (7 - ((start - 1) & 7))) & 1;
+        for (int x = start; x < width; x++)
+        {
+            int curColor = (row[x >> 3] >> (7 - (x & 7))) & 1;
+            if (curColor != prevColor && curColor != a0Color)
+            {
+                return x;
+            }
+
+            prevColor = curColor;
+        }
+
+        return width;
     }
 
     private static byte[] BuildSingleRowRaster(int width, int blackStart, int blackEnd)

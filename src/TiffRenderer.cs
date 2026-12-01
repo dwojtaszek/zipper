@@ -501,22 +501,22 @@ internal static class TiffRenderer
         return FindA1(data, offset, a1, a1Color, width);
     }
 
-    private static int FindB1(byte[] refLine, int a0, int a0Color, int width)
+    internal static int FindB1(byte[] refLine, int a0, int a0Color, int width)
     {
         int start = Math.Max(0, a0 + 1);
         int prevColor = start == 0 ? 0 : GetBit(refLine, 0, start - 1);
-        for (int x = start; x < width; x++)
-        {
-            int curColor = GetBit(refLine, 0, x);
-            if (curColor != prevColor && curColor != a0Color)
-            {
-                return x;
-            }
 
-            prevColor = curColor;
+        if (prevColor == a0Color)
+        {
+            // The next non-a0Color pixel is the first transition away from a0Color, so reuse
+            // FindA1's byte-level 0x00/0xFF fast-skip instead of scanning bit by bit.
+            return FindA1(refLine, 0, a0, a0Color, width);
         }
 
-        return width;
+        // The reference pixel before start has the opposite color: skip to the next a0Color
+        // pixel, then return the first opposite pixel after it.
+        int nextA0Color = FindA1(refLine, 0, start - 1, 1 - a0Color, width);
+        return FindA1(refLine, 0, nextA0Color - 1, a0Color, width);
     }
 
     private static int FindB2(byte[] refLine, int b1, int width)
