@@ -38,9 +38,26 @@ mkdir -p "$TEST_OUTPUT_DIR"
 val_err_dir=$(mktemp -d)
 scratch_dir=""
 cleanup() {
-  rm -rf "$val_err_dir"
+  local exit_code=$?
+  local cleanup_rc=0
+  if [[ -n "${val_err_dir:-}" ]]; then
+    if rm -rf "$val_err_dir"; then
+      val_err_dir=""
+    else
+      cleanup_rc=$?
+      echo "Warning: failed to remove temp dir $val_err_dir" >&2
+    fi
+  fi
   if [[ -n "${scratch_dir:-}" ]]; then
-    rm -rf "$scratch_dir"
+    if rm -rf "$scratch_dir"; then
+      scratch_dir=""
+    else
+      cleanup_rc=$?
+      echo "Warning: failed to remove temp dir $scratch_dir" >&2
+    fi
+  fi
+  if [[ "$exit_code" -eq 0 && "$cleanup_rc" -ne 0 ]]; then
+    exit "$cleanup_rc"
   fi
 }
 trap cleanup EXIT

@@ -79,7 +79,10 @@ while IFS= read -r -d '' bak; do
     orig="${bak%.mutation-bak}"
     if [[ -f "$orig" ]]; then
         if cp "$bak" "$orig"; then
-            rm -f "$bak"
+            if ! rm -f "$bak"; then
+                echo "Error: restored $orig but failed to remove stale backup $bak" >&2
+                exit 1
+            fi
         else
             echo "Error: failed to restore stale backup $bak to $orig" >&2
             exit 1
@@ -144,9 +147,13 @@ restore() {
     TMP_FILE=""
     if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
         if cp "$BACKUP_FILE" "$CURRENT_FILE"; then
-            rm -f "$BACKUP_FILE"
-            BACKUP_FILE=""
-            CURRENT_FILE=""
+            if rm -f "$BACKUP_FILE"; then
+                BACKUP_FILE=""
+                CURRENT_FILE=""
+            else
+                echo "Error: restored $CURRENT_FILE but failed to remove backup $BACKUP_FILE" >&2
+                rc=1
+            fi
         else
             echo "Warning: failed to restore $CURRENT_FILE from $BACKUP_FILE" >&2
             rc=1

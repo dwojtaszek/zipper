@@ -615,9 +615,12 @@ verify_zip_size "$TEST_OUTPUT_DIR/pdf_target_size" 1
 print_success "Test Case 14 passed."
 
 # Test Case 15: Include load file in zip
+case15_failures_before="$TOTAL_FAILURES"
 run_test_case "Test Case 15: Include load file in zip" --type pdf --count 10 --output-path "$TEST_OUTPUT_DIR/pdf_include_load" --include-load-file
 verify_load_file_included "$TEST_OUTPUT_DIR/pdf_include_load" 10 "Control Number,File Path" "pdf" "UTF-8"
-print_success "Test Case 15 passed."
+if [[ "$TOTAL_FAILURES" -eq "$case15_failures_before" ]]; then
+  print_success "Test Case 15 passed."
+fi
 
 # Test Case 16: EML attachments with metadata and text (comprehensive attachment test)
 run_test_case "Test Case 16: EML attachments with metadata and text" --type eml --count 15 --output-path "$TEST_OUTPUT_DIR/eml_attachments_full" --attachment-rate 60 --with-metadata --with-text --seed 42

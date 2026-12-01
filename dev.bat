@@ -247,6 +247,9 @@ set "NEED_COMPLEXITY=0"
 set "NEED_RUNNER_TESTS=0"
 set "NEED_FORMAL=0"
 set "_FILE_COUNT=0"
+set "_NORMALIZED_FILES="
+set "_HAS_RUNNER_FILE=0"
+set "_HAS_NON_RUNNER_OR_DOC=0"
 
 if defined FILES_OVERRIDE (
     set "_REM=!FILES_OVERRIDE!"
@@ -313,7 +316,7 @@ if not defined _REM goto :execute_check_native
 set "_NEXT_REM="
 for /f "eol=? tokens=1* delims=," %%A in ("!_REM!") do (
     set "_ENTRY="
-    for /f "tokens=* delims= " %%S in ("%%~A") do set "_ENTRY=%%S"
+    for /f "eol=? tokens=* delims= " %%S in ("%%~A") do set "_ENTRY=%%S"
     if defined _ENTRY call :classify_file "!_ENTRY!"
     set "_NEXT_REM=%%B"
 )
@@ -327,37 +330,30 @@ if "!_FILE_COUNT!"=="0" (
     exit /b 0
 )
 
+if "!_HAS_RUNNER_FILE!"=="1" (
+    if "!_HAS_NON_RUNNER_OR_DOC!"=="0" (
+        set "NEED_RUNNER_TESTS=1"
+        set "NEED_DOCS_DRIFT=1"
+        set "NEED_PYTHON_LINT=1"
+        set "NEED_COMPLEXITY=1"
+    )
+)
+
 if "!NEED_UNIT_TESTS!"=="1" set "NEED_DOCS_DRIFT=0"
 
 if "!NEED_CI_TESTS!"=="1" (
-    where python >nul 2>&1
-    if !ERRORLEVEL! equ 0 (
-        set "_STEP_LABEL=Run CI workflow contract tests"
-        call :run_step python -m unittest discover -s tests\ci -p "test_*.py"
-        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    ) else (
-        echo Warning: python not found on PATH; skipping CI workflow contract tests. 1>&2
-    )
+    call :run_ci_tests
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 )
 
 if "!NEED_PYTHON_LINT!"=="1" (
-    where ruff >nul 2>&1
-    if !ERRORLEVEL! equ 0 (
-        set "_STEP_LABEL=Run Python lint (ruff)"
-        call :run_step ruff check
-        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    ) else (
-        echo Warning: ruff not found on PATH; skipping local Python lint. 1>&2
-    )
+    call :run_python_lint
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 )
 
 if "!NEED_RUNNER_TESTS!"=="1" (
-    where python >nul 2>&1
-    if !ERRORLEVEL! equ 0 (
-        set "_STEP_LABEL=Run zipper-runner tests"
-        call :run_step python -m unittest discover -s .zipper-runner\tests -p "test_*.py"
-        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
-    )
+    call :run_runner_tests
+    if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 )
 
 if "!NEED_COMPLEXITY!"=="1" (
@@ -366,7 +362,7 @@ if "!NEED_COMPLEXITY!"=="1" (
         if exist "%REPO_ROOT%.github\scripts\check-complexity.py" (
             if defined FILES_OVERRIDE (
                 set "_STEP_LABEL=Check diff complexity"
-                call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --files "!FILES_OVERRIDE!"
+                call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --files "!_NORMALIZED_FILES!"
             ) else (
                 set "_STEP_LABEL=Check diff complexity"
                 call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!_BASE_COMMIT!"
@@ -435,6 +431,20 @@ popd
 exit /b 0
 
 :run_all_native
+call :run_ci_tests
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+call :run_runner_tests
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+call :run_python_lint
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+where python >nul 2>&1
+if !ERRORLEVEL! equ 0 (
+    if exist "%REPO_ROOT%.github\scripts\check-complexity.py" (
+        set "_STEP_LABEL=Check diff complexity"
+        call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!BASE_REF!"
+        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    )
+)
 set "_STEP_LABEL=Build solution (Release)"
 call :run_step dotnet build zipper.sln -c Release
 if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
@@ -484,11 +494,17 @@ if /i "!_F:~-3!"=="/.." set "_HAS_DOTDOT=1"
 if "!_HAS_DOTDOT!"=="1" (
     call :resolve_dotdot
     if !ERRORLEVEL! neq 0 (
+        set "_HAS_NON_RUNNER_OR_DOC=1"
         set "NEED_BUILD=1"
         set "NEED_UNIT_TESTS=1"
         exit /b 0
     )
     set "_F=!_RESOLVED_REL!"
+)
+if defined _NORMALIZED_FILES (
+    set "_NORMALIZED_FILES=!_NORMALIZED_FILES!,!_F!"
+) else (
+    set "_NORMALIZED_FILES=!_F!"
 )
 
 set "_IS_DOC=0"
@@ -502,6 +518,19 @@ if "!_IS_DOC!"=="1" (
     set "NEED_DOCS_DRIFT=1"
     exit /b 0
 )
+
+if /i "!_F:~0,15!"==".zipper-runner/" (
+    set "_HAS_RUNNER_FILE=1"
+    set "NEED_RUNNER_TESTS=1"
+    set "NEED_DOCS_DRIFT=1"
+    if /i "!_F:~-3!"==".py" (
+        set "NEED_PYTHON_LINT=1"
+        set "NEED_COMPLEXITY=1"
+    )
+    exit /b 0
+)
+
+set "_HAS_NON_RUNNER_OR_DOC=1"
 
 if /i "!_F:~0,21!"=="src/Zipper.Analyzers/" (
     set "NEED_BUILD=1"
@@ -603,15 +632,6 @@ if /i "!_F:~0,6!"=="tests/" (
     if /i "!_F:~-3!"==".py" set "NEED_PYTHON_LINT=1"
     exit /b 0
 )
-if /i "!_F:~0,15!"==".zipper-runner/" (
-    set "NEED_RUNNER_TESTS=1"
-    set "NEED_DOCS_DRIFT=1"
-    if /i "!_F:~-3!"==".py" (
-        set "NEED_PYTHON_LINT=1"
-        set "NEED_COMPLEXITY=1"
-    )
-    exit /b 0
-)
 if /i "!_F!"==".pi-lens.json" exit /b 0
 if /i "!_F!"=="ruff.toml" (
     set "NEED_PYTHON_LINT=1"
@@ -620,6 +640,39 @@ if /i "!_F!"=="ruff.toml" (
 
 set "NEED_BUILD=1"
 set "NEED_UNIT_TESTS=1"
+exit /b 0
+
+:run_ci_tests
+where python >nul 2>&1
+if %ERRORLEVEL% equ 0 (
+    set "_STEP_LABEL=Run CI workflow contract tests"
+    call :run_step python -m unittest discover -s tests\ci -p "test_*.py"
+    exit /b !ERRORLEVEL!
+) else (
+    echo Warning: python not found on PATH; skipping CI workflow contract tests. 1>&2
+)
+exit /b 0
+
+:run_python_lint
+where ruff >nul 2>&1
+if %ERRORLEVEL% equ 0 (
+    set "_STEP_LABEL=Run Python lint (ruff)"
+    call :run_step ruff check
+    exit /b !ERRORLEVEL!
+) else (
+    echo Warning: ruff not found on PATH; skipping local Python lint. 1>&2
+)
+exit /b 0
+
+:run_runner_tests
+where python >nul 2>&1
+if %ERRORLEVEL% equ 0 (
+    set "_STEP_LABEL=Run zipper-runner tests"
+    call :run_step python -m unittest discover -s .zipper-runner\tests -p "test_*.py"
+    exit /b !ERRORLEVEL!
+) else (
+    echo Warning: python not found on PATH; skipping zipper-runner tests. 1>&2
+)
 exit /b 0
 
 :resolve_dotdot

@@ -713,6 +713,15 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn('set "_ABS_F="', dev_bat)
         self.assertIn("tools/ephyra-harness/", dev_bat)
         self.assertIn('if exist "%REPO_ROOT%.git"', dev_bat)
+        self.assertIn("_NORMALIZED_FILES", dev_bat)
+        self.assertIn('if "!_HAS_RUNNER_FILE!"=="1"', dev_bat)
+        self.assertIn('for /f "eol=? tokens=* delims= "', dev_bat)
+        self.assertIn("call :run_ci_tests", dev_bat)
+        all_native_section = dev_bat.split("\n:run_all_native", 1)[1].split("\n:classify_file", 1)[0]
+        self.assertIn("call :run_ci_tests", all_native_section)
+        self.assertIn("call :run_runner_tests", all_native_section)
+        self.assertIn("call :run_python_lint", all_native_section)
+        self.assertIn("check-complexity.py", all_native_section)
 
     def test_mutation_smoke_restores_source_if_touch_fails_during_apply(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -889,6 +898,94 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertIn(f"WORK={work_dir} ACTUAL=EMPTY", res.stdout)
             self.assertTrue(work_dir.exists())
             self.assertFalse(actual_fixture.exists(), "actual_fixture should still be deleted if work_dir rm fails")
+
+    def test_source_driven_cleanup_attempts_both_dirs_and_preserves_exit_code(self):
+        lines = (ROOT / "tests/test-source-driven.sh").read_text(encoding="utf-8").splitlines()
+        start = lines.index("cleanup() {")
+        end = lines.index("trap cleanup EXIT")
+        cleanup_src = "\n".join(lines[start:end])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            val_dir = root / "val_err"
+            scratch = root / "scratch"
+            val_dir.mkdir()
+            scratch.mkdir()
+            real_rm = shutil.which("rm")
+            self.assertIsNotNone(real_rm)
+            script = root / "test_sd_cleanup.sh"
+            script.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                f"{cleanup_src}\n"
+                f'rm() {{ for arg in "$@"; do if [[ "$arg" == "{val_dir}" ]]; then return 1; fi; done; '
+                f'"{real_rm}" "$@"; }}\n'
+                f'val_err_dir="{val_dir}"\n'
+                f'scratch_dir="{scratch}"\n'
+                "trap cleanup EXIT\n"
+                'exit "${1:-0}"\n',
+                encoding="utf-8",
+            )
+            res_fail = subprocess.run(["bash", str(script), "7"], capture_output=True, text=True, check=False)
+            self.assertEqual(res_fail.returncode, 7)
+            self.assertFalse(scratch.exists(), "scratch_dir should still be removed if val_err_dir rm fails")
+
+            scratch.mkdir()
+            res_cleanup_err = subprocess.run(["bash", str(script), "0"], capture_output=True, text=True, check=False)
+            self.assertNotEqual(res_cleanup_err.returncode, 0)
+            self.assertFalse(scratch.exists())
+
+    def test_mutation_smoke_stops_and_retains_backup_if_backup_rm_fails(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            work = Path(tmpdir)
+            prog, fake_bin, original_source = self._setup_mutation_smoke_sandbox(work)
+            dotnet_stub = fake_bin / "dotnet"
+            dotnet_stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            dotnet_stub.chmod(0o755)
+            real_rm = shutil.which("rm")
+            self.assertIsNotNone(real_rm)
+            rm_stub = fake_bin / "rm"
+            rm_stub.write_text(
+                "#!/usr/bin/env bash\n"
+                'for arg in "$@"; do\n'
+                '  if [[ "$arg" == *.mutation-bak ]]; then exit 1; fi\n'
+                "done\n"
+                f'exec "{real_rm}" "$@"\n',
+                encoding="utf-8",
+            )
+            rm_stub.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+            res = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("failed to remove backup", res.stderr)
+            self.assertEqual(prog.read_text(encoding="utf-8"), original_source)
+            self.assertTrue((work / "src/Program.cs.mutation-bak").exists())
+
+            retry = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(retry.returncode, 0)
+            self.assertIn("failed to remove stale backup", retry.stderr)
+            self.assertTrue((work / "src/Program.cs.mutation-bak").exists())
+
+    def test_run_tests_case15_gates_pass_banner_on_case_failures(self):
+        run_tests = (ROOT / "tests/run-tests.sh").read_text(encoding="utf-8")
+        self.assertIn('case15_failures_before="$TOTAL_FAILURES"', run_tests)
+        self.assertIn('if [[ "$TOTAL_FAILURES" -eq "$case15_failures_before" ]]; then\n  print_success "Test Case 15 passed."\nfi', run_tests)
 
 
 if __name__ == "__main__":
