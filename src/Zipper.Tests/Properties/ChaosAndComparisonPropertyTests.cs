@@ -18,29 +18,23 @@ namespace Zipper.Tests.Properties;
 public sealed class ChaosAndComparisonPropertyTests
 {
     [Property]
-    public void ChaosSampler_SelectTargets_ShouldRespectBoundsAndDeterminism(
-        ushort rawTotalRecords,
-        byte rawAmount,
-        bool usePercentage,
-        int seed)
+    public void ChaosSampler_SelectTargets_ShouldRespectBoundsAndDeterminism(ChaosSamplerSelectionPropertyInput input)
     {
-        int totalRecords = (rawTotalRecords % 500) + 1;
-        int boundedAmount = (rawAmount % 100) + 1;
-        string chaosAmount = usePercentage
+        int totalRecords = input.TotalRecords;
+        int boundedAmount = input.Amount;
+        string chaosAmount = input.UsePercentage
             ? $"{boundedAmount.ToString(CultureInfo.InvariantCulture)}%"
             : boundedAmount.ToString(CultureInfo.InvariantCulture);
 
         int expectedCount = ChaosSampler.ParseChaosAmount(chaosAmount, totalRecords);
-        Assert.InRange(expectedCount, 0, totalRecords); // 0 is now valid for "0" or "0%"
-        // For percentage values > 0, expectedCount must be >= 0; sampling may produce 0 when floor is 0? But we changed to floor to 1
-        // But if boundedAmount is 0 and usePercentage is true, chaosAmount is "0%" -> returns 0
-        if (usePercentage && boundedAmount == 0)
+        Assert.InRange(expectedCount, 0, totalRecords);
+        if (boundedAmount == 0)
         {
             Assert.Equal(0, expectedCount);
         }
 
-        var sampler1 = new ChaosSampler(totalRecords, chaosAmount, new Random(seed));
-        var sampler2 = new ChaosSampler(totalRecords, chaosAmount, new Random(seed));
+        var sampler1 = new ChaosSampler(totalRecords, chaosAmount, new Random(input.Seed));
+        var sampler2 = new ChaosSampler(totalRecords, chaosAmount, new Random(input.Seed));
 
         int interceptedCount = 0;
         for (long line = 1; line <= totalRecords; line++)
@@ -138,9 +132,9 @@ public sealed class ChaosAndComparisonPropertyTests
     }
 
     [Property]
-    public void AdversarialValueTailPlan_FindColumn_ShouldAvoidSourceMetadataColumn(byte rawKeyVariant)
+    public void AdversarialValueTailPlan_FindColumn_ShouldAvoidSourceMetadataColumn(AdversarialColumnKeyPropertyInput input)
     {
-        string sourceMetadataKey = (rawKeyVariant % 4) switch
+        string sourceMetadataKey = input.KeyVariant switch
         {
             0 => "AUTHOR",
             1 => "Author",
@@ -161,7 +155,7 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void DatAnomalyApplier_Apply_ShouldMutateLineAndRecordAnomalyMetadata(
         DelimitedRecordPropertyInput input,
-        byte rawTypeIndex,
+        DatAnomalyTypePropertyInput typeInput,
         ChaosSeedPropertyInput seedInput)
     {
         string colDelim = input.ColumnDelimiter.ToString();
@@ -174,8 +168,7 @@ public sealed class ChaosAndComparisonPropertyTests
             .ToArray();
         string line = string.Join(colDelim, quotedCells);
 
-        string[] chaosTypes = ["mixed-delimiters", "quotes", "columns", "eol", "encoding", "unknown-type"];
-        string chosenType = chaosTypes[rawTypeIndex % chaosTypes.Length];
+        string chosenType = typeInput.Type;
 
         var anomalies = new List<ChaosAnomaly>();
         var applier = new DatAnomalyApplier(new Random(seedInput.Seed), colDelim, quoteDelim, "\r\n");
@@ -188,7 +181,7 @@ public sealed class ChaosAndComparisonPropertyTests
             Assert.Empty(anomalies);
 
             Encoding[] encodings = [Encoding.UTF8, Encoding.Unicode, Encoding.ASCII];
-            Encoding chosenEncoding = encodings[rawTypeIndex % encodings.Length];
+            Encoding chosenEncoding = encodings[typeInput.EncodingIndex];
             byte[]? injectedBytes = applier.GetEncodingAnomaly(lineNumber, lineNumber + 1, chosenEncoding, anomalies);
 
             Assert.NotNull(injectedBytes);
@@ -267,11 +260,10 @@ public sealed class ChaosAndComparisonPropertyTests
 
     [Property]
     public void EmailAnomalyApplier_Apply_ShouldMutateAndAuditAnomaliesDeterministically(
-        byte rawTypeIndex,
+        EmailAnomalyTypePropertyInput typeInput,
         ChaosSeedPropertyInput seedInput)
     {
-        string[] chaosTypes = [.. ChaosAnomalyTypes.Email];
-        string chosenType = chaosTypes[rawTypeIndex % chaosTypes.Length];
+        string chosenType = typeInput.Type;
 
         string boundary = "----=_Part_Sample_123";
         string sampleEmail = string.Concat(
@@ -296,7 +288,7 @@ public sealed class ChaosAndComparisonPropertyTests
         byte[] originalBytes = Encoding.UTF8.GetBytes(sampleEmail);
         string recordId = $"DOC{seedInput.RecordOrdinal.ToString("D4", CultureInfo.InvariantCulture)}";
         string fileName = $"{recordId}.eml";
-        int workItemIndex = (int)(seedInput.LineNumber % 1000) + 1;
+        int workItemIndex = (int)seedInput.LineNumber + 1;
 
         var first = EmailAnomalyApplier.Apply(originalBytes, fileName, recordId, chosenType, workItemIndex, new Random(seedInput.Seed));
         var second = EmailAnomalyApplier.Apply(originalBytes, fileName, recordId, chosenType, workItemIndex, new Random(seedInput.Seed));
@@ -327,12 +319,11 @@ public sealed class ChaosAndComparisonPropertyTests
 
     [Property]
     public void TiffAnomalyApplier_Apply_ShouldMutateAndAuditAnomaliesDeterministically(
-        byte rawTypeIndex,
+        TiffAnomalyTypePropertyInput typeInput,
         bool bigEndian,
         ChaosSeedPropertyInput seedInput)
     {
-        string[] chaosTypes = [.. ChaosAnomalyTypes.Tiff];
-        string chosenType = chaosTypes[rawTypeIndex % chaosTypes.Length];
+        string chosenType = typeInput.Type;
 
         string recordId = $"DOC{seedInput.RecordOrdinal.ToString("D4", CultureInfo.InvariantCulture)}";
         string fileName = $"{recordId}.tiff";
@@ -363,11 +354,10 @@ public sealed class ChaosAndComparisonPropertyTests
 
     [Property]
     public void DatAnomalyApplier_ApplyRecord_ShouldBeDeterministicAndAuditTheColumn(
-        byte rawTypeIndex,
+        DatRecordAnomalyTypePropertyInput typeInput,
         ChaosSeedPropertyInput seedInput)
     {
-        string[] chaosTypes = ["path-pointer", "field-length", "date-format", "null-byte", "trailing-empties"];
-        string chaosType = chaosTypes[rawTypeIndex % chaosTypes.Length];
+        string chaosType = typeInput.Type;
         IReadOnlyList<string> columns = ["Control Number", "File Path", "Date Created", "Author"];
         var record = new LoadFileRecord
         {
@@ -397,12 +387,12 @@ public sealed class ChaosAndComparisonPropertyTests
 
     [Property]
     public void DatAnomalyApplier_PathPointer_ShouldAvoidExistingSourcePaths(
-        byte rawCollisionDepth,
+        PathPointerCollisionPropertyInput collisionInput,
         bool useBackslashes,
         ChaosSeedPropertyInput seedInput)
     {
         const string originalPath = "folder/doc.pdf";
-        int collisionDepth = (rawCollisionDepth % 5) + 1;
+        int collisionDepth = collisionInput.CollisionDepth;
         var existingFilePaths = new List<string> { originalPath };
         for (int depth = 1; depth <= collisionDepth; depth++)
         {
@@ -473,17 +463,16 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void OptAnomalyApplier_Apply_ShouldMutateOptLineAndRecordAnomalyMetadata(
         BatesPropertyInput batesInput,
-        byte rawTypeIndex,
+        OptAnomalyTypePropertyInput typeInput,
         bool isBoundary,
         ChaosSeedPropertyInput seedInput)
     {
         string bates = BatesRangeAnalyzer.FormatBates(batesInput.Start, batesInput.Prefix, batesInput.Digits);
         string boundaryFlag = isBoundary ? "Y" : string.Empty;
-        int pageCount = (batesInput.Count % 20) + 1;
+        int pageCount = typeInput.PageCount;
         string optLine = $"{bates},VOL001,IMAGES\\001\\{bates}.tif,{boundaryFlag},,,{pageCount.ToString(CultureInfo.InvariantCulture)}";
 
-        string[] optTypes = ["opt-boundary", "opt-columns", "opt-pagecount", "opt-path", "opt-batesnumber", "opt-encoding", "unknown-opt"];
-        string chosenType = optTypes[rawTypeIndex % optTypes.Length];
+        string chosenType = typeInput.Type;
 
         var anomalies = new List<ChaosAnomaly>();
         var applier = new OptAnomalyApplier(new Random(seedInput.Seed));
@@ -554,7 +543,7 @@ public sealed class ChaosAndComparisonPropertyTests
         // Exercise degenerate single-token line without commas
         string commaFreeToken = $"RAW_{bates.Replace(",", string.Empty, StringComparison.Ordinal)}_{pageCount.ToString(CultureInfo.InvariantCulture)}";
         var degenerateAnomalies = new List<ChaosAnomaly>();
-        foreach (string t in optTypes)
+        foreach (string t in ChaosAnomalyTypes.Opt.Concat(["unknown-opt"]))
         {
             _ = applier.Apply(1, commaFreeToken, bates, t, degenerateAnomalies);
         }
@@ -567,11 +556,10 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void CsvAnomalyApplier_Apply_ShouldMutateAndReplayFormatSpecificAnomalies(
         DelimitedRecordPropertyInput input,
-        byte rawTypeIndex,
+        CsvAnomalyTypePropertyInput typeInput,
         ChaosSeedPropertyInput seedInput)
     {
-        string[] chaosTypes = ["csv-quote-escape", "csv-embedded-newline", "csv-bom"];
-        string chaosType = chaosTypes[rawTypeIndex % chaosTypes.Length];
+        string chaosType = typeInput.Type;
         string[] values = input.Values.Append("chaos-probe").ToArray();
         string[] columns = input.Columns.Append("CHAOS_PROBE").ToArray();
         var record = LoadFileRecordBuilder.Build(columns, values, $"DOC{seedInput.RecordOrdinal:D4}");
@@ -618,11 +606,10 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void ConcordanceAnomalyApplier_Apply_ShouldMutateAndReplayFormatSpecificAnomalies(
         DelimitedRecordPropertyInput input,
-        byte rawTypeIndex,
+        ConcordanceAnomalyTypePropertyInput typeInput,
         ChaosSeedPropertyInput seedInput)
     {
-        string[] chaosTypes = ["concordance-delimiter", "concordance-quote-escape"];
-        string chaosType = chaosTypes[rawTypeIndex % chaosTypes.Length];
+        string chaosType = typeInput.Type;
         string[] values = input.Values.Append("chaos-probe").ToArray();
         string[] columns = input.Columns.Append("CHAOS_PROBE").ToArray();
         var record = LoadFileRecordBuilder.Build(columns, values, $"DOC{seedInput.RecordOrdinal:D4}");
@@ -670,12 +657,11 @@ public sealed class ChaosAndComparisonPropertyTests
 
     [Property]
     public void ChaosEngine_ApplyXmlChaos_ShouldReplayAndAuditDocumentOrFileAnomalies(
-        byte rawTypeIndex,
+        XmlAnomalyPropertyInput typeInput,
         ChaosSeedPropertyInput seedInput)
     {
-        string[] chaosTypes = ["xml-unclosed-tag", "xml-bad-entity", "xml-encoding-lie"];
-        string chaosType = chaosTypes[rawTypeIndex % chaosTypes.Length];
-        int documentCount = Math.Clamp(seedInput.LineNumber, 1, 6);
+        string chaosType = typeInput.Type;
+        int documentCount = typeInput.DocumentCount;
         string documents = string.Concat(Enumerable.Range(1, documentCount)
             .Select(index => $"<Document DocID=\"DOC{index:D8}\"><Tags><Tag>encoding=\"utf-8\"</Tag></Tags></Document>"));
         string xml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?><Root><Batch>{documents}</Batch></Root>";
@@ -711,20 +697,10 @@ public sealed class ChaosAndComparisonPropertyTests
 
     [Property]
     public void CrossFormatAnomalyApplier_Apply_ShouldBeDeterministicAndAuditReciprocalPeers(
-        int rawSeed,
-        byte rawTypeIndex)
+        CrossFormatAnomalyPropertyInput typeInput)
     {
-        int seed = Math.Abs((long)rawSeed) > int.MaxValue ? 0 : Math.Abs(rawSeed);
-        string[] allTypes =
-        [
-            ChaosAnomalyTypes.CrossFormat.DesyncPagecount,
-            ChaosAnomalyTypes.CrossFormat.DesyncOrder,
-            ChaosAnomalyTypes.CrossFormat.DesyncPath,
-            ChaosAnomalyTypes.CrossFormat.OrphanAttachment,
-            ChaosAnomalyTypes.CrossFormat.MissingChild,
-            ChaosAnomalyTypes.CrossFormat.BrokenParent,
-        ];
-        string chosenType = allTypes[rawTypeIndex % allTypes.Length];
+        int seed = typeInput.Seed;
+        string chosenType = typeInput.Type;
 
         var datLines = new List<string>
         {
@@ -808,7 +784,7 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void ProductionMetadataBudget_SanitizeAndValidate_ShouldEnforceAsciiAndByteBudget(
         PathSegmentPropertyInput segmentInput,
-        ushort repeatFactor)
+        MetadataBudgetRepeatPropertyInput repeatInput)
     {
         string raw = $"{segmentInput.RawText}\r\n\t\u0001\u007f\u00e9\u2603";
         var capture = new ManifestCaptureMaterializer();
@@ -845,8 +821,7 @@ public sealed class ChaosAndComparisonPropertyTests
         long singlePairBytes = ProductionMetadataBudget.PairBytes(key, sanitized);
         Assert.Equal(Encoding.UTF8.GetByteCount(key) + Encoding.UTF8.GetByteCount(sanitized), singlePairBytes);
 
-        int count = (repeatFactor % 300) + 1;
-        string repeatedValue = new string('A', count * 30);
+        string repeatedValue = new string('A', repeatInput.RepeatCount * 30);
         long totalBytes = ProductionMetadataBudget.PairBytes(key, repeatedValue);
         bool withinBudget = totalBytes <= ProductionMetadataBudget.MaxBytes;
 
@@ -870,9 +845,10 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void ComparisonEngine_Compare_IdenticalManifests_ShouldYieldAllUnchanged(
         BatesPropertyInput batesInput,
+        ComparisonManifestSizePropertyInput sizeInput,
         bool reproductionMode)
     {
-        int count = (batesInput.Count % 60) + 1;
+        int count = sizeInput.Count;
         List<ComparisonRecord> priorRecords = BuildManifestRecords(batesInput.Prefix, batesInput.Start, batesInput.Digits, count, "PROD_001");
         List<ComparisonRecord> newRecords = BuildManifestRecords(batesInput.Prefix, batesInput.Start, batesInput.Digits, count, "PROD_001");
 
@@ -899,22 +875,17 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void ComparisonEngine_Compare_ModifiedManifests_ShouldConserveRecordCounts(
         BatesPropertyInput batesInput,
-        byte rawUnchanged,
-        byte rawChanged,
-        byte rawReplaced,
-        byte rawRemoved,
-        byte rawAdded,
-        byte rawEmptyIdentifierMode)
+        ComparisonCountsPropertyInput countsInput)
     {
         // 0: all identifiers populated; 1: matched records lack a Control Number;
         // 2: matched records lack a Bates Number (#1515).
-        int emptyIdentifierMode = rawEmptyIdentifierMode % 3;
+        int emptyIdentifierMode = countsInput.EmptyIdentifierMode;
 
-        int unchangedCount = rawUnchanged % 15;
-        int changedCount = rawChanged % 15;
-        int replacedCount = rawReplaced % 15;
-        int removedCount = rawRemoved % 15;
-        int addedCount = rawAdded % 15;
+        int unchangedCount = countsInput.Unchanged;
+        int changedCount = countsInput.Changed;
+        int replacedCount = countsInput.Replaced;
+        int removedCount = countsInput.Removed;
+        int addedCount = countsInput.Added;
 
         int priorCount = unchangedCount + changedCount + replacedCount + removedCount;
         int newCount = unchangedCount + changedCount + replacedCount + addedCount;
@@ -1002,13 +973,11 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void ComparisonEngine_Compare_SupplementalMode_ShouldNeverReportRemoved(
         BatesPropertyInput batesInput,
-        byte rawPriorCount,
-        byte rawOverlapCount,
-        byte rawFreshCount)
+        SupplementalComparisonPropertyInput countsInput)
     {
-        int priorCount = (rawPriorCount % 25) + 1;
-        int overlapCount = rawOverlapCount % (priorCount + 1);
-        int freshCount = (rawFreshCount % 25) + 1;
+        int priorCount = countsInput.PriorCount;
+        int overlapCount = countsInput.OverlapCount;
+        int freshCount = countsInput.FreshCount;
 
         List<ComparisonRecord> priorRecords = BuildManifestRecords(
             batesInput.Prefix,
@@ -1054,12 +1023,12 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void BatesRangeAnalyzer_AnalyzeBatesRanges_ShouldPreserveRangeAndVolumeInvariants(
         BatesPropertyInput batesInput,
-        byte rawGapSize,
+        BatesRangeAnalysisPropertyInput rangeInput,
         bool mutateVolume)
     {
-        int firstSegmentCount = (batesInput.Count % 20) + 2;
-        int gapSize = (rawGapSize % 10) + 1;
-        int secondSegmentCount = (batesInput.Count % 15) + 1;
+        int firstSegmentCount = rangeInput.FirstSegmentCount;
+        int gapSize = rangeInput.GapSize;
+        int secondSegmentCount = rangeInput.SecondSegmentCount;
 
         string formatted = BatesRangeAnalyzer.FormatBates(batesInput.Start, batesInput.Prefix, batesInput.Digits);
         bool parsed = BatesRangeAnalyzer.TryParseBates(formatted, out string parsedPrefix, out long parsedNum, out int parsedDigits);
@@ -1132,10 +1101,10 @@ public sealed class ChaosAndComparisonPropertyTests
     [Property]
     public void ComparisonEngine_FindDuplicates_ShouldDetectDuplicateBatesAndControlNumbers(
         BatesPropertyInput batesInput,
-        byte rawInterSetGap)
+        DuplicateDetectionPropertyInput detectionInput)
     {
-        int count = (batesInput.Count % 15) + 2;
-        int interSetGap = (rawInterSetGap % 10) + 2;
+        int count = detectionInput.Count;
+        int interSetGap = detectionInput.InterSetGap;
 
         List<ComparisonRecord> records = BuildManifestRecords(
             batesInput.Prefix,
@@ -1171,17 +1140,12 @@ public sealed class ChaosAndComparisonPropertyTests
 
     [Property]
     public void NumberGenerator_Generate_ShouldRespectRangeAndTextGeneratorInvariants(
-        int rawA,
-        int rawB,
-        byte rawDistIndex,
-        byte rawGeneratorIndex,
+        NumberGeneratorPropertyInput generatorInput,
         ChaosSeedPropertyInput seedInput)
     {
-        int min = Math.Clamp(Math.Min(rawA, rawB), -10_000, 10_000);
-        int max = Math.Clamp(Math.Max(rawA, rawB), -10_000, 10_000);
-
-        string?[] distributions = [null, "uniform", "exponential", "gaussian", "normal"];
-        string? dist = distributions[rawDistIndex % distributions.Length];
+        int min = generatorInput.Min;
+        int max = generatorInput.Max;
+        string? dist = generatorInput.Distribution;
 
         var numCol = new ColumnDefinition
         {
@@ -1195,9 +1159,8 @@ public sealed class ChaosAndComparisonPropertyTests
         var rng = new Random(seedInput.Seed);
         int dataLength = seedInput.DataLength;
         int pageCount = seedInput.PageCount;
-        int folderNumber = (rawDistIndex % 20) + 1;
-        string[] extensions = ["pdf", "docx", "xlsx", "eml", "tiff"];
-        string expectedExt = extensions[rawGeneratorIndex % extensions.Length];
+        int folderNumber = generatorInput.FolderNumber;
+        string expectedExt = generatorInput.Extension;
         string fileName = $"DOC{seedInput.FileOrdinal.ToString("D8", CultureInfo.InvariantCulture)}.{expectedExt}";
         string filePathInZip = $"VOL001/NATIVES/{folderNumber.ToString("D3", CultureInfo.InvariantCulture)}/{fileName}";
         var workItem = new FileWorkItem
@@ -1255,8 +1218,7 @@ public sealed class ChaosAndComparisonPropertyTests
         Assert.Equal(pageCount.ToString(CultureInfo.InvariantCulture), new NumberGenerator(new ColumnDefinition { Name = "PAGECOUNT", Type = "number" }).Generate(baseCtx));
 
         // Exercise TextGenerator named generators and special file columns
-        string[] namedGenerators = ["emailsubject", "md5hash", "sha1hash", "sha256hash", "reviewnote", "encoding", "timezone", "customgen"];
-        string chosenGen = namedGenerators[rawGeneratorIndex % namedGenerators.Length];
+        string chosenGen = generatorInput.NamedGenerator;
         var textCol = new ColumnDefinition
         {
             Name = "TEXT_COL",
@@ -1286,16 +1248,12 @@ public sealed class ChaosAndComparisonPropertyTests
     }
 
     [Property]
-    public void DataGenerator_GenerateRow_ShouldRespectDistributionsAndEmptyRates(
-        byte rawDistIndex,
-        bool forceAllEmpty,
-        int seed)
+    public void DataGenerator_GenerateRow_ShouldRespectDistributionsAndEmptyRates(ColumnDistributionPropertyInput input)
     {
-        string[] distributions = ["uniform", "pareto", "weighted", "gaussian", "normal", "exponential"];
-        string dist = distributions[rawDistIndex % distributions.Length];
+        string dist = input.Distribution;
         string[] allowedValues = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"];
 
-        int emptyPct = forceAllEmpty ? 100 : 0;
+        int emptyPct = input.ForceAllEmpty ? 100 : 0;
         var profile = new ColumnProfile
         {
             Name = "prop-test-profile",
@@ -1335,7 +1293,7 @@ public sealed class ChaosAndComparisonPropertyTests
 
         var dataGen = new DataGenerator(
             profile,
-            seed: seed,
+            seed: input.Seed,
             now: new DateTime(2025, 1, 15, 0, 0, 0, DateTimeKind.Utc),
             custodianCountOverride: 4,
             emptyPercentageOverride: emptyPct);
@@ -1348,7 +1306,7 @@ public sealed class ChaosAndComparisonPropertyTests
             Dictionary<string, string> row = dataGen.GenerateRow(workItem, fileData);
             Assert.Contains(row["REQ_CUSTODIAN"], allowedValues.Take(4));
 
-            if (forceAllEmpty)
+            if (input.ForceAllEmpty)
             {
                 Assert.Equal(string.Empty, row["OPT_CUSTODIAN"]);
             }

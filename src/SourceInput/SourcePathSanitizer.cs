@@ -8,7 +8,7 @@ namespace Zipper.SourceInput;
 /// </summary>
 internal static class SourcePathSanitizer
 {
-    private static readonly char[] InvalidChars = { '<', '>', '|', '"', '?', '*', ':' };
+    internal static readonly char[] InvalidChars = { '<', '>', '|', '"', '?', '*', ':' };
 
     // Windows rejects these device names (with any extension) outright; a ZIP entry or output
     // directory containing one is valid but unextractable on Windows.

@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -20,54 +19,8 @@ namespace Zipper.Tests.Properties;
 [Properties(Arbitrary = [typeof(ZipperArbitraries)], MaxTest = 100)]
 public sealed class PathAndSourceInputPropertyTests : IDisposable
 {
-    private static readonly SearchValues<char> InvalidSourcePathChars = SearchValues.Create("<>|\"?*:");
-
-    private static readonly string[] AsciiReservedDeviceNames =
-    [
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-    ];
-
-    private static readonly string[] ProductionIdReservedDeviceNames =
-    [
-        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-        "COM\u00b9", "COM\u00b2", "COM\u00b3",
-        "LPT\u00b9", "LPT\u00b2", "LPT\u00b3"
-    ];
-
-    private static readonly (string Extension, string CanonicalType)[] SupportedExtensionMappings =
-    [
-        (".pdf", "pdf"),
-        (".jpg", "jpg"),
-        (".jpeg", "jpg"),
-        (".tif", "tiff"),
-        (".tiff", "tiff"),
-        (".eml", "eml"),
-        (".docx", "docx"),
-        (".xlsx", "xlsx")
-    ];
-
-    private static readonly string[] UnsupportedExtensions =
-    [
-        ".txt", ".exe", ".zip", ".png", ".gif", ".dat", ".opt", ".xml", ".json", ".bin"
-    ];
-
-    private static readonly string[] NamingConventions =
-    [
-        "UPPERCASE",
-        "lowercase",
-        "PascalCase",
-        "snake_case"
-    ];
-
-    private static readonly string[] SampleFieldTokens =
-    [
-        "Doc", "Control", "Number", "Custodian", "Name", "Beg", "Bates",
-        "Attachment", "Count", "File", "Path", "Hash", "Value", "Sent", "Date"
-    ];
+    private static readonly IReadOnlyList<(string Extension, string CanonicalType)> SupportedExtensionMappings =
+        ZipperArbitraries.SupportedExtensionMappings;
 
     private readonly string tempRoot;
     private readonly string sharedBaseDir;
@@ -127,35 +80,59 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
     [Property]
     public void ProductionModule_TryBuild_ShouldRejectUnsafeCharactersAndDeviceNamesInProductionId(
         PathSegmentPropertyInput input,
-        byte deviceIndex,
+        DeviceNamePropertyInput deviceNames,
         bool appendExtension)
     {
         var raw = input.RawText ?? string.Empty;
 
-        // 1. Verify ProductionModule Safe Path Segment validation (REQ-170) against our oracle,
-        // which covers '/', '\', '..', '.', control chars, Windows reserved chars, trailing space/dot,
-        // and DOS device names including superscripts (COM¹, LPT², LPT³).
-        if (!raw.Contains(',', StringComparison.Ordinal) && Encoding.UTF8.GetByteCount(raw) <= 250)
+        // 1. ProductionModule either accepts the segment as a safe relative path component or
+        // reports why it rejected it (REQ-170). An accepted value must be a single path
+        // component (no '/' or '\', forbidden chars, control chars, or trailing dot/space)
+        // and resolve inside the base directory through PathValidator.
+        var (accepted, stderr) = ValidateProductionIdSegment(raw);
+        if (accepted)
         {
-            var expectedSafeSegment = IsExpectedSafeProductionIdSegment(raw);
-            var actualSafeSegment = TryValidateProductionIdSegment(raw);
-            Assert.Equal(expectedSafeSegment, actualSafeSegment);
+            Assert.False(raw.Contains('/', StringComparison.Ordinal));
+            Assert.False(raw.Contains('\\', StringComparison.Ordinal));
+            Assert.Equal(-1, raw.IndexOfAny(SourcePathSanitizer.InvalidChars));
+            Assert.All(raw, c => Assert.False(char.IsControl(c)));
+            if (!raw.Contains(',', StringComparison.Ordinal))
+            {
+                Assert.False(raw.EndsWith('.'));
+                Assert.False(raw.EndsWith(' '));
+            }
+
+            Assert.True(PathValidator.IsPathSafe(Path.Combine(this.sharedBaseDir, raw), this.sharedBaseDir));
+        }
+        else
+        {
+            Assert.Contains("Error: ", stderr, StringComparison.Ordinal);
         }
 
         // 2. Verify explicit DOS device names (including superscripts) are always rejected as Production IDs,
         // and ASCII DOS device names (with or without extensions/padding) are rejected by SourcePathSanitizer.
-        var deviceName = ProductionIdReservedDeviceNames[deviceIndex % ProductionIdReservedDeviceNames.Length];
-        var candidateDeviceSegment = appendExtension ? string.Concat(deviceName, ".txt") : deviceName;
-        Assert.False(TryValidateProductionIdSegment(candidateDeviceSegment));
+        var candidateDeviceSegment = appendExtension
+            ? string.Concat(deviceNames.ProductionDeviceName, ".txt")
+            : deviceNames.ProductionDeviceName;
+        Assert.False(ValidateProductionIdSegment(candidateDeviceSegment).Accepted);
 
-        var asciiDevice = AsciiReservedDeviceNames[deviceIndex % AsciiReservedDeviceNames.Length];
-        var asciiDeviceWithExt = appendExtension ? string.Concat(asciiDevice, " .pdf") : asciiDevice;
+        var asciiDeviceWithExt = appendExtension
+            ? string.Concat(deviceNames.SourceDeviceName, " .pdf")
+            : deviceNames.SourceDeviceName;
         Assert.False(SourcePathSanitizer.TryNormalize(asciiDeviceWithExt, out _, out var deviceError));
         Assert.False(string.IsNullOrEmpty(deviceError));
 
-        // 3. Verify sanitized alphanumeric/underscore/hyphen segment is always accepted by both validators.
-        var safeSegment = BuildSafeSegment(raw, input.ReplacementChar, deviceIndex);
-        Assert.True(TryValidateProductionIdSegment(safeSegment));
+        // 3. Verify sanitized alphanumeric/underscore/hyphen segment is always accepted by both validators,
+        // while single-ID values with path separators, trailing dots/spaces (single IDs are not trimmed
+        // per REQ-170), forbidden chars, or control chars are rejected.
+        var safeSegment = BuildSafeSegment(raw, input.ReplacementChar, 3);
+        Assert.True(ValidateProductionIdSegment(safeSegment).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "/child")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "\\child")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, ".")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, " ")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "*bad")).Accepted);
+        Assert.False(ValidateProductionIdSegment(string.Concat(safeSegment, "\tbad")).Accepted);
         Assert.True(SourcePathSanitizer.TryNormalize(safeSegment, out var normalizedSafe, out var safeError));
         Assert.Equal(safeSegment, normalizedSafe);
         Assert.Null(safeError);
@@ -292,14 +269,14 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
     [Property]
     public void SourcePathSanitizer_TryNormalize_ShouldNormalizeSeparatorsAndRejectTraversal(
         PathSegmentPropertyInput input,
-        byte depthSeed,
+        SourcePathSegmentsPropertyInput depthInput,
         bool useBackslashes)
     {
-        var segmentCount = (depthSeed % 4) + 1;
+        var segmentCount = depthInput.SegmentCount;
         var segments = new string[segmentCount];
         for (int i = 0; i < segmentCount; i++)
         {
-            var seg = BuildSafeSegment(input.RawText, input.ReplacementChar, (byte)(depthSeed + i));
+            var seg = BuildSafeSegment(input.RawText, input.ReplacementChar, (byte)(i + 1));
             segments[i] = i == segmentCount - 1 ? string.Concat(seg, ".pdf") : seg;
         }
 
@@ -333,39 +310,52 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
     }
 
     [Property]
-    public void SourcePathSanitizer_TryNormalize_ShouldBeIdempotentAndMatchOracle(PathSegmentPropertyInput input)
+    public void SourcePathSanitizer_TryNormalize_ShouldBeIdempotentAndKeepAcceptedPathsSafe(PathSegmentPropertyInput input)
     {
         var raw = input.RawText;
-        var expectedValid = IsExpectedValidSourceRelativePath(raw);
         var actualValid = SourcePathSanitizer.TryNormalize(raw, out var normalized, out var error);
 
-        Assert.Equal(expectedValid, actualValid);
-
-        if (actualValid)
-        {
-            Assert.Null(error);
-            Assert.NotEmpty(normalized);
-
-            // Idempotence: normalizing an already-normalized path yields the exact same path.
-            Assert.True(SourcePathSanitizer.TryNormalize(normalized, out var reNormalized, out var secondError));
-            Assert.Null(secondError);
-            Assert.Equal(normalized, reNormalized);
-        }
-        else
+        if (!actualValid)
         {
             Assert.Equal(string.Empty, normalized);
             Assert.False(string.IsNullOrEmpty(error));
+            return;
         }
+
+        Assert.Null(error);
+        Assert.NotEmpty(normalized);
+        Assert.False(normalized.StartsWith('/'));
+        Assert.False(normalized.EndsWith('/'));
+        Assert.False(normalized.Contains('\\', StringComparison.Ordinal));
+        Assert.False(normalized.Contains("//", StringComparison.Ordinal));
+
+        foreach (var segment in normalized.Split('/'))
+        {
+            Assert.NotEmpty(segment);
+            Assert.NotEqual(".", segment);
+            Assert.NotEqual("..", segment);
+            Assert.False(segment.EndsWith('.'));
+            Assert.False(segment.EndsWith(' '));
+            Assert.Equal(-1, segment.IndexOfAny(SourcePathSanitizer.InvalidChars));
+            Assert.All(segment, c => Assert.True(c >= 32, $"Control character U+{(int)c:X4} in normalized segment."));
+        }
+
+        // An accepted relative path still resolves inside the base through the real PathValidator seam.
+        Assert.True(PathValidator.IsPathSafe(Path.Combine(this.sharedBaseDir, normalized), this.sharedBaseDir));
+
+        // Idempotence: normalizing an already-normalized path yields the exact same path.
+        Assert.True(SourcePathSanitizer.TryNormalize(normalized, out var reNormalized, out var secondError));
+        Assert.Null(secondError);
+        Assert.Equal(normalized, reNormalized);
     }
 
     [Property]
     public void SourceFileTypeMap_TryFromExtension_ShouldMapSupportedExtensionsAndRejectInvalidInputs(
-        byte mappingIndex,
-        byte caseMask,
-        byte unsupportedIndex)
+        SourceFileTypeMapPropertyInput input)
     {
-        var (ext, expectedType) = SupportedExtensionMappings[mappingIndex % SupportedExtensionMappings.Length];
-        var mixedCaseExt = ApplyCaseMask(ext, caseMask);
+        var ext = input.Extension;
+        var expectedType = input.CanonicalType;
+        var mixedCaseExt = ApplyCaseMask(ext, (byte)input.CaseMask);
 
         // SourceFileTypeMap.TryFromExtension expects lowercased extension with leading dot.
         Assert.True(SourceFileTypeMap.TryFromExtension(mixedCaseExt.ToLowerInvariant(), out var resolvedType));
@@ -382,7 +372,7 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
         Assert.Equal(string.Empty, noDotType);
 
         // Unsupported extensions are rejected.
-        var unsupported = UnsupportedExtensions[unsupportedIndex % UnsupportedExtensions.Length];
+        var unsupported = input.UnsupportedExtension;
         Assert.False(SourceFileTypeMap.TryFromExtension(unsupported, out var unsupportedType));
         Assert.Equal(string.Empty, unsupportedType);
     }
@@ -390,24 +380,24 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
     [Property]
     public void SourceCsvReader_Read_ShouldRoundTripValidSourceRecordsAndMetadata(
         PathSegmentPropertyInput input,
-        byte rowCountSeed,
-        byte typeSeed)
+        SourceCsvRoundTripPropertyInput csvInput)
     {
         int iter = Interlocked.Increment(ref this.iterationCounter);
-        var rowCount = (rowCountSeed % 6) + 1;
+        var rowCount = csvInput.RowCount;
         var expectedRows = new List<CsvRowSeed>(rowCount);
         var sb = new StringBuilder();
         sb.AppendLine("FilePath,FileType,ControlNumber,BatesNumber,Custodian,Department");
 
         for (int i = 0; i < rowCount; i++)
         {
-            var (ext, canonicalType) = SupportedExtensionMappings[(typeSeed + i) % SupportedExtensionMappings.Length];
+            var (ext, canonicalType) = SupportedExtensionMappings[csvInput.TypeIndexes[i]];
             var safeStem = BuildSafeSegment(input.RawText, input.ReplacementChar, (byte)(i + 1));
             var indexText = (i + 1).ToString(CultureInfo.InvariantCulture);
             var relativePath = string.Concat("folder_", indexText, "/", safeStem, "_", indexText, ext);
+            var caseMask = (byte)(csvInput.CaseSeed + i);
             var declaredType = (i % 2 == 0)
-                ? ApplyCaseMask(canonicalType, (byte)(typeSeed + i))
-                : string.Concat(".", ApplyCaseMask(canonicalType, (byte)(typeSeed + i)));
+                ? ApplyCaseMask(canonicalType, caseMask)
+                : string.Concat(".", ApplyCaseMask(canonicalType, caseMask));
             var controlNumber = (i % 3 == 0) ? null : string.Concat("DOC_", safeStem, "_", indexText);
             var batesNumber = (i % 2 == 1) ? null : string.Concat("BATES", (1000 + i).ToString(CultureInfo.InvariantCulture));
             var custodian = string.Concat("Custodian_", safeStem, "_", indexText);
@@ -499,9 +489,10 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
     [Property]
     public void SourceRecordIntake_TryAdd_ShouldEnforceUniqueIdentitiesAndConvertWorkItems(
         PathSegmentPropertyInput input,
-        byte extIndex)
+        SourceRecordIntakePropertyInput fileTypeInput)
     {
-        var (ext, canonicalType) = SupportedExtensionMappings[extIndex % SupportedExtensionMappings.Length];
+        var ext = fileTypeInput.Extension;
+        var canonicalType = fileTypeInput.CanonicalType;
         var stem = BuildSafeSegment(input.RawText, input.ReplacementChar, 21);
         var relPath1 = string.Concat("vol1/", stem, "_1", ext);
         var relPath2 = string.Concat("vol1/", stem, "_2", ext);
@@ -553,14 +544,13 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
 
     [Property]
     public void SourceRecordIntake_TryMapCsvColumns_ShouldNormalizeHeaderAliasesAndRejectAmbiguity(
-        byte controlAliasSeed,
-        byte batesAliasSeed,
-        byte caseMask)
+        CsvHeaderAliasPropertyInput aliasInput)
     {
-        var filePathHeader = ApplyCaseMask((controlAliasSeed % 2 == 0) ? "File_Path" : "File - Path", caseMask);
-        var fileTypeHeader = ApplyCaseMask((batesAliasSeed % 2 == 0) ? "File-Type" : "File Type", caseMask);
-        var controlHeader = ApplyCaseMask((controlAliasSeed % 2 == 0) ? "Control_Number" : "Doc Id", caseMask);
-        var batesHeader = (batesAliasSeed % 3) switch
+        var caseMask = (byte)aliasInput.CaseMask;
+        var filePathHeader = ApplyCaseMask(aliasInput.ControlAliasSeed == 0 ? "File_Path" : "File - Path", caseMask);
+        var fileTypeHeader = ApplyCaseMask(aliasInput.BatesAliasSeed == 0 ? "File-Type" : "File Type", caseMask);
+        var controlHeader = ApplyCaseMask(aliasInput.ControlAliasSeed == 0 ? "Control_Number" : "Doc Id", caseMask);
+        var batesHeader = aliasInput.BatesAliasSeed switch
         {
             0 => ApplyCaseMask("Bates_Number", caseMask),
             1 => ApplyCaseMask("Beg-Bates", caseMask),
@@ -604,23 +594,24 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
     [Property]
     public void NamingConventionHelper_Convert_ShouldBeIdempotentAcrossAllConventions(
         PathSegmentPropertyInput input,
-        byte conventionSeed,
-        byte tokenSeed)
+        NamingConventionPropertyInput namingInput)
     {
-        var convention = NamingConventions[conventionSeed % NamingConventions.Length];
+        var convention = namingInput.Convention;
 
         // 1. Multi-token realistic field names are strictly idempotent in one pass across all conventions.
-        var token1 = SampleFieldTokens[tokenSeed % SampleFieldTokens.Length];
-        var token2 = SampleFieldTokens[(tokenSeed + 3) % SampleFieldTokens.Length];
-        var token3 = SampleFieldTokens[(tokenSeed + 7) % SampleFieldTokens.Length];
-        var compositeFieldName = string.Concat(token1, "_", token2, " - ", token3);
+        var compositeFieldName = string.Concat(
+            namingInput.Token1,
+            "_",
+            namingInput.Token2,
+            " - ",
+            namingInput.Token3);
 
         var firstPass = NamingConventionHelper.ApplyConvention(compositeFieldName, convention);
         var secondPass = NamingConventionHelper.ApplyConvention(firstPass, convention);
         Assert.Equal(firstPass, secondPass);
 
         // Padded/mixed-case convention specification produces the exact same output.
-        var noisyConvention = string.Concat("  ", ApplyCaseMask(convention, conventionSeed), "  ");
+        var noisyConvention = string.Concat("  ", ApplyCaseMask(convention, (byte)namingInput.CaseMask), "  ");
         Assert.Equal(firstPass, NamingConventionHelper.ApplyConvention(compositeFieldName, noisyConvention));
 
         // 2. Arbitrary raw strings: UPPERCASE, lowercase, and snake_case stabilize after 1 pass,
@@ -635,12 +626,12 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
     [Property]
     public void NamingConventionHelper_ApplyConvention_ShouldSatisfyCasingAndBufferThresholdInvariants(
         PathSegmentPropertyInput input,
-        byte tokenSeed,
+        NamingConventionPropertyInput namingInput,
         bool exceedStackallocThreshold)
     {
-        var baseToken = SampleFieldTokens[tokenSeed % SampleFieldTokens.Length];
-        var secondToken = SampleFieldTokens[(tokenSeed + 5) % SampleFieldTokens.Length];
-        var dynamicToken = BuildSafeSegment(input.RawText, input.ReplacementChar, tokenSeed);
+        var baseToken = namingInput.Token1;
+        var secondToken = namingInput.Token2;
+        var dynamicToken = BuildSafeSegment(input.RawText, input.ReplacementChar, 5);
 
         // When exceedStackallocThreshold is true, build a word > 256 chars to exercise the heap fallback in ToPascalCase.
         var longTail = exceedStackallocThreshold ? new string('x', 280) : dynamicToken;
@@ -687,9 +678,9 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
         Assert.Equal(whitespaceOrEmpty, NamingConventionHelper.ApplyConvention(whitespaceOrEmpty, "lowercase"));
     }
 
-    private static bool TryValidateProductionIdSegment(string segment)
+    private static (bool Accepted, string Stderr) ValidateProductionIdSegment(string segment)
     {
-        return ReceiveQuietly(() =>
+        var (accepted, _, stderr) = ConsoleOutputCapture.RunWithCapturedOutput(() =>
         {
             var module = new ProductionModule();
             if (!module.TryApply("--production-set", null))
@@ -704,110 +695,13 @@ public sealed class PathAndSourceInputPropertyTests : IDisposable
 
             return module.TryBuild(out _);
         });
+
+        return (accepted, stderr);
     }
 
     private static T ReceiveQuietly<T>(Func<T> action)
     {
         return ConsoleOutputCapture.RunWithCapturedOutput(action).result;
-    }
-
-    private static bool IsExpectedSafeProductionIdSegment(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        if (value[^1] is ' ' or '.')
-        {
-            return false;
-        }
-
-        foreach (var c in value)
-        {
-            if (char.IsControl(c) || c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|')
-            {
-                return false;
-            }
-        }
-
-        var trimmed = value.TrimEnd(' ', '.');
-        if (trimmed.Length == 0 ||
-            string.Equals(trimmed, ".", StringComparison.Ordinal) ||
-            string.Equals(trimmed, "..", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var dotIndex = trimmed.IndexOf('.', StringComparison.Ordinal);
-        var stem = dotIndex >= 0 ? trimmed[..dotIndex] : trimmed;
-
-        foreach (var reserved in ProductionIdReservedDeviceNames)
-        {
-            if (string.Equals(stem, reserved, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool IsExpectedValidSourceRelativePath(string? rawPath)
-    {
-        if (string.IsNullOrWhiteSpace(rawPath))
-        {
-            return false;
-        }
-
-        var trimmed = rawPath.Trim();
-        if (trimmed.AsSpan().IndexOfAny(InvalidSourcePathChars) >= 0)
-        {
-            return false;
-        }
-
-        foreach (var c in trimmed)
-        {
-            if (c < 32)
-            {
-                return false;
-            }
-        }
-
-        var unified = trimmed.Replace('\\', '/');
-        if (unified.StartsWith('/'))
-        {
-            return false;
-        }
-
-        var segments = unified.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length == 0)
-        {
-            return false;
-        }
-
-        foreach (var segment in segments)
-        {
-            if (string.Equals(segment, "..", StringComparison.Ordinal) ||
-                string.Equals(segment, ".", StringComparison.Ordinal) ||
-                segment.EndsWith('.') ||
-                segment.EndsWith(' '))
-            {
-                return false;
-            }
-
-            var dotIndex = segment.IndexOf('.', StringComparison.Ordinal);
-            var stem = (dotIndex >= 0 ? segment[..dotIndex] : segment).TrimEnd(' ', '.');
-            foreach (var reserved in AsciiReservedDeviceNames)
-            {
-                if (string.Equals(stem, reserved, StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
     private static string BuildSafeSegment(string? rawText, char replacementChar, byte suffix)

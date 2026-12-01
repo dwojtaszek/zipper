@@ -52,9 +52,9 @@ public sealed class BatesAndDistributionPropertyTests
     [Property]
     public void BatesSequence_NextAndFormat_ShouldBeStrictlyMonotonicAndPreservePrefix(
         BatesPropertyInput input,
-        byte rawIncrement)
+        BatesIncrementPropertyInput incrementInput)
     {
-        var increment = (rawIncrement % 10) + 1L;
+        var increment = incrementInput.Increment;
         var config = new BatesNumberConfig
         {
             Prefix = input.Prefix,
@@ -452,11 +452,10 @@ public sealed class BatesAndDistributionPropertyTests
     [Property]
     public void ProductionSetPlanner_Plan_ShouldRespectVolumeSizeAndContiguousBatesRanges(
         BatesPropertyInput batesInput,
-        byte rawDocCount,
-        byte rawVolumeSize)
+        ProductionSetPlanPropertyInput planInput)
     {
-        int docCount = (rawDocCount % 120) + 1;
-        int volumeSize = (rawVolumeSize % 50) + 1;
+        int docCount = planInput.FileCount;
+        int volumeSize = planInput.VolumeSize;
 
         var request = new FileGenerationRequest
         {
@@ -476,7 +475,7 @@ public sealed class BatesAndDistributionPropertyTests
             {
                 ProductionSet = true,
                 VolumeSize = volumeSize,
-                RedactedProduction = (rawDocCount % 2) == 0,
+                RedactedProduction = planInput.RedactedProduction,
             },
         };
 
@@ -535,11 +534,10 @@ public sealed class BatesAndDistributionPropertyTests
     [Property]
     public void ProductionSetPlanner_PlanRollingSets_ShouldMaintainContinuousAndRestartBatesInvariants(
         BatesPropertyInput batesInput,
-        byte rawDocCount,
-        byte rawRollingIndex)
+        RollingProductionSetPropertyInput rollingInput)
     {
-        int docCount = (rawDocCount % 60) + 1;
-        int rollingIndex = (rawRollingIndex % 5) + 1;
+        int docCount = rollingInput.FileCount;
+        int rollingIndex = rollingInput.RollingIndex;
 
         var continuousRequest = new FileGenerationRequest
         {

@@ -33,6 +33,7 @@ All property-based test suites live under `src/Zipper.Tests/Properties/`:
 | File | Scope |
 |------|-------|
 | `ZipperArbitraries.cs` | Shared `readonly record struct` inputs and `Arb.From` generators + shrinkers |
+| `ArbitraryBoundsTests.cs` | Generator range/endpoint guards and shrinker invariants for the bounded arbitraries |
 | `LoadFileSerializationPropertyTests.cs` | `DatSerializer`, `DatLineParser`, `CsvSerializer`, `OptSerializer`, `ConcordanceSerializer`, `LoadFileRecordBuilder`, `EncodingHelper` |
 | `BatesAndDistributionPropertyTests.cs` | `BatesSequence`, `BatesNumber`, `Distributions`, `FileTypePlan`, `FileTypeRatioParser`, `ProductionSetPlanner` |
 | `PathAndSourceInputPropertyTests.cs` | `TextPathHelper`, `ImagePathHelper`, `PathValidator`, `NamingConventionHelper`, `SourcePathSanitizer`, `SourceFileTypeMap`, `SourceCsvReader`, `SourceRecordIntake`, `ProductionModule` |
