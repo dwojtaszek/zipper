@@ -22,7 +22,7 @@ public enum SourcePathMode
     Originals,
 }
 
-public record ProductionConfig
+public sealed record ProductionConfig
 {
     public bool ProductionSet { get; init; }
 

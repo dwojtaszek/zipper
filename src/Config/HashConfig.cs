@@ -14,7 +14,7 @@ public enum HashAlgorithm
     SHA256,
 }
 
-public record HashConfig
+public sealed record HashConfig
 {
     public HashMode Mode { get; init; } = HashMode.None;
 

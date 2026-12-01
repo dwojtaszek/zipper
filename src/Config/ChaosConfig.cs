@@ -1,6 +1,6 @@
 namespace Zipper.Config;
 
-public record ChaosConfig
+public sealed record ChaosConfig
 {
     public bool ChaosMode { get; init; }
 

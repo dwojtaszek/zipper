@@ -181,7 +181,7 @@ public sealed class DeterministicFormattableAnalyzer : ZipperAnalyzerBase
     private static bool IsFormatterLayer(string typeName)
     {
         var upper = typeName.ToUpperInvariant();
-        if (upper.Contains("FORMATTER") || upper.Contains("COMPOSER"))
+        if (upper.Contains("FORMATTER") || upper.Contains("COMPOSER") || upper.Contains("EMITTER"))
         {
             return true;
         }

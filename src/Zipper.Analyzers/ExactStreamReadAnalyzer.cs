@@ -74,11 +74,15 @@ public sealed class ExactStreamReadAnalyzer : ZipperAnalyzerBase
             return false;
         }
 
-        var name = containing.ToDisplayString();
-        return name == "System.IO.Stream"
-            || name == "System.IO.FileStream"
-            || name == "System.IO.BufferedStream"
-            || name == "System.IO.MemoryStream";
+        for (var type = containing; type is not null; type = type.BaseType)
+        {
+            if (string.Equals(type.ToDisplayString(), "System.IO.Stream", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsSinkLayer(string typeName)

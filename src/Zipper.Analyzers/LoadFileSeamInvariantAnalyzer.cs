@@ -54,7 +54,9 @@ public sealed class LoadFileSeamInvariantAnalyzer : ZipperAnalyzerBase
         "AppendAllLines",
         "AppendAllLinesAsync",
         "Create",
+        "CreateText",
         "OpenWrite",
+        "AppendText",
     };
 
     private static void AnalyzeWriteAccess(SyntaxNodeAnalysisContext context)
@@ -68,13 +70,13 @@ public sealed class LoadFileSeamInvariantAnalyzer : ZipperAnalyzerBase
             return;
         }
 
-        var classDecl = memberAccess.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault();
-        if (classDecl is null)
+        var typeDecl = memberAccess.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault();
+        if (typeDecl is null)
         {
             return;
         }
 
-        var className = classDecl.Identifier.Text;
+        var className = typeDecl.Identifier.Text;
         if (!IsLoadFileTargetLayer(className))
         {
             return;

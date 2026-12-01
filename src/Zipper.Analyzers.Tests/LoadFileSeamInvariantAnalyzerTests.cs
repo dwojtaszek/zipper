@@ -218,6 +218,66 @@ class DatSerializer
     }
 
     [Fact]
+    public async Task FileCreateTextInComposer_ReportsDiagnostic()
+    {
+        const string source = @"
+class DatStandardComposer
+{
+    public void Dump(string path)
+    {
+        using var writer = {|ZIP001:System.IO.File.CreateText|}(path);
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task FileAppendTextInSerializer_ReportsDiagnostic()
+    {
+        const string source = @"
+class DatSerializer
+{
+    public void Dump(string path)
+    {
+        using var writer = {|ZIP001:System.IO.File.AppendText|}(path);
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task DirectWriteInRecordComposer_ReportsDiagnostic()
+    {
+        const string source = @"
+record DatStandardComposer
+{
+    public void WriteSomething(System.IO.TextWriter writer)
+    {
+        {|ZIP001:writer.Write|}(""x"");
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task DirectWriteInStructSerializer_ReportsDiagnostic()
+    {
+        const string source = @"
+struct DatSerializer
+{
+    public void WriteSomething(System.IO.TextWriter writer)
+    {
+        {|ZIP001:writer.Write|}(""x"");
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public async Task StringCreateInComposer_NoDiagnostic()
     {
         const string source = @"

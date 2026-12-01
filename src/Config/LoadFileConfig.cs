@@ -1,6 +1,6 @@
 namespace Zipper.Config;
 
-public record LoadFileConfig
+public sealed record LoadFileConfig
 {
     public IReadOnlyList<LoadFileFormat> Formats { get; init; } = [LoadFileFormat.Dat];
 

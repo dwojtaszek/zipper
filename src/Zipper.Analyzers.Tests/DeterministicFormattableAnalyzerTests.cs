@@ -271,6 +271,36 @@ class DatSerializer
     }
 
     [Fact]
+    public async Task StringFormatInEmitter_ReportsDiagnostic()
+    {
+        const string source = @"
+class LoadFileEmitter
+{
+    public string FormatSomething(string value)
+    {
+        return {|ZIP002:string.Format(""{0}"", value)|};
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task ToStringOnValueTypeInEmitter_ReportsDiagnostic()
+    {
+        const string source = @"
+class DatEmitter
+{
+    public string Format(int value)
+    {
+        return {|ZIP002:value.ToString()|};
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public void SupportedDiagnostics_DefaultSeverityIsWarning()
     {
         var analyzer = new DeterministicFormattableAnalyzer();

@@ -1,6 +1,6 @@
 namespace Zipper.Config;
 
-public record BatesNumberConfig
+public sealed record BatesNumberConfig
 {
     public string Prefix { get; init; } = "DOC";
     public long Start { get; init; } = 1;

@@ -29,29 +29,32 @@ public sealed class SealedDomainTypeAnalyzer : ZipperAnalyzerBase
     protected override void RegisterActions(AnalysisContext context)
     {
 
-        context.RegisterSyntaxNodeAction(AnalyzeTypeDeclarations, SyntaxKind.ClassDeclaration);
+        context.RegisterSyntaxNodeAction(
+            AnalyzeTypeDeclarations,
+            SyntaxKind.ClassDeclaration,
+            SyntaxKind.RecordDeclaration);
     }
 
     private static void AnalyzeTypeDeclarations(SyntaxNodeAnalysisContext context)
     {
-        if (context.Node is not ClassDeclarationSyntax classDecl)
+        if (context.Node is not TypeDeclarationSyntax typeDecl)
         {
             return;
         }
 
-        if (classDecl.Modifiers.Any(SyntaxKind.SealedKeyword)
-            || classDecl.Modifiers.Any(SyntaxKind.AbstractKeyword)
-            || classDecl.Modifiers.Any(SyntaxKind.StaticKeyword))
+        if (typeDecl.Modifiers.Any(SyntaxKind.SealedKeyword)
+            || typeDecl.Modifiers.Any(SyntaxKind.AbstractKeyword)
+            || typeDecl.Modifiers.Any(SyntaxKind.StaticKeyword))
         {
             return;
         }
 
-        if (!IsDomainType(classDecl.Identifier.Text))
+        if (!IsDomainType(typeDecl.Identifier.Text))
         {
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(Rule, classDecl.Identifier.GetLocation(), classDecl.Identifier.Text));
+        context.ReportDiagnostic(Diagnostic.Create(Rule, typeDecl.Identifier.GetLocation(), typeDecl.Identifier.Text));
     }
 
     private static bool IsDomainType(string typeName)

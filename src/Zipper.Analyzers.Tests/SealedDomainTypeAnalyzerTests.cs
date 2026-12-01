@@ -48,10 +48,34 @@ class SomeRandomClass
     }
 
     [Fact]
-    public async Task RecordClass_NoDiagnostic()
+    public async Task UnsealedRecordClass_ReportsDiagnostic()
     {
         const string source = @"
-record class MyConfig
+record {|ZIP004:MyConfig|}
+{
+    public string Value { get; set; }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task UnsealedRecordClassWithClassKeyword_ReportsDiagnostic()
+    {
+        const string source = @"
+record class {|ZIP004:MyConfig|}
+{
+    public string Value { get; set; }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task SealedRecordClass_NoDiagnostic()
+    {
+        const string source = @"
+sealed record MyConfig
 {
     public string Value { get; set; }
 }
