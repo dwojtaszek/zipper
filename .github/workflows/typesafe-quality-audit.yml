@@ -89,6 +89,8 @@ jobs:
       - name: Checkout
         if: steps.secret.outputs.available == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
         if: steps.secret.outputs.available == 'true'
@@ -289,6 +291,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Download quality shard reports
         continue-on-error: true

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import os
@@ -347,6 +348,29 @@ class LiveTransportTests(unittest.TestCase):
             self.assertEqual(runner.EXIT_REMOTE_ERROR, ctx.exception.code)
         self.assertEqual(1, mock_urlopen.call_count)
         self.assertIn("typesafe-audit: remote error: <urlopen error connection refused>", stderr.getvalue())
+
+    def test_http_exception_exits_remote_error(self):
+        # RemoteDisconnected / IncompleteRead are http.client.HTTPException, not
+        # urllib.error.URLError. They must stay advisory-neutral (exit 3), not
+        # escape as an unhandled traceback.
+        exceptions = (
+            http.client.RemoteDisconnected(f"peer closed connection for {self.api_key}"),
+            http.client.IncompleteRead(b"partial", 100),
+        )
+        outputs = []
+        for exc in exceptions:
+            with self.subTest(exception=type(exc).__name__), \
+                 mock.patch.object(runner.urllib.request, "urlopen", side_effect=exc) as mock_urlopen, \
+                 mock.patch("sys.stderr", io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as ctx:
+                    runner.run_live(self.request, self.config, self.api_key, self.secrets)
+                self.assertEqual(runner.EXIT_REMOTE_ERROR, ctx.exception.code)
+            self.assertEqual(1, mock_urlopen.call_count)
+            output = stderr.getvalue()
+            self.assertIn("typesafe-audit: remote error:", output)
+            self.assertNotIn(self.api_key, output)
+            outputs.append(output)
+        self.assertIn(runner.REDACTED, outputs[0])
 
     def make_http_error(self, code: int, msg: str, body: bytes) -> urllib.error.HTTPError:
         err = urllib.error.HTTPError(self.config["endpoint"], code, msg, {}, io.BytesIO(body))

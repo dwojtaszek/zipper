@@ -106,9 +106,8 @@ def run_mission(prompt: str, cwd: str, is_continue: bool = False, model: str | N
     tmp_path = tmp.name
     tmp.close()
 
-    safe_prompt = prompt.replace("'", "'\\''")
     cmd = [
-        "claude", "-p", safe_prompt,
+        "claude", "-p", prompt,
         "--permission-mode", "acceptEdits",
     ]
     if model and model != "default":

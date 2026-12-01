@@ -17,6 +17,7 @@ on:
         default: false
 
 permissions:
+  contents: read
   issues: write
 
 jobs:
@@ -51,7 +52,7 @@ jobs:
         run: df -h
 
       - name: Verify exact ZIP64 sizes and local-header offsets
-        if: ${{ inputs.run_4gb }}
+        if: ${{ github.event.inputs.run_4gb == 'true' || github.event_name == 'schedule' }}
         run: python3 tests/zip64-workload-boundaries.py "$ZIPPER_EXECUTABLE" size
 
       - name: Run Zip64 Boundary (4GB Size)
