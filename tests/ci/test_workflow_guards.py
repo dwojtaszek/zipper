@@ -88,6 +88,12 @@ class Zip64NightlyWorkflowTests(unittest.TestCase):
 class PerfGuardWorkflowTests(unittest.TestCase):
     def test_pr_comment_lookup_paginates(self):
         step = single_block(self, read(WORKFLOW_DIR / "perf-guard.yml"), "name: Post PR comment")
+        # github.paginate returns the accumulated array itself; destructuring
+        # `{ data }` from it would make `comments` undefined.
+        self.assertIn(
+            "const comments = await github.paginate(github.rest.issues.listComments",
+            step,
+        )
         self.assertRegex(step, r"github\.paginate\(\s*github\.rest\.issues\.listComments")
         self.assertNotRegex(
             step,
@@ -111,9 +117,13 @@ class CheckoutCredentialTests(unittest.TestCase):
 
 class PerfBaselineRefreshPermissionTests(unittest.TestCase):
     def test_token_permissions_are_read_only(self):
-        permissions = top_level_block(read(WORKFLOW_DIR / "perf-baseline-refresh.yml"), "permissions")
+        text = read(WORKFLOW_DIR / "perf-baseline-refresh.yml")
+        permissions = top_level_block(text, "permissions")
         self.assertRegex(permissions, r"(?m)^\s+contents:\s*read\s*$")
         self.assertNotIn("write", permissions)
+        # Publication uses its own PAT, so checkout credentials must not be
+        # the path that pushes the baseline branch.
+        self.assertIn("token: ${{ secrets.PERF_BASELINE_TOKEN }}", text)
 
 
 class CachePinAlignmentTests(unittest.TestCase):

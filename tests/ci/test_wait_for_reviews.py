@@ -24,7 +24,7 @@ CODERABBIT_SKIP = "This repository does not receive automatic reviews because it
 class _StubGh:
     def __init__(self, root, reviews=None, comments=None, fail=None, threads=None,
                  threads_shape=None, final_head=None, issue_comments=None, issue_comment_pages=None,
-                 review_thread_pages=None, thread_cursor_stuck=False):
+                 review_thread_pages=None, review_thread_page_shape=None):
         self.root = root
         bin_dir = root / "bin"
         bin_dir.mkdir()
@@ -34,7 +34,7 @@ class _StubGh:
         pages = issue_comment_pages or [issue_comments or []]
         thread_pages = review_thread_pages or [threads or []]
         has_more = len(pages) > 1
-        threads_more = len(thread_pages) > 1 or thread_cursor_stuck
+        threads_more = len(thread_pages) > 1
         pr_data = {
             "reviewThreads": {
                 "pageInfo": {
@@ -63,14 +63,10 @@ class _StubGh:
             }
         for idx, page in enumerate(thread_pages[1:], start=1):
             next_more = idx + 1 < len(thread_pages)
-            if thread_cursor_stuck:
-                next_more = True
-                end_cursor = f"t-cursor-{idx}"
-            else:
-                end_cursor = f"t-cursor-{idx + 1}" if next_more else None
-            payloads[f"review-thread-page-{idx}"] = {
+            payloads[f"review-thread-page-{idx}"] = review_thread_page_shape or {
                 "data": {"repository": {"pullRequest": {"reviewThreads": {
-                    "pageInfo": {"hasNextPage": next_more, "endCursor": end_cursor},
+                    "pageInfo": {"hasNextPage": next_more,
+                                 "endCursor": f"t-cursor-{idx + 1}" if next_more else None},
                     "nodes": page,
                 }}}}
             }
@@ -276,9 +272,16 @@ class ReviewWaitGateTests(unittest.TestCase):
             self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
 
         with tempfile.TemporaryDirectory() as directory:
-            stub = _StubGh(Path(directory), review_thread_pages=[[resolved_thread]], thread_cursor_stuck=True)
+            # A stuck cursor must fail closed before any thread can be dropped.
+            stuck_page = {"data": {"repository": {"pullRequest": {"reviewThreads": {
+                "pageInfo": {"hasNextPage": True, "endCursor": "t-cursor-1"},
+                "nodes": [],
+            }}}}}
+            stub = _StubGh(Path(directory), review_thread_pages=[[resolved_thread], []],
+                           review_thread_page_shape=stuck_page)
             result = stub.run_gate(skip=CODERABBIT)
             self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+            self.assertIn("REVIEW-GATE-RESULT unresolved=unknown", result.stdout)
 
     def test_failed_or_malformed_responses_fail_closed(self):
         partial_null_comments = {
