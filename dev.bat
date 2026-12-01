@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 
 REM Smart local developer CLI wrapper for Zipper (Windows).
 REM Delegates to Git Bash + dev.sh when available for diff-aware check/mutation/all/options,
@@ -40,12 +40,7 @@ REM If bash is available, delegate check/mutation/formal/all/lint/sonar to dev.s
 where bash >nul 2>&1
 if %ERRORLEVEL% equ 0 (
     for %%B in (check mutation formal all lint sonar) do (
-        if "%COMMAND%"=="%%B" (
-            bash "%REPO_ROOT%dev.sh" %*
-            set "EXIT_CODE=!ERRORLEVEL!"
-            popd
-            exit /b !EXIT_CODE!
-        )
+        if "%COMMAND%"=="%%B" goto :delegate_bash
     )
 )
 
@@ -83,27 +78,23 @@ if "%~1"=="--all" (
     shift
     goto :parse_args
 )
-REM Nested setlocals capture the arg with delayed expansion off so `!` in
-REM values like VSTest's --filter "FullyQualifiedName!~Slow" survives.
-setlocal DisableDelayedExpansion
-set "_ARG=%1"
-setlocal EnableDelayedExpansion
-if defined EXTRA_ARGS (
-    set "EXTRA_ARGS=!EXTRA_ARGS! !_ARG!"
-) else (
-    set "EXTRA_ARGS=!_ARG!"
-)
+REM Capture args with delayed expansion off so `!` in values like
+REM VSTest's --filter "FullyQualifiedName!~Slow" survives without setlocal nesting.
+if defined EXTRA_ARGS goto :append_extra_arg
+set EXTRA_ARGS=%1
+shift
+goto :parse_args
+
+:append_extra_arg
+set EXTRA_ARGS=%EXTRA_ARGS% %1
 shift
 goto :parse_args
 
 :take_base
 if "%~2"=="" goto :missing_base
 call :is_switch "%~2"
-if !ERRORLEVEL! equ 0 goto :missing_base
-setlocal DisableDelayedExpansion
-set "_BASE_ARG=%~2"
-setlocal EnableDelayedExpansion
-set "BASE_REF=!_BASE_ARG!"
+if %ERRORLEVEL% equ 0 goto :missing_base
+set "BASE_REF=%~2"
 set "EXPLICIT_BASE=1"
 shift
 shift
@@ -117,11 +108,8 @@ exit /b 1
 :take_files
 if "%~2"=="" goto :missing_files
 call :is_switch "%~2"
-if !ERRORLEVEL! equ 0 goto :missing_files
-setlocal DisableDelayedExpansion
-set "_FILES_ARG=%~2"
-setlocal EnableDelayedExpansion
-set "FILES_OVERRIDE=!_FILES_ARG!"
+if %ERRORLEVEL% equ 0 goto :missing_files
+set "FILES_OVERRIDE=%~2"
 shift
 shift
 goto :parse_args
@@ -132,6 +120,7 @@ popd
 exit /b 1
 
 :args_done
+setlocal EnableDelayedExpansion
 
 if "%COMMAND%"=="hooks" (
     set "_STEP_LABEL=Sync local Git hooks"
@@ -431,6 +420,12 @@ call :run_step call "%REPO_ROOT%tests\run-e2e-basic.bat"
 set "EXIT_CODE=!ERRORLEVEL!"
 popd
 exit /b !EXIT_CODE!
+
+:delegate_bash
+bash "%REPO_ROOT%dev.sh" %*
+set "EXIT_CODE=%ERRORLEVEL%"
+popd
+exit /b %EXIT_CODE%
 
 :classify_file
 REM Path-to-gate map; bash-only gates are omitted on Windows, so over-running is safe.

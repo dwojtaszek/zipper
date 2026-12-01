@@ -661,6 +661,15 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         labels = set(re.findall(r"^:(\w+)", dev_bat, re.MULTILINE))
         targets = set(re.findall(r"\b(?:goto|call)\s+:(\w+)", dev_bat, re.IGNORECASE))
         self.assertEqual(sorted(targets - labels), [], "dev.bat has unresolved goto/call labels")
+        parse_section = dev_bat.split("\n:parse_args", 1)[1].split("\n:args_done", 1)[0]
+        parse_code_lines = [
+            line for line in parse_section.splitlines() if not line.lstrip().upper().startswith("REM ")
+        ]
+        self.assertNotIn(
+            "setlocal",
+            "\n".join(parse_code_lines).lower(),
+            "parse_args loop must not nest setlocal per argument",
+        )
 
 
 if __name__ == "__main__":
