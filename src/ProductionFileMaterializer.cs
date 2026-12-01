@@ -65,7 +65,7 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
     public async Task CreateZipAsync(string sourceDir, string zipPath, Config.ZipCompressionMethod method, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var level = method == Config.ZipCompressionMethod.Store ? CompressionLevel.NoCompression : CompressionLevel.Optimal;
+        var level = ZipArchiveSink.ResolveCompressionLevel(method);
 
         var fullSource = Path.GetFullPath(sourceDir);
         var sourceInfo = new DirectoryInfo(fullSource);

@@ -86,16 +86,11 @@ internal static class TiffMultiPageGenerator
 
         var (min, max) = range.Value;
 
-        if (min == max)
-        {
-            return min;
-        }
+        // Clamp the range to valid bounds before the single-value fast path so equal out-of-range bounds cannot bypass clamping
+        var clampedMin = Math.Clamp(min, MinPageCount, MaxPageCount);
+        var clampedMax = Math.Clamp(max, MinPageCount, MaxPageCount);
 
-        // Clamp the range to valid bounds
-        var clampedMin = Math.Max(min, MinPageCount);
-        var clampedMax = Math.Min(max, MaxPageCount);
-
-        // If after clamping we have a single value, return it
+        // If after clamping we have a single value (or inverted bounds), return it
         if (clampedMin >= clampedMax)
         {
             return clampedMin;

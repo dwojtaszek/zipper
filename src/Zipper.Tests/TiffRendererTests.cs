@@ -101,6 +101,81 @@ public class TiffRendererTests
     }
 
     [Fact]
+    public void CompressGroup4_ReferenceLineOppositeColorBeforeByteRun_ProducesExactBits()
+    {
+        // Row 0 has [8, 80) and [96, 104) black. Row 1 has [4, 24) and [96, 104) black.
+        // After coding Row 1's [4, 24) horizontally, a0=24 (white) while refLine[23] is black (1),
+        // so FindB1 must skip refLine's remaining black bytes [25, 80) and white bytes [80, 96) to find b1=96.
+        const int width = 128;
+        var row0 = BuildRowWithRuns(width, (8, 80), (96, 104));
+        var row1 = BuildRowWithRuns(width, (4, 24), (96, 104));
+        var raster = row0.Concat(row1).ToArray();
+
+        var encoded = TiffRenderer.CompressGroup4(raster, width, 2);
+
+        // Row 0: H (001) + W8 (10011) + B72 (B64: 0000001111 + B8: 000101),
+        // then H (001) + W16 (101010) + B8 (000101), then V0 (1) at right edge.
+        var expectedRow0 =
+            "001" + "10011" + "0000001111" + "000101" +
+            "001" + "101010" + "000101" +
+            "1";
+        // Row 1: H (001) + W4 (1011) + B20 (00001101000), then V0 (1) at 96, V0 (1) at 104, V0 (1) at 128.
+        var expectedRow1 =
+            "001" + "1011" + "00001101000" +
+            "1" + "1" + "1";
+        Assert.Equal(PackBits(expectedRow0 + expectedRow1 + EndOfFacsimileBlock), encoded);
+    }
+
+    [Fact]
+    public void CompressGroup4_ReferenceLineBlackToRightEdgeWithOppositeColor_ProducesExactBits()
+    {
+        // Width 19 (unaligned tail bits): Row 0 has [10, 19) black, Row 1 has [5, 12) black.
+        // At a0=12 (white), refLine[11..18] are all black to the right edge so FindB1 returns width (19).
+        const int width = 19;
+        var row0 = BuildSingleRowRaster(width, blackStart: 10, blackEnd: 19);
+        var row1 = BuildSingleRowRaster(width, blackStart: 5, blackEnd: 12);
+        var raster = row0.Concat(row1).ToArray();
+
+        var encoded = TiffRenderer.CompressGroup4(raster, width, 2);
+
+        var expectedRow0 = "001" + "00111" + "000100";
+        var expectedRow1 = "001" + "1100" + "00011" + "1";
+        Assert.Equal(PackBits(expectedRow0 + expectedRow1 + EndOfFacsimileBlock), encoded);
+    }
+
+    [Fact]
+    public void FindB1_BlankAndSolidFullWidthRows_ReturnsWidth()
+    {
+        const int width = TiffRenderer.DefaultWidth;
+        int bytesPerRow = (width + 7) / 8;
+
+        var whiteRow = new byte[bytesPerRow];
+        Assert.Equal(width, TiffRenderer.FindB1(whiteRow, -1, 0, width));
+
+        var blackRow = new byte[bytesPerRow];
+        Array.Fill(blackRow, (byte)0xFF);
+        Assert.Equal(width, TiffRenderer.FindB1(blackRow, 0, 1, width));
+        Assert.Equal(width, TiffRenderer.FindB1(blackRow, 10, 0, width));
+    }
+
+    [Theory]
+    [InlineData(-1, 0, 128, 16)]
+    [InlineData(-5, 0, 128, 16)]
+    [InlineData(16, 1, 128, 80)]
+    [InlineData(80, 0, 128, 96)]
+    [InlineData(24, 0, 128, 96)]
+    [InlineData(8, 1, 128, 80)]
+    [InlineData(127, 0, 128, 128)]
+    [InlineData(128, 0, 128, 128)]
+    public void FindB1_WithVariousStartPositionsAndColors_FindsExpectedChangingElement(
+        int a0, int a0Color, int width, int expectedB1)
+    {
+        var refLine = BuildRowWithRuns(width, (16, 80), (96, 104));
+
+        Assert.Equal(expectedB1, TiffRenderer.FindB1(refLine, a0, a0Color, width));
+    }
+
+    [Fact]
     public void CreatePageRaster_WithFourHundredCharacterLabel_KeepsLastCharacterOnPage()
     {
         // REQ-238 documents labels up to 400 characters as unclipped. At that length the last glyph is the
@@ -478,11 +553,17 @@ public class TiffRendererTests
     }
 
     private static byte[] BuildSingleRowRaster(int width, int blackStart, int blackEnd)
+        => BuildRowWithRuns(width, (blackStart, blackEnd));
+
+    private static byte[] BuildRowWithRuns(int width, params (int Start, int End)[] runs)
     {
         var raster = new byte[(width + 7) / 8];
-        for (int x = blackStart; x < blackEnd; x++)
+        foreach (var (blackStart, blackEnd) in runs)
         {
-            raster[x >> 3] |= (byte)(0x80 >> (x & 7));
+            for (int x = blackStart; x < blackEnd; x++)
+            {
+                raster[x >> 3] |= (byte)(0x80 >> (x & 7));
+            }
         }
 
         return raster;

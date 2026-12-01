@@ -168,6 +168,41 @@ public class ProductionFileMaterializerTests
         }
     }
 
+    [Theory]
+    [InlineData(Config.ZipCompressionMethod.Deflate64)]
+    [InlineData(Config.ZipCompressionMethod.BZip2)]
+    [InlineData((Config.ZipCompressionMethod)999)]
+    public async Task CreateZipAsync_WithUnsupportedCompressionMethod_ThrowsArgumentOutOfRangeException(
+        Config.ZipCompressionMethod method)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ZipUnsupported_" + Guid.NewGuid().ToString("N"));
+        var sourceDir = Path.Combine(root, "PROD_SET");
+        var zipPath = Path.Combine(root, "PROD_SET.zip");
+        Directory.CreateDirectory(sourceDir);
+        await File.WriteAllTextAsync(Path.Combine(sourceDir, "_manifest.json"), "{}");
+
+        try
+        {
+            var ex = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                new ProductionFileMaterializer().CreateZipAsync(
+                    sourceDir,
+                    zipPath,
+                    method,
+                    CancellationToken.None));
+
+            Assert.Equal("method", ex.ParamName);
+            Assert.Contains("Unsupported compression method", ex.Message);
+            Assert.False(File.Exists(zipPath));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
     private static IReadOnlyList<string> ReadEntryNames(string zipPath)
     {
         using var archive = ZipFile.OpenRead(zipPath);
