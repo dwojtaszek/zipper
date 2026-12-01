@@ -56,6 +56,27 @@ public class PipelineTests : WorkingDirectoryTestBase
         Assert.Equal(1000, result!.Production.VolumeSize);
     }
 
+    [Theory]
+    [InlineData("deflate64")]
+    [InlineData("bzip2")]
+    public void Build_ProductionSetZip_WithUnsupportedCompression_IsRejectedBeforeGeneration(string method)
+    {
+        // The Production Set ZIP writer fails loudly on unsupported methods, so the CLI must
+        // reject them before a request can reach ZIP creation. REQ-223.
+        var (ok, modules) = PipelineTestHelper.Parse(new[]
+        {
+            "--type", "pdf", "--count", "10", "--output-path", Directory.GetCurrentDirectory(),
+            "--production-set", "--production-zip", "--bates-prefix", "PREFIX", "--compression", method,
+        });
+        Assert.True(ok);
+
+        FileGenerationRequest? result = null;
+        var (_, _, stderr) = ConsoleOutputCapture.RunWithCapturedOutput(() => result = PipelineTestHelper.Build(modules: modules));
+
+        Assert.Null(result);
+        Assert.Contains($"Error: Compression method '{method}' is not yet supported. Supported values: store, deflate.", stderr, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Build_BatesConfig_SetsCorrectly()
     {

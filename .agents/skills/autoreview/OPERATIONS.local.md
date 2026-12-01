@@ -801,3 +801,11 @@
 - **telemetry**: host=factory mode=branch specialists=1 bundle=~16.2K
 - **lessons**: an unreadable parent enumerates as empty because `IgnoreInaccessible` defaults to true, so a capability comment must name that option; a skip guarding a load-bearing cache precondition hides a regression the test exists to catch.
 - **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1520-coderabbit-question
+
+- **findings**: CodeRabbit gate asked whether a Production Set request with Deflate64/BZip2 can reach `ProductionFileMaterializer.CreateZipAsync`. Verified no: `OutputModule.TryResolveCompressionMethod` rejects both before `Pipeline.Build` returns a request (REQ-223), and `GenerationRunner.RunAsync` turns any escaped exception into `An error occurred: ...` plus exit 1. Inline nori fallback: 0 Critical/Important.
+- **outcome**: accepted none; added a CLI regression test pinning the Production Set rejection and documented the guard at the throw site. `./dev.sh check`: 4,895 passed, 21 skipped; mutation 2/2 killed; E2E 7/7. CLI probe: `--compression deflate64` exits 1 and writes no output files.
+- **telemetry**: host=factory mode=branch specialists=1(inline) bundle=~1.5K
+- **lessons**: the reviewer question was refuted by the existing CLI guard; a request-level test is the durable evidence.
+- **suppressions**: none

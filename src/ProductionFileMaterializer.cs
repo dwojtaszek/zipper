@@ -65,6 +65,8 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
     public async Task CreateZipAsync(string sourceDir, string zipPath, Config.ZipCompressionMethod method, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // REQ-223: fail loudly on unsupported methods instead of downgrading to Deflate.
+        // The CLI rejects them before generation; GenerationRunner reports any escaped exception.
         var level = ZipArchiveSink.ResolveCompressionLevel(method);
 
         var fullSource = Path.GetFullPath(sourceDir);
