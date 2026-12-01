@@ -550,17 +550,24 @@ set "NEED_UNIT_TESTS=1"
 exit /b 0
 
 :run_step
-if "!DRY_RUN!"=="1" (
-    echo [dry-run] !_STEP_LABEL! -^> %*
-    exit /b 0
-)
-echo ==^> [dev] !_STEP_LABEL!
+REM `%*` re-expands the caller's arguments; with delayed expansion on, a
+REM literal `!` in VSTest filters (FullyQualifiedName!~Slow) would be eaten.
+setlocal DisableDelayedExpansion
+if not "%DRY_RUN%"=="1" goto :run_step_execute
+echo [dry-run] %_STEP_LABEL% -^> %*
+endlocal
+exit /b 0
+
+:run_step_execute
+echo ==^> [dev] %_STEP_LABEL%
 %*
-exit /b !ERRORLEVEL!
+set "_STEP_EXIT=%ERRORLEVEL%"
+endlocal & exit /b %_STEP_EXIT%
 
 :print_usage
 echo Usage: dev.bat [check^|test^|e2e^|mutation^|formal^|lint^|sonar^|hooks^|all^|help] [options]
-echo Options: --base ^<ref^>  --files ^<list^>  --dry-run  --full  --all  -h/--help
+echo Options: --base ^<ref^>  --files "^<list^>"  --dry-run  --full  --all  -h/--help
+echo   Quote the comma-separated --files list on Windows: cmd splits unquoted commas into separate arguments.
 exit /b 0
 
 :usage_ok

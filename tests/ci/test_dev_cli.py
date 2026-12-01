@@ -646,6 +646,14 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("!EXTRA_ARGS!", dev_bat)
         self.assertIn("[dry-run]", dev_bat)
         self.assertIn("dotnet test src\\Zipper.Tests\\Zipper.Tests.csproj", dev_bat)
+        run_step = dev_bat.split("\n:run_step", 1)[1]
+        exec_line = "\n%*\n"
+        self.assertIn(exec_line, run_step)
+        self.assertLess(
+            run_step.index("DisableDelayedExpansion"),
+            run_step.index(exec_line),
+            "run_step must disable delayed expansion before expanding %*",
+        )
         labels = set(re.findall(r"^:(\w+)", dev_bat, re.MULTILINE))
         targets = set(re.findall(r"\b(?:goto|call)\s+:(\w+)", dev_bat, re.IGNORECASE))
         self.assertEqual(sorted(targets - labels), [], "dev.bat has unresolved goto/call labels")
