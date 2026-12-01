@@ -508,7 +508,7 @@ case "$COMMAND" in
         fi
         ;;
     sonar)
-        python3 .github/scripts/check-sonar.py ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+        run_step "Query SonarCloud quality gate" python3 .github/scripts/check-sonar.py ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
         ;;
     hooks)
         run_step "Sync local Git hooks" bash setup-hook.sh

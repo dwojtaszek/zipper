@@ -494,7 +494,13 @@ for candidate in "${CANDIDATES[@]}"; do
     # Backup and apply mutation (touch ensures mtime is newer than baseline build outputs)
     CURRENT_FILE="$file"
     BACKUP_FILE="${file}.mutation-bak"
-    if ! cp "$file" "$BACKUP_FILE" || ! mv "$TMP_FILE" "$file" || ! touch "$file"; then
+    if ! cp "$file" "$BACKUP_FILE"; then
+        rm -f "$BACKUP_FILE"
+        BACKUP_FILE=""
+        echo "mutation backup failed for $file:$ln" >&2
+        exit 1
+    fi
+    if ! mv "$TMP_FILE" "$file" || ! touch "$file"; then
         echo "mutation apply failed for $file:$ln" >&2
         exit 1
     fi

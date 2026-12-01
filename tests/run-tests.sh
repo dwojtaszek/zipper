@@ -433,8 +433,8 @@ function verify_load_file_included() {
     print_info ".dat file correctly included in zip archive."
 
     # Extract .dat file temporarily to verify content
-    # RETURN traps fire on every nested function return, so all reads of
-    # temp_dir below must finish before the next function call.
+    # The RETURN trap runs when this function returns; trap - RETURN disarms it
+    # so a later function return cannot re-run the cleanup.
     local temp_dir
     temp_dir=$(mktemp -d)
     trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN

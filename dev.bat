@@ -208,6 +208,8 @@ set "NEED_E2E_SMOKE=0"
 set "NEED_CI_TESTS=0"
 set "NEED_PYTHON_LINT=0"
 set "NEED_COMPLEXITY=0"
+set "NEED_RUNNER_TESTS=0"
+set "NEED_FORMAL=0"
 set "_FILE_COUNT=0"
 
 if defined FILES_OVERRIDE (
@@ -304,6 +306,15 @@ if "!NEED_PYTHON_LINT!"=="1" (
     )
 )
 
+if "!NEED_RUNNER_TESTS!"=="1" (
+    where python >nul 2>&1
+    if !ERRORLEVEL! equ 0 (
+        set "_STEP_LABEL=Run zipper-runner tests"
+        call :run_step python -m unittest discover -s .zipper-runner\tests -p "test_*.py"
+        if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
+    )
+)
+
 if "!NEED_COMPLEXITY!"=="1" (
     if exist "%REPO_ROOT%.github\scripts\check-complexity.py" (
         if defined FILES_OVERRIDE (
@@ -354,6 +365,10 @@ if "!NEED_ANALYZER_TESTS!"=="1" (
     if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 )
 
+if "!NEED_FORMAL!"=="1" (
+    echo Warning: 'formal' checks require Git Bash ^(bash on PATH^); skipping formal model checks. 1>&2
+)
+
 if "!NEED_E2E_SMOKE!"=="1" (
     if not "!DRY_RUN!"=="1" (
         call "%REPO_ROOT%tests\_zipper-cli.bat"
@@ -393,7 +408,7 @@ popd
 exit /b !EXIT_CODE!
 
 :classify_file
-REM Path-to-gate map; keep in sync with the dev.sh routing table (dev.sh:240-360).
+REM Path-to-gate map; keep in sync with dev.sh run_check routing.
 set "_F=%~1"
 if not defined _F exit /b 0
 set "_F=!_F:\=/!"
@@ -466,6 +481,19 @@ if /i "!_F:~0,9!"=="tests/ci/" (
     )
     exit /b 0
 )
+if /i "!_F:~0,11!"=="tests/perf/" (
+    set "NEED_CI_TESTS=1"
+    set "NEED_DOCS_DRIFT=1"
+    if /i "!_F:~-3!"==".py" (
+        set "NEED_PYTHON_LINT=1"
+        set "NEED_COMPLEXITY=1"
+    )
+    exit /b 0
+)
+if /i "!_F:~0,13!"=="specs/formal/" (
+    set "NEED_FORMAL=1"
+    exit /b 0
+)
 if /i "!_F:~0,6!"=="tools/" (
     set "NEED_CI_TESTS=1"
     set "NEED_DOCS_DRIFT=1"
@@ -497,8 +525,12 @@ if /i "!_F:~0,6!"=="tests/" (
     exit /b 0
 )
 if /i "!_F:~0,15!"==".zipper-runner/" (
+    set "NEED_RUNNER_TESTS=1"
     set "NEED_DOCS_DRIFT=1"
-    if /i "!_F:~-3!"==".py" set "NEED_PYTHON_LINT=1"
+    if /i "!_F:~-3!"==".py" (
+        set "NEED_PYTHON_LINT=1"
+        set "NEED_COMPLEXITY=1"
+    )
     exit /b 0
 )
 if /i "!_F!"==".pi-lens.json" exit /b 0

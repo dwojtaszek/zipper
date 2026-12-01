@@ -76,6 +76,11 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("Cannot resolve base ref", res.stderr)
 
+    def test_dev_cli_sonar_honours_dry_run(self):
+        res = self._run_dev("sonar", "--dry-run")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("[dry-run] Query SonarCloud quality gate", res.stdout)
+
     def test_dev_cli_analyzer_changes_run_analyzer_tests_without_mutation(self):
         res = self._run_dev(
             "check",
@@ -301,8 +306,10 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         import zipfile
 
         run_tests_lines = (ROOT / "tests/run-tests.sh").read_text(encoding="utf-8").splitlines()
-        start_idx = next(i for i, line in enumerate(run_tests_lines) if line.startswith("function print_success()"))
-        end_idx = next(i for i, line in enumerate(run_tests_lines) if line.startswith("# --- Test Cases ---"))
+        self.assertIn("# --- Helper Functions ---", run_tests_lines)
+        self.assertIn("# --- Test Cases ---", run_tests_lines)
+        start_idx = run_tests_lines.index("# --- Helper Functions ---")
+        end_idx = run_tests_lines.index("# --- Test Cases ---")
         helpers_src = "\n".join(run_tests_lines[start_idx:end_idx])
 
         with tempfile.TemporaryDirectory() as tmpdir:

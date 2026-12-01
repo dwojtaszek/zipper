@@ -226,8 +226,7 @@ run_scenario_2_embedded_utf8() {
     local zip_size_mb=$(to_mb "$zip_size")
 
     # Extract and check embedded load file
-    # RETURN traps fire on every nested function return, so the extraction and
-    # both size reads below must finish before the next function call.
+    # The RETURN trap runs when this function returns; trap - RETURN disarms it.
     local temp_dir
     temp_dir=$(mktemp -d)
     trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN
@@ -361,7 +360,7 @@ analyze_performance() {
     if [ -d "$OUTPUT_DIR/scenario2_embedded_utf8" ]; then
         local zip_file=$(find "$OUTPUT_DIR/scenario2_embedded_utf8" -name "*.zip" -print -quit 2>/dev/null || true)
         if [ -n "$zip_file" ]; then
-            # RETURN trap fires inside the $( ) subshell; the parent stays armed.
+            # The RETURN trap runs when this function returns; trap - RETURN disarms it.
             local temp_dir
             temp_dir=$(mktemp -d)
             trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN
