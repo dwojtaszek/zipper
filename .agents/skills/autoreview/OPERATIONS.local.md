@@ -792,3 +792,11 @@
 - **telemetry**: host=droid mode=branch specialists=0 bundle=9428c
 - **lessons**: the runner refuses to publish completion while the latest local commit starts with `wip:`; the auto-committed checkpoint must be followed by a real completion commit, not an empty or renamed one
 - **suppressions**: none
+
+### 2026-12-01 droid:branch:issue-1520-gate-rerun
+
+- **findings**: 0 (correctness specialist reviewed the full `origin/main...HEAD` diff plus tests; CodeRabbit rerun returned `review_completed` with 0 findings)
+- **outcome**: accepted none; the failed gate was environmental, not a finding: the runner's `--base main` review ran while another cron moved local `main` (reflog: fast-forward at 11:42:01), so `git rev-parse HEAD main` changed between the gate's before/after checks. Reran CodeRabbit at a stable head and `main`; refs unchanged on completion. Full `./dev.sh check` green: 4,879 unit/property tests passed (21 skipped), mutation smoke 1/1 killed, E2E 7/7.
+- **telemetry**: host=droid mode=branch specialists=1 bundle=248-line diff
+- **lessons**: `Repository changed during CodeRabbit review` can mean the base ref moved, not the branch head; compare both refs in the reflog before treating the gate as a code failure.
+- **suppressions**: none
