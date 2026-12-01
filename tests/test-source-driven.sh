@@ -35,7 +35,7 @@ print_info "Running Source-Driven Generation E2E Test"
 rm -rf "$TEST_OUTPUT_DIR"
 mkdir -p "$TEST_OUTPUT_DIR"
 
-val_err_dir=$(mktemp -d)
+val_err_dir=$(mktemp -d "${TMPDIR:-/tmp}/zipper-source-val.XXXXXX")
 scratch_dir=""
 cleanup() {
   local exit_code=$?
@@ -158,7 +158,7 @@ for expected in "root.pdf" "folder_a/inner.eml" "folder_a/deep/x.tiff"; do
 done
 
 # Placeholder bytes are generated, not copied: template content must not appear in the archive
-scratch_dir=$(mktemp -d)
+scratch_dir=$(mktemp -d "${TMPDIR:-/tmp}/zipper-source-scratch.XXXXXX")
 unzip -q "$zip_file" -d "$scratch_dir"
 if grep -rq "real content" "$scratch_dir"; then
   print_error "Test 2: Source bytes were copied into the archive (placeholders required)"
