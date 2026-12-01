@@ -15,8 +15,10 @@ internal sealed class DatStandardComposer
     private readonly IReadOnlyList<string> headerColumns;
     private readonly DataGenerator? profileGenerator;
     private readonly List<string>? profileColumnNames;
+    private readonly (string Name, string UpperName, IColumnValueGenerator? StandardGenerator)[]? profileColumnSlots;
     private readonly IReadOnlyList<string> hashColumnKeys;
     private readonly bool hasTextPathColumn;
+    private readonly DateTime effectiveNow;
 
     public DatStandardComposer(
         FileGenerationRequest request,
@@ -31,8 +33,21 @@ internal sealed class DatStandardComposer
         this.profileGenerator = profileGenerator;
         this.profileColumnNames = profileColumnNames;
         this.hashColumnKeys = StandardRowComposer.GetHashColumnKeys(request);
-        this.hasTextPathColumn = profileColumnNames?.Any(
-            n => StandardRowValueGenerators.ByName.TryGetValue(n, out var gen) && gen is TextPathGenerator) ?? false;
+        this.effectiveNow = DatComposerShared.EffectiveNow(request);
+        if (profileColumnNames is not null)
+        {
+            this.profileColumnSlots = new (string, string, IColumnValueGenerator?)[profileColumnNames.Count];
+            for (int i = 0; i < profileColumnNames.Count; i++)
+            {
+                var name = profileColumnNames[i];
+                StandardRowValueGenerators.ByName.TryGetValue(name, out var gen);
+                this.profileColumnSlots[i] = (name, name.ToUpperInvariant(), gen);
+                if (gen is TextPathGenerator)
+                {
+                    this.hasTextPathColumn = true;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -176,52 +191,63 @@ internal sealed class DatStandardComposer
 #pragma warning restore S2245
 
         var fileTypeLower = this.request.Output.FileTypeLower;
+        bool includePageCount = this.request.Tiff.ShouldIncludePageCount(this.request.Output);
+        bool hashEnabled = this.request.Hash.IsEnabled && this.request.Hash.Mode == Config.HashMode.Simulated;
+        var profileValues = new string[generator.ColumnCount];
+        var folderNames = new string[51];
+        for (int f = 1; f <= 50; f++)
+        {
+            folderNames[f] = $"{f:D3}";
+        }
 
         for (long i = 1; i <= this.request.Output.FileCount; i++)
         {
             var folderNum = (int)((i - 1) % 50) + 1;
+            string folderStr = folderNames[folderNum];
+            string docId = $"DOC{i:D8}";
+            string fileName = $"{docId}.{fileTypeLower}";
             var workItem = new FileWorkItem
             {
                 Index = i,
                 FolderNumber = folderNum,
-                FolderName = $"{folderNum:D3}",
-                FileName = $"DOC{i:D8}.{fileTypeLower}",
-                FilePathInZip = $"NATIVES/{folderNum:D3}/DOC{i:D8}.{fileTypeLower}",
+                FolderName = folderStr,
+                FileName = fileName,
+                FilePathInZip = $"NATIVES/{folderStr}/{fileName}",
             };
 
             var fileData = new FileData
             {
                 WorkItem = workItem,
                 DataLength = rowRandom.Next(1024, 10_485_760),
-                PageCount = this.request.Tiff.ShouldIncludePageCount(this.request.Output)
+                PageCount = includePageCount
                     ? TiffMultiPageGenerator.GetPageCount(this.request.Tiff.PageRange, this.request.Metadata.Seed, i)
                     : rowRandom.Next(1, 11),
-                Hashes = HashComputer.ComputeSimulatedHashesIfEnabled(workItem, this.request),
+                Hashes = hashEnabled ? HashComputer.ComputeSimulatedHashesIfEnabled(workItem, this.request) : null,
             };
 
             bool hasAttachment = FamilyPlan.HasAttachment(this.request, i);
             string parentId = this.batesSequence is not null
                 ? this.batesSequence.Format(i - 1).ToString()
-                : $"DOC{i:D8}";
+                : docId;
             string childId = hasAttachment ? $"{parentId}_A001" : parentId;
 
-            var parentValues = generator.GenerateRow(workItem, fileData);
+            generator.GenerateRowInto(workItem, fileData, profileValues);
             yield return DatComposerShared.MakeRecord(
                 this.headerColumns,
                 parentId,
-                this.StandardRowValues(fileData, parentValues, new DatRowContext { IdOverride = parentId, BegAttach = parentId, EndAttach = childId, ParentDocId = string.Empty }));
+                this.StandardRowValuesFromArray(fileData, profileValues, new DatRowContext { IdOverride = parentId, BegAttach = parentId, EndAttach = childId, ParentDocId = string.Empty }));
 
             if (hasAttachment)
             {
                 var childExt = ".pdf";
-                var childPath = $"NATIVES/{folderNum:D3}/{childId}{childExt}";
+                var childPath = $"NATIVES/{folderStr}/{childId}{childExt}";
                 yield return DatComposerShared.MakeRecord(
                     this.headerColumns,
                     childId,
-                    this.StandardRowValues(fileData, parentValues, new DatRowContext
+                    this.StandardRowValuesFromArray(fileData, profileValues, new DatRowContext
                     {
                         IdOverride = childId,
-                        ControlOverride = $"DOC{i:D8}_A001",
+                        ControlOverride = $"{docId}_A001",
                         FilePathOverride = childPath,
                         FileSizeOverride = rowRandom.Next(1024, 10_485_760).ToString(System.Globalization.CultureInfo.InvariantCulture),
                         IsChild = true,
@@ -231,6 +257,61 @@ internal sealed class DatStandardComposer
                     }));
             }
         }
+    }
+
+    private List<string> StandardRowValuesFromArray(FileData fileData, string[] profileValues, DatRowContext ctx)
+    {
+        var wi = fileData.WorkItem;
+        string batesIdentity = ctx.IdOverride ?? (this.batesSequence is not null ? this.batesSequence.Format(wi.Index - 1).ToString() : $"DOC{wi.Index:D8}");
+        string controlIdentity = (!ctx.IsChild && wi.ControlNumberOverride is not null) ? wi.ControlNumberOverride : batesIdentity;
+        var fileSize = ctx.FileSizeOverride ?? (ctx.IsChild ? null : fileData.DataLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        var standard = new StandardRowResolution
+        {
+            ControlIdentity = controlIdentity,
+            BatesIdentity = batesIdentity,
+            NativePath = ctx.FilePathOverride ?? wi.FilePathInZip,
+            FileSize = fileSize,
+            TextPath = this.request.Output.WithText && this.hasTextPathColumn ? this.StandardTextPath(fileData, ctx) : string.Empty,
+            PageCount = fileData.PageCount,
+            IsChild = ctx.IsChild,
+            WithFamilies = this.request.Metadata.WithFamilies,
+            WithText = this.request.Output.WithText,
+            BegAttach = ctx.BegAttach,
+            EndAttach = ctx.EndAttach,
+            ParentDocId = ctx.ParentDocId,
+        };
+
+#pragma warning disable S2245
+        var baseCtx = new ColumnGenerationContext
+        {
+            NativeFileIndex = wi.Index,
+            FolderNumber = wi.FolderNumber,
+            DocumentIndex = 0,
+            Seeded = Random.Shared,
+            Now = this.effectiveNow,
+            FileData = fileData,
+            StandardRow = standard,
+        };
+#pragma warning restore S2245
+
+        var slots = this.profileColumnSlots!;
+        var result = new List<string>(slots.Length);
+        for (int i = 0; i < slots.Length; i++)
+        {
+            ref readonly var slot = ref slots[i];
+            if (slot.StandardGenerator is not null)
+            {
+                baseCtx.ProfileValue = profileValues[i];
+                result.Add(slot.StandardGenerator.Generate(baseCtx));
+            }
+            else
+            {
+                result.Add(DatComposerShared.ResolveHashColumn(slot.UpperName, fileData) ?? profileValues[i]);
+            }
+        }
+
+        return result;
     }
 
     private List<string> StandardRowValues(FileData fileData, Dictionary<string, string>? profileValues, DatRowContext ctx)
@@ -271,22 +352,20 @@ internal sealed class DatStandardComposer
             };
 #pragma warning restore S2245
 
-            var result = new List<string>(this.profileColumnNames.Count);
-            for (int i = 0; i < this.profileColumnNames.Count; i++)
+            baseCtx.StandardRow = standard;
+            var slots = this.profileColumnSlots!;
+            var result = new List<string>(slots.Length);
+            for (int i = 0; i < slots.Length; i++)
             {
-                var n = this.profileColumnNames[i];
-                if (StandardRowValueGenerators.ByName.TryGetValue(n, out var generator))
+                ref readonly var slot = ref slots[i];
+                if (slot.StandardGenerator is not null)
                 {
-                    var generationCtx = baseCtx with
-                    {
-                        StandardRow = standard,
-                        ProfileValue = profileValues.TryGetValue(n, out var profileValue) ? profileValue : null,
-                    };
-                    result.Add(generator.Generate(generationCtx));
+                    baseCtx.ProfileValue = profileValues.TryGetValue(slot.Name, out var profileValue) ? profileValue : null;
+                    result.Add(slot.StandardGenerator.Generate(baseCtx));
                 }
                 else
                 {
-                    result.Add(DatComposerShared.ResolveHashColumn(n.ToUpperInvariant(), fileData) ?? (profileValues.TryGetValue(n, out var x) ? x : string.Empty));
+                    result.Add(DatComposerShared.ResolveHashColumn(slot.UpperName, fileData) ?? (profileValues.TryGetValue(slot.Name, out var x) ? x : string.Empty));
                 }
             }
 

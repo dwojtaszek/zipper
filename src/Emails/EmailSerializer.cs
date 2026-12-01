@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Zipper.Emails;
@@ -9,6 +10,10 @@ namespace Zipper.Emails;
 /// </summary>
 internal static class EmailSerializer
 {
+    private static readonly UTF8Encoding Utf8NoBom = new(false);
+    private static readonly ConditionalWeakTable<byte[], string> Base64Cache = new();
+    [ThreadStatic]
+    private static StringBuilder? threadStringBuilder;
     /// <summary>
     /// Serializes an email template and optional attachment to EML bytes.
     /// </summary>
@@ -41,14 +46,48 @@ internal static class EmailSerializer
         MimeRealismOptions? realism = null)
     {
         ArgumentNullException.ThrowIfNull(email);
-        using var ms = new MemoryStream();
-        using var writer = new StreamWriter(ms, new UTF8Encoding(false))
+        var sb = threadStringBuilder;
+        if (sb is null)
         {
-            NewLine = "\r\n",
-        };
-        WriteToWriter(writer, email, attachments, seeded, realism);
-        writer.Flush();
-        return ms.ToArray();
+            sb = new StringBuilder(2048);
+        }
+        else
+        {
+            threadStringBuilder = null;
+            sb.Clear();
+        }
+
+        try
+        {
+            using var writer = new StringWriter(sb, CultureInfo.InvariantCulture)
+            {
+                NewLine = "\r\n",
+            };
+            WriteToWriter(writer, email, attachments, seeded, realism);
+
+            int byteCount = 0;
+            foreach (var chunk in sb.GetChunks())
+            {
+                byteCount += Utf8NoBom.GetByteCount(chunk.Span);
+            }
+
+            var result = new byte[byteCount];
+            int offset = 0;
+            foreach (var chunk in sb.GetChunks())
+            {
+                offset += Utf8NoBom.GetBytes(chunk.Span, result.AsSpan(offset));
+            }
+
+            return result;
+        }
+        finally
+        {
+            if (sb.Capacity <= 64 * 1024)
+            {
+                sb.Clear();
+                threadStringBuilder = sb;
+            }
+        }
     }
 
     internal static void WriteToWriter(
@@ -472,6 +511,15 @@ internal static class EmailSerializer
 
     private static void WriteBase64Content(TextWriter writer, byte[] content)
     {
+        const int MaxCachedAttachmentBytes = 256 * 1024;
+        if (content.Length > 0 && content.Length <= MaxCachedAttachmentBytes)
+        {
+            var cached = Base64Cache.GetValue(content, static bytes =>
+                Convert.ToBase64String(bytes, Base64FormattingOptions.InsertLineBreaks));
+            writer.Write(cached);
+            return;
+        }
+
         const int ChunkSize = 57 * 1024;
         int offset = 0;
         int totalLength = content.Length;

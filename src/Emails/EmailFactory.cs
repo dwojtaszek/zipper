@@ -179,6 +179,12 @@ internal static class EmailFactory
             throw new ArgumentOutOfRangeException(nameof(index), "Index must be non-negative.");
         }
 
+        var domain = EmailDomains[index % EmailDomains.Length];
+        if (ReferenceEquals(type, "recipient") || ReferenceEquals(type, "sender"))
+        {
+            return $"{type}{index:D3}@{domain}";
+        }
+
         // Validate type - must be a valid email local-part component
         // Reject characters that are invalid in email addresses or could cause header injection
         if (type.Length == 0)
@@ -199,7 +205,6 @@ internal static class EmailFactory
             }
         }
 
-        var domain = EmailDomains[index % EmailDomains.Length];
         return $"{type.ToLowerInvariant()}{index:D3}@{domain}";
     }
 
@@ -253,10 +258,11 @@ internal static class EmailFactory
         _ = random.NextDouble();
     }
 
+    private static readonly EmailCategory[] AllCategories = Enum.GetValues<EmailCategory>();
+
     internal static EmailCategory GetRandomCategory(Random random)
     {
-        var categories = Enum.GetValues<EmailCategory>();
-        return categories[random.Next(categories.Length)];
+        return AllCategories[random.Next(AllCategories.Length)];
     }
 
     internal static List<EmailTemplateBase> GetTemplatesForCategory(EmailCategory category)
@@ -285,51 +291,124 @@ internal static class EmailFactory
         return templates[context.TemplateIndex % templates.Count];
     }
 
-    private static Dictionary<string, string> BuildReplacements(int recipientIndex, int senderIndex, Random random, DateTime referenceDate)
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly struct ReplacementDraws
     {
-        return new Dictionary<string, string>
-(StringComparer.Ordinal)
+        public readonly int DateDays;
+        public readonly int Quarter;
+        public readonly int DepartmentIdx;
+        public readonly int Amount;
+        public readonly int DeadlineDays;
+        public readonly int MeetingDays;
+        public readonly int PlaceIdx;
+        public readonly int VenueIdx;
+        public readonly int WebsiteIdx;
+        public readonly int ServiceIdx;
+        public readonly int Reset1;
+        public readonly int Reset2;
+        public readonly int Growth;
+        public readonly int Payment;
+        public readonly int Account;
+        public readonly int StartHour;
+        public readonly int StartAmPm;
+        public readonly int EndHour;
+        public readonly int EndAmPm;
+        public readonly int MonthsAgo;
+        public readonly int GpaDigit;
+        public readonly int CoursesCompleted;
+        public readonly int Attendance;
+        public readonly int Credits;
+        public readonly int SeatNum;
+        public readonly int SeatLetter;
+        public readonly int RentalPeriod;
+
+        public ReplacementDraws(Random random)
         {
-            ["{recipient}"] = $"Recipient {recipientIndex:D3}",
-            ["{sender}"] = $"Sender {senderIndex:D3}",
-            ["{case}"] = $"CASE{recipientIndex:D6}",
-            ["{invoice}"] = $"INV{recipientIndex:D6}",
-            ["{ticket}"] = $"TKT{recipientIndex:D6}",
-            ["{date}"] = referenceDate.AddDays(-random.Next(1, 30)).ToString("MMM dd, yyyy", System.Globalization.CultureInfo.InvariantCulture),
-            ["{course}"] = $"Course {(recipientIndex % 100) + 1}",
-            ["{project}"] = $"Project {(recipientIndex % 50) + 1}",
-            ["{quarter}"] = $"Q{random.Next(1, 5)}",
-            ["{company}"] = $"Company {(senderIndex % 100) + 1}",
-            ["{department}"] = GetRandomDepartment(random),
-            ["{amount}"] = $"${random.Next(100, 50000):N2}",
-            ["{deadline}"] = referenceDate.AddDays(random.Next(1, 90)).ToString("MMM dd, yyyy", System.Globalization.CultureInfo.InvariantCulture),
-            ["{meeting}"] = referenceDate.AddDays(random.Next(1, 14)).ToString("MMM dd, yyyy 'at' HH:mm", System.Globalization.CultureInfo.InvariantCulture),
-            ["{place}"] = GetRandomPlace(random),
-            ["{venue}"] = GetRandomVenue(random),
-            ["{website}"] = GetRandomWebsite(random),
-            ["{service}"] = GetRandomService(random),
-            ["{reset_link}"] = $"https://example.com/reset?token={random.Next():x8}{random.Next():x8}",
-            ["{growth}"] = $"{random.Next(5, 25)}",
-            ["{payment}"] = $"{random.Next(25, 500):N2}",
-            ["{account}"] = $"ACC{random.Next(100000, 999999):D6}",
-            ["{start_time}"] = $"{random.Next(0, 12):D2}:00 {(random.Next(0, 2) == 0 ? "AM" : "PM")}",
-            ["{end_time}"] = $"{random.Next(13, 23):D2}:00 {(random.Next(0, 2) == 0 ? "PM" : "AM")}",
-            ["{month}"] = referenceDate.AddMonths(-random.Next(0, 12)).ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture),
-            ["{gpa}"] = $"3.{random.Next(4, 9)}",
-            ["{courses_completed}"] = $"{random.Next(3, 6)}",
-            ["{attendance}"] = $"{random.Next(85, 100)}",
-            ["{credits}"] = $"{random.Next(9, 18)}",
-            ["{gate}"] = $"A{(senderIndex % 20) + 1}",
-            ["{seat}"] = $"{random.Next(1, 30)}{(char)('A' + random.Next(0, 6))}",
-            ["{rental_period}"] = $"{random.Next(1, 14)}",
-            ["{description}"] = "User account lockout after multiple attempts.",
-            ["{solution}"] = "Reset password and cleared lockout flag.",
-            ["{priority}"] = (recipientIndex % 3) == 0 ? "High" : "Normal",
-        };
+            // Keep exact draw order in sync with BuildReplacementsDrawCount (27 draws).
+            this.DateDays = random.Next(1, 30);
+            this.Quarter = random.Next(1, 5);
+            this.DepartmentIdx = random.Next(Departments.Length);
+            this.Amount = random.Next(100, 50000);
+            this.DeadlineDays = random.Next(1, 90);
+            this.MeetingDays = random.Next(1, 14);
+            this.PlaceIdx = random.Next(Places.Length);
+            this.VenueIdx = random.Next(Venues.Length);
+            this.WebsiteIdx = random.Next(Websites.Length);
+            this.ServiceIdx = random.Next(Services.Length);
+            this.Reset1 = random.Next();
+            this.Reset2 = random.Next();
+            this.Growth = random.Next(5, 25);
+            this.Payment = random.Next(25, 500);
+            this.Account = random.Next(100000, 999999);
+            this.StartHour = random.Next(0, 12);
+            this.StartAmPm = random.Next(0, 2);
+            this.EndHour = random.Next(13, 23);
+            this.EndAmPm = random.Next(0, 2);
+            this.MonthsAgo = random.Next(0, 12);
+            this.GpaDigit = random.Next(4, 9);
+            this.CoursesCompleted = random.Next(3, 6);
+            this.Attendance = random.Next(85, 100);
+            this.Credits = random.Next(9, 18);
+            this.SeatNum = random.Next(1, 30);
+            this.SeatLetter = random.Next(0, 6);
+            this.RentalPeriod = random.Next(1, 14);
+        }
     }
 
-    private static string ApplyReplacements(string template, Dictionary<string, string> replacements)
+    private static bool TryResolvePlaceholder(
+        ReadOnlySpan<char> key,
+        int recipientIndex,
+        int senderIndex,
+        in ReplacementDraws d,
+        DateTime referenceDate,
+        out string value)
     {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        value = key switch
+        {
+            "{recipient}" => $"Recipient {recipientIndex:D3}",
+            "{sender}" => $"Sender {senderIndex:D3}",
+            "{case}" => $"CASE{recipientIndex:D6}",
+            "{invoice}" => $"INV{recipientIndex:D6}",
+            "{ticket}" => $"TKT{recipientIndex:D6}",
+            "{date}" => referenceDate.AddDays(-d.DateDays).ToString("MMM dd, yyyy", inv),
+            "{course}" => $"Course {(recipientIndex % 100) + 1}",
+            "{project}" => $"Project {(recipientIndex % 50) + 1}",
+            "{quarter}" => $"Q{d.Quarter}",
+            "{company}" => $"Company {(senderIndex % 100) + 1}",
+            "{department}" => Departments[d.DepartmentIdx],
+            "{amount}" => $"${d.Amount:N2}",
+            "{deadline}" => referenceDate.AddDays(d.DeadlineDays).ToString("MMM dd, yyyy", inv),
+            "{meeting}" => referenceDate.AddDays(d.MeetingDays).ToString("MMM dd, yyyy 'at' HH:mm", inv),
+            "{place}" => Places[d.PlaceIdx],
+            "{venue}" => Venues[d.VenueIdx],
+            "{website}" => Websites[d.WebsiteIdx],
+            "{service}" => Services[d.ServiceIdx],
+            "{reset_link}" => $"https://example.com/reset?token={d.Reset1:x8}{d.Reset2:x8}",
+            "{growth}" => $"{d.Growth}",
+            "{payment}" => $"{d.Payment:N2}",
+            "{account}" => $"ACC{d.Account:D6}",
+            "{start_time}" => $"{d.StartHour:D2}:00 {(d.StartAmPm == 0 ? "AM" : "PM")}",
+            "{end_time}" => $"{d.EndHour:D2}:00 {(d.EndAmPm == 0 ? "PM" : "AM")}",
+            "{month}" => referenceDate.AddMonths(-d.MonthsAgo).ToString("MMMM", inv),
+            "{gpa}" => $"3.{d.GpaDigit}",
+            "{courses_completed}" => $"{d.CoursesCompleted}",
+            "{attendance}" => $"{d.Attendance}",
+            "{credits}" => $"{d.Credits}",
+            "{gate}" => $"A{(senderIndex % 20) + 1}",
+            "{seat}" => $"{d.SeatNum}{(char)('A' + d.SeatLetter)}",
+            "{rental_period}" => $"{d.RentalPeriod}",
+            "{description}" => "User account lockout after multiple attempts.",
+            "{solution}" => "Reset password and cleared lockout flag.",
+            "{priority}" => (recipientIndex % 3) == 0 ? "High" : "Normal",
+            _ => null!,
+        };
+        return value is not null;
+    }
+
+    private static string ApplyReplacements(string template, int recipientIndex, int senderIndex, Random random, DateTime referenceDate)
+    {
+        var draws = new ReplacementDraws(random);
         if (string.IsNullOrEmpty(template))
         {
             return template;
@@ -341,7 +420,6 @@ internal static class EmailFactory
             return template;
         }
 
-        var lookup = replacements.GetAlternateLookup<ReadOnlySpan<char>>();
         StringBuilder? sb = null;
         int currentIndex = 0;
 
@@ -356,7 +434,7 @@ internal static class EmailFactory
             int length = closeBraceIndex - openBraceIndex + 1;
             var keySpan = template.AsSpan(openBraceIndex, length);
 
-            if (lookup.TryGetValue(keySpan, out var value))
+            if (TryResolvePlaceholder(keySpan, recipientIndex, senderIndex, in draws, referenceDate, out var value))
             {
                 if (sb is null)
                 {
@@ -392,12 +470,12 @@ internal static class EmailFactory
 
     internal static string GenerateSubject(string baseSubject, int recipientIndex, int senderIndex, Random random, DateTime referenceDate)
     {
-        return ApplyReplacements(baseSubject, BuildReplacements(recipientIndex, senderIndex, random, referenceDate));
+        return ApplyReplacements(baseSubject, recipientIndex, senderIndex, random, referenceDate);
     }
 
     internal static string GenerateBody(string baseBody, int recipientIndex, int senderIndex, Random random, DateTime referenceDate)
     {
-        return ApplyReplacements(baseBody, BuildReplacements(recipientIndex, senderIndex, random, referenceDate));
+        return ApplyReplacements(baseBody, recipientIndex, senderIndex, random, referenceDate);
     }
 
     internal static DateTime GenerateSentDate(EmailCategory category, Random random, DateTime referenceDate)
@@ -506,30 +584,6 @@ internal static class EmailFactory
         };
     }
 
-    private static string GetRandomDepartment(Random random)
-    {
-        return Departments[random.Next(Departments.Length)];
-    }
-
-    private static string GetRandomPlace(Random random)
-    {
-        return Places[random.Next(Places.Length)];
-    }
-
-    private static string GetRandomVenue(Random random)
-    {
-        return Venues[random.Next(Venues.Length)];
-    }
-
-    private static string GetRandomWebsite(Random random)
-    {
-        return Websites[random.Next(Websites.Length)];
-    }
-
-    private static string GetRandomService(Random random)
-    {
-        return Services[random.Next(Services.Length)];
-    }
 
     internal sealed record EmailTemplateBase(string Subject, string Body);
 

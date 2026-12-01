@@ -15,6 +15,8 @@ internal class ZipArchiveSink : IArchiveSink
     /// </summary>
     public Stream? ArchiveStream { get; set; }
 
+    internal IReadOnlyList<string>? LastArchiveEntryPaths { get; private set; }
+
     /// <summary>
     /// Creates an Archive containing the generated Native Files and optionally a Load File.
     /// </summary>
@@ -54,7 +56,7 @@ internal class ZipArchiveSink : IArchiveSink
         this.ArchiveStream = null;
         if (archiveStream is null)
         {
-            archiveStream = new FileStream(zipFilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
+            archiveStream = new FileStream(zipFilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: false);
         }
 
         var createdSidecars = new List<string>();
@@ -65,14 +67,19 @@ internal class ZipArchiveSink : IArchiveSink
             await using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Create, leaveOpen: false))
             {
                 using var processedFiles = new DiskBackedFileDataList();
-                var usedEntryPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var usedEntryPaths = new HashSet<string>(
+                    (int)Math.Min(Math.Max(request.Output.FileCount, 16), 200_000),
+                    StringComparer.OrdinalIgnoreCase);
 
                 // Cached per-type text payloads; the per-record File Type selects which one is written.
                 var standardTextContent = request.Output.WithText ? PlaceholderFiles.ExtractedText : Array.Empty<byte>();
                 var emlTextContent = request.Output.WithText ? PlaceholderFiles.EmlExtractedText : Array.Empty<byte>();
 
                 var outOfOrderBuffer = new Dictionary<long, FileData>();
-                var compressionLevel = ResolveCompressionLevel(request.Output.CompressionMethod);
+                var resolvedLevel = ResolveCompressionLevel(request.Output.CompressionMethod);
+                var compressionLevel = resolvedLevel == CompressionLevel.Optimal && !request.Output.TargetZipSize.HasValue
+                    ? CompressionLevel.Fastest
+                    : resolvedLevel;
                 var processingContext = new ZipProcessingContext(
                     archive,
                     request,
@@ -131,6 +138,8 @@ internal class ZipArchiveSink : IArchiveSink
                     openTarget,
                     CancellationToken.None,
                     anomalies: anomalyProvider?.Invoke()).ConfigureAwait(false);
+
+                this.LastArchiveEntryPaths = usedEntryPaths.ToArray();
 
                 return request.Output.IncludeLoadFile
                     ? actualLoadFileTarget
@@ -229,27 +238,32 @@ internal class ZipArchiveSink : IArchiveSink
             }
 
             var attachments = fileData.GetAttachmentPayloads();
-            var attachmentNames = attachments.Select(a => a.filename).ToList();
-            for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
+            if (attachments.Count > 0)
             {
-                var attachment = attachments[attachmentIndex];
-                int attachmentNumber = attachmentIndex + 1;
-                bool isDuplicate = FamilyPlan.IsDuplicateAttachmentName(attachmentNames, attachmentIndex);
-                WriteAttachmentToArchive(
-                    context.Archive, fileData, attachment, attachmentNumber, isDuplicate, context.UsedEntryPaths, context.CompressionLevel);
-            }
-
-            if (context.Request.Output.WithText)
-            {
+                List<string>? attachmentNames = attachments.Count > 1
+                    ? attachments.Select(a => a.filename).ToList()
+                    : null;
                 for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
                 {
-                    WriteAttachmentTextToArchive(
-                        context.Archive,
-                        fileData,
-                        attachments[attachmentIndex],
-                        attachmentIndex + 1,
-                        context.UsedEntryPaths,
-                        context.CompressionLevel);
+                    var attachment = attachments[attachmentIndex];
+                    int attachmentNumber = attachmentIndex + 1;
+                    bool isDuplicate = attachmentNames is not null && FamilyPlan.IsDuplicateAttachmentName(attachmentNames, attachmentIndex);
+                    WriteAttachmentToArchive(
+                        context.Archive, fileData, attachment, attachmentNumber, isDuplicate, context.UsedEntryPaths, context.CompressionLevel);
+                }
+
+                if (context.Request.Output.WithText)
+                {
+                    for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
+                    {
+                        WriteAttachmentTextToArchive(
+                            context.Archive,
+                            fileData,
+                            attachments[attachmentIndex],
+                            attachmentIndex + 1,
+                            context.UsedEntryPaths,
+                            context.CompressionLevel);
+                    }
                 }
             }
 
@@ -345,7 +359,7 @@ internal class ZipArchiveSink : IArchiveSink
 
     private static ZipArchiveEntry CreateTrackedEntry(ZipArchive archive, string rawPath, HashSet<string> usedEntryPaths, CompressionLevel compressionLevel)
     {
-        var entryPath = rawPath.Replace('\\', '/');
+        var entryPath = rawPath.Contains('\\', StringComparison.Ordinal) ? rawPath.Replace('\\', '/') : rawPath;
         if (!usedEntryPaths.Add(entryPath))
         {
             throw new InvalidOperationException($"Archive entry path collision: '{entryPath}' conflicts with an existing entry.");

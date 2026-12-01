@@ -191,7 +191,7 @@ Standard and Loadfile-Only mode adapters delegate to `ValidationOrchestrator.Run
 
 ## Archive Compression & Wire Methods
 
-Standard Archive generation (`ZipArchiveSink`) delegates entry creation and stream compression directly to `System.IO.Compression.ZipArchive`, mapping `--compression store` to `CompressionLevel.NoCompression` (method 0) and `--compression deflate` to `CompressionLevel.Optimal` (method 8).
+Standard Archive generation (`ZipArchiveSink`) delegates entry creation and stream compression directly to `System.IO.Compression.ZipArchive`, mapping `--compression store` to `CompressionLevel.NoCompression` (method 0) and `--compression deflate` to `CompressionLevel.Fastest` (method 8; `CompressionLevel.Optimal` is retained when `--target-zip-size` is set and in `ResolveCompressionLevel` for `ProductionFileMaterializer`).
 
 In contrast, Archive Test Fixture generation (`src/ArchiveTests/`, ADR-0008) is decoupled from the runtime sink and uses `System.IO.Compression.ZipArchive` for ordinary stored/deflate recipes alongside `ICSharpCode.SharpZipLib.BZip2` and hand-built ZIP header serialization/mutation within `ArchiveFixtureBuilder` and `ArchiveFixtureMutator` to construct frozen test vectors with exact wire method codes (`store`, `deflate`, `deflate64`, `bzip2`), explicit local/central directory method numbers, and bit-level header mutations. This preserves the simplicity and streaming invariants of `ZipArchiveSink` while allowing full test fixture coverage for foreign codecs.
 

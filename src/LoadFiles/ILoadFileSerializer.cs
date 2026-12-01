@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Zipper.LoadFiles;
 
 /// <summary>
@@ -29,4 +31,13 @@ internal interface ILoadFileSerializer
     /// Renders a single data record to a delimited line, applying format-specific escaping.
     /// </summary>
     string RenderRecord(LoadFileRecord record);
+
+    /// <summary>
+    /// Appends a single rendered data record directly to <paramref name="destination"/> to avoid per-record string allocations.
+    /// </summary>
+    void RenderRecordTo(LoadFileRecord record, StringBuilder destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        destination.Append(this.RenderRecord(record));
+    }
 }

@@ -14,6 +14,7 @@ internal class DataGenerator
     private readonly Dictionary<string, string[]> dataSources;
     private readonly Dictionary<string, int[]> distributionIndices;
     private readonly Dictionary<string, IColumnValueGenerator> columnGenerators;
+    private readonly (ColumnDefinition Col, IColumnValueGenerator? Gen, int EmptyPct, bool Required)[] columnSlots;
     private readonly DateTime now;
     private int documentIndex;
 
@@ -61,6 +62,13 @@ internal class DataGenerator
         this.now = now ?? DateTime.UtcNow;
         this.InitializeDataSources();
         this.InitializeColumnGenerators();
+        this.columnSlots = new (ColumnDefinition, IColumnValueGenerator?, int, bool)[this.profile.Columns.Count];
+        for (int i = 0; i < this.profile.Columns.Count; i++)
+        {
+            var col = this.profile.Columns[i];
+            this.columnGenerators.TryGetValue(col.Name, out var gen);
+            this.columnSlots[i] = (col, gen, col.EmptyPercentage ?? this.profile.Settings.EmptyValuePercentage, col.Required);
+        }
     }
 
     /// <summary>
@@ -110,6 +118,8 @@ internal class DataGenerator
         return cloned;
     }
 
+    public int ColumnCount => this.columnSlots.Length;
+
     public Dictionary<string, string> GenerateRow(FileWorkItem workItem, FileData fileData)
     {
         this.documentIndex++;
@@ -122,22 +132,49 @@ internal class DataGenerator
             Now = this.now,
             FileData = fileData,
         };
-        var row = new Dictionary<string, string>(this.profile.Columns.Count, StringComparer.Ordinal);
-        foreach (var col in this.profile.Columns)
+        var slots = this.columnSlots;
+        var row = new Dictionary<string, string>(slots.Length, StringComparer.Ordinal);
+        for (int i = 0; i < slots.Length; i++)
         {
-            var emptyPct = col.EmptyPercentage ?? this.profile.Settings.EmptyValuePercentage;
-            if (!col.Required && this.random.Next(100) < emptyPct)
+            ref readonly var slot = ref slots[i];
+            if (!slot.Required && this.random.Next(100) < slot.EmptyPct)
             {
-                row[col.Name] = string.Empty;
+                row[slot.Col.Name] = string.Empty;
                 continue;
             }
 
-            row[col.Name] = this.columnGenerators.TryGetValue(col.Name, out var gen)
-                ? gen.Generate(ctx with { ProfileColumn = col })
-                : string.Empty;
+            ctx.ProfileColumn = slot.Col;
+            row[slot.Col.Name] = slot.Gen is not null ? slot.Gen.Generate(ctx) : string.Empty;
         }
 
         return row;
+    }
+
+    public void GenerateRowInto(FileWorkItem workItem, FileData fileData, string[] destination)
+    {
+        this.documentIndex++;
+        var ctx = new ColumnGenerationContext
+        {
+            NativeFileIndex = workItem.Index,
+            FolderNumber = workItem.FolderNumber,
+            DocumentIndex = this.documentIndex,
+            Seeded = this.random,
+            Now = this.now,
+            FileData = fileData,
+        };
+        var slots = this.columnSlots;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            ref readonly var slot = ref slots[i];
+            if (!slot.Required && this.random.Next(100) < slot.EmptyPct)
+            {
+                destination[i] = string.Empty;
+                continue;
+            }
+
+            ctx.ProfileColumn = slot.Col;
+            destination[i] = slot.Gen is not null ? slot.Gen.Generate(ctx) : string.Empty;
+        }
     }
 
     public IEnumerable<string> GetColumnNames() => this.profile.Columns.Select(c => c.Name);

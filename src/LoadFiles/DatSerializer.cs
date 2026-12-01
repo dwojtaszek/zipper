@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace Zipper.LoadFiles;
@@ -14,6 +15,8 @@ internal sealed class DatSerializer : ILoadFileSerializer
     private readonly char quoteDelimiter;
     private readonly bool hasQuote;
     private readonly string newlineDelimiter;
+    private readonly SearchValues<char> escapeChars;
+    private readonly bool needsEscapeScan;
 
     public DatSerializer(char columnDelimiter = '\x14', char quoteDelimiter = '\xfe', string newlineDelimiter = "\xae")
     {
@@ -21,6 +24,7 @@ internal sealed class DatSerializer : ILoadFileSerializer
         this.quoteDelimiter = quoteDelimiter;
         this.hasQuote = quoteDelimiter != '\0';
         this.newlineDelimiter = newlineDelimiter;
+        (this.escapeChars, this.needsEscapeScan) = BuildEscapeSearchValues(this.hasQuote, this.quoteDelimiter, this.newlineDelimiter);
     }
 
     public DatSerializer(FileGenerationRequest request)
@@ -33,6 +37,28 @@ internal sealed class DatSerializer : ILoadFileSerializer
         this.hasQuote = !string.IsNullOrEmpty(request.Delimiters.QuoteDelimiter);
         this.quoteDelimiter = this.hasQuote ? request.Delimiters.QuoteDelimiter[0] : '\xfe';
         this.newlineDelimiter = request.Delimiters.NewlineDelimiter;
+        (this.escapeChars, this.needsEscapeScan) = BuildEscapeSearchValues(this.hasQuote, this.quoteDelimiter, this.newlineDelimiter);
+    }
+
+    private static (SearchValues<char> Values, bool Enabled) BuildEscapeSearchValues(bool hasQuote, char quoteDelim, string newlineDelim)
+    {
+        bool hasNewline = !string.IsNullOrEmpty(newlineDelim);
+        if (hasQuote && hasNewline)
+        {
+            return (SearchValues.Create([quoteDelim, '\r', '\n']), true);
+        }
+
+        if (hasQuote)
+        {
+            return (SearchValues.Create([quoteDelim]), true);
+        }
+
+        if (hasNewline)
+        {
+            return (SearchValues.Create(['\r', '\n']), true);
+        }
+
+        return (SearchValues.Create(ReadOnlySpan<char>.Empty), false);
     }
 
     public string FormatName => "DAT";
@@ -41,7 +67,7 @@ internal sealed class DatSerializer : ILoadFileSerializer
 
     public string RenderHeader(IReadOnlyList<string> columns)
     {
-        var sb = new StringBuilder();
+        var sb = new StringBuilder(columns.Count * 16);
         for (int i = 0; i < columns.Count; i++)
         {
             if (i > 0)
@@ -49,7 +75,7 @@ internal sealed class DatSerializer : ILoadFileSerializer
                 sb.Append(this.columnDelimiter);
             }
 
-            this.AppendField(sb, this.EscapeField(columns[i]));
+            this.AppendField(sb, columns[i]);
         }
 
         return sb.ToString();
@@ -57,19 +83,26 @@ internal sealed class DatSerializer : ILoadFileSerializer
 
     public string RenderRecord(LoadFileRecord record)
     {
-        var sb = new StringBuilder();
-        for (int i = 0; i < record.Columns.Count; i++)
+        var sb = new StringBuilder(record.Columns.Count * 24);
+        this.RenderRecordTo(record, sb);
+        return sb.ToString();
+    }
+
+    public void RenderRecordTo(LoadFileRecord record, StringBuilder destination)
+    {
+        int colCount = record.Columns.Count;
+        var values = record.Values;
+        int valCount = values.Count;
+        for (int i = 0; i < colCount; i++)
         {
             if (i > 0)
             {
-                sb.Append(this.columnDelimiter);
+                destination.Append(this.columnDelimiter);
             }
 
-            var value = i < record.Values.Count ? record.Values[i] : string.Empty;
-            this.AppendField(sb, this.EscapeField(value));
+            var value = i < valCount ? values[i] : string.Empty;
+            this.AppendField(destination, value);
         }
-
-        return sb.ToString();
     }
 
     private void AppendField(StringBuilder sb, string value)
@@ -77,38 +110,71 @@ internal sealed class DatSerializer : ILoadFileSerializer
         if (this.hasQuote)
         {
             sb.Append(this.quoteDelimiter);
-            sb.Append(value);
-            sb.Append(this.quoteDelimiter);
         }
-        else
+
+        if (!string.IsNullOrEmpty(value))
         {
-            sb.Append(value);
+            var span = value.AsSpan();
+            if (!this.needsEscapeScan || span.IndexOfAny(this.escapeChars) < 0)
+            {
+                sb.Append(value);
+            }
+            else
+            {
+                this.AppendEscaped(sb, span);
+            }
+        }
+
+        if (this.hasQuote)
+        {
+            sb.Append(this.quoteDelimiter);
         }
     }
 
-    private string EscapeField(string field)
+    private void AppendEscaped(StringBuilder sb, ReadOnlySpan<char> span)
     {
-        if (string.IsNullOrEmpty(field))
+        bool replaceNewlines = !string.IsNullOrEmpty(this.newlineDelimiter);
+        int i = 0;
+        while (i < span.Length)
         {
-            return field;
+            int next = span.Slice(i).IndexOfAny(this.escapeChars);
+            if (next < 0)
+            {
+                sb.Append(span.Slice(i));
+                break;
+            }
+
+            if (next > 0)
+            {
+                sb.Append(span.Slice(i, next));
+            }
+
+            i = this.AppendEscapeChar(sb, span, i + next, replaceNewlines);
+        }
+    }
+
+    private int AppendEscapeChar(StringBuilder sb, ReadOnlySpan<char> span, int index, bool replaceNewlines)
+    {
+        char c = span[index];
+        if (this.hasQuote && c == this.quoteDelimiter)
+        {
+            sb.Append(this.quoteDelimiter).Append(this.quoteDelimiter);
+            return index + 1;
         }
 
-        var result = field;
-        if (this.hasQuote && result.Contains(this.quoteDelimiter, StringComparison.Ordinal))
+        if (replaceNewlines && c == '\r')
         {
-            result = result.Replace(
-                new string(this.quoteDelimiter, 1),
-                new string(this.quoteDelimiter, 2),
-                StringComparison.Ordinal);
+            sb.Append(this.newlineDelimiter);
+            return index + 1 < span.Length && span[index + 1] == '\n' ? index + 2 : index + 1;
         }
 
-        if (!string.IsNullOrEmpty(this.newlineDelimiter))
+        if (replaceNewlines && c == '\n')
         {
-            result = result.Replace("\r\n", this.newlineDelimiter, StringComparison.Ordinal)
-                           .Replace("\n", this.newlineDelimiter, StringComparison.Ordinal)
-                           .Replace("\r", this.newlineDelimiter, StringComparison.Ordinal);
+            sb.Append(this.newlineDelimiter);
+            return index + 1;
         }
 
-        return result;
+        sb.Append(c);
+        return index + 1;
     }
 }
