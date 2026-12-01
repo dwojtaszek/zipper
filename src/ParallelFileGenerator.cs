@@ -426,39 +426,7 @@ public class ParallelFileGenerator
                 }
                 else
                 {
-                    string[]? folderCache = folders > 0 && folders <= 1024 ? new string[folders + 1] : null;
-                    if (folderCache is not null)
-                    {
-                        for (int f = 1; f <= folders; f++)
-                        {
-                            folderCache[f] = $"folder_{f:D3}";
-                        }
-                    }
-
-                    for (long i = 1; i <= fileCount; i++)
-                    {
-                        var fileType = output.ResolveFileType(i);
-                        var folderNumber = Distributions.GetFolderNumber(i, fileCount, folders, distribution);
-                        var folderName = folderCache is not null && (uint)folderNumber < (uint)folderCache.Length
-                            ? folderCache[folderNumber]
-                            : $"folder_{folderNumber:D3}";
-                        var fileName = $"{i:D8}.{fileType}";
-                        var filePathInZip = $"{folderName}/{fileName}";
-
-                        var item = new FileWorkItem
-                        {
-                            Index = i,
-                            FolderNumber = folderNumber,
-                            FolderName = folderName,
-                            FileName = fileName,
-                            FilePathInZip = filePathInZip,
-                            FileType = fileType,
-                        };
-                        if (!writer.TryWrite(item))
-                        {
-                            await writer.WriteAsync(item, cancellationToken).ConfigureAwait(false);
-                        }
-                    }
+                    await WriteSyntheticWorkItemsAsync(writer, output, distribution, cancellationToken).ConfigureAwait(false);
                 }
 
                 writer.TryComplete();
@@ -470,6 +438,57 @@ public class ParallelFileGenerator
         }, cancellationToken);
 
         return (channel.Reader, writer);
+    }
+
+    private static string[]? BuildFolderCache(int folders)
+    {
+        if (folders <= 0 || folders > 1024)
+        {
+            return null;
+        }
+
+        var cache = new string[folders + 1];
+        for (int f = 1; f <= folders; f++)
+        {
+            cache[f] = $"folder_{f:D3}";
+        }
+
+        return cache;
+    }
+
+    private static async Task WriteSyntheticWorkItemsAsync(
+        ChannelWriter<FileWorkItem> writer,
+        OutputConfig output,
+        DistributionType distribution,
+        CancellationToken cancellationToken)
+    {
+        long fileCount = output.FileCount;
+        int folders = output.Folders;
+        string[]? folderCache = BuildFolderCache(folders);
+
+        for (long i = 1; i <= fileCount; i++)
+        {
+            var fileType = output.ResolveFileType(i);
+            var folderNumber = Distributions.GetFolderNumber(i, fileCount, folders, distribution);
+            var folderName = folderCache is not null && (uint)folderNumber < (uint)folderCache.Length
+                ? folderCache[folderNumber]
+                : $"folder_{folderNumber:D3}";
+            var fileName = $"{i:D8}.{fileType}";
+            var item = new FileWorkItem
+            {
+                Index = i,
+                FolderNumber = folderNumber,
+                FolderName = folderName,
+                FileName = fileName,
+                FilePathInZip = $"{folderName}/{fileName}",
+                FileType = fileType,
+            };
+
+            if (!writer.TryWrite(item))
+            {
+                await writer.WriteAsync(item, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     private async Task ProcessFileWorkAsync(WorkerContext context, CancellationToken cancellationToken)

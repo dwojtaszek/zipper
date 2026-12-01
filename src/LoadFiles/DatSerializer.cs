@@ -149,37 +149,32 @@ internal sealed class DatSerializer : ILoadFileSerializer
                 sb.Append(span.Slice(i, next));
             }
 
-            i += next;
-            char c = span[i];
-            if (this.hasQuote && c == this.quoteDelimiter)
-            {
-                sb.Append(this.quoteDelimiter);
-                sb.Append(this.quoteDelimiter);
-                i++;
-            }
-            else if (replaceNewlines && c == '\r')
-            {
-                if (i + 1 < span.Length && span[i + 1] == '\n')
-                {
-                    i += 2;
-                }
-                else
-                {
-                    i++;
-                }
-
-                sb.Append(this.newlineDelimiter);
-            }
-            else if (replaceNewlines && c == '\n')
-            {
-                sb.Append(this.newlineDelimiter);
-                i++;
-            }
-            else
-            {
-                sb.Append(c);
-                i++;
-            }
+            i = this.AppendEscapeChar(sb, span, i + next, replaceNewlines);
         }
+    }
+
+    private int AppendEscapeChar(StringBuilder sb, ReadOnlySpan<char> span, int index, bool replaceNewlines)
+    {
+        char c = span[index];
+        if (this.hasQuote && c == this.quoteDelimiter)
+        {
+            sb.Append(this.quoteDelimiter).Append(this.quoteDelimiter);
+            return index + 1;
+        }
+
+        if (replaceNewlines && c == '\r')
+        {
+            sb.Append(this.newlineDelimiter);
+            return index + 1 < span.Length && span[index + 1] == '\n' ? index + 2 : index + 1;
+        }
+
+        if (replaceNewlines && c == '\n')
+        {
+            sb.Append(this.newlineDelimiter);
+            return index + 1;
+        }
+
+        sb.Append(c);
+        return index + 1;
     }
 }

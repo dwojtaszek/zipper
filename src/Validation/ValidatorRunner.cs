@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
 using Zipper.Config;
 
@@ -6,6 +7,7 @@ namespace Zipper.Validation;
 
 public sealed class ValidatorRunner
 {
+    [StructLayout(LayoutKind.Auto)]
     private readonly struct ColumnPlan
     {
         public string OriginalName { get; init; }
@@ -13,6 +15,122 @@ public sealed class ValidatorRunner
         public bool IsBates { get; init; }
         public bool IsPath { get; init; }
         public HashSet<string>? SeenIds { get; init; }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct LineEndingTracker
+    {
+        private readonly bool enabled;
+        private readonly bool expectCrLf;
+        private readonly bool expectLf;
+        private readonly bool expectCr;
+
+        public bool PendingCr;
+        public bool Failed;
+        public long FailedLine;
+
+        public LineEndingTracker(string? expectedEol)
+        {
+            this.enabled = !string.IsNullOrEmpty(expectedEol);
+            this.expectCrLf = expectedEol == "\r\n";
+            this.expectLf = expectedEol == "\n";
+            this.expectCr = expectedEol == "\r";
+            this.PendingCr = false;
+            this.Failed = false;
+            this.FailedLine = 0;
+        }
+
+        public void RecordCrLf(long lineNumber)
+        {
+            if (this.enabled && !this.Failed && !this.expectCrLf)
+            {
+                this.Failed = true;
+                this.FailedLine = lineNumber;
+            }
+        }
+
+        public void RecordCr(long lineNumber)
+        {
+            if (this.enabled && !this.Failed && !this.expectCr)
+            {
+                this.Failed = true;
+                this.FailedLine = lineNumber;
+            }
+        }
+
+        public void RecordLf(long lineNumber)
+        {
+            if (this.enabled && !this.Failed && !this.expectLf)
+            {
+                this.Failed = true;
+                this.FailedLine = lineNumber;
+            }
+        }
+
+        public int ConsumePendingCr(ReadOnlySpan<char> chunk, long lineNumber)
+        {
+            if (!this.PendingCr)
+            {
+                return 0;
+            }
+
+            this.PendingCr = false;
+            if (chunk[0] == '\n')
+            {
+                this.RecordCrLf(lineNumber);
+                return 1;
+            }
+
+            this.RecordCr(lineNumber);
+            return 0;
+        }
+
+        public int AdvanceNewline(ReadOnlySpan<char> chunk, int nlPos, long lineNumber)
+        {
+            if (chunk[nlPos] == '\n')
+            {
+                this.RecordLf(lineNumber);
+                return nlPos + 1;
+            }
+
+            if (nlPos + 1 >= chunk.Length)
+            {
+                this.PendingCr = true;
+                return chunk.Length;
+            }
+
+            if (chunk[nlPos + 1] == '\n')
+            {
+                this.RecordCrLf(lineNumber);
+                return nlPos + 2;
+            }
+
+            this.RecordCr(lineNumber);
+            return nlPos + 1;
+        }
+
+        public void Complete(long lineNumber)
+        {
+            if (this.PendingCr)
+            {
+                this.RecordCr(lineNumber);
+            }
+        }
+    }
+
+    private sealed class DelimitedValidationState
+    {
+        public required string LoadFilePath { get; init; }
+        public required char ColumnDelimiter { get; init; }
+        public required char QuoteDelimiter { get; init; }
+        public required ValidationResult Result { get; init; }
+        public required Dictionary<string, HashSet<string>> Ids { get; init; }
+        public HashSet<string>? ExpectedPathSet { get; init; }
+        public HashSet<string>? ExpectedSidecarSet { get; set; }
+        public BatesNumberConfig? Bates { get; init; }
+        public ColumnPlan[]? ColumnPlans { get; set; }
+        public long? PreviousBates { get; set; }
+        public long LineNumber { get; set; }
     }
 
     public ValidationResult ValidateLoadFile(
@@ -31,19 +149,11 @@ public sealed class ValidatorRunner
         var enc = encoding ?? Encoding.UTF8;
         var normalizedFormat = format.ToLowerInvariant();
 
-        // Single-pass buffered span reader for DAT / Concordance: validates lines and EOL in one read
-        // with zero per-line string allocations.
         if (normalizedFormat != "csv" && normalizedFormat != "opt")
         {
-            return ValidateDelimitedFileSinglePass(
-                loadFilePath,
-                headerColumns,
-                expectedEol,
-                expectedPaths,
-                bates,
-                enc,
-                columnDelimiter,
-                quoteDelimiter);
+            var state = CreateState(loadFilePath, headerColumns, expectedPaths, bates, columnDelimiter, quoteDelimiter);
+            ValidateDelimitedFileSinglePass(state, expectedEol, enc);
+            return state.Result;
         }
 
         ValidationResult result;
@@ -73,181 +183,62 @@ public sealed class ValidatorRunner
         return ValidateLines(ReadLines(reader), displayPath, format, headerColumns, expectedPaths, bates, columnDelimiter, quoteDelimiter);
     }
 
-    private static ValidationResult ValidateDelimitedFileSinglePass(
+    private static DelimitedValidationState CreateState(
         string loadFilePath,
         IReadOnlyList<string>? headerColumns,
-        string? expectedEol,
         IEnumerable<string>? expectedPaths,
         BatesNumberConfig? bates,
-        Encoding encoding,
         char columnDelimiter,
         char quoteDelimiter)
     {
-        var result = new ValidationResult();
         var ids = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        ColumnPlan[]? columnPlans = headerColumns is not null ? BuildColumnPlans(headerColumns, ids) : null;
-        var expectedPathSet = expectedPaths is null ? null : new HashSet<string>(expectedPaths, StringComparer.OrdinalIgnoreCase);
-        HashSet<string>? expectedSidecarSet = null;
-        long? previousBates = null;
-        long lineNumber = 0;
+        return new DelimitedValidationState
+        {
+            LoadFilePath = loadFilePath,
+            ColumnDelimiter = columnDelimiter,
+            QuoteDelimiter = quoteDelimiter,
+            Result = new ValidationResult(),
+            Ids = ids,
+            ExpectedPathSet = expectedPaths is null ? null : new HashSet<string>(expectedPaths, StringComparer.OrdinalIgnoreCase),
+            Bates = bates,
+            ColumnPlans = headerColumns is not null ? BuildColumnPlans(headerColumns, ids) : null,
+        };
+    }
 
-        bool checkEol = !string.IsNullOrEmpty(expectedEol);
-        bool expectCrLf = expectedEol == "\r\n";
-        bool expectLf = expectedEol == "\n";
-        bool expectCr = expectedEol == "\r";
-        bool eolFailed = false;
-        long eolFailedLine = 0;
-
-        using var reader = new StreamReader(loadFilePath, encoding, detectEncodingFromByteOrderMarks: true, bufferSize: PerformanceConstants.DefaultBufferSize);
+    private static void ValidateDelimitedFileSinglePass(
+        DelimitedValidationState state,
+        string? expectedEol,
+        Encoding encoding)
+    {
+        var eol = new LineEndingTracker(expectedEol);
+        using var reader = new StreamReader(state.LoadFilePath, encoding, detectEncodingFromByteOrderMarks: true, bufferSize: PerformanceConstants.DefaultBufferSize);
         char[] readBuf = ArrayPool<char>.Shared.Rent(PerformanceConstants.DefaultBufferSize);
         char[]? lineBuf = null;
         int lineBufLen = 0;
-        bool pendingCr = false;
 
         try
         {
             int charsRead;
             while ((charsRead = reader.Read(readBuf, 0, readBuf.Length)) > 0)
             {
-                int pos = 0;
-                if (pendingCr)
-                {
-                    pendingCr = false;
-                    if (readBuf[0] == '\n')
-                    {
-                        pos = 1;
-                        if (checkEol && !eolFailed && !expectCrLf)
-                        {
-                            eolFailed = true;
-                            eolFailedLine = lineNumber;
-                        }
-                    }
-                    else if (checkEol && !eolFailed && !expectCr)
-                    {
-                        eolFailed = true;
-                        eolFailedLine = lineNumber;
-                    }
-                }
-
-                while (pos < charsRead)
-                {
-                    int nlOffset = readBuf.AsSpan(pos, charsRead - pos).IndexOfAny('\r', '\n');
-                    if (nlOffset < 0)
-                    {
-                        AppendToLineBuffer(ref lineBuf, ref lineBufLen, readBuf.AsSpan(pos, charsRead - pos));
-                        pos = charsRead;
-                        break;
-                    }
-
-                    int nlPos = pos + nlOffset;
-                    lineNumber++;
-
-                    ReadOnlySpan<char> lineSpan;
-                    if (lineBufLen == 0)
-                    {
-                        lineSpan = readBuf.AsSpan(pos, nlOffset);
-                    }
-                    else
-                    {
-                        AppendToLineBuffer(ref lineBuf, ref lineBufLen, readBuf.AsSpan(pos, nlOffset));
-                        lineSpan = lineBuf.AsSpan(0, lineBufLen);
-                        lineBufLen = 0;
-                    }
-
-                    if (lineSpan.Length > 0)
-                    {
-                        ProcessDelimitedSpan(
-                            lineSpan,
-                            columnDelimiter,
-                            quoteDelimiter,
-                            ref columnPlans,
-                            ids,
-                            expectedPathSet,
-                            ref expectedSidecarSet,
-                            bates,
-                            ref previousBates,
-                            loadFilePath,
-                            lineNumber,
-                            result);
-                    }
-
-                    char nlChar = readBuf[nlPos];
-                    if (nlChar == '\r')
-                    {
-                        if (nlPos + 1 < charsRead)
-                        {
-                            if (readBuf[nlPos + 1] == '\n')
-                            {
-                                if (checkEol && !eolFailed && !expectCrLf)
-                                {
-                                    eolFailed = true;
-                                    eolFailedLine = lineNumber;
-                                }
-
-                                pos = nlPos + 2;
-                            }
-                            else
-                            {
-                                if (checkEol && !eolFailed && !expectCr)
-                                {
-                                    eolFailed = true;
-                                    eolFailedLine = lineNumber;
-                                }
-
-                                pos = nlPos + 1;
-                            }
-                        }
-                        else
-                        {
-                            pendingCr = true;
-                            pos = charsRead;
-                        }
-                    }
-                    else
-                    {
-                        if (checkEol && !eolFailed && !expectLf)
-                        {
-                            eolFailed = true;
-                            eolFailedLine = lineNumber;
-                        }
-
-                        pos = nlPos + 1;
-                    }
-                }
+                ProcessFileChunk(readBuf.AsSpan(0, charsRead), state, ref eol, ref lineBuf, ref lineBufLen);
             }
 
-            if (pendingCr && checkEol && !eolFailed && !expectCr)
-            {
-                eolFailed = true;
-                eolFailedLine = lineNumber;
-            }
-
+            eol.Complete(state.LineNumber);
             if (lineBufLen > 0)
             {
-                lineNumber++;
-                ProcessDelimitedSpan(
-                    lineBuf.AsSpan(0, lineBufLen),
-                    columnDelimiter,
-                    quoteDelimiter,
-                    ref columnPlans,
-                    ids,
-                    expectedPathSet,
-                    ref expectedSidecarSet,
-                    bates,
-                    ref previousBates,
-                    loadFilePath,
-                    lineNumber,
-                    result);
+                state.LineNumber++;
+                ProcessDelimitedSpan(lineBuf.AsSpan(0, lineBufLen), state);
             }
 
-            if (eolFailed)
+            if (eol.Failed)
             {
-                result.Add(new ValidationFinding(
+                state.Result.Add(new ValidationFinding(
                     ValidationSeverity.Error,
                     "LineEnding",
-                    $"Inconsistent line ending on or before line {eolFailedLine}.",
-                    loadFilePath,
-                    eolFailedLine));
+                    $"Inconsistent line ending on or before line {eol.FailedLine}.",
+                    state.LoadFilePath,
+                    eol.FailedLine));
             }
         }
         finally
@@ -258,8 +249,51 @@ public sealed class ValidatorRunner
                 ArrayPool<char>.Shared.Return(lineBuf);
             }
         }
+    }
 
-        return result;
+    private static void ProcessFileChunk(
+        ReadOnlySpan<char> chunk,
+        DelimitedValidationState state,
+        ref LineEndingTracker eol,
+        ref char[]? lineBuf,
+        ref int lineBufLen)
+    {
+        int pos = eol.ConsumePendingCr(chunk, state.LineNumber);
+        while (pos < chunk.Length)
+        {
+            int nlOffset = chunk.Slice(pos).IndexOfAny('\r', '\n');
+            if (nlOffset < 0)
+            {
+                AppendToLineBuffer(ref lineBuf, ref lineBufLen, chunk.Slice(pos));
+                break;
+            }
+
+            int nlPos = pos + nlOffset;
+            state.LineNumber++;
+            EmitBufferedLine(chunk.Slice(pos, nlOffset), state, ref lineBuf, ref lineBufLen);
+            pos = eol.AdvanceNewline(chunk, nlPos, state.LineNumber);
+        }
+    }
+
+    private static void EmitBufferedLine(
+        ReadOnlySpan<char> segment,
+        DelimitedValidationState state,
+        ref char[]? lineBuf,
+        ref int lineBufLen)
+    {
+        if (lineBufLen == 0)
+        {
+            if (segment.Length > 0)
+            {
+                ProcessDelimitedSpan(segment, state);
+            }
+
+            return;
+        }
+
+        AppendToLineBuffer(ref lineBuf, ref lineBufLen, segment);
+        ProcessDelimitedSpan(lineBuf.AsSpan(0, lineBufLen), state);
+        lineBufLen = 0;
     }
 
     private static void AppendToLineBuffer(ref char[]? lineBuf, ref int lineBufLen, ReadOnlySpan<char> chunk)
@@ -286,39 +320,16 @@ public sealed class ValidatorRunner
         lineBufLen = needed;
     }
 
-    private static void ProcessDelimitedSpan(
-        ReadOnlySpan<char> lineSpan,
-        char colDelim,
-        char quoteDelim,
-        ref ColumnPlan[]? columnPlans,
-        Dictionary<string, HashSet<string>> ids,
-        HashSet<string>? expectedPathSet,
-        ref HashSet<string>? expectedSidecarSet,
-        BatesNumberConfig? bates,
-        ref long? previousBates,
-        string loadFilePath,
-        long lineNumber,
-        ValidationResult result)
+    private static void ProcessDelimitedSpan(ReadOnlySpan<char> lineSpan, DelimitedValidationState state)
     {
-        if (columnPlans is null)
+        if (state.ColumnPlans is null)
         {
-            var columns = DatLineParser.Parse(lineSpan.ToString(), colDelim, quoteDelim);
-            columnPlans = BuildColumnPlans(columns, ids);
+            var columns = DatLineParser.Parse(lineSpan.ToString(), state.ColumnDelimiter, state.QuoteDelimiter);
+            state.ColumnPlans = BuildColumnPlans(columns, state.Ids);
             return;
         }
 
-        ValidateDelimitedLine(
-            lineSpan,
-            colDelim,
-            quoteDelim,
-            columnPlans,
-            expectedPathSet,
-            ref expectedSidecarSet,
-            bates,
-            ref previousBates,
-            loadFilePath,
-            lineNumber,
-            result);
+        ValidateDelimitedLine(lineSpan, state);
     }
 
     private static ColumnPlan[] BuildColumnPlans(IReadOnlyList<string> columns, Dictionary<string, HashSet<string>> ids)
@@ -331,13 +342,10 @@ public sealed class ValidatorRunner
             bool isBates = normalized is "BATESNUMBER" or "BATES";
             bool isPath = normalized is "FILEPATH" or "PATH" or "NATIVEPATH" or "TEXTPATH" or "IMAGEPATH";
             HashSet<string>? seen = null;
-            if (isId)
+            if (isId && !ids.TryGetValue(normalized, out seen))
             {
-                if (!ids.TryGetValue(normalized, out seen))
-                {
-                    seen = new HashSet<string>(StringComparer.Ordinal);
-                    ids[normalized] = seen;
-                }
+                seen = new HashSet<string>(StringComparer.Ordinal);
+                ids[normalized] = seen;
             }
 
             plans[i] = new ColumnPlan
@@ -364,22 +372,15 @@ public sealed class ValidatorRunner
         char quoteDelimiter)
     {
         ArgumentNullException.ThrowIfNull(format);
-        var result = new ValidationResult();
         var normalizedFormat = format.ToLowerInvariant();
-        var columns = headerColumns;
-        var ids = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        ColumnPlan[]? columnPlans = columns is not null ? BuildColumnPlans(columns, ids) : null;
-        var expectedPathSet = expectedPaths is null ? null : new HashSet<string>(expectedPaths, StringComparer.OrdinalIgnoreCase);
-        HashSet<string>? expectedSidecarSet = null;
-        long? previousBates = null;
-        long lineNumber = 0;
-        var csvRecord = new StringBuilder();
         char effectiveDelim = normalizedFormat == "csv" ? ',' : columnDelimiter;
         char effectiveQuote = normalizedFormat == "csv" ? '"' : quoteDelimiter;
+        var state = CreateState(loadFilePath, headerColumns, expectedPaths, bates, effectiveDelim, effectiveQuote);
+        var csvRecord = new StringBuilder();
 
         foreach (var line in lines)
         {
-            lineNumber++;
+            state.LineNumber++;
             var record = line;
             if (normalizedFormat == "csv")
             {
@@ -397,165 +398,92 @@ public sealed class ValidatorRunner
 
             if (normalizedFormat == "opt")
             {
-                ValidateOptLine(record, loadFilePath, lineNumber, result);
+                ValidateOptLine(record, loadFilePath, state.LineNumber, state.Result);
                 continue;
             }
 
-            if (columnPlans is null)
-            {
-                columns = DatLineParser.Parse(record, effectiveDelim, effectiveQuote);
-                columnPlans = BuildColumnPlans(columns, ids);
-                continue;
-            }
-
-            ValidateDelimitedLine(
-                record.AsSpan(),
-                effectiveDelim,
-                effectiveQuote,
-                columnPlans,
-                expectedPathSet,
-                ref expectedSidecarSet,
-                bates,
-                ref previousBates,
-                loadFilePath,
-                lineNumber,
-                result);
+            ProcessDelimitedSpan(record.AsSpan(), state);
         }
 
         if (normalizedFormat == "csv" && csvRecord.Length > 0)
         {
-            result.Add(new ValidationFinding(
+            state.Result.Add(new ValidationFinding(
                 ValidationSeverity.Error,
                 "MalformedCsv",
                 "Unclosed quote at the end of the CSV file.",
                 loadFilePath,
-                lineNumber));
+                state.LineNumber));
         }
 
-        return result;
+        return state.Result;
     }
 
-    private static void ValidateDelimitedLine(
-        ReadOnlySpan<char> span,
-        char colDelim,
-        char quoteDelim,
-        ColumnPlan[] plans,
-        HashSet<string>? expectedPathSet,
-        ref HashSet<string>? expectedSidecarSet,
-        BatesNumberConfig? bates,
-        ref long? previousBates,
-        string loadFilePath,
-        long lineNumber,
-        ValidationResult result)
+    private static void ValidateDelimitedLine(ReadOnlySpan<char> span, DelimitedValidationState state)
     {
-        // Fast pass: count fields and capture only needed column values.
-        // We must verify exact column count before recording ID/path findings (matches original behavior).
+        var plans = state.ColumnPlans!;
         int expectedCount = plans.Length;
-        int len = span.Length;
-        int fieldIndex = 0;
-        int i = 0;
-
         Span<int> colStarts = expectedCount <= 64 ? stackalloc int[expectedCount] : new int[expectedCount];
         Span<int> colLengths = expectedCount <= 64 ? stackalloc int[expectedCount] : new int[expectedCount];
-        bool anyComplex = false;
+
+        int fieldCount = ScanDelimitedFields(span, state, colStarts, colLengths, out bool anyComplex);
+        if (fieldCount != expectedCount)
+        {
+            state.Result.Add(new ValidationFinding(
+                ValidationSeverity.Error,
+                "ColumnCount",
+                $"Expected {expectedCount} columns, got {fieldCount} on line {state.LineNumber}",
+                state.LoadFilePath,
+                state.LineNumber));
+            return;
+        }
+
+        ValidateScannedFields(span, state, colStarts, colLengths, anyComplex);
+    }
+
+    private static int ScanDelimitedFields(
+        ReadOnlySpan<char> span,
+        DelimitedValidationState state,
+        Span<int> colStarts,
+        Span<int> colLengths,
+        out bool anyComplex)
+    {
+        var plans = state.ColumnPlans!;
+        int expectedCount = plans.Length;
+        int fieldIndex = 0;
+        int i = 0;
+        anyComplex = false;
 
         while (true)
         {
-            bool needValue = fieldIndex < expectedCount && (plans[fieldIndex].IsId || (plans[fieldIndex].IsPath && expectedPathSet is not null));
-
-            if (quoteDelim != '\0' && i < len && span[i] == quoteDelim)
+            if (DatLineParser.TryScanSimpleQuotedField(
+                span, i, state.ColumnDelimiter, state.QuoteDelimiter,
+                out int start, out int length, out int nextIndex))
             {
-                int start = i + 1;
-                int cur = start;
-                bool hasEscaped = false;
-                bool closed = false;
-
-                while (cur < len)
+                if (fieldIndex < expectedCount)
                 {
-                    if (span[cur] == quoteDelim)
-                    {
-                        if (cur + 1 < len && span[cur + 1] == quoteDelim)
-                        {
-                            hasEscaped = true;
-                            cur += 2;
-                            continue;
-                        }
-
-                        closed = true;
-                        break;
-                    }
-
-                    cur++;
+                    colStarts[fieldIndex] = start;
+                    colLengths[fieldIndex] = length;
                 }
 
-                if (closed && !hasEscaped && (cur + 1 == len || span[cur + 1] == colDelim))
-                {
-                    if (fieldIndex < expectedCount)
-                    {
-                        colStarts[fieldIndex] = start;
-                        colLengths[fieldIndex] = cur - start;
-                    }
-
-                    fieldIndex++;
-                    if (cur + 1 == len)
-                    {
-                        break;
-                    }
-
-                    i = cur + 2;
-                    continue;
-                }
-            }
-
-            // General scan for this field
-            bool inQuotes = false;
-            int fieldStart = i;
-            bool simpleUnquoted = true;
-            while (i < len)
-            {
-                char c = span[i];
-                if (quoteDelim != '\0' && c == quoteDelim)
-                {
-                    simpleUnquoted = false;
-                    if (inQuotes && i + 1 < len && span[i + 1] == quoteDelim)
-                    {
-                        i += 2;
-                        continue;
-                    }
-
-                    inQuotes = !inQuotes;
-                    i++;
-                }
-                else if (c == colDelim && !inQuotes)
+                fieldIndex++;
+                if (nextIndex < 0)
                 {
                     break;
                 }
-                else
-                {
-                    i++;
-                }
+
+                i = nextIndex;
+                continue;
             }
 
+            int fieldStart = i;
+            bool simpleUnquoted = DatLineParser.ScanFallbackField(span, ref i, state.ColumnDelimiter, state.QuoteDelimiter);
             if (fieldIndex < expectedCount)
             {
-                if (simpleUnquoted)
-                {
-                    colStarts[fieldIndex] = fieldStart;
-                    colLengths[fieldIndex] = i - fieldStart;
-                }
-                else
-                {
-                    colStarts[fieldIndex] = fieldStart;
-                    colLengths[fieldIndex] = -1;
-                    if (needValue)
-                    {
-                        anyComplex = true;
-                    }
-                }
+                RecordFallbackField(plans[fieldIndex], state.ExpectedPathSet is not null, fieldStart, i, simpleUnquoted, fieldIndex, colStarts, colLengths, ref anyComplex);
             }
 
             fieldIndex++;
-            if (i >= len)
+            if (i >= span.Length)
             {
                 break;
             }
@@ -563,23 +491,51 @@ public sealed class ValidatorRunner
             i++;
         }
 
-        if (fieldIndex != expectedCount)
+        return fieldIndex;
+    }
+
+    private static void RecordFallbackField(
+        in ColumnPlan plan,
+        bool checkPaths,
+        int fieldStart,
+        int fieldEnd,
+        bool simpleUnquoted,
+        int fieldIndex,
+        Span<int> colStarts,
+        Span<int> colLengths,
+        ref bool anyComplex)
+    {
+        colStarts[fieldIndex] = fieldStart;
+        if (simpleUnquoted)
         {
-            result.Add(new ValidationFinding(
-                ValidationSeverity.Error,
-                "ColumnCount",
-                $"Expected {expectedCount} columns, got {fieldIndex} on line {lineNumber}",
-                loadFilePath,
-                lineNumber));
+            colLengths[fieldIndex] = fieldEnd - fieldStart;
             return;
         }
 
-        List<string>? fallbackFields = anyComplex ? DatLineParser.Parse(span.ToString(), colDelim, quoteDelim) : null;
+        colLengths[fieldIndex] = -1;
+        if (plan.IsId || (plan.IsPath && checkPaths))
+        {
+            anyComplex = true;
+        }
+    }
 
-        for (int colIdx = 0; colIdx < expectedCount; colIdx++)
+    private static void ValidateScannedFields(
+        ReadOnlySpan<char> span,
+        DelimitedValidationState state,
+        ReadOnlySpan<int> colStarts,
+        ReadOnlySpan<int> colLengths,
+        bool anyComplex)
+    {
+        var plans = state.ColumnPlans!;
+        List<string>? fallbackFields = anyComplex
+            ? DatLineParser.Parse(span.ToString(), state.ColumnDelimiter, state.QuoteDelimiter)
+            : null;
+
+        for (int colIdx = 0; colIdx < plans.Length; colIdx++)
         {
             ref readonly var plan = ref plans[colIdx];
-            if (!plan.IsId && !(plan.IsPath && expectedPathSet is not null))
+            bool checkPath = plan.IsPath && state.ExpectedPathSet is not null;
+            if (!plan.IsId && !checkPath)
             {
                 continue;
             }
@@ -593,29 +549,41 @@ public sealed class ValidatorRunner
             string value = fieldLen > 0
                 ? span.Slice(colStarts[colIdx], fieldLen).ToString()
                 : fallbackFields![colIdx];
-
             if (value.Length == 0)
             {
                 continue;
             }
 
-            if (plan.IsId)
-            {
-                if (!plan.SeenIds!.Add(value))
-                {
-                    result.Add(new ValidationFinding(ValidationSeverity.Error, "UniqueId", $"Duplicate {plan.OriginalName}: '{value}'", loadFilePath, lineNumber));
-                }
+            ValidateFieldValue(in plan, value, checkPath, state);
+        }
+    }
 
-                if (bates is not null && plan.IsBates)
-                {
-                    ValidateBates(value, bates, ref previousBates, loadFilePath, lineNumber, result);
-                }
+    private static void ValidateFieldValue(
+        in ColumnPlan plan,
+        string value,
+        bool checkPath,
+        DelimitedValidationState state)
+    {
+        if (plan.IsId)
+        {
+            if (!plan.SeenIds!.Add(value))
+            {
+                state.Result.Add(new ValidationFinding(ValidationSeverity.Error, "UniqueId", $"Duplicate {plan.OriginalName}: '{value}'", state.LoadFilePath, state.LineNumber));
             }
 
-            if (plan.IsPath && expectedPathSet is not null)
+            if (state.Bates is not null && plan.IsBates)
             {
-                ValidatePath(value, expectedPathSet, ref expectedSidecarSet, loadFilePath, lineNumber, result);
+                long? prev = state.PreviousBates;
+                ValidateBates(value, state.Bates, ref prev, state.LoadFilePath, state.LineNumber, state.Result);
+                state.PreviousBates = prev;
             }
+        }
+
+        if (checkPath)
+        {
+            HashSet<string>? sidecarSet = state.ExpectedSidecarSet;
+            ValidatePath(value, state.ExpectedPathSet!, ref sidecarSet, state.LoadFilePath, state.LineNumber, state.Result);
+            state.ExpectedSidecarSet = sidecarSet;
         }
     }
 
@@ -713,46 +681,23 @@ public sealed class ValidatorRunner
 
     private static void ValidateLineEndings(string loadFilePath, string expectedEol, Encoding encoding, ValidationResult result)
     {
-        bool expectCrLf = expectedEol == "\r\n";
-        bool expectLf = expectedEol == "\n";
-        bool expectCr = expectedEol == "\r";
-
+        var eol = new LineEndingTracker(expectedEol);
         using var reader = new StreamReader(loadFilePath, encoding, detectEncodingFromByteOrderMarks: true, bufferSize: PerformanceConstants.DefaultBufferSize);
         char[] buffer = ArrayPool<char>.Shared.Rent(PerformanceConstants.DefaultBufferSize);
         try
         {
             long lineNumber = 1;
-            bool pendingCr = false;
-            bool failed = false;
             int charsRead;
-
-            while (!failed && (charsRead = reader.Read(buffer, 0, buffer.Length)) > 0)
+            while (!eol.Failed && (charsRead = reader.Read(buffer, 0, buffer.Length)) > 0)
             {
                 var span = buffer.AsSpan(0, charsRead);
-                int idx = 0;
-
-                if (pendingCr)
+                int idx = eol.ConsumePendingCr(span, lineNumber);
+                if (idx > 0 || (eol.Failed))
                 {
-                    pendingCr = false;
-                    if (span[0] == '\n')
-                    {
-                        idx = 1;
-                        if (!expectCrLf)
-                        {
-                            failed = true;
-                            break;
-                        }
-                    }
-                    else if (!expectCr)
-                    {
-                        failed = true;
-                        break;
-                    }
-
                     lineNumber++;
                 }
 
-                while (idx < span.Length)
+                while (!eol.Failed && idx < span.Length)
                 {
                     int next = span.Slice(idx).IndexOfAny('\r', '\n');
                     if (next < 0)
@@ -760,63 +705,18 @@ public sealed class ValidatorRunner
                         break;
                     }
 
-                    idx += next;
-                    char c = span[idx];
-                    if (c == '\r')
+                    idx = eol.AdvanceNewline(span, idx + next, lineNumber);
+                    if (!eol.PendingCr)
                     {
-                        if (idx + 1 < span.Length)
-                        {
-                            if (span[idx + 1] == '\n')
-                            {
-                                if (!expectCrLf)
-                                {
-                                    failed = true;
-                                    break;
-                                }
-
-                                idx += 2;
-                            }
-                            else
-                            {
-                                if (!expectCr)
-                                {
-                                    failed = true;
-                                    break;
-                                }
-
-                                idx++;
-                            }
-
-                            lineNumber++;
-                        }
-                        else
-                        {
-                            pendingCr = true;
-                            idx++;
-                        }
-                    }
-                    else
-                    {
-                        if (!expectLf)
-                        {
-                            failed = true;
-                            break;
-                        }
-
                         lineNumber++;
-                        idx++;
                     }
                 }
             }
 
-            if (!failed && pendingCr && !expectCr)
+            eol.Complete(lineNumber);
+            if (eol.Failed)
             {
-                failed = true;
-            }
-
-            if (failed)
-            {
-                result.Add(new ValidationFinding(ValidationSeverity.Error, "LineEnding", $"Inconsistent line ending on or before line {lineNumber}.", loadFilePath, lineNumber));
+                result.Add(new ValidationFinding(ValidationSeverity.Error, "LineEnding", $"Inconsistent line ending on or before line {eol.FailedLine}.", loadFilePath, eol.FailedLine));
             }
         }
         finally

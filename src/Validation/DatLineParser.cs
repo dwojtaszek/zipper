@@ -18,114 +18,159 @@ public static class DatLineParser
         ArgumentNullException.ThrowIfNull(line);
         var fields = new List<string>();
         var span = line.AsSpan();
-        int len = span.Length;
         int i = 0;
         StringBuilder? sb = null;
 
         while (true)
         {
-            if (quoteDelim != '\0' && i < len && span[i] == quoteDelim)
+            if (TryScanSimpleQuotedField(span, i, colDelim, quoteDelim, out int start, out int length, out int nextIndex))
             {
-                int start = i + 1;
-                int cur = start;
-                bool hasEscaped = false;
-                bool closed = false;
-
-                while (cur < len)
-                {
-                    if (span[cur] == quoteDelim)
-                    {
-                        if (cur + 1 < len && span[cur + 1] == quoteDelim)
-                        {
-                            hasEscaped = true;
-                            cur += 2;
-                            continue;
-                        }
-
-                        closed = true;
-                        break;
-                    }
-
-                    cur++;
-                }
-
-                if (closed && !hasEscaped && (cur + 1 == len || span[cur + 1] == colDelim))
-                {
-                    fields.Add(cur == start ? string.Empty : span.Slice(start, cur - start).ToString());
-                    if (cur + 1 == len)
-                    {
-                        break;
-                    }
-
-                    i = cur + 2;
-                    continue;
-                }
-            }
-
-            // General fallback for unquoted, partially quoted, or escaped-quote fields
-            sb ??= new StringBuilder();
-            sb.Clear();
-            bool inQuotes = false;
-            int fieldStart = i;
-            bool simpleUnquoted = true;
-
-            while (i < len)
-            {
-                char c = span[i];
-                if (quoteDelim != '\0' && c == quoteDelim)
-                {
-                    if (simpleUnquoted)
-                    {
-                        simpleUnquoted = false;
-                        if (i > fieldStart)
-                        {
-                            sb.Append(span.Slice(fieldStart, i - fieldStart));
-                        }
-                    }
-
-                    if (inQuotes && i + 1 < len && span[i + 1] == quoteDelim)
-                    {
-                        sb.Append(quoteDelim);
-                        i += 2;
-                        continue;
-                    }
-
-                    inQuotes = !inQuotes;
-                    i++;
-                }
-                else if (c == colDelim && !inQuotes)
+                fields.Add(length == 0 ? string.Empty : span.Slice(start, length).ToString());
+                if (nextIndex < 0)
                 {
                     break;
                 }
-                else
-                {
-                    if (!simpleUnquoted)
-                    {
-                        sb.Append(c);
-                    }
 
-                    i++;
-                }
+                i = nextIndex;
+                continue;
             }
 
-            if (simpleUnquoted)
-            {
-                fields.Add(i == fieldStart ? string.Empty : span.Slice(fieldStart, i - fieldStart).ToString());
-            }
-            else
-            {
-                fields.Add(sb.ToString());
-            }
-
-            if (i >= len)
+            fields.Add(ParseFallbackField(span, ref i, colDelim, quoteDelim, ref sb));
+            if (i >= span.Length)
             {
                 break;
             }
 
-            // Skip delimiter
             i++;
         }
 
         return fields;
+    }
+
+    /// <summary>
+    /// Fast-path scan for a cleanly quoted field containing no escaped doubled quotes.
+    /// Sets <paramref name="nextIndex"/> to -1 when the field terminates at end-of-line.
+    /// </summary>
+    internal static bool TryScanSimpleQuotedField(
+        ReadOnlySpan<char> span,
+        int fieldStart,
+        char colDelim,
+        char quoteDelim,
+        out int contentStart,
+        out int contentLength,
+        out int nextIndex)
+    {
+        contentStart = 0;
+        contentLength = 0;
+        nextIndex = -1;
+
+        if (quoteDelim == '\0' || fieldStart >= span.Length || span[fieldStart] != quoteDelim)
+        {
+            return false;
+        }
+
+        int start = fieldStart + 1;
+        int relClose = span.Slice(start).IndexOf(quoteDelim);
+        if (relClose < 0)
+        {
+            return false;
+        }
+
+        int closePos = start + relClose;
+        int afterClose = closePos + 1;
+        if (afterClose < span.Length && span[afterClose] != colDelim)
+        {
+            return false;
+        }
+
+        contentStart = start;
+        contentLength = closePos - start;
+        nextIndex = afterClose < span.Length ? afterClose + 1 : -1;
+        return true;
+    }
+
+    /// <summary>
+    /// Scans a non-simple field without allocating, reporting whether it is plain unquoted text.
+    /// Leaves <paramref name="index"/> on the terminating delimiter or at <c>span.Length</c>.
+    /// </summary>
+    internal static bool ScanFallbackField(ReadOnlySpan<char> span, ref int index, char colDelim, char quoteDelim)
+    {
+        bool inQuotes = false;
+        bool simpleUnquoted = true;
+        int len = span.Length;
+
+        while (index < len)
+        {
+            char c = span[index];
+            if (quoteDelim != '\0' && c == quoteDelim)
+            {
+                simpleUnquoted = false;
+                if (inQuotes && index + 1 < len && span[index + 1] == quoteDelim)
+                {
+                    index += 2;
+                    continue;
+                }
+
+                inQuotes = !inQuotes;
+                index++;
+            }
+            else if (c == colDelim && !inQuotes)
+            {
+                break;
+            }
+            else
+            {
+                index++;
+            }
+        }
+
+        return simpleUnquoted;
+    }
+
+    private static string ParseFallbackField(
+        ReadOnlySpan<char> span,
+        ref int index,
+        char colDelim,
+        char quoteDelim,
+        ref StringBuilder? sb)
+    {
+        int fieldStart = index;
+        bool simpleUnquoted = ScanFallbackField(span, ref index, colDelim, quoteDelim);
+        if (simpleUnquoted)
+        {
+            return index == fieldStart ? string.Empty : span.Slice(fieldStart, index - fieldStart).ToString();
+        }
+
+        sb ??= new StringBuilder();
+        sb.Clear();
+        UnescapeQuotedSlice(span.Slice(fieldStart, index - fieldStart), quoteDelim, sb);
+        return sb.ToString();
+    }
+
+    private static void UnescapeQuotedSlice(ReadOnlySpan<char> slice, char quoteDelim, StringBuilder sb)
+    {
+        bool inQuotes = false;
+        int i = 0;
+        while (i < slice.Length)
+        {
+            char c = slice[i];
+            if (quoteDelim != '\0' && c == quoteDelim)
+            {
+                if (inQuotes && i + 1 < slice.Length && slice[i + 1] == quoteDelim)
+                {
+                    sb.Append(quoteDelim);
+                    i += 2;
+                    continue;
+                }
+
+                inQuotes = !inQuotes;
+                i++;
+            }
+            else
+            {
+                sb.Append(c);
+                i++;
+            }
+        }
     }
 }

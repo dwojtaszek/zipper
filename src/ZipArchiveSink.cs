@@ -76,9 +76,10 @@ internal class ZipArchiveSink : IArchiveSink
                 var emlTextContent = request.Output.WithText ? PlaceholderFiles.EmlExtractedText : Array.Empty<byte>();
 
                 var outOfOrderBuffer = new Dictionary<long, FileData>();
-                var compressionLevel = ResolveCompressionLevel(request.Output.CompressionMethod) == CompressionLevel.Optimal
+                var resolvedLevel = ResolveCompressionLevel(request.Output.CompressionMethod);
+                var compressionLevel = resolvedLevel == CompressionLevel.Optimal && !request.Output.TargetZipSize.HasValue
                     ? CompressionLevel.Fastest
-                    : CompressionLevel.NoCompression;
+                    : resolvedLevel;
                 var processingContext = new ZipProcessingContext(
                     archive,
                     request,

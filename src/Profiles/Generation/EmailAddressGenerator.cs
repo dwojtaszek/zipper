@@ -42,13 +42,18 @@ internal sealed class EmailAddressGenerator : IColumnValueGenerator
             return GenerateSingle(random);
         }
 
+        return BuildMultiValue(random, count, this.multiValueDelimiter);
+    }
+
+    private static string BuildMultiValue(Random random, int count, string delimiter)
+    {
         var sb = threadSb ??= new StringBuilder(256);
         sb.Clear();
         for (int i = 0; i < count; i++)
         {
             if (i > 0)
             {
-                sb.Append(this.multiValueDelimiter);
+                sb.Append(delimiter);
             }
 
             sb.Append(Names.FirstNamesLower[random.Next(Names.FirstNamesLower.Length)]);
