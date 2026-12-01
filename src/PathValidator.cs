@@ -216,16 +216,20 @@ public static class PathValidator
 
     /// <summary>
     /// Classifies <paramref name="candidate"/> against <paramref name="root"/> using one
-    /// canonical comparison. Existing components are compared by filesystem casing on
-    /// platforms and volumes that can resolve case aliases, so a sibling is not mistaken
-    /// for an alias.
+    /// canonical comparison. Both inputs must be fully qualified: a relative spelling
+    /// would silently depend on the process working directory. Existing components are
+    /// compared by filesystem casing on platforms and volumes that can resolve case
+    /// aliases, so a sibling is not mistaken for an alias.
     /// </summary>
     internal static DirectoryRelation ClassifyDirectoryRelation(
         string root,
         string candidate,
         PathCasingCache? casingCache = null)
     {
-        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(candidate))
+        if (string.IsNullOrWhiteSpace(root)
+            || string.IsNullOrWhiteSpace(candidate)
+            || !Path.IsPathFullyQualified(root)
+            || !Path.IsPathFullyQualified(candidate))
         {
             return DirectoryRelation.Outside;
         }
@@ -493,13 +497,27 @@ public static class PathValidator
         }
 
         string? found;
+        var oversized = casingCache is not null
+            && casingCache.OversizedParents.ContainsKey(parent);
         try
         {
-            found = OperatingSystem.IsWindows()
-                    && casingCache is not null
-                    && casingCache.OversizedParents.ContainsKey(parent)
-                ? FindEntryByListing(parent, name)
-                : GetParentIndex(parent, casingCache).Find(name);
+            if (oversized && OperatingSystem.IsLinux())
+            {
+                // The literal targeted lookup is Windows-only because Unix names may
+                // contain wildcard characters. Re-enumerating an oversized parent once
+                // per distinct reference costs more than the alias is worth, so keep
+                // the caller's spelling and let classification fail closed. The first
+                // lookup that discovers the size still resolves through the index.
+                found = null;
+            }
+            else if (oversized && OperatingSystem.IsWindows())
+            {
+                found = FindEntryByListing(parent, name);
+            }
+            else
+            {
+                found = GetParentIndex(parent, casingCache).Find(name);
+            }
         }
         catch (Exception ex) when (ex is IOException
                                 or UnauthorizedAccessException
@@ -623,51 +641,10 @@ public static class PathValidator
         return spelling[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries).Length == 2;
     }
 
-    private static bool IsContainedByBase(string path, string baseDirectory)
-    {
-        var comparisonPath = path;
-        var comparisonBase = baseDirectory;
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        if (OperatingSystem.IsWindows())
-        {
-            comparisonPath = TryResolveWindowsCanonicalPath(comparisonPath) ?? comparisonPath;
-            comparisonBase = TryResolveWindowsCanonicalPath(comparisonBase) ?? comparisonBase;
-            comparisonPath = WithoutExtendedPrefix(CanonicalizeExistingCase(comparisonPath, null));
-            comparisonBase = WithoutExtendedPrefix(CanonicalizeExistingCase(comparisonBase, null));
-
-            // UNC server/share names sit above the path root and stay case-insensitive.
-            var baseRoot = Path.GetPathRoot(comparisonBase) ?? string.Empty;
-            var pathRoot = Path.GetPathRoot(comparisonPath) ?? string.Empty;
-            if (!string.Equals(baseRoot, pathRoot, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            comparisonPath = baseRoot + comparisonPath[pathRoot.Length..];
-            comparison = StringComparison.Ordinal;
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            // Case-insensitive APFS resolves both spellings to one directory; adopt the
-            // stored casing as ClassifyDirectoryRelation does. Case-sensitive volumes
-            // keep their distinct spelling, so the comparison below stays ordinal.
-            comparisonPath = CanonicalizeExistingCase(comparisonPath, null);
-            comparisonBase = CanonicalizeExistingCase(comparisonBase, null);
-        }
-
-        var normalizedBase = comparisonBase.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var normalizedPath = comparisonPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (string.Equals(normalizedPath, normalizedBase, comparison))
-        {
-            return true;
-        }
-
-        return (normalizedPath + Path.DirectorySeparatorChar)
-            .StartsWith(normalizedBase + Path.DirectorySeparatorChar, comparison);
-    }
+    // The containment guard shares the classifier so an alias is accepted or rejected
+    // by the same canonical comparison on every platform.
+    private static bool IsContainedByBase(string path, string baseDirectory) =>
+        ClassifyDirectoryRelation(baseDirectory, path) != DirectoryRelation.Outside;
 
     // Extended-length spellings ("\\?\C:\...") name the same directory as their DOS
     // spelling, so comparison strips the prefix. I/O keeps the caller's spelling.
@@ -1116,7 +1093,9 @@ public static class PathValidator
     {
         // GetFileAttributesEx (which backs Directory.Exists) fails on the root of a
         // network share even when the share is searchable. The child probe below is
-        // the traversal evidence for that shape.
+        // the traversal evidence for that shape. A host that reports a missing share
+        // with the same not-found error would let the probe through; such a root
+        // then fails at the artifact checks instead of the root guard.
         if (!Directory.Exists(directory)
             && !(OperatingSystem.IsWindows() && IsUncShareRoot(directory)))
         {

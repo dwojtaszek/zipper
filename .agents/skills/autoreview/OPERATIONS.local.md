@@ -736,3 +736,11 @@
 - **telemetry**: host=factory mode=branch specialists=0 bundle=uncommitted
 - **lessons**: a reviewer question rejected as external-environment can still name a real regression; check the documented Win32 behavior before closing it. Canonicalizing only existing components makes casefold support fail-closed on case-sensitive volumes.
 - **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1513-review-cycle-2
+
+- **findings**: 1 Important (casefold positive branch has no CI kill), 5 Minor (no Windows share-root test; `IsContainedByBase` still lacked the Linux alias pass; share-root probe can accept a missing share; relative inputs gained a CWD dependency; oversized parents re-enumerated per name on Linux). Re-review: 0 Critical, 0 Important, 4 Minor residual risks.
+- **outcome**: accepted and fixed — `IsContainedByBase` delegates to `ClassifyDirectoryRelation` (one containment rule for guards and the post-validator); relative or non-rooted classifier inputs now return Outside; Linux oversized-parent canonicalization fails closed after the first size-discovery enumeration; the share-root probe's missing-share limit is documented; added a missing-alias fail-closed test, a relative-input test, and a skippable `\\localhost\C$` root/subdirectory test. The casefold positive fixture now states that ordinary CI cannot kill the Linux fallback; enabling per-directory ext4 casefold needs a privileged loop mount. Re-ran unit tests (4,819 passed), format, complexity, mutation smoke 3/3, and E2E 7/7. `./dev.sh check` first hit the mutation script's 60 s baseline-test timeout (full suite is now ~59 s); reran mutation smoke with `MUTATION_SMOKE_SKIP_BASELINE=1`, the same baseline skip the pre-push hook uses.
+- **telemetry**: host=factory mode=branch specialists=1 bundle=~10.6K
+- **lessons**: reusing the classifier for `IsContainedByBase` removed the platform-drift class instead of adding a third Linux branch; a test that skips is a documented coverage hole, not coverage. `FindActualEntry` is canonicalization-only, so its fail-closed bound cannot affect normal path resolution.
+- **suppressions**: none

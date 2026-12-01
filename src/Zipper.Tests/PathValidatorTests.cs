@@ -78,6 +78,23 @@ public class PathValidatorTests
         Assert.Equal(expected, PathValidator.IsUncShareRoot(path));
     }
 
+    [SkippableFact]
+    public void ResolvePathDetails_WithReadableAdminShareRoot_IsUsable()
+    {
+        Skip.If(!OperatingSystem.IsWindows(), "UNC share roots only exist on Windows.");
+        var shareRoot = @"\\localhost\C$\";
+        Skip.If(!Directory.Exists(Path.Combine(shareRoot, "Windows", "System32")),
+            "The local admin share is not readable.");
+
+        var rootDetails = PathValidator.ResolvePathDetails(shareRoot);
+        var childDetails = PathValidator.ResolvePathDetails(
+            Path.Combine(shareRoot, "Windows") + Path.DirectorySeparatorChar);
+
+        // Both the share root and a subdirectory must reach the artifact checks.
+        Assert.True(rootDetails.IsUsable);
+        Assert.True(childDetails.IsUsable);
+    }
+
     [Fact]
     public void ToExtendedWindowsPath_WithUncPath_UsesUncPrefix()
     {
@@ -1352,10 +1369,8 @@ public class PathValidatorTests
     }
 
     [SkippableFact]
-    public void ResolveSecurePath_WithMacOsCaseAliasBase_AcceptsEquivalentSpelling()
+    public void ResolveSecurePath_WithCaseAliasBase_AcceptsEquivalentSpelling()
     {
-        Skip.If(!OperatingSystem.IsMacOS(), "Only case-insensitive APFS resolves both spellings.");
-
         var root = TestPaths.Canonicalize(
             Path.Combine(Path.GetTempPath(), "ZipperGuardCaseAlias_" + Guid.NewGuid().ToString("N")));
         var storedBase = Path.Combine(root, "Production");
@@ -1958,7 +1973,9 @@ public class PathValidatorTests
     public void ClassifyDirectoryRelation_WithCaseFoldedDirectoryAlias_ReturnsDescendant()
     {
         // ext4 can enable case folding for one directory; APFS and Windows resolve
-        // the alias too. A case-sensitive volume cannot produce this fixture.
+        // the alias too. A case-sensitive volume cannot produce this fixture, and
+        // ordinary CI runners are case-sensitive, so this test cannot kill a deleted
+        // Linux fallback; the missing-alias fixture below pins the fail-closed half.
         var root = TestPaths.Canonicalize(
             Path.Combine(Path.GetTempPath(), "ZipperCaseFold_" + Guid.NewGuid().ToString("N")));
         var storedDir = Path.Combine(root, "Production");
@@ -1983,6 +2000,49 @@ public class PathValidatorTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
+    }
+
+    [SkippableFact]
+    public void ClassifyDirectoryRelation_WithMissingCaseAlias_ReturnsOutside()
+    {
+        var root = TestPaths.Canonicalize(
+            Path.Combine(Path.GetTempPath(), "ZipperCaseMissing_" + Guid.NewGuid().ToString("N")));
+        var storedDir = Path.Combine(root, "Production");
+        var aliasDir = Path.Combine(root, "production");
+
+        try
+        {
+            Directory.CreateDirectory(storedDir);
+            if (Directory.Exists(aliasDir))
+            {
+                Skip.If(true, "The fixture volume resolves the alias.");
+                return;
+            }
+
+            // Canonicalization folds only an existing component, so a spelling the
+            // kernel would not resolve stays distinct.
+            Assert.Equal(
+                PathValidator.DirectoryRelation.Outside,
+                PathValidator.ClassifyDirectoryRelation(
+                    storedDir,
+                    Path.Combine(aliasDir, "loadfile.dat")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void ClassifyDirectoryRelation_WithRelativeInput_ReturnsOutside()
+    {
+        var relative = Path.Combine("production", "DATA");
+
+        Assert.Equal(
+            PathValidator.DirectoryRelation.Outside,
+            PathValidator.ClassifyDirectoryRelation(
+                relative,
+                Path.Combine(relative, "loadfile.dat")));
     }
 
     [SkippableFact]
