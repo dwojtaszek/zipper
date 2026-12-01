@@ -107,7 +107,7 @@ if "%~1"=="--all" (
 REM Nested setlocals capture the arg with delayed expansion off so `!` in
 REM values like VSTest's --filter "FullyQualifiedName!~Slow" survives.
 setlocal DisableDelayedExpansion
-set "_ARG=%~1"
+set "_ARG=%1"
 setlocal EnableDelayedExpansion
 if defined EXTRA_ARGS (
     set "EXTRA_ARGS=!EXTRA_ARGS! !_ARG!"
@@ -328,7 +328,7 @@ if "!NEED_COMPLEXITY!"=="1" (
             call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --files "!FILES_OVERRIDE!"
         ) else (
             set "_STEP_LABEL=Check diff complexity"
-            call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!BASE_REF!"
+            call :run_step python "%REPO_ROOT%.github\scripts\check-complexity.py" --base "!_BASE_COMMIT!"
         )
         if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
     )

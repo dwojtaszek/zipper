@@ -46,15 +46,33 @@ try
             continue;
         var type = metadata.GetTypeReference((TypeReferenceHandle)member.Parent);
         var name = metadata.GetString(type.Name);
+        var isTarget = string.Equals(name, "AssemblyInformationalVersionAttribute", StringComparison.Ordinal)
+            || string.Equals(name, "AssemblyFileVersionAttribute", StringComparison.Ordinal)
+            || string.Equals(name, "AssemblyMetadataAttribute", StringComparison.Ordinal);
+        if (!isTarget)
+            continue;
         var reader = metadata.GetBlobReader(attribute.Value);
         if (reader.ReadUInt16() != 1)
             throw new InvalidDataException("Invalid attribute prolog");
         if (string.Equals(name, "AssemblyInformationalVersionAttribute", StringComparison.Ordinal))
-            result["informationalVersion"] = reader.ReadSerializedString()!;
+        {
+            var value = reader.ReadSerializedString();
+            if (value is not null)
+                result["informationalVersion"] = value;
+        }
         else if (string.Equals(name, "AssemblyFileVersionAttribute", StringComparison.Ordinal))
-            result["fileVersion"] = reader.ReadSerializedString()!;
-        else if (string.Equals(name, "AssemblyMetadataAttribute", StringComparison.Ordinal) && string.Equals(reader.ReadSerializedString(), "SourceRevisionId", StringComparison.Ordinal))
-            result["sourceRevision"] = reader.ReadSerializedString()!;
+        {
+            var value = reader.ReadSerializedString();
+            if (value is not null)
+                result["fileVersion"] = value;
+        }
+        else
+        {
+            var key = reader.ReadSerializedString();
+            var value = reader.ReadSerializedString();
+            if (string.Equals(key, "SourceRevisionId", StringComparison.Ordinal) && value is not null)
+                result["sourceRevision"] = value;
+        }
     }
     Console.WriteLine(JsonSerializer.Serialize(result));
     return 0;
