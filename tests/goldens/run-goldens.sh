@@ -213,12 +213,18 @@ actual_fixture=""
 cleanup_scenario() {
   local rc=0
   if [[ -n "${work_dir:-}" ]]; then
-    rm -rf "$work_dir" || rc=$?
-    work_dir=""
+    if rm -rf "$work_dir"; then
+      work_dir=""
+    else
+      rc=$?
+    fi
   fi
   if [[ -n "${actual_fixture:-}" ]]; then
-    rm -rf "$actual_fixture" || rc=$?
-    actual_fixture=""
+    if rm -rf "$actual_fixture"; then
+      actual_fixture=""
+    else
+      rc=$?
+    fi
   fi
   return "$rc"
 }

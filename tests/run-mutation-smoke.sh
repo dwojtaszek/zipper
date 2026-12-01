@@ -75,16 +75,18 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Clean up / restore any stale backup or temp files from prior interrupted runs
-shopt -s globstar nullglob 2>/dev/null || true
-for bak in src/**/*.mutation-bak src/*.mutation-bak; do
-    if [[ -f "$bak" ]]; then
-        orig="${bak%.mutation-bak}"
-        if [[ -f "$orig" ]]; then
-            cp "$bak" "$orig"
+while IFS= read -r -d '' bak; do
+    orig="${bak%.mutation-bak}"
+    if [[ -f "$orig" ]]; then
+        if cp "$bak" "$orig"; then
             rm -f "$bak"
+        else
+            echo "Error: failed to restore stale backup $bak to $orig" >&2
+            exit 1
         fi
     fi
-done 2>/dev/null || true
+done < <(find src -name '*.mutation-bak' -print0 2>/dev/null)
+shopt -s globstar nullglob 2>/dev/null || true
 for tmp in src/**/*.mutation-tmp src/*.mutation-tmp; do
     [[ -f "$tmp" ]] && rm -f "$tmp"
 done 2>/dev/null || true
@@ -503,6 +505,12 @@ for candidate in "${CANDIDATES[@]}"; do
     # Backup and apply mutation (touch ensures mtime is newer than baseline build outputs)
     CURRENT_FILE="$file"
     BACKUP_FILE="${file}.mutation-bak"
+    if [[ -e "$BACKUP_FILE" ]]; then
+        echo "Error: existing mutation backup found at $BACKUP_FILE; restore or remove it before retrying" >&2
+        BACKUP_FILE=""
+        CURRENT_FILE=""
+        exit 1
+    fi
     if ! cp "$file" "$BACKUP_FILE"; then
         rm -f "$BACKUP_FILE"
         BACKUP_FILE=""

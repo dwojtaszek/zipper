@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _has_compatible_dotnet_sdk() -> bool:
-    if shutil.which("dotnet") is None or not (ROOT / "src/obj/project.assets.json").is_file():
+def _has_dotnet_sdk() -> bool:
+    if shutil.which("dotnet") is None:
         return False
     res = subprocess.run(
         ["dotnet", "--version"],
@@ -30,6 +30,10 @@ def _has_compatible_dotnet_sdk() -> bool:
         check=False,
     )
     return res.returncode == 0
+
+
+def _has_compatible_dotnet_sdk() -> bool:
+    return (ROOT / "src/obj/project.assets.json").is_file() and _has_dotnet_sdk()
 
 
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "POSIX bash execution boundary")
@@ -78,9 +82,25 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("Cannot resolve base ref", res.stderr)
 
     def test_dev_cli_sonar_honours_dry_run(self):
-        res = self._run_dev("sonar", "--dry-run")
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("[dry-run] Query SonarCloud quality gate", res.stdout)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / ".github/scripts").mkdir(parents=True)
+            shutil.copy(ROOT / "dev.sh", root / "dev.sh")
+            marker = root / "sonar_called"
+            (root / ".github/scripts/check-sonar.py").write_text(
+                f'from pathlib import Path\nPath({str(marker)!r}).write_text("called", encoding="utf-8")\n',
+                encoding="utf-8",
+            )
+            res = subprocess.run(
+                ["bash", str(root / "dev.sh"), "sonar", "--dry-run"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("[dry-run] Query SonarCloud quality gate", res.stdout)
+            self.assertFalse(marker.exists(), "check-sonar.py must not be invoked during --dry-run")
 
     def test_dev_cli_analyzer_changes_run_analyzer_tests_without_mutation(self):
         res = self._run_dev(
@@ -418,7 +438,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         prog = work / "src/Program.cs"
         prog.write_text("class P { static bool Same(int a, int b) => false; }\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=work, check=True)
-        subprocess.run(["git", "commit", "-qm", "init"], cwd=work, check=True)
+        subprocess.run(["git", "commit", "--no-gpg-sign", "-qm", "init"], cwd=work, check=True)
         modified_source = "class P { static bool Same(int a, int b) => a == b; }\n"
         prog.write_text(modified_source, encoding="utf-8")
         fake_bin = work / "bin"
@@ -604,7 +624,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertEqual(len(log_dirs), 1, f"Expected 1 reused log dir, got: {log_dirs}")
             self.assertGreaterEqual(len(list(log_dirs[0].glob("check.*"))), 2)
 
-    @unittest.skipUnless(_has_compatible_dotnet_sdk(), "Compatible .NET SDK and restored project required")
+    @unittest.skipUnless(_has_dotnet_sdk(), "Compatible .NET SDK required")
     def test_artifact_metadata_guards_missing_args_missing_file_and_non_managed_pe(self):
         build = subprocess.run(
             ["dotnet", "build", str(ROOT / "tools/artifact-metadata/artifact-metadata.csproj"), "-c", "Release", "--nologo"],
@@ -686,8 +706,11 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertIn("_STEP_EXTRA", dev_bat)
         self.assertIn(r"System32\bash.exe", dev_bat)
         self.assertIn("call :probe_bash", dev_bat)
+        self.assertIn("if %ERRORLEVEL% equ 0 set \"_BASH_BIN=%~1\"", dev_bat)
         self.assertIn(":strip_dot_slash", dev_bat)
+        self.assertIn(":resolve_dotdot", dev_bat)
         self.assertIn("tools/ephyra-harness/", dev_bat)
+        self.assertIn('if exist "%REPO_ROOT%.git"', dev_bat)
 
     def test_mutation_smoke_restores_source_if_touch_fails_during_apply(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -800,6 +823,35 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             self.assertTrue(backup.exists(), "Backup should be preserved when restore copy fails")
             self.assertEqual(backup.read_text(encoding="utf-8"), original_source)
 
+            # A retry while restore cp still fails must abort during stale-backup
+            # recovery without removing or overwriting the backup.
+            retry_failed = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(retry_failed.returncode, 0)
+            self.assertIn("failed to restore stale backup", retry_failed.stderr)
+            self.assertTrue(backup.exists())
+            self.assertEqual(backup.read_text(encoding="utf-8"), original_source)
+
+            # Removing the failing cp stub and retrying recovers the original source
+            # from the backup before running candidates again.
+            cp_stub.unlink()
+            subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(prog.read_text(encoding="utf-8"), original_source)
+            self.assertFalse(backup.exists())
+
     def test_run_goldens_cleanup_scenario_attempts_both_dirs_if_first_rm_fails(self):
         golden_lines = (ROOT / "tests/goldens/run-goldens.sh").read_text(encoding="utf-8").splitlines()
         start = golden_lines.index('work_dir=""')
@@ -819,15 +871,19 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
                 "#!/usr/bin/env bash\n"
                 "set -euo pipefail\n"
                 f"{cleanup_src}\n"
-                'rm() { if [[ "$*" == *"work"* ]]; then return 1; fi; '
+                f'rm() {{ for arg in "$@"; do if [[ "$arg" == "{work_dir}" ]]; then return 1; fi; done; '
                 f'"{real_rm}" "$@"; }}\n'
                 f'work_dir="{work_dir}"\n'
                 f'actual_fixture="{actual_fixture}"\n'
-                "cleanup_scenario\n",
+                "rc=0\n"
+                "cleanup_scenario || rc=$?\n"
+                'echo "RC=$rc WORK=${work_dir:-EMPTY} ACTUAL=${actual_fixture:-EMPTY}"\n',
                 encoding="utf-8",
             )
             res = subprocess.run(["bash", str(script)], capture_output=True, text=True, check=False)
-            self.assertNotEqual(res.returncode, 0)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertNotIn("RC=0 ", res.stdout)
+            self.assertIn(f"WORK={work_dir} ACTUAL=EMPTY", res.stdout)
             self.assertTrue(work_dir.exists())
             self.assertFalse(actual_fixture.exists(), "actual_fixture should still be deleted if work_dir rm fails")
 

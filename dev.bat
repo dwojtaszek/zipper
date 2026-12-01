@@ -61,7 +61,7 @@ goto :after_bash_check
 
 :probe_bash
 "%~1" -c "test -f \"$1\"" _ "%REPO_ROOT%dev.sh" >nul 2>&1
-if not errorlevel 1 set "_BASH_BIN=%~1"
+if %ERRORLEVEL% equ 0 set "_BASH_BIN=%~1"
 exit /b 0
 
 :after_bash_check
@@ -254,7 +254,14 @@ if defined FILES_OVERRIDE (
 )
 
 git rev-parse --is-inside-work-tree >nul 2>&1
-if !ERRORLEVEL! neq 0 goto :run_all_native
+if !ERRORLEVEL! neq 0 (
+    if exist "%REPO_ROOT%.git" (
+        git rev-parse --is-inside-work-tree
+        popd
+        exit /b 1
+    )
+    goto :run_all_native
+)
 
 set "_BASE_COMMIT="
 git rev-parse --verify "!BASE_REF!!_COMMIT_SUFFIX!" >nul 2>&1
@@ -475,9 +482,13 @@ if not "!_F:/../=!"=="!_F!" set "_HAS_DOTDOT=1"
 if /i "!_F:~0,3!"=="../" set "_HAS_DOTDOT=1"
 if /i "!_F:~-3!"=="/.." set "_HAS_DOTDOT=1"
 if "!_HAS_DOTDOT!"=="1" (
-    set "NEED_BUILD=1"
-    set "NEED_UNIT_TESTS=1"
-    exit /b 0
+    call :resolve_dotdot
+    if !ERRORLEVEL! neq 0 (
+        set "NEED_BUILD=1"
+        set "NEED_UNIT_TESTS=1"
+        exit /b 0
+    )
+    set "_F=!_RESOLVED_REL!"
 )
 
 set "_IS_DOC=0"
@@ -609,6 +620,22 @@ if /i "!_F!"=="ruff.toml" (
 
 set "NEED_BUILD=1"
 set "NEED_UNIT_TESTS=1"
+exit /b 0
+
+:resolve_dotdot
+set "_RESOLVED_REL="
+if not "!_F:*=!"=="!_F!" exit /b 1
+if not "!_F:?=!"=="!_F!" exit /b 1
+for %%Z in ("%REPO_ROOT%.") do set "_REPO_ABS=%%~fZ"
+set "_JOIN=%_REPO_ABS%\!_F!"
+for %%R in ("!_JOIN!") do set "_ABS_F=%%~fR"
+set "_CHECK=|:|!_ABS_F!"
+set "_PRE=|:|!_REPO_ABS!\"
+set "_AFTER="
+for /f "eol=? delims=" %%S in ("!_PRE!") do set "_AFTER=!_CHECK:%%S=!"
+if not defined _AFTER exit /b 1
+if /i "!_AFTER!"=="!_CHECK!" exit /b 1
+set "_RESOLVED_REL=!_AFTER:\=/!"
 exit /b 0
 
 :is_switch
