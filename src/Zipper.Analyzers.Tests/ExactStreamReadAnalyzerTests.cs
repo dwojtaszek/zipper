@@ -49,6 +49,70 @@ class MyWriter
     }
 
     [Fact]
+    public async Task StreamSubclassReadInSink_ReportsDiagnostic()
+    {
+        const string source = @"
+using System.IO;
+
+class MySink
+{
+    public void ReadFrom(FakeStream stream)
+    {
+        var buffer = new byte[1024];
+        {|ZIP003:stream.Read|}(buffer, 0, buffer.Length);
+    }
+}
+
+abstract class FakeStream : Stream
+{
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => 0;
+    public override long Position { get => 0; set { } }
+    public override void Flush() { }
+    public override int Read(byte[] buffer, int offset, int count) => 0;
+    public override long Seek(long offset, SeekOrigin origin) => 0;
+    public override void SetLength(long value) { }
+    public override void Write(byte[] buffer, int offset, int count) { }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task NonStreamReadOverloadInSink_NoDiagnostic()
+    {
+        const string source = @"
+using System.IO;
+
+class MySink
+{
+    public int ReadFrom(CustomStream stream)
+    {
+        return stream.Read(""header"");
+    }
+}
+
+abstract class CustomStream : Stream
+{
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => 0;
+    public override long Position { get => 0; set { } }
+    public override void Flush() { }
+    public override int Read(byte[] buffer, int offset, int count) => 0;
+    public int Read(string key) => 0;
+    public override long Seek(long offset, SeekOrigin origin) => 0;
+    public override void SetLength(long value) { }
+    public override void Write(byte[] buffer, int offset, int count) { }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public async Task StreamReadInNonSink_NoDiagnostic()
     {
         const string source = @"

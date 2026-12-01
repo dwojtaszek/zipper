@@ -2,7 +2,7 @@ using Zipper.Profiles;
 
 namespace Zipper.Config;
 
-public record MetadataConfig
+public sealed record MetadataConfig
 {
     public bool WithMetadata { get; init; }
 

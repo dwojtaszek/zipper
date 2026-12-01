@@ -1,6 +1,6 @@
 namespace Zipper.Config;
 
-public record DelimiterConfig
+public sealed record DelimiterConfig
 {
     public string ColumnDelimiter { get; init; } = "\u0014";
 

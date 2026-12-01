@@ -68,17 +68,17 @@ public sealed class ExactStreamReadAnalyzer : ZipperAnalyzerBase
             return false;
         }
 
-        var containing = method.ContainingType;
-        if (containing is null)
+        // Follow the override chain so only the real Stream.Read/ReadAsync
+        // contract is flagged, not unrelated overloads declared by a subclass.
+        for (var current = method; current is not null; current = current.OverriddenMethod)
         {
-            return false;
+            if (string.Equals(current.ContainingType?.ToDisplayString(), "System.IO.Stream", StringComparison.Ordinal))
+            {
+                return true;
+            }
         }
 
-        var name = containing.ToDisplayString();
-        return name == "System.IO.Stream"
-            || name == "System.IO.FileStream"
-            || name == "System.IO.BufferedStream"
-            || name == "System.IO.MemoryStream";
+        return false;
     }
 
     private static bool IsSinkLayer(string typeName)

@@ -54,7 +54,9 @@ public sealed class LoadFileSeamInvariantAnalyzer : ZipperAnalyzerBase
         "AppendAllLines",
         "AppendAllLinesAsync",
         "Create",
+        "CreateText",
         "OpenWrite",
+        "AppendText",
     };
 
     private static void AnalyzeWriteAccess(SyntaxNodeAnalysisContext context)
@@ -68,14 +70,12 @@ public sealed class LoadFileSeamInvariantAnalyzer : ZipperAnalyzerBase
             return;
         }
 
-        var classDecl = memberAccess.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault();
-        if (classDecl is null)
-        {
-            return;
-        }
-
-        var className = classDecl.Identifier.Text;
-        if (!IsLoadFileTargetLayer(className))
+        // Any enclosing composer/serializer makes the write a seam bypass,
+        // including writes in nested helper types.
+        var isInTargetLayer = memberAccess.Ancestors()
+            .OfType<TypeDeclarationSyntax>()
+            .Any(typeDecl => IsLoadFileTargetLayer(typeDecl.Identifier.Text));
+        if (!isInTargetLayer)
         {
             return;
         }

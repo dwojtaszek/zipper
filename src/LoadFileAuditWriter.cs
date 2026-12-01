@@ -459,7 +459,7 @@ internal static class LoadFileAuditWriter
         public string NestedValue { get; init; } = string.Empty;
     }
 
-    private record AuditChaosMode
+    private sealed record AuditChaosMode
     {
         public bool Enabled { get; init; }
 

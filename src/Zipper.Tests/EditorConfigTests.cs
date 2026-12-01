@@ -34,6 +34,7 @@ public class EditorConfigTests
     [InlineData("ZIP002")]
     [InlineData("ZIP003")]
     [InlineData("ZIP004")]
+    [InlineData("FGR_FLAT_ACCESS")]
     [InlineData("CA2022")]
     [InlineData("MA0042")]
     [InlineData("MA0074")]
@@ -59,6 +60,33 @@ public class EditorConfigTests
         Assert.True(
             isEnforcedInProduction,
             $"Expected {diagnosticId} to be set to error in the production [*.cs] section (before the test override section) of .editorconfig.");
+    }
+
+    [Fact]
+    public void EditorConfig_ShouldNotDuplicateSettingsInProductionSection()
+    {
+        var path = Path.Combine(RepoRoot, EditorConfigFileName);
+        var content = File.ReadAllText(path);
+
+        var testSectionIndex = content.IndexOf("[**/{Zipper.Tests,Zipper.Analyzers.Tests}/**.cs]", StringComparison.Ordinal);
+        Assert.True(testSectionIndex > 0, "Expected test-project override section in .editorconfig.");
+
+        var productionSection = content[..testSectionIndex];
+        var keys = Regex.Matches(
+                productionSection,
+                @"^(?!\s*#)\s*(?<key>[A-Za-z0-9_.-]+)\s*=",
+                RegexOptions.Multiline,
+                TimeSpan.FromSeconds(RegexTimeoutSeconds))
+            .Select(m => m.Groups["key"].Value)
+            .ToList();
+
+        var duplicates = keys
+            .GroupBy(k => k, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToList();
+
+        Assert.True(duplicates.Count == 0, $"Duplicate .editorconfig settings: {string.Join(", ", duplicates)}");
     }
 
     [Fact]

@@ -99,4 +99,4 @@ public sealed class FileGenerationResult
     public ZipSizeVerificationResult? ZipSizeVerification { get; set; }
 }
 
-public record ZipSizeVerificationResult(bool IsWithinTolerance, double Deviation);
+public sealed record ZipSizeVerificationResult(bool IsWithinTolerance, double Deviation);

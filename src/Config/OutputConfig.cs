@@ -16,7 +16,7 @@ public enum ZipCompressionMethod
     BZip2 = 12,
 }
 
-public record OutputConfig
+public sealed record OutputConfig
 {
     public string OutputPath { get; init; } = string.Empty;
 
