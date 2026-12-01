@@ -19,6 +19,7 @@ FULL_E2E=0
 ALL_TESTS=0
 FILES_OVERRIDE=""
 EXTRA_ARGS=()
+_DEV_SESSION_LOG_DIR=""
 
 usage() {
     cat <<'EOF'
@@ -118,11 +119,15 @@ run_step() {
     echo "==> [dev] $label"
     local log_dir="${DEV_CHECK_LOG_DIR:-}"
     if [[ -z "$log_dir" ]]; then
-        log_dir=$(mktemp -d "${TMPDIR:-/tmp}/zipper-dev.XXXXXX") || return 1
-    else
-        mkdir -p "$log_dir"
+        if [[ -z "${_DEV_SESSION_LOG_DIR:-}" ]]; then
+            _DEV_SESSION_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/zipper-dev.XXXXXX") || return 1
+        fi
+        log_dir="$_DEV_SESSION_LOG_DIR"
     fi
-    python3 .github/scripts/run-check.py --log "$(mktemp "$log_dir/check.XXXXXX")" -- "$@"
+    mkdir -p "$log_dir" || return 1
+    local log_file
+    log_file=$(mktemp "$log_dir/check.XXXXXX") || return 1
+    python3 .github/scripts/run-check.py --log "$log_file" -- "$@"
 }
 
 check_dotnet_sdk() {
@@ -504,7 +509,11 @@ case "$COMMAND" in
         fi
         ;;
     sonar)
-        python3 .github/scripts/check-sonar.py ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "[dry-run] Query SonarCloud quality gate -> python3 .github/scripts/check-sonar.py ${EXTRA_ARGS[*]:-}"
+        else
+            python3 .github/scripts/check-sonar.py ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+        fi
         ;;
     hooks)
         run_step "Sync local Git hooks" bash setup-hook.sh

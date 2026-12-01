@@ -74,21 +74,288 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Clean up / restore any stale backup or temp files from prior interrupted runs
-shopt -s globstar nullglob 2>/dev/null || true
-for bak in src/**/*.mutation-bak src/*.mutation-bak; do
-    if [[ -f "$bak" ]]; then
-        orig="${bak%.mutation-bak}"
-        if [[ -f "$orig" ]]; then
-            cp "$bak" "$orig"
-            rm -f "$bak"
-        fi
+compute_sha256() {
+    local out
+    if command -v sha256sum >/dev/null 2>&1; then
+        out=$(sha256sum "$@") || return $?
+        printf '%s\n' "$out" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        out=$(shasum -a 256 "$@") || return $?
+        printf '%s\n' "$out" | awk '{print $1}'
+    else
+        python3 -c 'import hashlib,sys; h=hashlib.sha256(); [h.update(open(f,"rb").read()) for f in sys.argv[1:]] if len(sys.argv)>1 else h.update(sys.stdin.buffer.read()); print(h.hexdigest())' "$@"
     fi
-done 2>/dev/null || true
-for tmp in src/**/*.mutation-tmp src/*.mutation-tmp; do
-    [[ -f "$tmp" ]] && rm -f "$tmp"
-done 2>/dev/null || true
-shopt -u globstar 2>/dev/null || true
+}
+
+CURRENT_FILE=""
+BACKUP_FILE=""
+MUTANT_HASH_FILE=""
+TMP_FILE=""
+BASELINE_VERIFIED=0
+BUILD_OUTPUTS_CLEANED=0
+RESTORE_TOUCH_FAILED=0
+STALE_RECOVERY_INVALIDATE=0
+MUTATION_LOCK_DIR=""
+LOCK_MODE=""
+LOCK_ACQUIRED=0
+STALE_BUILD_MARKER=""
+
+mark_stale_build() {
+    STALE_RECOVERY_INVALIDATE=1
+    if [[ -n "$STALE_BUILD_MARKER" ]]; then
+        : > "$STALE_BUILD_MARKER" 2>/dev/null || true
+    fi
+}
+
+# Replace the mutant with its backup while preserving any editor save that
+# lands around the restore. Requires a recorded mutant hash: without it the
+# current source cannot be proven to be the script's mutant.
+restore_backup_safely() {
+    local orig="$1" bak="$2" hash_file="$3"
+    local displaced="${orig}.mutation-displaced"
+    local recorded_hash actual_hash
+    recorded_hash=$(cat "$hash_file" 2>/dev/null || echo "")
+    if [[ -z "$recorded_hash" ]]; then
+        echo "Warning: cannot verify mutant hash for $orig; leaving $orig and $bak intact" >&2
+        return 1
+    fi
+
+    # Move the current source aside atomically, then verify what was displaced.
+    if ! mv -f "$orig" "$displaced"; then
+        echo "Warning: failed to restore $orig: cannot move it aside; leaving $bak intact" >&2
+        return 1
+    fi
+    actual_hash=$(compute_sha256 "$displaced" || echo "")
+    if [[ -z "$actual_hash" || "$actual_hash" != "$recorded_hash" ]]; then
+        if ! mv -f "$displaced" "$orig"; then
+            echo "Warning: failed to restore $orig; newer contents preserved at $displaced" >&2
+        fi
+        echo "Warning: $orig changed during mutation; leaving $bak intact" >&2
+        return 1
+    fi
+
+    # -n keeps an editor save that appeared after the move above.
+    mv -n "$bak" "$orig" 2>/dev/null || true
+    if [[ -f "$bak" ]]; then
+        if [[ -e "$orig" ]]; then
+            rm -f "$displaced"
+            echo "Warning: $orig changed during mutation; leaving $bak intact" >&2
+        elif ! mv -f "$displaced" "$orig"; then
+            echo "Warning: failed to restore $orig; mutant contents preserved at $displaced" >&2
+        else
+            echo "Warning: failed to restore $orig from $bak; leaving $bak intact" >&2
+        fi
+        return 1
+    fi
+    rm -f "$displaced"
+    [[ -n "$hash_file" ]] && rm -f "$hash_file"
+    if ! touch "$orig" >/dev/null 2>&1; then
+        RESTORE_TOUCH_FAILED=1
+    fi
+    return 0
+}
+
+restore() {
+    local rc=0
+    if [[ -n "$TMP_FILE" && -f "$TMP_FILE" ]]; then
+        rm -f "$TMP_FILE"
+    fi
+    TMP_FILE=""
+    if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
+        if [[ -z "$MUTANT_HASH_FILE" || ! -s "$MUTANT_HASH_FILE" || ! -f "$CURRENT_FILE" ]]; then
+            echo "Warning: cannot verify $CURRENT_FILE; leaving $CURRENT_FILE and $BACKUP_FILE intact" >&2
+            return 1
+        fi
+        if restore_backup_safely "$CURRENT_FILE" "$BACKUP_FILE" "$MUTANT_HASH_FILE"; then
+            BACKUP_FILE=""
+            CURRENT_FILE=""
+            MUTANT_HASH_FILE=""
+        else
+            rc=1
+        fi
+    else
+        [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
+        CURRENT_FILE=""
+        BACKUP_FILE=""
+        MUTANT_HASH_FILE=""
+    fi
+    return "$rc"
+}
+
+invalidate_mutant_build_outputs() {
+    dotnet clean "${TEST_PROJ:-src/Zipper.Tests/Zipper.Tests.csproj}" --nologo -v quiet >/dev/null 2>&1 || true
+    rm -rf src/bin src/Zipper.Tests/bin src/obj/Release src/Zipper.Tests/obj/Release 2>/dev/null || true
+    [[ ! -e src/bin && ! -e src/Zipper.Tests/bin && ! -e src/obj/Release && ! -e src/Zipper.Tests/obj/Release ]]
+}
+
+finalize_build_outputs() {
+    if [[ "${BASELINE_VERIFIED:-0}" -ne 1 || "${BUILD_OUTPUTS_CLEANED:-0}" -eq 1 ]]; then
+        return 0
+    fi
+    if [[ -z "$BACKUP_FILE" && "${RESTORE_TOUCH_FAILED:-0}" -eq 0 ]]; then
+        if ! dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1; then
+            echo "Warning: final rebuild after mutation smoke failed; invalidating build outputs" >&2
+            if ! invalidate_mutant_build_outputs; then
+                mark_stale_build
+            fi
+        fi
+    elif ! invalidate_mutant_build_outputs; then
+        # Leave a durable marker so the next run retries before compiling anything.
+        mark_stale_build
+    fi
+    BUILD_OUTPUTS_CLEANED=1
+}
+
+release_mutation_lock() {
+    if [[ "${LOCK_ACQUIRED:-0}" -eq 1 ]]; then
+        if [[ "${LOCK_MODE:-}" == "flock" ]]; then
+            flock -u 9 2>/dev/null || true
+            exec 9>&-
+        elif [[ -n "${MUTATION_LOCK_DIR:-}" ]]; then
+            rm -rf "$MUTATION_LOCK_DIR" 2>/dev/null || true
+        fi
+        LOCK_ACQUIRED=0
+    fi
+}
+
+cleanup_and_finalize() {
+    local exit_code=$?
+    restore || true
+    finalize_build_outputs
+    release_mutation_lock
+    if [[ "$exit_code" -ne 0 ]]; then
+        exit "$exit_code"
+    fi
+}
+trap cleanup_and_finalize EXIT
+trap 'exit 1' INT TERM HUP QUIT
+
+# Acquire worktree-wide lock before scanning/modifying backups or source files.
+# Prefer an OS-held flock (released on process death); fall back to a directory
+# lock with no automatic stale reclamation so one run cannot delete a
+# replacement lock based on an earlier dead-PID observation.
+MUTATION_LOCK_DIR="$(git rev-parse --git-path zipper-hooks/mutation-smoke.lock 2>/dev/null || echo "")"
+if [[ -n "$MUTATION_LOCK_DIR" ]]; then
+    mkdir -p "$(dirname "$MUTATION_LOCK_DIR")" 2>/dev/null || true
+    STALE_BUILD_MARKER="$(dirname "$MUTATION_LOCK_DIR")/mutation-stale-build"
+    if [[ -d "$MUTATION_LOCK_DIR" ]]; then
+        echo "Error: another mutation smoke run is active in this worktree ($MUTATION_LOCK_DIR)" >&2
+        echo "If no run is active, remove that stale directory and retry." >&2
+        exit 1
+    fi
+    if command -v flock >/dev/null 2>&1; then
+        exec 9>"$MUTATION_LOCK_DIR"
+        if flock -n 9; then
+            LOCK_ACQUIRED=1
+            LOCK_MODE=flock
+        else
+            echo "Error: another mutation smoke run is active in this worktree ($MUTATION_LOCK_DIR)" >&2
+            exit 1
+        fi
+    elif mkdir "$MUTATION_LOCK_DIR" 2>/dev/null; then
+        printf '%s\n' "$$" > "$MUTATION_LOCK_DIR/pid"
+        LOCK_ACQUIRED=1
+        LOCK_MODE=dir
+    elif [[ -f "$MUTATION_LOCK_DIR" ]]; then
+        echo "Error: lock file $MUTATION_LOCK_DIR exists from a flock-based run and flock is unavailable." >&2
+        echo "Verify no mutation run is active, then remove that file and retry." >&2
+        exit 1
+    elif [[ -d "$MUTATION_LOCK_DIR" ]]; then
+        echo "Error: another mutation smoke run is active in this worktree ($MUTATION_LOCK_DIR)" >&2
+        echo "If no run is active, remove that stale directory and retry." >&2
+        exit 1
+    else
+        echo "Error: cannot acquire mutation lock $MUTATION_LOCK_DIR" >&2
+        exit 1
+    fi
+fi
+
+# Clean up / restore any stale backup or temp files from prior interrupted runs
+if [[ -d src ]]; then
+    find_status=1
+    while IFS= read -r -d '' bak; do
+        if [[ "$bak" == __FIND_STATUS__* ]]; then
+            find_status="${bak#__FIND_STATUS__}"
+            continue
+        fi
+        orig="${bak%.mutation-bak}"
+        hash_file="${orig}.mutation-hash"
+        mark_stale_build
+        if [[ ! -f "$orig" ]]; then
+            echo "Error: stale backup $bak exists without source $orig; retaining recovery metadata" >&2
+            exit 1
+        fi
+        if cmp -s "$orig" "$bak"; then
+            if ! rm -f "$bak"; then
+                echo "Error: failed to remove stale backup $bak" >&2
+                exit 1
+            fi
+            rm -f "$hash_file"
+        elif [[ -s "$hash_file" ]]; then
+            recorded_hash=$(cat "$hash_file")
+            actual_hash=$(compute_sha256 "$orig" || echo "")
+            if [[ -n "$recorded_hash" && -n "$actual_hash" && "$actual_hash" == "$recorded_hash" ]]; then
+                if ! restore_backup_safely "$orig" "$bak" "$hash_file"; then
+                    echo "Error: failed to restore stale backup $bak to $orig" >&2
+                    exit 1
+                fi
+            else
+                echo "Error: $orig has edits that differ from recorded mutant; leaving $orig and $bak intact" >&2
+                exit 1
+            fi
+        else
+            echo "Error: $orig has edits that differ from recorded mutant; leaving $orig and $bak intact" >&2
+            exit 1
+        fi
+    done < <(find src -name '*.mutation-bak' -print0; printf '__FIND_STATUS__%d\0' $?)
+    if [[ "$find_status" -ne 0 ]]; then
+        echo "Error: startup backup scan failed (find exited $find_status)" >&2
+        exit 1
+    fi
+
+    find_tmp_status=1
+    while IFS= read -r -d '' tmp; do
+        if [[ "$tmp" == __FIND_STATUS__* ]]; then
+            find_tmp_status="${tmp#__FIND_STATUS__}"
+            continue
+        fi
+        if [[ "$tmp" == *.mutation-hash ]]; then
+            hash_orig="${tmp%.mutation-hash}"
+            hash_bak="${hash_orig}.mutation-bak"
+            mark_stale_build
+            if [[ -e "$hash_bak" ]]; then
+                echo "Error: recovery sidecar $tmp exists alongside $hash_bak; leaving intact" >&2
+                exit 1
+            fi
+            if [[ ! -f "$hash_orig" ]]; then
+                echo "Error: recovery sidecar $tmp exists without source $hash_orig; retaining recovery metadata" >&2
+                exit 1
+            fi
+            touch "$hash_orig" >/dev/null 2>&1 || true
+        fi
+        [[ -f "$tmp" ]] && rm -f "$tmp"
+    done < <(find src \( -name '*.mutation-tmp' -o -name '*.mutation-hash' \) -print0; printf '__FIND_STATUS__%d\0' $?)
+    if [[ "$find_tmp_status" -ne 0 ]]; then
+        echo "Error: startup temp-file scan failed (find exited $find_tmp_status)" >&2
+        exit 1
+    fi
+fi
+
+# A previous run may have left mutant build outputs behind. Invalidate them
+# before any candidate/cache path can exit, and keep a durable marker if the
+# cleanup cannot be completed.
+if [[ -n "$STALE_BUILD_MARKER" && -f "$STALE_BUILD_MARKER" ]]; then
+    STALE_RECOVERY_INVALIDATE=1
+fi
+if [[ "${STALE_RECOVERY_INVALIDATE:-0}" -eq 1 ]]; then
+    if ! invalidate_mutant_build_outputs; then
+        mark_stale_build
+        echo "Error: failed to invalidate mutant build outputs; remove src/bin, src/Zipper.Tests/bin, and their obj/Release outputs before retrying" >&2
+        exit 1
+    fi
+    [[ -n "$STALE_BUILD_MARKER" ]] && rm -f "$STALE_BUILD_MARKER"
+    STALE_RECOVERY_INVALIDATE=0
+fi
 
 # ── Guards ────────────────────────────────────────────────────
 BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
@@ -130,25 +397,6 @@ if [[ ${#FILES[@]} -eq 0 ]]; then
 fi
 
 echo "  Changed source files: ${#FILES[@]}"
-
-# ── Backup / restore (safe even with uncommitted edits) ───────
-CURRENT_FILE=""
-BACKUP_FILE=""
-TMP_FILE=""
-
-restore() {
-    if [[ -n "$TMP_FILE" && -f "$TMP_FILE" ]]; then
-        rm -f "$TMP_FILE"
-    fi
-    if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
-        cp "$BACKUP_FILE" "$CURRENT_FILE"
-        rm -f "$BACKUP_FILE"
-    fi
-    CURRENT_FILE=""
-    BACKUP_FILE=""
-    TMP_FILE=""
-}
-trap restore EXIT INT TERM HUP QUIT
 
 # ── Changed line numbers from unified diff ────────────────────
 changed_lines() {
@@ -313,16 +561,6 @@ if [[ "$USE_CACHE" == "1" && -n "$CACHE_DIR" ]]; then
 else
     USE_CACHE=0
 fi
-
-compute_sha256() {
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$@" | awk '{print $1}'
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$@" | awk '{print $1}'
-    else
-        python3 -c 'import hashlib,sys; h=hashlib.sha256(); [h.update(open(f,"rb").read()) for f in sys.argv[1:]] if len(sys.argv)>1 else h.update(sys.stdin.buffer.read()); print(h.hexdigest())' "$@"
-    fi
-}
 
 hash_stdin_files() {
     local file_hashes=""
@@ -494,22 +732,36 @@ for candidate in "${CANDIDATES[@]}"; do
     # Backup and apply mutation (touch ensures mtime is newer than baseline build outputs)
     CURRENT_FILE="$file"
     BACKUP_FILE="${file}.mutation-bak"
-    cp "$file" "$BACKUP_FILE"
-    mv "$TMP_FILE" "$file"
-    touch "$file"
+    MUTANT_HASH_FILE="${file}.mutation-hash"
+    if [[ -e "$BACKUP_FILE" || -e "$MUTANT_HASH_FILE" ]]; then
+        echo "Error: existing mutation backup found at $BACKUP_FILE; restore or remove it before retrying" >&2
+        BACKUP_FILE=""
+        CURRENT_FILE=""
+        MUTANT_HASH_FILE=""
+        exit 1
+    fi
+    if ! cp "$file" "$BACKUP_FILE"; then
+        rm -f "$BACKUP_FILE"
+        BACKUP_FILE=""
+        MUTANT_HASH_FILE=""
+        echo "mutation backup failed for $file:$ln" >&2
+        exit 1
+    fi
+    if ! compute_sha256 "$TMP_FILE" > "$MUTANT_HASH_FILE" || ! mv "$TMP_FILE" "$file" || ! touch "$file"; then
+        echo "mutation apply failed for $file:$ln" >&2
+        exit 1
+    fi
     TMP_FILE=""
 
     # Phase 1: build — compile error = invalid mutant, skip
     BUILD=(dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}")
     [[ -n "$TCMD" ]] && BUILD=("$TCMD" "$BUILD_TIMEOUT" "${BUILD[@]}")
-    set +e
-    "${BUILD[@]}" >/dev/null 2>&1
-    build_exit=$?
-    set -e
+    build_exit=0
+    "${BUILD[@]}" >/dev/null 2>&1 || build_exit=$?
     if [[ $build_exit -eq 124 ]]; then
         echo "timeout (build >${BUILD_TIMEOUT}s) ⚠"
         SURVIVORS+=("$file:$ln — $desc (build timed out)")
-        restore
+        restore || exit 1
         continue
     elif [[ $build_exit -ne 0 ]]; then
         echo "skipped (compile error)"
@@ -517,7 +769,7 @@ for candidate in "${CANDIDATES[@]}"; do
         if [[ "$USE_CACHE" == "1" && -n "$compile_key" ]]; then
             touch "$CACHE_DIR/compile_${compile_key}" 2>/dev/null || true
         fi
-        restore
+        restore || exit 1
         continue
     fi
 
@@ -526,10 +778,8 @@ for candidate in "${CANDIDATES[@]}"; do
     if [[ -n "$stem_test_file" ]]; then
         FAST_TEST=(dotnet test "$TEST_PROJ" --nologo --no-build --filter "FullyQualifiedName~${stem}Tests")
         [[ -n "$TCMD" ]] && FAST_TEST=("$TCMD" "$TEST_TIMEOUT" "${FAST_TEST[@]}")
-        set +e
-        "${FAST_TEST[@]}" >/dev/null 2>&1
-        fast_exit=$?
-        set -e
+        fast_exit=0
+        "${FAST_TEST[@]}" >/dev/null 2>&1 || fast_exit=$?
         if [[ $fast_exit -ne 0 && $fast_exit -ne 124 ]]; then
             echo "killed ✓"
             KILLED=$((KILLED + 1))
@@ -541,17 +791,15 @@ for candidate in "${CANDIDATES[@]}"; do
     fi
 
     if [[ $targeted_killed -eq 1 ]]; then
-        restore
+        restore || exit 1
         continue
     fi
 
     # Phase 2b: fallback to full unit test suite (~31 s)
     TEST=(dotnet test "$TEST_PROJ" --nologo --no-build)
     [[ -n "$TCMD" ]] && TEST=("$TCMD" "$TEST_TIMEOUT" "${TEST[@]}")
-    set +e
-    "${TEST[@]}" >/dev/null 2>&1
-    test_exit=$?
-    set -e
+    test_exit=0
+    "${TEST[@]}" >/dev/null 2>&1 || test_exit=$?
     if [[ $test_exit -eq 124 ]]; then
         echo "timeout (test >${TEST_TIMEOUT}s) ⚠"
         SURVIVORS+=("$file:$ln — $desc (test timed out)")
@@ -566,13 +814,11 @@ for candidate in "${CANDIDATES[@]}"; do
         SURVIVORS+=("$file:$ln — $desc")
     fi
 
-    restore
+    restore || exit 1
 done
 
 # If any mutant was compiled, restore clean build outputs so subsequent --no-build runs never see a mutated DLL
-if [[ "$BASELINE_VERIFIED" -eq 1 ]]; then
-    dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
-fi
+finalize_build_outputs
 
 # ── Summary ───────────────────────────────────────────────────
 echo ""

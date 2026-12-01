@@ -182,7 +182,7 @@ run_scenario_1_external_utf8() {
         --distribution "$DISTRIBUTION" \
         --encoding "UTF-8" \
         --with-metadata \
-        --with-text
+        --with-text || return $?
 
     local end_time=$(date +%s)
     local duration=$((end_time - start_time))
@@ -215,7 +215,7 @@ run_scenario_2_embedded_utf8() {
         --encoding "UTF-8" \
         --with-metadata \
         --with-text \
-        --include-load-file
+        --include-load-file || return $?
 
     local end_time=$(date +%s)
     local duration=$((end_time - start_time))
@@ -226,9 +226,14 @@ run_scenario_2_embedded_utf8() {
     local zip_size_mb=$(to_mb "$zip_size")
 
     # Extract and check embedded load file
-    local temp_dir=$(mktemp -d)
-    trap "rm -rf $temp_dir" RETURN
-    unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null
+    # The RETURN trap runs when this function returns; trap - RETURN disarms it.
+    local temp_dir
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN
+    if ! unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null; then
+        echo "Failed to extract embedded load file from $zip_file." >&2
+        return 1
+    fi
     local embedded_dat=$(find "$temp_dir" -name "*.dat" -print -quit)
     local dat_size=$(get_file_size "$embedded_dat")
     local dat_size_mb=$(to_mb "$dat_size")
@@ -255,7 +260,7 @@ run_scenario_3_external_utf16() {
         --distribution "$DISTRIBUTION" \
         --encoding "UTF-16" \
         --with-metadata \
-        --with-text
+        --with-text || return $?
 
     local end_time=$(date +%s)
     local duration=$((end_time - start_time))
@@ -287,7 +292,7 @@ run_scenario_4_external_ansi() {
         --distribution "$DISTRIBUTION" \
         --encoding "ANSI" \
         --with-metadata \
-        --with-text
+        --with-text || return $?
 
     local end_time=$(date +%s)
     local duration=$((end_time - start_time))
@@ -355,8 +360,10 @@ analyze_performance() {
     if [ -d "$OUTPUT_DIR/scenario2_embedded_utf8" ]; then
         local zip_file=$(find "$OUTPUT_DIR/scenario2_embedded_utf8" -name "*.zip" -print -quit 2>/dev/null || true)
         if [ -n "$zip_file" ]; then
-            local temp_dir=$(mktemp -d)
-            trap "rm -rf '$temp_dir'; trap - RETURN" RETURN
+            # The RETURN trap runs when this function returns; trap - RETURN disarms it.
+            local temp_dir
+            temp_dir=$(mktemp -d)
+            trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN
             unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null 2>&1 || true
             local embedded_dat=$(find "$temp_dir" -name "*.dat" -print -quit 2>/dev/null || true)
             if [ -n "$embedded_dat" ]; then
@@ -532,10 +539,10 @@ main() {
     show_test_details
 
     # Execute all scenarios
-    run_scenario_1_external_utf8
-    run_scenario_2_embedded_utf8
-    run_scenario_3_external_utf16
-    run_scenario_4_external_ansi
+    run_scenario_1_external_utf8 || return $?
+    run_scenario_2_embedded_utf8 || return $?
+    run_scenario_3_external_utf16 || return $?
+    run_scenario_4_external_ansi || return $?
 
     # Analyze performance
     analyze_performance || exit $?
