@@ -59,7 +59,7 @@ try
     Console.WriteLine(JsonSerializer.Serialize(result));
     return 0;
 }
-catch (Exception ex) when (ex is BadImageFormatException or InvalidDataException)
+catch (Exception ex) when (ex is BadImageFormatException or InvalidDataException or IOException or UnauthorizedAccessException)
 {
     Console.Error.WriteLine($"Invalid PE or metadata image '{path}': {ex.Message}");
     return 1;

@@ -230,8 +230,6 @@ run_scenario_2_embedded_utf8() {
     temp_dir=$(mktemp -d)
     trap 'rm -rf "$temp_dir"; trap - RETURN' RETURN
     if ! unzip -j "$zip_file" "*.dat" -d "$temp_dir" > /dev/null; then
-        rm -rf "$temp_dir"
-        trap - RETURN
         return 1
     fi
     local embedded_dat=$(find "$temp_dir" -name "*.dat" -print -quit)

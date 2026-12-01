@@ -136,7 +136,8 @@ if "%COMMAND%"=="formal" (
 )
 
 if "%COMMAND%"=="sonar" (
-    python "%REPO_ROOT%.github\scripts\check-sonar.py" !EXTRA_ARGS!
+    set "_STEP_LABEL=Query SonarCloud quality gate"
+    call :run_step python "%REPO_ROOT%.github\scripts\check-sonar.py" !EXTRA_ARGS!
     set "EXIT_CODE=!ERRORLEVEL!"
     popd
     exit /b !EXIT_CODE!
@@ -213,10 +214,8 @@ set "NEED_CI_TESTS=0"
 set "_FILE_COUNT=0"
 
 if defined FILES_OVERRIDE (
-    for %%F in (!FILES_OVERRIDE!) do (
-        call :classify_file "%%~F"
-    )
-    goto :execute_check_native
+    set "_REM=!FILES_OVERRIDE!"
+    goto :split_files_loop
 )
 
 git rev-parse --is-inside-work-tree >nul 2>&1
@@ -252,17 +251,30 @@ if not defined _BASE_COMMIT (
 )
 
 set "_CHANGED_TMP=%TEMP%\zipper-dev-files-%RANDOM%-%TIME:~6,2%.tmp"
-(
-    git diff --name-only --no-renames "!_BASE_COMMIT!...HEAD"
-    git diff --cached --name-only --no-renames
-    git diff --name-only --no-renames
-    git ls-files --others --exclude-standard
-) > "!_CHANGED_TMP!" 2>nul
+git diff --name-only --no-renames "!_BASE_COMMIT!...HEAD" > "!_CHANGED_TMP!"
+if !ERRORLEVEL! neq 0 ( del /q "!_CHANGED_TMP!" >nul 2>&1 & popd & exit /b 1 )
+git diff --cached --name-only --no-renames >> "!_CHANGED_TMP!"
+if !ERRORLEVEL! neq 0 ( del /q "!_CHANGED_TMP!" >nul 2>&1 & popd & exit /b 1 )
+git diff --name-only --no-renames >> "!_CHANGED_TMP!"
+if !ERRORLEVEL! neq 0 ( del /q "!_CHANGED_TMP!" >nul 2>&1 & popd & exit /b 1 )
+git ls-files --others --exclude-standard >> "!_CHANGED_TMP!"
+if !ERRORLEVEL! neq 0 ( del /q "!_CHANGED_TMP!" >nul 2>&1 & popd & exit /b 1 )
 
 for /f "usebackq delims=" %%F in ("!_CHANGED_TMP!") do (
     call :classify_file "%%~F"
 )
 del /q "!_CHANGED_TMP!" >nul 2>&1
+goto :execute_check_native
+
+:split_files_loop
+if not defined _REM goto :execute_check_native
+set "_NEXT_REM="
+for /f "tokens=1* delims=," %%A in ("!_REM!") do (
+    call :classify_file "%%~A"
+    set "_NEXT_REM=%%B"
+)
+set "_REM=!_NEXT_REM!"
+goto :split_files_loop
 
 :execute_check_native
 if "!_FILE_COUNT!"=="0" (
