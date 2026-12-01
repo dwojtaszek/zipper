@@ -760,3 +760,11 @@
 - **telemetry**: host=factory mode=branch specialists=1 bundle=~8.2K
 - **lessons**: Sonar S107 counts private helper parameters too; passing one `ref` walk state is smaller than inlining the helpers and keeps the containment order auditable.
 - **suppressions**: none
+
+### 2026-12-01 factory:branch:issue-1513-coderabbit-quota-gate
+
+- **findings**: runner CodeRabbit gate on PR #1526 exited 1 with only `Error: An unexpected error occurred.`; the CLI log shows the WebSocket start failing, `~/.coderabbit/rate-limit-cooldown.json` reports all 3 included reviews used, and the runner's own `state/coderabbit-rate-limit.json` shows the same exhaustion. The last successful review (head `b9430589`) returned 5 minor findings.
+- **outcome**: no product change — 3 of the 5 were fixed at `abf1f230` (junction-fixture canonicalization, all-alternate-drive selection, scan-limit record now at line 743); the other 2 are the documented fail-closed Linux alias suppressions below. Re-ran focused tests: 200 passed, 18 platform skips (Windows/macOS-only fixtures).
+- **telemetry**: host=factory mode=branch specialists=0 bundle=diff-only
+- **lessons**: the CLI reports quota exhaustion as a generic error once its cooldown timestamp has passed, so a gate failure needs the CLI log and both rate-limit records checked before it is treated as a finding.
+- **suppressions**: Unicode-equivalent ext4 alias resolution (NFC/NFD) and searchable-but-not-listable Linux parent aliases: runtime Unicode normalization is disabled and identity comparison needs a native `stat` ABI; the rejections are false-negative containment, not traversal.
