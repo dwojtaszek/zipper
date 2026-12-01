@@ -741,6 +741,9 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertNotIn("if \"%~1\"==\"--files\" (", validate_section)
         self.assertIn('--base "!BASE_REF!" --files "!_NORMALIZED_FILES!"', dev_bat)
         self.assertIn('if /i "!_F!"=="CHANGELOG" set "_IS_DOC=1"', dev_bat)
+        self.assertIn("tests/test-unified-workflow.bat", dev_bat)
+        self.assertIn('set "_RAW_F=%%~F"', dev_bat)
+        self.assertIn("if defined FILES_OVERRIDE (\n    if defined _NORMALIZED_FILES", dev_bat)
 
     def test_mutation_smoke_restores_source_if_touch_fails_during_apply(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1027,6 +1030,38 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             )
             self.assertNotEqual(scan_fail.returncode, 0)
             self.assertIn("startup backup scan failed", scan_fail.stderr)
+            find_stub.unlink()
+
+            # Active lockfile must reject a second concurrent run in the same worktree.
+            lock_dir = work / ".git/zipper-hooks/mutation-smoke.lock"
+            lock_dir.mkdir(parents=True, exist_ok=True)
+            (lock_dir / "pid").write_text(f"{os.getpid()}\n", encoding="utf-8")
+            locked_run = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            shutil.rmtree(lock_dir)
+            self.assertNotEqual(locked_run.returncode, 0)
+            self.assertIn("another mutation smoke run is active", locked_run.stderr)
+
+            # Missing source alongside backup + hash must stop without deleting sidecar.
+            prog.unlink()
+            missing_src = subprocess.run(
+                ["bash", "tests/run-mutation-smoke.sh", "--no-cache", "--base", "HEAD"],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(missing_src.returncode, 0)
+            self.assertIn("exists without source", missing_src.stderr)
+            self.assertTrue(backup.exists())
+            self.assertTrue((work / "src/Program.cs.mutation-hash").exists())
 
     def test_run_tests_case15_gates_pass_banner_on_case_failures(self):
         run_tests = (ROOT / "tests/run-tests.sh").read_text(encoding="utf-8")

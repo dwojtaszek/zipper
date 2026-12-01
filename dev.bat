@@ -305,23 +305,47 @@ if !ERRORLEVEL! neq 0 ( del /q "!_CHANGED_TMP!" >nul 2>&1 & popd & exit /b 1 )
 git ls-files --others --exclude-standard >> "!_CHANGED_TMP!"
 if !ERRORLEVEL! neq 0 ( del /q "!_CHANGED_TMP!" >nul 2>&1 & popd & exit /b 1 )
 
-for /f "usebackq eol=? delims=" %%F in ("!_CHANGED_TMP!") do (
-    call :classify_file "%%~F"
+setlocal DisableDelayedExpansion
+for /f "usebackq eol=? delims=" %%F in ("%_CHANGED_TMP%") do (
+    set "_RAW_F=%%~F"
+    call :classify_file
 )
-del /q "!_CHANGED_TMP!" >nul 2>&1
-goto :execute_check_native
+del /q "%_CHANGED_TMP%" >nul 2>&1
+goto :finish_classify_loop
 
 :split_files_loop
-if not defined _REM goto :execute_check_native
+setlocal DisableDelayedExpansion
+set "_REM=%FILES_OVERRIDE%"
+:split_files_next
+if not defined _REM goto :finish_classify_loop
 set "_NEXT_REM="
-for /f "eol=? tokens=1* delims=," %%A in ("!_REM!") do (
-    set "_ENTRY="
-    for /f "eol=? tokens=* delims= " %%S in ("%%~A") do set "_ENTRY=%%S"
-    if defined _ENTRY call :classify_file "!_ENTRY!"
+for /f "eol=? tokens=1* delims=," %%A in ("%_REM%") do (
+    set "_RAW_F="
+    for /f "eol=? tokens=* delims= " %%S in ("%%~A") do set "_RAW_F=%%S"
+    if defined _RAW_F call :classify_file
     set "_NEXT_REM=%%B"
 )
-set "_REM=!_NEXT_REM!"
-goto :split_files_loop
+set "_REM=%_NEXT_REM%"
+goto :split_files_next
+
+:finish_classify_loop
+endlocal & (
+    set "NEED_BUILD=%NEED_BUILD%"
+    set "NEED_FORMAT=%NEED_FORMAT%"
+    set "NEED_UNIT_TESTS=%NEED_UNIT_TESTS%"
+    set "NEED_DOCS_DRIFT=%NEED_DOCS_DRIFT%"
+    set "NEED_ANALYZER_TESTS=%NEED_ANALYZER_TESTS%"
+    set "NEED_E2E_SMOKE=%NEED_E2E_SMOKE%"
+    set "NEED_CI_TESTS=%NEED_CI_TESTS%"
+    set "NEED_PYTHON_LINT=%NEED_PYTHON_LINT%"
+    set "NEED_COMPLEXITY=%NEED_COMPLEXITY%"
+    set "NEED_RUNNER_TESTS=%NEED_RUNNER_TESTS%"
+    set "NEED_FORMAL=%NEED_FORMAL%"
+    set "_HAS_RUNNER_FILE=%_HAS_RUNNER_FILE%"
+    set "_HAS_NON_RUNNER_OR_DOC=%_HAS_NON_RUNNER_OR_DOC%"
+    set "_FILE_COUNT=%_FILE_COUNT%"
+    set "_NORMALIZED_FILES=%_NORMALIZED_FILES%"
+)
 
 :execute_check_native
 if "!_FILE_COUNT!"=="0" (
@@ -501,13 +525,21 @@ exit /b 1
 
 :classify_file
 REM Path-to-gate map; bash-only gates are omitted on Windows, so over-running is safe.
-set "_F=%~1"
-if not defined _F exit /b 0
+if not "%~1"=="" set "_RAW_F=%~1"
+setlocal EnableDelayedExpansion
+set "_F=!_RAW_F!"
+if not defined _F (
+    endlocal
+    exit /b 0
+)
 set "_F=!_F:\=/!"
 :strip_dot_slash
 if "!_F:~0,2!"=="./" (
     set "_F=!_F:~2!"
-    if not defined _F exit /b 0
+    if not defined _F (
+        endlocal
+        exit /b 0
+    )
     goto :strip_dot_slash
 )
 set /a "_FILE_COUNT+=1"
@@ -523,14 +555,16 @@ if "!_HAS_DOTDOT!"=="1" (
         set "_HAS_NON_RUNNER_OR_DOC=1"
         set "NEED_BUILD=1"
         set "NEED_UNIT_TESTS=1"
-        exit /b 0
+        goto :classify_done
     )
     set "_F=!_RESOLVED_REL!"
 )
-if defined _NORMALIZED_FILES (
-    set "_NORMALIZED_FILES=!_NORMALIZED_FILES!,!_F!"
-) else (
-    set "_NORMALIZED_FILES=!_F!"
+if defined FILES_OVERRIDE (
+    if defined _NORMALIZED_FILES (
+        set "_NORMALIZED_FILES=!_NORMALIZED_FILES!,!_F!"
+    ) else (
+        set "_NORMALIZED_FILES=!_F!"
+    )
 )
 
 set "_IS_DOC=0"
@@ -542,7 +576,7 @@ if /i "!_F:~-3!"==".md" (
 if /i "!_F:~-9!"==".markdown" set "_IS_DOC=1"
 if "!_IS_DOC!"=="1" (
     set "NEED_DOCS_DRIFT=1"
-    exit /b 0
+    goto :classify_done
 )
 
 if /i "!_F:~0,15!"==".zipper-runner/" (
@@ -553,7 +587,7 @@ if /i "!_F:~0,15!"==".zipper-runner/" (
         set "NEED_PYTHON_LINT=1"
         set "NEED_COMPLEXITY=1"
     )
-    exit /b 0
+    goto :classify_done
 )
 
 set "_HAS_NON_RUNNER_OR_DOC=1"
@@ -563,19 +597,19 @@ if /i "!_F:~0,21!"=="src/Zipper.Analyzers/" (
     set "NEED_FORMAT=1"
     set "NEED_ANALYZER_TESTS=1"
     if /i "!_F:~-3!"==".cs" set "NEED_COMPLEXITY=1"
-    exit /b 0
+    goto :classify_done
 )
 if /i "!_F:~0,27!"=="src/Zipper.Analyzers.Tests/" (
     set "NEED_BUILD=1"
     set "NEED_FORMAT=1"
     set "NEED_ANALYZER_TESTS=1"
-    exit /b 0
+    goto :classify_done
 )
 if /i "!_F:~0,17!"=="src/Zipper.Tests/" (
     set "NEED_BUILD=1"
     set "NEED_FORMAT=1"
     set "NEED_UNIT_TESTS=1"
-    exit /b 0
+    goto :classify_done
 )
 if /i "!_F:~0,4!"=="src/" (
     set "NEED_BUILD=1"
@@ -585,7 +619,7 @@ if /i "!_F:~0,4!"=="src/" (
         set "NEED_E2E_SMOKE=1"
         set "NEED_COMPLEXITY=1"
     )
-    exit /b 0
+    goto :classify_done
 )
 
 for %%P in (Directory.Build.props .editorconfig zipper.sln BannedSymbols.txt BannedSyntaxes.txt global.json) do (
@@ -594,7 +628,7 @@ for %%P in (Directory.Build.props .editorconfig zipper.sln BannedSymbols.txt Ban
         set "NEED_FORMAT=1"
         set "NEED_UNIT_TESTS=1"
         set "NEED_ANALYZER_TESTS=1"
-        exit /b 0
+        goto :classify_done
     )
 )
 
@@ -605,7 +639,7 @@ if /i "!_F:~0,9!"=="tests/ci/" (
         set "NEED_PYTHON_LINT=1"
         set "NEED_COMPLEXITY=1"
     )
-    exit /b 0
+    goto :classify_done
 )
 if /i "!_F:~0,11!"=="tests/perf/" (
     set "NEED_CI_TESTS=1"
@@ -614,11 +648,11 @@ if /i "!_F:~0,11!"=="tests/perf/" (
         set "NEED_PYTHON_LINT=1"
         set "NEED_COMPLEXITY=1"
     )
-    exit /b 0
+    goto :classify_done
 )
 if /i "!_F:~0,13!"=="specs/formal/" (
     set "NEED_FORMAL=1"
-    exit /b 0
+    goto :classify_done
 )
 if /i "!_F:~0,21!"=="tools/ephyra-harness/" (
     set "NEED_CI_TESTS=1"
@@ -626,7 +660,7 @@ if /i "!_F:~0,21!"=="tools/ephyra-harness/" (
     if /i "!_F:~-3!"==".rs" set "NEED_COMPLEXITY=1"
     if /i "!_F:~-5!"==".toml" set "NEED_COMPLEXITY=1"
     if /i "!_F!"=="tools/ephyra-harness/Cargo.lock" set "NEED_COMPLEXITY=1"
-    exit /b 0
+    goto :classify_done
 )
 if /i "!_F:~0,6!"=="tools/" (
     set "NEED_CI_TESTS=1"
@@ -635,7 +669,7 @@ if /i "!_F:~0,6!"=="tools/" (
         set "NEED_PYTHON_LINT=1"
         set "NEED_COMPLEXITY=1"
     )
-    exit /b 0
+    goto :classify_done
 )
 if /i "!_F:~0,8!"==".github/" (
     set "NEED_CI_TESTS=1"
@@ -644,28 +678,54 @@ if /i "!_F:~0,8!"==".github/" (
         set "NEED_PYTHON_LINT=1"
         set "NEED_COMPLEXITY=1"
     )
-    exit /b 0
+    goto :classify_done
 )
 for %%P in (dev.sh dev.bat setup-hook.sh setup-hook.bat) do (
     if /i "!_F!"=="%%P" (
         set "NEED_CI_TESTS=1"
         set "NEED_DOCS_DRIFT=1"
-        exit /b 0
+        goto :classify_done
     )
 )
 if /i "!_F:~0,6!"=="tests/" (
     set "NEED_DOCS_DRIFT=1"
+    for %%T in (tests/wait-for-reviews.sh tests/test-unified-workflow.sh tests/test-unified-workflow.bat tests/test-artifact-handling.sh tests/test-ci-build-props.sh) do (
+        if /i "!_F!"=="%%T" set "NEED_CI_TESTS=1"
+    )
+    if /i "!_F:~0,15!"=="tests/validate-" (
+        if /i "!_F:~-3!"==".sh" set "NEED_CI_TESTS=1"
+        if /i "!_F:~-4!"==".bat" set "NEED_CI_TESTS=1"
+    )
     if /i "!_F:~-3!"==".py" set "NEED_PYTHON_LINT=1"
-    exit /b 0
+    goto :classify_done
 )
-if /i "!_F!"==".pi-lens.json" exit /b 0
+if /i "!_F!"==".pi-lens.json" goto :classify_done
 if /i "!_F!"=="ruff.toml" (
     set "NEED_PYTHON_LINT=1"
-    exit /b 0
+    goto :classify_done
 )
 
 set "NEED_BUILD=1"
 set "NEED_UNIT_TESTS=1"
+
+:classify_done
+endlocal & (
+    set "NEED_BUILD=%NEED_BUILD%"
+    set "NEED_FORMAT=%NEED_FORMAT%"
+    set "NEED_UNIT_TESTS=%NEED_UNIT_TESTS%"
+    set "NEED_DOCS_DRIFT=%NEED_DOCS_DRIFT%"
+    set "NEED_ANALYZER_TESTS=%NEED_ANALYZER_TESTS%"
+    set "NEED_E2E_SMOKE=%NEED_E2E_SMOKE%"
+    set "NEED_CI_TESTS=%NEED_CI_TESTS%"
+    set "NEED_PYTHON_LINT=%NEED_PYTHON_LINT%"
+    set "NEED_COMPLEXITY=%NEED_COMPLEXITY%"
+    set "NEED_RUNNER_TESTS=%NEED_RUNNER_TESTS%"
+    set "NEED_FORMAL=%NEED_FORMAL%"
+    set "_HAS_RUNNER_FILE=%_HAS_RUNNER_FILE%"
+    set "_HAS_NON_RUNNER_OR_DOC=%_HAS_NON_RUNNER_OR_DOC%"
+    set "_FILE_COUNT=%_FILE_COUNT%"
+    set "_NORMALIZED_FILES=%_NORMALIZED_FILES%"
+)
 exit /b 0
 
 :run_ci_tests

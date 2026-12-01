@@ -87,6 +87,104 @@ compute_sha256() {
     fi
 }
 
+CURRENT_FILE=""
+BACKUP_FILE=""
+MUTANT_HASH_FILE=""
+TMP_FILE=""
+BASELINE_VERIFIED=0
+BUILD_OUTPUTS_CLEANED=0
+RESTORE_TOUCH_FAILED=0
+STALE_RECOVERY_INVALIDATE=0
+MUTATION_LOCK_DIR=""
+LOCK_ACQUIRED=0
+
+restore() {
+    local rc=0
+    if [[ -n "$TMP_FILE" && -f "$TMP_FILE" ]]; then
+        rm -f "$TMP_FILE"
+    fi
+    TMP_FILE=""
+    if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
+        if mv -f "$BACKUP_FILE" "$CURRENT_FILE"; then
+            if ! touch "$CURRENT_FILE" >/dev/null 2>&1; then
+                RESTORE_TOUCH_FAILED=1
+            fi
+            [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
+            BACKUP_FILE=""
+            CURRENT_FILE=""
+            MUTANT_HASH_FILE=""
+        else
+            echo "Warning: failed to restore $CURRENT_FILE from $BACKUP_FILE" >&2
+            rc=1
+        fi
+    else
+        [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
+        CURRENT_FILE=""
+        BACKUP_FILE=""
+        MUTANT_HASH_FILE=""
+    fi
+    return "$rc"
+}
+
+invalidate_mutant_build_outputs() {
+    dotnet clean "${TEST_PROJ:-src/Zipper.Tests/Zipper.Tests.csproj}" --nologo -v quiet >/dev/null 2>&1 || true
+    rm -rf src/bin src/Zipper.Tests/bin 2>/dev/null || true
+}
+
+finalize_build_outputs() {
+    if [[ "${BASELINE_VERIFIED:-0}" -ne 1 || "${BUILD_OUTPUTS_CLEANED:-0}" -eq 1 ]]; then
+        return 0
+    fi
+    if [[ -z "$BACKUP_FILE" && "${RESTORE_TOUCH_FAILED:-0}" -eq 0 ]]; then
+        dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
+    else
+        invalidate_mutant_build_outputs
+    fi
+    BUILD_OUTPUTS_CLEANED=1
+}
+
+release_mutation_lock() {
+    if [[ "${LOCK_ACQUIRED:-0}" -eq 1 && -n "${MUTATION_LOCK_DIR:-}" ]]; then
+        rm -rf "$MUTATION_LOCK_DIR" 2>/dev/null || true
+        LOCK_ACQUIRED=0
+    fi
+}
+
+cleanup_and_finalize() {
+    local exit_code=$?
+    restore || true
+    finalize_build_outputs
+    release_mutation_lock
+    if [[ "$exit_code" -ne 0 ]]; then
+        exit "$exit_code"
+    fi
+}
+trap cleanup_and_finalize EXIT
+trap 'exit 1' INT TERM HUP QUIT
+
+# Acquire worktree-wide lock before scanning/modifying backups or source files
+MUTATION_LOCK_DIR="$(git rev-parse --git-path zipper-hooks/mutation-smoke.lock 2>/dev/null || echo "")"
+if [[ -n "$MUTATION_LOCK_DIR" ]]; then
+    mkdir -p "$(dirname "$MUTATION_LOCK_DIR")" 2>/dev/null || true
+    if mkdir "$MUTATION_LOCK_DIR" 2>/dev/null; then
+        printf '%s\n' "$$" > "$MUTATION_LOCK_DIR/pid"
+        LOCK_ACQUIRED=1
+    else
+        lock_pid=$(cat "$MUTATION_LOCK_DIR/pid" 2>/dev/null || echo "")
+        if [[ -n "$lock_pid" && "$lock_pid" =~ ^[0-9]+$ ]] && ! kill -0 "$lock_pid" 2>/dev/null; then
+            rm -rf "$MUTATION_LOCK_DIR"
+            if mkdir "$MUTATION_LOCK_DIR" 2>/dev/null; then
+                printf '%s\n' "$$" > "$MUTATION_LOCK_DIR/pid"
+                LOCK_ACQUIRED=1
+            fi
+        fi
+        if [[ "$LOCK_ACQUIRED" -ne 1 ]]; then
+            echo "Error: another mutation smoke run is active in this worktree ($MUTATION_LOCK_DIR)" >&2
+            exit 1
+        fi
+    fi
+fi
+
 # Clean up / restore any stale backup or temp files from prior interrupted runs
 if [[ -d src ]]; then
     find_status=1
@@ -97,32 +195,36 @@ if [[ -d src ]]; then
         fi
         orig="${bak%.mutation-bak}"
         hash_file="${orig}.mutation-hash"
-        if [[ -f "$orig" ]]; then
-            if cmp -s "$orig" "$bak"; then
-                if ! rm -f "$bak"; then
-                    echo "Error: failed to remove stale backup $bak" >&2
-                    exit 1
-                fi
-                rm -f "$hash_file"
-            elif [[ -s "$hash_file" ]]; then
-                recorded_hash=$(cat "$hash_file")
-                actual_hash=$(compute_sha256 "$orig" || echo "")
-                if [[ -n "$recorded_hash" && -n "$actual_hash" && "$actual_hash" == "$recorded_hash" ]]; then
-                    if mv -f "$bak" "$orig"; then
-                        touch "$orig" >/dev/null 2>&1 || true
-                        rm -f "$hash_file"
-                    else
-                        echo "Error: failed to restore stale backup $bak to $orig" >&2
-                        exit 1
-                    fi
+        if [[ ! -f "$orig" ]]; then
+            echo "Error: stale backup $bak exists without source $orig; retaining recovery metadata" >&2
+            exit 1
+        fi
+        if cmp -s "$orig" "$bak"; then
+            if ! rm -f "$bak"; then
+                echo "Error: failed to remove stale backup $bak" >&2
+                exit 1
+            fi
+            rm -f "$hash_file"
+            STALE_RECOVERY_INVALIDATE=1
+        elif [[ -s "$hash_file" ]]; then
+            recorded_hash=$(cat "$hash_file")
+            actual_hash=$(compute_sha256 "$orig" || echo "")
+            if [[ -n "$recorded_hash" && -n "$actual_hash" && "$actual_hash" == "$recorded_hash" ]]; then
+                if mv -f "$bak" "$orig"; then
+                    touch "$orig" >/dev/null 2>&1 || true
+                    rm -f "$hash_file"
+                    STALE_RECOVERY_INVALIDATE=1
                 else
-                    echo "Error: $orig has edits that differ from recorded mutant; leaving $orig and $bak intact" >&2
+                    echo "Error: failed to restore stale backup $bak to $orig" >&2
                     exit 1
                 fi
             else
                 echo "Error: $orig has edits that differ from recorded mutant; leaving $orig and $bak intact" >&2
                 exit 1
             fi
+        else
+            echo "Error: $orig has edits that differ from recorded mutant; leaving $orig and $bak intact" >&2
+            exit 1
         fi
     done < <(find src -name '*.mutation-bak' -print0; printf '__FIND_STATUS__%d\0' $?)
     if [[ "$find_status" -ne 0 ]]; then
@@ -135,6 +237,20 @@ if [[ -d src ]]; then
         if [[ "$tmp" == __FIND_STATUS__* ]]; then
             find_tmp_status="${tmp#__FIND_STATUS__}"
             continue
+        fi
+        if [[ "$tmp" == *.mutation-hash ]]; then
+            hash_orig="${tmp%.mutation-hash}"
+            hash_bak="${hash_orig}.mutation-bak"
+            if [[ -e "$hash_bak" ]]; then
+                echo "Error: recovery sidecar $tmp exists alongside $hash_bak; leaving intact" >&2
+                exit 1
+            fi
+            if [[ ! -f "$hash_orig" ]]; then
+                echo "Error: recovery sidecar $tmp exists without source $hash_orig; retaining recovery metadata" >&2
+                exit 1
+            fi
+            touch "$hash_orig" >/dev/null 2>&1 || true
+            STALE_RECOVERY_INVALIDATE=1
         fi
         [[ -f "$tmp" ]] && rm -f "$tmp"
     done < <(find src \( -name '*.mutation-tmp' -o -name '*.mutation-hash' \) -print0; printf '__FIND_STATUS__%d\0' $?)
@@ -184,67 +300,6 @@ if [[ ${#FILES[@]} -eq 0 ]]; then
 fi
 
 echo "  Changed source files: ${#FILES[@]}"
-
-# ── Backup / restore (safe even with uncommitted edits) ───────
-CURRENT_FILE=""
-BACKUP_FILE=""
-MUTANT_HASH_FILE=""
-TMP_FILE=""
-BASELINE_VERIFIED=0
-BUILD_OUTPUTS_CLEANED=0
-RESTORE_TOUCH_FAILED=0
-
-restore() {
-    local rc=0
-    if [[ -n "$TMP_FILE" && -f "$TMP_FILE" ]]; then
-        rm -f "$TMP_FILE"
-    fi
-    TMP_FILE=""
-    if [[ -n "$BACKUP_FILE" && -f "$BACKUP_FILE" ]]; then
-        if mv -f "$BACKUP_FILE" "$CURRENT_FILE"; then
-            if ! touch "$CURRENT_FILE" >/dev/null 2>&1; then
-                RESTORE_TOUCH_FAILED=1
-            fi
-            [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
-            BACKUP_FILE=""
-            CURRENT_FILE=""
-            MUTANT_HASH_FILE=""
-        else
-            echo "Warning: failed to restore $CURRENT_FILE from $BACKUP_FILE" >&2
-            rc=1
-        fi
-    else
-        [[ -n "$MUTANT_HASH_FILE" ]] && rm -f "$MUTANT_HASH_FILE"
-        CURRENT_FILE=""
-        BACKUP_FILE=""
-        MUTANT_HASH_FILE=""
-    fi
-    return "$rc"
-}
-
-finalize_build_outputs() {
-    if [[ "${BASELINE_VERIFIED:-0}" -ne 1 || "${BUILD_OUTPUTS_CLEANED:-0}" -eq 1 ]]; then
-        return 0
-    fi
-    if [[ -z "$BACKUP_FILE" && "${RESTORE_TOUCH_FAILED:-0}" -eq 0 ]]; then
-        dotnet build "$TEST_PROJ" "${BUILD_FLAGS[@]}" >/dev/null 2>&1 || true
-    else
-        dotnet clean "$TEST_PROJ" --nologo -v quiet >/dev/null 2>&1 || true
-        rm -rf src/bin src/Zipper.Tests/bin 2>/dev/null || true
-    fi
-    BUILD_OUTPUTS_CLEANED=1
-}
-
-cleanup_and_finalize() {
-    local exit_code=$?
-    restore || true
-    finalize_build_outputs
-    if [[ "$exit_code" -ne 0 ]]; then
-        exit "$exit_code"
-    fi
-}
-trap cleanup_and_finalize EXIT
-trap 'exit 1' INT TERM HUP QUIT
 
 # ── Changed line numbers from unified diff ────────────────────
 changed_lines() {
@@ -474,6 +529,11 @@ BASELINE_VERIFIED=0
 ensure_baseline_verified() {
     if [[ "$BASELINE_VERIFIED" -eq 1 ]]; then
         return 0
+    fi
+
+    if [[ "${STALE_RECOVERY_INVALIDATE:-0}" -eq 1 ]]; then
+        invalidate_mutant_build_outputs
+        STALE_RECOVERY_INVALIDATE=0
     fi
 
     # Verify baseline build before mutating (enforce baseline timeout)
