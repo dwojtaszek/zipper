@@ -280,6 +280,16 @@ public static class PathValidator
             return relation;
         }
 
+        return ClassifyLinuxCaseAlias(root, candidate, casingCache);
+    }
+
+    // Canonicalizes the candidate's root prefix alone: directories below the root
+    // never change containment.
+    private static DirectoryRelation ClassifyLinuxCaseAlias(
+        string root,
+        string candidate,
+        PathCasingCache? casingCache)
+    {
         root = Path.GetFullPath(root);
         candidate = Path.GetFullPath(candidate);
 
