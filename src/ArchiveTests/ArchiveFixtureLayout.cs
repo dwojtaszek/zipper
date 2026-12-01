@@ -123,6 +123,14 @@ internal sealed record ArchiveFixtureLayout(
             throw new InvalidDataException($"EOCD entry counts disagree: disk {thisDiskEntries}, total {totalEntries}.");
         }
 
+        // A central header is at least 46 bytes, so a declared count larger than the span
+        // can hold is corrupt: reject it before allocating an array sized by the record.
+        if (totalEntries > centralDirectorySize / 46)
+        {
+            throw new InvalidDataException(
+                $"Declared {totalEntries} entries, more than the {centralDirectorySize}-byte central directory can hold.");
+        }
+
         var entries = new ArchiveFixtureEntryLayout[totalEntries];
         var cursor = (long)centralDirectoryOffset;
         for (var ordinal = 0; ordinal < totalEntries; ordinal++)

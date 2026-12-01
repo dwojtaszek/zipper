@@ -271,6 +271,19 @@ public class ArchiveFixtureLayoutTests
         Assert.Equal(8, entry.LocalHeaderOffset);
     }
 
+    [Fact]
+    public void Read_CentralZip64Extra_ValueBeyondSignedRange_ThrowsDescriptively()
+    {
+        var archive = BuildCentralZip64Variant(
+            compressedSize32: 567,
+            uncompressedSize32: 1234,
+            localHeaderOffset32: ArchiveFixtureLayout.Zip64SizeSentinel,
+            zip64Values: [ulong.MaxValue]);
+
+        var exception = Assert.Throws<InvalidDataException>(() => ArchiveFixtureLayout.Read(archive));
+        Assert.Contains("signed 64-bit range", exception.Message, StringComparison.Ordinal);
+    }
+
     private static byte[] BuildCentralZip64Variant(
         uint compressedSize32,
         uint uncompressedSize32,

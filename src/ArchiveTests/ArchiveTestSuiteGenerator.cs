@@ -59,7 +59,7 @@ internal static class ArchiveTestSuiteGenerator
                 using var fixtureDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadlineTimer.Token);
                 var firstCause = 0; // 0 = none, 1 = user cancellation, 2 = per-fixture deadline
                 await using var userCancellationRegistration = cancellationToken.Register(() => Interlocked.CompareExchange(ref firstCause, 1, 0));
-                deadlineTimer.Token.Register(() => Interlocked.CompareExchange(ref firstCause, 2, 0));
+                await using var deadlineRegistration = deadlineTimer.Token.Register(() => Interlocked.CompareExchange(ref firstCause, 2, 0));
                 deadlineTimer.CancelAfter(deadline);
                 var fixtureToken = fixtureDeadline.Token;
 
