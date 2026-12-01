@@ -304,6 +304,37 @@ public class PerformanceMonitorTests
         Assert.Equal(100, monitor.GetCompletedCount());
     }
 
+    [Fact]
+    public async Task StartStop_ConcurrentWithReportFilesCompleted_RemainThreadSafe()
+    {
+        var timeProvider = new ManualTimeProvider();
+        var monitor = new PerformanceMonitor(timeProvider);
+        monitor.Start(500);
+
+        var reporter = Task.Run(() =>
+        {
+            for (int i = 0; i < 500; i++)
+            {
+                timeProvider.Advance(TimeSpan.FromMilliseconds(1));
+                monitor.ReportFilesCompleted(1);
+            }
+        });
+
+        var stopper = Task.Run(() =>
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                _ = monitor.Stop();
+                monitor.Start(500);
+            }
+        });
+
+        await Task.WhenAll(reporter, stopper);
+        var metrics = monitor.Stop();
+        Assert.True(metrics.ElapsedMilliseconds >= 0);
+        Assert.True(metrics.FilesCompleted >= 0);
+    }
+
     private sealed class ManualTimeProvider : TimeProvider
     {
         private long timestamp;
@@ -311,6 +342,8 @@ public class PerformanceMonitorTests
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
         public override long GetTimestamp() => Interlocked.Read(ref this.timestamp);
+
+        public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(Interlocked.Read(ref this.timestamp));
 
         public void Advance(TimeSpan duration) => Interlocked.Add(ref this.timestamp, duration.Ticks);
     }

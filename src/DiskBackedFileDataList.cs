@@ -35,24 +35,57 @@ internal sealed class DiskBackedFileDataList : IReadOnlyList<FileData>, IDisposa
 
     public IEnumerator<FileData> GetEnumerator()
     {
+        FileStream readStream;
+        int snapshotCount;
         lock (this.syncRoot)
         {
             ObjectDisposedException.ThrowIf(this.writer is null, this);
-            this.writer?.Flush();
-            this.writeStream?.Flush(true);
+            this.writer.Flush();
+            this.writeStream?.Flush();
+            snapshotCount = this.count;
+            readStream = new FileStream(this.tempFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
         }
 
-        return GetEnumeratorCore();
+        return new SnapshotEnumerator(readStream, snapshotCount);
     }
 
-    private IEnumerator<FileData> GetEnumeratorCore()
+    private sealed class SnapshotEnumerator : IEnumerator<FileData>
     {
-        using var readStream = new FileStream(this.tempFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
-        using var reader = new BinaryReader(readStream, Encoding.UTF8);
+        private readonly FileStream readStream;
+        private readonly BinaryReader reader;
+        private readonly int snapshotCount;
+        private int index;
+        private FileData? current;
 
-        for (int i = 0; i < this.count; i++)
+        public SnapshotEnumerator(FileStream readStream, int snapshotCount)
         {
-            yield return FileDataSerializer.Deserialize(reader);
+            this.readStream = readStream;
+            this.reader = new BinaryReader(readStream, Encoding.UTF8);
+            this.snapshotCount = snapshotCount;
+        }
+
+        public FileData Current => this.current ?? throw new InvalidOperationException("Enumeration has not started.");
+
+        object IEnumerator.Current => this.Current;
+
+        public bool MoveNext()
+        {
+            bool hasNext = this.index < this.snapshotCount;
+            if (hasNext)
+            {
+                this.current = FileDataSerializer.Deserialize(this.reader);
+                this.index++;
+            }
+
+            return hasNext;
+        }
+
+        public void Reset() => throw new NotSupportedException();
+
+        public void Dispose()
+        {
+            this.reader.Dispose();
+            this.readStream.Dispose();
         }
     }
 

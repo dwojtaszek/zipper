@@ -22,6 +22,7 @@ What does this PR change and why?
 - [ ] Unit tests pass (`dotnet test src/Zipper.Tests/Zipper.Tests.csproj` & `dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj`)
 - [ ] E2E tests pass (`bash tests/run-tests.sh`)
 - [ ] Lint clean (`dotnet format --verify-no-changes src/`)
+- [ ] Formal model checks pass (`./dev.sh formal`) when changing concurrency, disposal, cancellation, or `specs/formal/`
 
 ## Architecture
 

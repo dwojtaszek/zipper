@@ -29,6 +29,7 @@ Commands:
   test        Build Release once and run unit + property tests (--all includes analyzers)
   e2e         Run E2E smoke suite (--full runs full tests/run-tests.sh suite)
   mutation    Run Roslyn incremental mutation smoke (tests/run-mutation-smoke.sh)
+  formal      Run TLA+ formal model checks (specs/formal/run-formal-checks.sh)
   lint        Run dotnet format verification, shell/Python lint, and E2E script parity validation
   sonar       Query SonarCloud quality gate and open issues for a PR (./dev.sh sonar <PR>)
   hooks       Install/sync local Git hooks (setup-hook.sh)
@@ -46,7 +47,7 @@ EOF
 
 if [[ $# -gt 0 ]]; then
     case "$1" in
-        check|test|e2e|mutation|lint|sonar|hooks|all|help|-h|--help)
+        check|test|e2e|mutation|formal|lint|sonar|hooks|all|help|-h|--help)
             COMMAND="$1"
             shift
             ;;
@@ -217,6 +218,7 @@ run_check() {
     local need_docs_drift=0
     local need_analyzer_tests=0
     local need_mutation=0
+    local need_formal=0
     local need_e2e_smoke=0
     local need_parity=0
     local need_ci_tests=0
@@ -264,6 +266,19 @@ run_check() {
                     need_mutation=1
                     need_e2e_smoke=1
                     need_complexity=1
+                fi
+                case "$file" in
+                    src/ParallelFileGenerator.cs|src/ZipArchiveSink.cs|src/DiskBackedFileDataList.cs|src/ArchiveTests/ArchiveTestSuiteGenerator.cs)
+                        need_formal=1
+                        ;;
+                    *)
+                        ;;
+                esac
+                ;;
+            specs/formal/*)
+                need_formal=1
+                if [[ "$file" == *.sh ]]; then
+                    need_shell_lint=1
                 fi
                 ;;
             Directory.Build.props|.editorconfig|zipper.sln|BannedSymbols.txt|BannedSyntaxes.txt|global.json)
@@ -377,7 +392,7 @@ run_check() {
 
     if [[ "$need_shell_lint" -eq 1 ]]; then
         if command -v shellcheck >/dev/null 2>&1; then
-            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit
+            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
         else
             echo "Warning: shellcheck not found on PATH; skipping local shell lint." >&2
         fi
@@ -419,6 +434,14 @@ run_check() {
 
     if [[ "$need_analyzer_tests" -eq 1 ]]; then
         run_step "Run Roslyn analyzer tests" dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj --no-build -c Release
+    fi
+
+    if [[ "$need_formal" -eq 1 ]]; then
+        if command -v everystate >/dev/null 2>&1 || command -v npx >/dev/null 2>&1; then
+            run_step "Run formal model checks (everystate)" bash specs/formal/run-formal-checks.sh
+        else
+            echo "Warning: neither everystate nor npx found on PATH; skipping local formal model checks." >&2
+        fi
     fi
 
     if [[ "$need_mutation" -eq 1 ]]; then
@@ -463,6 +486,9 @@ case "$COMMAND" in
     mutation)
         run_step "Run incremental mutation smoke" bash tests/run-mutation-smoke.sh ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
         ;;
+    formal)
+        run_step "Run formal model checks (everystate)" bash specs/formal/run-formal-checks.sh
+        ;;
     lint)
         run_step "Verify code formatting" dotnet format --verify-no-changes zipper.sln
         run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh
@@ -472,7 +498,7 @@ case "$COMMAND" in
             echo "Warning: ruff not found on PATH; skipping local Python lint." >&2
         fi
         if command -v shellcheck >/dev/null 2>&1; then
-            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit
+            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
         else
             echo "Warning: shellcheck not found on PATH; skipping local shell lint." >&2
         fi
@@ -496,7 +522,7 @@ case "$COMMAND" in
             echo "Warning: ruff not found on PATH; skipping local Python lint." >&2
         fi
         if command -v shellcheck >/dev/null 2>&1; then
-            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit
+            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
         else
             echo "Warning: shellcheck not found on PATH; skipping local shell lint." >&2
         fi
@@ -508,6 +534,11 @@ case "$COMMAND" in
         run_step "Verify code formatting" dotnet format --verify-no-changes zipper.sln
         run_step "Run unit + property tests" dotnet test src/Zipper.Tests/Zipper.Tests.csproj --no-build -c Release
         run_step "Run Roslyn analyzer tests" dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj --no-build -c Release
+        if command -v everystate >/dev/null 2>&1 || command -v npx >/dev/null 2>&1; then
+            run_step "Run formal model checks (everystate)" bash specs/formal/run-formal-checks.sh
+        else
+            echo "Warning: neither everystate nor npx found on PATH; skipping local formal model checks." >&2
+        fi
         run_step "Run incremental mutation smoke" bash tests/run-mutation-smoke.sh
         resolve_zipper_binary
         run_step "Run basic E2E smoke" bash tests/run-e2e-basic.sh
