@@ -1442,4 +1442,44 @@ public class ProductionManifestComparerTests
             CleanupDirectory(tempDir);
         }
     }
+
+    [Fact]
+    public async Task CompareAndReportAsync_ParseDelimiter_EmptyCharPrefix_FallsBackToDefault()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"test_parse_delim_empty_char_{Guid.NewGuid()}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var prodDir = Path.Combine(tempDir, "PROD001");
+            var dataDir = Path.Combine(prodDir, "DATA");
+            Directory.CreateDirectory(dataDir);
+
+            var datPath = Path.Combine(dataDir, "loadfile.dat");
+            File.WriteAllText(datPath, "BATES_NUMBER\x14VOLUME\x14FILE_PATH\x14MD5HASH\nABC00000001\x14VOL001\x14IMAGES/001.tif\x14d41d8cd98f00b204e9800998ecf8427e\n", Encoding.UTF8);
+
+            var manifestData = new
+            {
+                ProductionId = "PROD001",
+                BatesNumberStart = "ABC00000001",
+                BatesNumberEnd = "ABC00000001",
+                BatesRange = new { Start = "ABC00000001", End = "ABC00000001", Prefix = "ABC", Digits = 8 },
+                LoadFiles = new { Dat = "DATA/loadfile.dat", Opt = "DATA/loadfile.opt" },
+                Settings = new { Encoding = "UTF-8", ColumnDelimiter = "char:", QuoteDelimiter = "none" }
+            };
+            var manifestPath = Path.Combine(prodDir, "_manifest.json");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifestData));
+
+            var outputPath = Path.Combine(tempDir, "report.json");
+            var success = await ProductionManifestComparer.CompareAndReportAsync($"{manifestPath},{manifestPath}", "replacement", outputPath);
+
+            Assert.True(success);
+            using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
+            var record = doc.RootElement.GetProperty("details").GetProperty("unchanged")[0];
+            Assert.Equal("ABC00000001", record.GetProperty("batesNumber").GetString());
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
 }

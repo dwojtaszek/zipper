@@ -614,6 +614,121 @@ public class ThreadMetadataColumnTests
         };
     }
 
+    [Fact]
+    public void DatProductionComposer_WithThreading_EmailIsInclusiveOverridesFallbackAndChildClearsThreadParent()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileType = "eml", FileCount = 1 },
+            Metadata = new MetadataConfig { Seed = 42, WithThreading = true, WithFamilies = true },
+            LoadFile = new LoadFileConfig { AttachmentRate = 100 },
+            Bates = new BatesNumberConfig { Prefix = "PROD", Start = 1, Digits = 6 },
+        };
+
+        var fallbackNode = EmailThreadPlan.GetOrCreate(request).GetNode(1);
+        bool explicitInclusive = !fallbackNode.IsInclusive;
+
+        var composer = new DatComposer(request, WriterMode.ProductionSet);
+        var headers = composer.HeaderColumns.ToList();
+        int threadIdIdx = headers.IndexOf("Thread ID");
+        int inclusiveIdx = headers.IndexOf("Inclusive");
+        int threadParentIdx = headers.IndexOf("Thread Parent");
+
+        var files = new[]
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderName = "VOL001", FileName = "PROD000001.eml", FilePathInZip = "NATIVES/VOL001/PROD000001.eml", FileType = "eml" },
+                Email = new Email
+                {
+                    To = "to@example.com",
+                    From = "from@example.com",
+                    Subject = "Thread override test",
+                    SentDate = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                    ThreadId = "THREAD_EXPLICIT",
+                    IsInclusive = explicitInclusive,
+                    ThreadParentId = "PARENT_EXPLICIT",
+                },
+                AttachmentMetadata = new[] { new FileAttachmentMetadata("report.pdf", 128) },
+            },
+        };
+
+        var records = composer.Compose(files).ToList();
+        Assert.Equal(2, records.Count);
+        Assert.Equal("THREAD_EXPLICIT", records[0].Values[threadIdIdx]);
+        Assert.Equal(explicitInclusive ? "Y" : "N", records[0].Values[inclusiveIdx]);
+        Assert.Equal("PARENT_EXPLICIT", records[0].Values[threadParentIdx]);
+
+        // Child attachment row must not inherit parent email threading metadata.
+        Assert.Equal(string.Empty, records[1].Values[threadIdIdx]);
+        Assert.Equal(string.Empty, records[1].Values[inclusiveIdx]);
+        Assert.Equal(string.Empty, records[1].Values[threadParentIdx]);
+    }
+
+    [Fact]
+    public void DatStandardComposer_WithBatesAndAttachments_UsesDocIdBasedControlNumberForChild()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileType = "eml", FileCount = 1 },
+            Metadata = new MetadataConfig { Seed = 42, WithFamilies = true },
+            LoadFile = new LoadFileConfig { AttachmentRate = 100 },
+            Bates = new BatesNumberConfig { Prefix = "PROD", Start = 1, Digits = 6 },
+        };
+
+        var composer = new DatComposer(request, WriterMode.Standard);
+        var headers = composer.HeaderColumns.ToList();
+        int controlIdx = headers.IndexOf("Control Number");
+        int batesIdx = headers.IndexOf("Bates Number");
+
+        var files = new[]
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderName = "folder_001", FileName = "00000001.eml", FilePathInZip = "folder_001/00000001.eml", FileType = "eml" },
+                AttachmentMetadata = new[] { new FileAttachmentMetadata("memo.pdf", 64) },
+            },
+        };
+
+        var records = composer.Compose(files).ToList();
+        Assert.Equal(2, records.Count);
+        Assert.Equal(FamilyPlan.GetChildId("DOC00000001", 1), records[1].Values[controlIdx]);
+        Assert.Equal(FamilyPlan.GetChildId("PROD000001", 1), records[1].Values[batesIdx]);
+    }
+
+    [Fact]
+    public void DatStandardComposer_ComposeProfile_SeededRowRandomAndWorkItemPathsAreDeterministic()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileType = "pdf", FileCount = 2, WithText = true },
+            Metadata = new MetadataConfig { Seed = 42, ColumnProfile = Zipper.Profiles.BuiltInProfiles.Standard },
+        };
+
+        var firstComposer = new DatComposer(request, WriterMode.LoadfileOnly);
+        var secondComposer = new DatComposer(request, WriterMode.LoadfileOnly);
+        var firstRecords = firstComposer.Compose(Array.Empty<FileData>()).ToList();
+        var secondRecords = secondComposer.Compose(Array.Empty<FileData>()).ToList();
+
+        Assert.Equal(2, firstRecords.Count);
+        var headers = firstComposer.HeaderColumns.ToList();
+        int fileSizeIdx = headers.IndexOf("FILESIZE");
+        int filePathIdx = headers.IndexOf("FILEPATH");
+        int textPathIdx = headers.IndexOf("TEXTPATH");
+        int fileNameIdx = headers.IndexOf("FILENAME");
+
+        // Kills Seed.HasValue -> false and Seed.Value + 17 -> Seed.Value - 17 mutations.
+        var expectedFirstFileSize = new Random(42 + 17).Next(1024, 10_485_760).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(expectedFirstFileSize, firstRecords[0].Values[fileSizeIdx]);
+        Assert.Equal(firstRecords[0].Values[fileSizeIdx], secondRecords[0].Values[fileSizeIdx]);
+
+        // Kills FolderName and FileName string-emptying mutations.
+        Assert.Equal("NATIVES/001/DOC00000001.pdf", firstRecords[0].Values[filePathIdx]);
+        Assert.Equal("NATIVES/001/DOC00000001.txt", firstRecords[0].Values[textPathIdx]);
+        Assert.Equal("DOC00000001.pdf", firstRecords[0].Values[fileNameIdx]);
+        Assert.Equal("NATIVES/002/DOC00000002.pdf", firstRecords[1].Values[filePathIdx]);
+    }
+
     private static List<FileData> BuildMixedSourceFileData(FileGenerationRequest request)
     {
         return request.SourceRecords!
