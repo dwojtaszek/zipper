@@ -178,7 +178,7 @@ internal static class LoadFileOnlyGenerator
 
         Stream OpenTarget(string path)
         {
-            var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, PerformanceConstants.DefaultBufferSize, true);
+            var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: false);
             createdFiles.Add(path);
             return stream;
         }
@@ -215,7 +215,7 @@ internal static class LoadFileOnlyGenerator
 
         Stream OpenTarget(string path)
         {
-            var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, PerformanceConstants.DefaultBufferSize, true);
+            var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: false);
             createdFiles.Add(path);
             return stream;
         }

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.IO.Compression;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
@@ -179,6 +180,9 @@ public class ParallelFileGenerator
             var (workChannelReader, workChannelWriter) = CreateWorkChannel(request, pipelineCts.Token);
             try
             {
+                CompressionLevel? precompressLevel = this.archiveSink is ZipArchiveSink
+                    ? ZipArchiveSink.ResolveEffectiveCompressionLevel(request)
+                    : null;
                 var workerContext = new WorkerContext(
                     workChannelReader,
                     paddingPerFile,
@@ -189,7 +193,8 @@ public class ParallelFileGenerator
                     pipelineCts,
                     faultTracker,
                     emailChaosEngine,
-                    tiffChaosEngine);
+                    tiffChaosEngine,
+                    precompressLevel);
 
                 var producerTasks = Enumerable.Range(0, request.Output.Concurrency)
                     .Select(i => Task.Run(() => this.ProcessFileWorkAsync(workerContext, cancellationToken), cancellationToken))
@@ -291,6 +296,7 @@ public class ParallelFileGenerator
                 while (resultChannel.Reader.TryRead(out var fileData))
                 {
                     fileData.MemoryOwner?.Dispose();
+                    fileData.PrecompressedEntry?.Owner?.Dispose();
                 }
             }
         }
@@ -502,7 +508,7 @@ public class ParallelFileGenerator
                 await context.OrderingWindow.WaitForPermitAsync(workItem.Index, context.PipelineCts.Token).ConfigureAwait(false);
 
                 var fileGenerator = context.Generators[workItem.EffectiveFileType(context.Request)];
-                var fileData = this.GenerateFileData(workItem, context.PaddingPerFile, context.Request, fileGenerator, context.EmailChaosEngine, context.TiffChaosEngine);
+                var fileData = this.GenerateFileData(workItem, context.PaddingPerFile, context.Request, fileGenerator, context.EmailChaosEngine, context.TiffChaosEngine, context.PrecompressLevel);
                 try
                 {
                     await context.Writer.WriteAsync(fileData, context.PipelineCts.Token).ConfigureAwait(false);
@@ -510,6 +516,7 @@ public class ParallelFileGenerator
                 catch
                 {
                     fileData.MemoryOwner?.Dispose();
+                    fileData.PrecompressedEntry?.Owner?.Dispose();
                     throw;
                 }
 
@@ -561,7 +568,8 @@ public class ParallelFileGenerator
         CancellationTokenSource PipelineCts,
         PipelineFaultTracker FaultTracker,
         ChaosEngine? EmailChaosEngine = null,
-        ChaosEngine? TiffChaosEngine = null);
+        ChaosEngine? TiffChaosEngine = null,
+        CompressionLevel? PrecompressLevel = null);
 
     internal FileData GenerateFileData(
         FileWorkItem workItem,
@@ -569,7 +577,8 @@ public class ParallelFileGenerator
         FileGenerationRequest request,
         IFileGenerator fileGenerator,
         ChaosEngine? emailChaosEngine = null,
-        ChaosEngine? tiffChaosEngine = null)
+        ChaosEngine? tiffChaosEngine = null,
+        CompressionLevel? precompressLevel = null)
     {
         var generated = fileGenerator.Generate(workItem, request);
         if (emailChaosEngine is not null)
@@ -644,11 +653,24 @@ public class ParallelFileGenerator
                 ? md5Hash
                 : string.Empty;
 
+            PrecompressedZipPayload? precompressed = null;
+            if (precompressLevel.HasValue)
+            {
+                bool isStaticPayload = effectivePadding == 0
+                    && fileGenerator.IsPlaceholderBased
+                    && emailChaosEngine is null
+                    && tiffChaosEngine is null;
+                precompressed = isStaticPayload
+                    ? PrecompressedZipPayload.GetOrCompressStatic(data, precompressLevel.Value)
+                    : PrecompressedZipPayload.Compress(data, precompressLevel.Value);
+            }
+
             return new FileData
             {
                 WorkItem = workItem,
                 Data = data,
                 DataLength = (int)totalSize,
+                PrecompressedEntry = precompressed,
                 Attachment = attachment,
                 AttachmentPayloads = attachmentPayloads,
                 AttachmentMetadata = attachmentMetadata,
@@ -684,12 +706,17 @@ public class ParallelFileGenerator
                 ? md5Hash
                 : string.Empty;
 
+            PrecompressedZipPayload? precompressed = precompressLevel.HasValue
+                ? PrecompressedZipPayload.Compress(finalMemory.Span, precompressLevel.Value)
+                : null;
+
             return new FileData
             {
                 WorkItem = workItem,
                 Data = finalMemory,
                 DataLength = (int)totalSize,
                 MemoryOwner = memoryOwner,
+                PrecompressedEntry = precompressed,
                 Attachment = attachment,
                 AttachmentPayloads = attachmentPayloads,
                 AttachmentMetadata = attachmentMetadata,
@@ -779,21 +806,32 @@ public class ParallelFileGenerator
 
 internal record FileWorkItem
 {
-    public long Index { get; init; }
+    private string folderName = string.Empty;
+    private string? folderPrefix;
 
-    public int FolderNumber { get; init; }
+    public long Index { get; set; }
 
-    public string FolderName { get; init; } = string.Empty;
+    public int FolderNumber { get; set; }
 
-    public string FileName { get; init; } = string.Empty;
+    public string FolderName
+    {
+        get => this.folderName;
+        set
+        {
+            this.folderName = value;
+            this.folderPrefix = null;
+        }
+    }
 
-    public string FilePathInZip { get; init; } = string.Empty;
+    public string FileName { get; set; } = string.Empty;
+
+    public string FilePathInZip { get; set; } = string.Empty;
 
     /// <summary>
     /// Per-record File Type (lowercased) for mixed-type runs. Empty means the
     /// request-level File Type applies (single-type runs and legacy constructions).
     /// </summary>
-    public string FileType { get; init; } = string.Empty;
+    public string FileType { get; set; } = string.Empty;
 
     /// <summary>Control Number override from a Source Record, or null for the default DOC{index} identity.</summary>
     public string? ControlNumberOverride { get; init; }
@@ -805,9 +843,7 @@ internal record FileWorkItem
     public IReadOnlyDictionary<string, string>? SourceMetadata { get; init; }
 
     /// <summary>Folder portion of the in-archive path with a trailing separator, or empty for root-level entries.</summary>
-    public string FolderPrefix => this.folderPrefix ??= this.FolderName.Length > 0 ? this.FolderName + "/" : string.Empty;
-
-    private string? folderPrefix;
+    public string FolderPrefix => this.folderPrefix ??= this.folderName.Length > 0 ? this.folderName + "/" : string.Empty;
 
     /// <summary>Returns the per-record File Type, falling back to the request-level type.</summary>
     public string EffectiveFileType(FileGenerationRequest request)
@@ -816,7 +852,7 @@ internal record FileWorkItem
 
 internal record FileData
 {
-    public FileWorkItem WorkItem { get; init; } = new FileWorkItem();
+    public FileWorkItem WorkItem { get; set; } = new FileWorkItem();
 
     public ReadOnlyMemory<byte> Data { get; init; } = ReadOnlyMemory<byte>.Empty;
 
@@ -825,7 +861,7 @@ internal record FileData
     /// before load file generation. Access DataLength, not Data.Length,
     /// after MemoryOwner.Dispose().
     /// </summary>
-    public int DataLength { get; init; }
+    public int DataLength { get; set; }
 
     /// <summary>The primary (first) Attachment for existing single-Attachment metadata consumers.</summary>
     public (string filename, byte[] content)? Attachment { get; init; }
@@ -885,13 +921,15 @@ internal record FileData
 
     public IMemoryOwner<byte>? MemoryOwner { get; init; }
 
-    public int PageCount { get; init; } = 1;
+    public PrecompressedZipPayload? PrecompressedEntry { get; init; }
+
+    public int PageCount { get; set; } = 1;
 
     public Email? Email { get; init; }
 
     public string Hash { get; init; } = string.Empty;
 
-    public IReadOnlyDictionary<Config.HashAlgorithm, string>? Hashes { get; init; }
+    public IReadOnlyDictionary<Config.HashAlgorithm, string>? Hashes { get; set; }
 
     public string? RedactedImageRelPath { get; init; }
 

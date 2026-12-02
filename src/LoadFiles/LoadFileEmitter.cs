@@ -98,14 +98,52 @@ internal static class LoadFileEmitter
         CancellationToken cancellationToken,
         int trailingEmptyRows)
     {
-        // A StreamWriter owns the encoding preamble (written once) and chunks output to the
-        // underlying stream by its internal buffer, so records stream out without the whole
-        // file ever being materialized in memory.
-        const int flushThresholdChars = 4096;
-        var writer = new StreamWriter(stream, encoding, bufferSize: 8192, leaveOpen: true);
-        await using (writer.ConfigureAwait(false))
+        bool isSyncFileStream = stream is FileStream { IsAsync: false };
+        bool useSyncWrite = isSyncFileStream || stream is MemoryStream;
+        int maxWriteBytes = isSyncFileStream ? 262144 : 16384;
+        int flushThresholdChars = isSyncFileStream ? 32768 : 16384;
+        var preamble = encoding.GetPreamble();
+        if (preamble.Length > 0 && (!stream.CanSeek || stream.Position == 0))
         {
-            var sb = new StringBuilder(flushThresholdChars + 1024);
+            await stream.WriteAsync(preamble, cancellationToken).ConfigureAwait(false);
+        }
+
+        var encoder = encoding.GetEncoder();
+        byte[] byteBuf = ArrayPool<byte>.Shared.Rent(maxWriteBytes);
+
+        if (useSyncWrite)
+        {
+            if (encoding.CodePage == 65001 && encoding.EncoderFallback is EncoderReplacementFallback)
+            {
+                try
+                {
+                    EmitStreamingSyncUtf8Body(stream, serializer, hasHeader, headerColumns, records, eol, encoder, byteBuf, maxWriteBytes, trailingEmptyRows, cancellationToken);
+                    await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(byteBuf);
+                }
+            }
+
+            char[] charBuf = ArrayPool<char>.Shared.Rent(flushThresholdChars + 4096);
+            try
+            {
+                EmitStreamingSyncBody(stream, serializer, hasHeader, headerColumns, records, eol, encoder, charBuf, byteBuf, maxWriteBytes, flushThresholdChars, trailingEmptyRows, cancellationToken);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(charBuf);
+                ArrayPool<byte>.Shared.Return(byteBuf);
+            }
+        }
+
+        var sb = new StringBuilder(flushThresholdChars + 4096);
+        try
+        {
 
             if (hasHeader)
             {
@@ -122,12 +160,7 @@ internal static class LoadFileEmitter
 
                 if (sb.Length >= flushThresholdChars)
                 {
-                    foreach (var chunk in sb.GetChunks())
-                    {
-                        await writer.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    sb.Clear();
+                    await FlushStringBuilderAsync(stream, sb, encoder, byteBuf, maxWriteBytes, flushEncoder: false, cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -137,16 +170,357 @@ internal static class LoadFileEmitter
                 sb.Append(eol);
             }
 
-            if (sb.Length > 0)
+            await FlushStringBuilderAsync(stream, sb, encoder, byteBuf, maxWriteBytes, flushEncoder: true, cancellationToken).ConfigureAwait(false);
+            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(byteBuf);
+        }
+    }
+
+    private static void EmitStreamingSyncUtf8Body(
+        Stream stream,
+        ILoadFileSerializer serializer,
+        bool hasHeader,
+        IReadOnlyList<string> headerColumns,
+        IEnumerable<LoadFileRecord> records,
+        string eol,
+        Encoder encoder,
+        byte[] byteBuf,
+        int maxWriteBytes,
+        int trailingEmptyRows,
+        CancellationToken cancellationToken)
+    {
+        int bytePos = 0;
+        Span<byte> eolBytesBuf = stackalloc byte[8];
+        int eolByteLen = Encoding.UTF8.GetBytes(eol.AsSpan(), eolBytesBuf);
+        ReadOnlySpan<byte> eolBytes = eolBytesBuf.Slice(0, eolByteLen);
+        int flushThreshold = maxWriteBytes - 4096;
+        if (flushThreshold < 4096)
+        {
+            flushThreshold = maxWriteBytes / 2;
+        }
+
+        StringBuilder? fallbackSb = null;
+
+        if (hasHeader)
+        {
+            var header = serializer.RenderHeader(headerColumns);
+            byte[] headerBytes = Encoding.UTF8.GetBytes(header);
+            WriteBytesBufferedSync(stream, headerBytes, byteBuf, ref bytePos, maxWriteBytes);
+            WriteBytesBufferedSync(stream, eolBytes, byteBuf, ref bytePos, maxWriteBytes);
+        }
+
+        foreach (var record in records)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            int avail = maxWriteBytes - bytePos - eolByteLen;
+            if (avail > 0 && serializer.TryRenderRecordUtf8(record, byteBuf.AsSpan(bytePos, avail), out int written))
             {
-                foreach (var chunk in sb.GetChunks())
+                bytePos += written;
+                eolBytes.CopyTo(byteBuf.AsSpan(bytePos));
+                bytePos += eolByteLen;
+            }
+            else
+            {
+                if (bytePos > 0)
                 {
-                    await writer.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                    stream.Write(byteBuf, 0, bytePos);
+                    bytePos = 0;
+                }
+
+                if (maxWriteBytes > eolByteLen && serializer.TryRenderRecordUtf8(record, byteBuf.AsSpan(0, maxWriteBytes - eolByteLen), out written))
+                {
+                    bytePos = written;
+                    eolBytes.CopyTo(byteBuf.AsSpan(bytePos));
+                    bytePos += eolByteLen;
+                }
+                else
+                {
+                    fallbackSb ??= new StringBuilder(1024);
+                    fallbackSb.Clear();
+                    serializer.RenderRecordTo(record, fallbackSb);
+                    fallbackSb.Append(eol);
+                    FlushStringBuilderSync(stream, fallbackSb, encoder, byteBuf, maxWriteBytes, flushEncoder: false);
                 }
             }
 
-            await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+            if (bytePos >= flushThreshold)
+            {
+                stream.Write(byteBuf, 0, bytePos);
+                bytePos = 0;
+            }
         }
+
+        for (int i = 0; i < trailingEmptyRows; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            WriteBytesBufferedSync(stream, eolBytes, byteBuf, ref bytePos, maxWriteBytes);
+        }
+
+        if (bytePos > 0)
+        {
+            stream.Write(byteBuf, 0, bytePos);
+        }
+    }
+
+    private static void WriteBytesBufferedSync(
+        Stream stream,
+        ReadOnlySpan<byte> data,
+        byte[] byteBuf,
+        ref int bytePos,
+        int maxWriteBytes)
+    {
+        if (bytePos + data.Length <= maxWriteBytes)
+        {
+            data.CopyTo(byteBuf.AsSpan(bytePos));
+            bytePos += data.Length;
+            return;
+        }
+
+        if (bytePos > 0)
+        {
+            stream.Write(byteBuf, 0, bytePos);
+            bytePos = 0;
+        }
+
+        while (data.Length > maxWriteBytes)
+        {
+            data.Slice(0, maxWriteBytes).CopyTo(byteBuf);
+            stream.Write(byteBuf, 0, maxWriteBytes);
+            data = data.Slice(maxWriteBytes);
+        }
+
+        if (!data.IsEmpty)
+        {
+            data.CopyTo(byteBuf);
+            bytePos = data.Length;
+        }
+    }
+
+    private static void EmitStreamingSyncBody(
+        Stream stream,
+        ILoadFileSerializer serializer,
+        bool hasHeader,
+        IReadOnlyList<string> headerColumns,
+        IEnumerable<LoadFileRecord> records,
+        string eol,
+        Encoder encoder,
+        char[] charBuf,
+        byte[] byteBuf,
+        int maxWriteBytes,
+        int flushThresholdChars,
+        int trailingEmptyRows,
+        CancellationToken cancellationToken)
+    {
+        int charPos = 0;
+        var eolSpan = eol.AsSpan();
+        StringBuilder? fallbackSb = null;
+
+        if (hasHeader)
+        {
+            var header = serializer.RenderHeader(headerColumns);
+            AppendCharsSync(stream, header.AsSpan(), charBuf, ref charPos, encoder, byteBuf, maxWriteBytes);
+            AppendCharsSync(stream, eolSpan, charBuf, ref charPos, encoder, byteBuf, maxWriteBytes);
+        }
+
+        foreach (var record in records)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            int avail = charBuf.Length - charPos - eolSpan.Length;
+            if (avail > 0 && serializer.TryRenderRecordTo(record, charBuf.AsSpan(charPos, avail), out int written))
+            {
+                charPos += written;
+                eolSpan.CopyTo(charBuf.AsSpan(charPos));
+                charPos += eolSpan.Length;
+            }
+            else
+            {
+                if (charPos > 0)
+                {
+                    FlushCharSpanSync(stream, charBuf.AsSpan(0, charPos), encoder, byteBuf, maxWriteBytes, flushEncoder: false);
+                    charPos = 0;
+                }
+
+                if (charBuf.Length > eolSpan.Length && serializer.TryRenderRecordTo(record, charBuf.AsSpan(0, charBuf.Length - eolSpan.Length), out written))
+                {
+                    charPos = written;
+                    eolSpan.CopyTo(charBuf.AsSpan(charPos));
+                    charPos += eolSpan.Length;
+                }
+                else
+                {
+                    fallbackSb ??= new StringBuilder(1024);
+                    fallbackSb.Clear();
+                    serializer.RenderRecordTo(record, fallbackSb);
+                    fallbackSb.Append(eol);
+                    FlushStringBuilderSync(stream, fallbackSb, encoder, byteBuf, maxWriteBytes, flushEncoder: false);
+                }
+            }
+
+            if (charPos >= flushThresholdChars)
+            {
+                FlushCharSpanSync(stream, charBuf.AsSpan(0, charPos), encoder, byteBuf, maxWriteBytes, flushEncoder: false);
+                charPos = 0;
+            }
+        }
+
+        for (int i = 0; i < trailingEmptyRows; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AppendCharsSync(stream, eolSpan, charBuf, ref charPos, encoder, byteBuf, maxWriteBytes);
+        }
+
+        FlushCharSpanSync(stream, charBuf.AsSpan(0, charPos), encoder, byteBuf, maxWriteBytes, flushEncoder: true);
+    }
+
+    private static void AppendCharsSync(
+        Stream stream,
+        ReadOnlySpan<char> text,
+        char[] charBuf,
+        ref int charPos,
+        Encoder encoder,
+        byte[] byteBuf,
+        int maxWriteBytes)
+    {
+        if (charPos + text.Length <= charBuf.Length)
+        {
+            text.CopyTo(charBuf.AsSpan(charPos));
+            charPos += text.Length;
+            return;
+        }
+
+        if (charPos > 0)
+        {
+            FlushCharSpanSync(stream, charBuf.AsSpan(0, charPos), encoder, byteBuf, maxWriteBytes, flushEncoder: false);
+            charPos = 0;
+        }
+
+        if (text.Length <= charBuf.Length)
+        {
+            text.CopyTo(charBuf);
+            charPos = text.Length;
+        }
+        else
+        {
+            FlushCharSpanSync(stream, text, encoder, byteBuf, maxWriteBytes, flushEncoder: false);
+        }
+    }
+
+    private static void FlushCharSpanSync(
+        Stream stream,
+        ReadOnlySpan<char> chars,
+        Encoder encoder,
+        byte[] byteBuf,
+        int maxWriteBytes,
+        bool flushEncoder)
+    {
+        int bytePos = 0;
+        var remaining = chars;
+        while (!remaining.IsEmpty)
+        {
+            int space = maxWriteBytes - bytePos;
+            if (space < 16)
+            {
+                stream.Write(byteBuf, 0, bytePos);
+                bytePos = 0;
+                space = maxWriteBytes;
+            }
+
+            encoder.Convert(remaining, byteBuf.AsSpan(bytePos, space), flush: false, out int charsUsed, out int bytesUsed, out _);
+            bytePos += bytesUsed;
+            remaining = remaining.Slice(charsUsed);
+        }
+
+        if (flushEncoder)
+        {
+            if (maxWriteBytes - bytePos < 16)
+            {
+                stream.Write(byteBuf, 0, bytePos);
+                bytePos = 0;
+            }
+
+            encoder.Convert(ReadOnlySpan<char>.Empty, byteBuf.AsSpan(bytePos, maxWriteBytes - bytePos), flush: true, out _, out int flushBytes, out _);
+            bytePos += flushBytes;
+        }
+
+        if (bytePos > 0)
+        {
+            stream.Write(byteBuf, 0, bytePos);
+        }
+    }
+
+    private static void FlushStringBuilderSync(
+        Stream stream,
+        StringBuilder sb,
+        Encoder encoder,
+        byte[] byteBuf,
+        int maxWriteBytes,
+        bool flushEncoder)
+    {
+        foreach (var chunk in sb.GetChunks())
+        {
+            FlushCharSpanSync(stream, chunk.Span, encoder, byteBuf, maxWriteBytes, flushEncoder: false);
+        }
+
+        if (flushEncoder)
+        {
+            FlushCharSpanSync(stream, ReadOnlySpan<char>.Empty, encoder, byteBuf, maxWriteBytes, flushEncoder: true);
+        }
+
+        sb.Clear();
+    }
+
+    private static async ValueTask FlushStringBuilderAsync(
+        Stream stream,
+        StringBuilder sb,
+        Encoder encoder,
+        byte[] byteBuf,
+        int maxWriteBytes,
+        bool flushEncoder,
+        CancellationToken cancellationToken)
+    {
+        int bytePos = 0;
+        foreach (var chunk in sb.GetChunks())
+        {
+            int offset = 0;
+            while (offset < chunk.Length)
+            {
+                int space = maxWriteBytes - bytePos;
+                if (space < 16)
+                {
+                    await stream.WriteAsync(byteBuf.AsMemory(0, bytePos), cancellationToken).ConfigureAwait(false);
+                    bytePos = 0;
+                    space = maxWriteBytes;
+                }
+
+                encoder.Convert(chunk.Span.Slice(offset), byteBuf.AsSpan(bytePos, space), flush: false, out int charsUsed, out int bytesUsed, out _);
+                bytePos += bytesUsed;
+                offset += charsUsed;
+            }
+        }
+
+        if (flushEncoder)
+        {
+            if (maxWriteBytes - bytePos < 16)
+            {
+                await stream.WriteAsync(byteBuf.AsMemory(0, bytePos), cancellationToken).ConfigureAwait(false);
+                bytePos = 0;
+            }
+
+            encoder.Convert(ReadOnlySpan<char>.Empty, byteBuf.AsSpan(bytePos, maxWriteBytes - bytePos), flush: true, out _, out int flushBytes, out _);
+            bytePos += flushBytes;
+        }
+
+        if (bytePos > 0)
+        {
+            await stream.WriteAsync(byteBuf.AsMemory(0, bytePos), cancellationToken).ConfigureAwait(false);
+        }
+
+        sb.Clear();
     }
 
     private static async Task EmitWithChaosAsync(

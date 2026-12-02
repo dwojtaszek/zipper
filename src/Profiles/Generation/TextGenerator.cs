@@ -55,6 +55,9 @@ internal sealed class TextGenerator : IColumnValueGenerator
         }
     }
 
+    public bool IsRngFree => this.mode is TextMode.FilePath or TextMode.FileName or TextMode.FileExt or TextMode.Default
+        || (this.mode == TextMode.DataSource && this.distributionIndices is not null);
+
     public string Generate(ColumnGenerationContext context)
     {
         switch (this.mode)
@@ -63,10 +66,10 @@ internal sealed class TextGenerator : IColumnValueGenerator
                 return context.FileData?.WorkItem.FilePathInZip ?? string.Empty;
 
             case TextMode.FileName:
-                return Path.GetFileName(context.FileData?.WorkItem.FilePathInZip ?? string.Empty);
+                return ResolveFileName(context.FileData?.WorkItem);
 
             case TextMode.FileExt:
-                return Path.GetExtension(context.FileData?.WorkItem.FilePathInZip ?? string.Empty).TrimStart('.');
+                return ResolveFileExt(context.FileData?.WorkItem);
 
             case TextMode.DataSource:
                 if (this.dataSourceValues!.Length == 0)
@@ -113,5 +116,46 @@ internal sealed class TextGenerator : IColumnValueGenerator
         }
 
         return new string(buffer);
+    }
+
+    private static string ResolveFileName(FileWorkItem? wi)
+    {
+        if (wi is null)
+        {
+            return string.Empty;
+        }
+
+        if (wi.FileName.Length > 0 && wi.FilePathInZip.EndsWith(wi.FileName, StringComparison.Ordinal))
+        {
+            int prefixLen = wi.FilePathInZip.Length - wi.FileName.Length;
+            if (prefixLen == 0 || wi.FilePathInZip[prefixLen - 1] is '/' or '\\')
+            {
+                return wi.FileName;
+            }
+        }
+
+        return Path.GetFileName(wi.FilePathInZip);
+    }
+
+    private static string ResolveFileExt(FileWorkItem? wi)
+    {
+        if (wi is null)
+        {
+            return string.Empty;
+        }
+
+        var ext = Path.GetExtension(wi.FilePathInZip.AsSpan());
+        if (ext.IsEmpty)
+        {
+            return string.Empty;
+        }
+
+        var trimmed = ext[0] == '.' ? ext[1..] : ext;
+        if (wi.FileType.Length == trimmed.Length && trimmed.SequenceEqual(wi.FileType.AsSpan()))
+        {
+            return wi.FileType;
+        }
+
+        return trimmed.ToString();
     }
 }

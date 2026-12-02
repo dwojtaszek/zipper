@@ -91,11 +91,17 @@ internal sealed class DatComposer : ILoadFileComposer
         : AdversarialValueTailPlan.TrailingEmptyRowCount;
 
     public IEnumerable<LoadFileRecord> Compose(IReadOnlyList<FileData> processedFiles)
+        => this.ComposeCore(processedFiles, reuseRecordBuffer: false);
+
+    internal IEnumerable<LoadFileRecord> ComposeForStreaming(IReadOnlyList<FileData> processedFiles)
+        => this.ComposeCore(processedFiles, reuseRecordBuffer: true);
+
+    private IEnumerable<LoadFileRecord> ComposeCore(IReadOnlyList<FileData> processedFiles, bool reuseRecordBuffer)
     {
         IEnumerable<LoadFileRecord> records = this.mode switch
         {
             WriterMode.LoadfileOnly => this.profileGenerator is not null
-                ? this.standardComposer!.ComposeProfile()
+                ? this.standardComposer!.ComposeProfile(reuseRecordBuffer)
                 : this.loadfileOnlyComposer!.Compose(),
             WriterMode.ProductionSet => this.productionComposer!.Compose(processedFiles),
             _ => this.standardComposer!.ComposeStandard(processedFiles),
@@ -151,12 +157,18 @@ internal sealed class DatComposer : ILoadFileComposer
                 continue;
             }
 
-            if (record.Values is not IList<string> values || values.IsReadOnly)
+            if (record.Values is string[] arrayValues)
+            {
+                arrayValues[this.adversarialValueColumnIndex] = value;
+            }
+            else if (record.Values is IList<string> values && !values.IsReadOnly)
+            {
+                values[this.adversarialValueColumnIndex] = value;
+            }
+            else
             {
                 throw new InvalidOperationException("The DAT composer must provide mutable values for the adversarial-values scenario.");
             }
-
-            values[this.adversarialValueColumnIndex] = value;
             yield return record;
         }
     }

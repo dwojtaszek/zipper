@@ -35,7 +35,7 @@ internal sealed class DatComposingWriter : ILoadFileWriter
         var serializer = new DatSerializer(request);
         var policy = new TextOutputPolicy(request, LoadFileFormat.Dat, this.mode, chaosEngine is not null);
 
-        var records = composer.Compose(processedFiles);
+        var records = chaosEngine is null ? composer.ComposeForStreaming(processedFiles) : composer.Compose(processedFiles);
         await LoadFileEmitter.EmitAsync(
             stream,
             serializer,

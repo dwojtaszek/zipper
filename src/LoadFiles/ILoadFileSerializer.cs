@@ -40,4 +40,24 @@ internal interface ILoadFileSerializer
         ArgumentNullException.ThrowIfNull(destination);
         destination.Append(this.RenderRecord(record));
     }
+
+    /// <summary>
+    /// Attempts to render a single data record directly into <paramref name="destination"/>.
+    /// Returns false if the buffer is too small or the serializer does not implement span rendering.
+    /// </summary>
+    bool TryRenderRecordTo(LoadFileRecord record, Span<char> destination, out int charsWritten)
+    {
+        charsWritten = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Attempts to render a single data record directly as UTF-8 bytes into <paramref name="destination"/>.
+    /// Returns false if the buffer is too small, a field requires non-ASCII/escaped fallback, or unsupported.
+    /// </summary>
+    bool TryRenderRecordUtf8(LoadFileRecord record, Span<byte> destination, out int bytesWritten)
+    {
+        bytesWritten = 0;
+        return false;
+    }
 }

@@ -21,5 +21,5 @@ internal sealed class LoadFileRecord
     /// <summary>
     /// Gets the record identifier used for chaos auditing (e.g. control number or Bates).
     /// </summary>
-    public string RecordId { get; init; } = string.Empty;
+    public string RecordId { get; set; } = string.Empty;
 }
