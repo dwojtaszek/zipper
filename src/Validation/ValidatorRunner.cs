@@ -721,11 +721,19 @@ public sealed class ValidatorRunner
         }
 
         // Collect unique ID column indices (usually 1-2 columns like DOCID, CONTROLNUMBER).
+        // Fall back to sequential validation if multiple columns share the same SeenIds set (e.g., normalized aliases).
         var idColList = new List<int>(activeIndices.Length);
+        var seenSetRefs = new HashSet<SpanIdSet>(ReferenceEqualityComparer.Instance);
         for (int a = 0; a < activeIndices.Length; a++)
         {
-            if (plans[activeIndices[a]].IsId)
+            var plan = plans[activeIndices[a]];
+            if (plan.IsId)
             {
+                if (plan.SeenIds is not null && !seenSetRefs.Add(plan.SeenIds))
+                {
+                    return false;
+                }
+
                 idColList.Add(activeIndices[a]);
             }
         }
