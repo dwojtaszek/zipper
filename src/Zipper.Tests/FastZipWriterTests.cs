@@ -151,6 +151,116 @@ public sealed class FastZipWriterTests
         Assert.Matches("^[0-9a-f]{32}$", md5Value);
     }
 
+    [Fact]
+    public async Task FastZipWriter_EdgePathsAndAsyncStreaming_CoveredAndValid()
+    {
+        // Static cache across all CompressionLevels + cache hit + large uncached payload
+        byte[] small = Encoding.UTF8.GetBytes("static payload " + new string('Z', 64));
+        foreach (var level in new[] { CompressionLevel.NoCompression, CompressionLevel.Fastest, CompressionLevel.Optimal, CompressionLevel.SmallestSize })
+        {
+            var first = PrecompressedZipPayload.GetOrCompressStatic(small, level);
+            var second = PrecompressedZipPayload.GetOrCompressStatic(small, level);
+            Assert.Equal(first.Crc32, second.Crc32);
+            Assert.Equal(first.CompressedData.Length, second.CompressedData.Length);
+        }
+
+        byte[] large = new byte[300 * 1024];
+        Array.Fill(large, (byte)0x42);
+        var largePayload = PrecompressedZipPayload.GetOrCompressStatic(large, CompressionLevel.Fastest);
+        largePayload.Owner?.Dispose();
+
+        // Async streaming entry, empty deflate entry, long name (> 512 bytes), backslash normalization, and guards
+        await using var ms = new MemoryStream();
+        await using (var writer = new FastZipWriter(ms, leaveOpen: true))
+        {
+            writer.WriteRawEntry("dir\\sub\\file.txt", small, CompressionLevel.Optimal);
+            string longName = new string('a', 600) + ".txt";
+            writer.WriteRawEntry(longName, small, CompressionLevel.Fastest);
+
+            Assert.Throws<ArgumentException>(() => writer.WriteRawEntry(new string('é', 33000), small, CompressionLevel.Fastest));
+            Assert.Throws<ArgumentOutOfRangeException>(() => writer.OpenEntryStream("bad.txt", (CompressionLevel)99));
+
+            await using (var emptyStream = writer.OpenEntryStream("empty_deflate.txt", CompressionLevel.Fastest))
+            {
+                Assert.True(emptyStream.CanWrite);
+                Assert.Throws<InvalidOperationException>(() => writer.WriteRawEntry("blocked.txt", small, CompressionLevel.Fastest));
+                Assert.Throws<InvalidOperationException>(() => writer.OpenEntryStream("blocked2.txt", CompressionLevel.Fastest));
+            }
+
+            Stream closedRef;
+            await using (var asyncStream = writer.OpenEntryStream("async_stream.txt", CompressionLevel.Fastest))
+            {
+                closedRef = asyncStream;
+                await asyncStream.WriteAsync(small.AsMemory());
+                await asyncStream.WriteAsync(small, 0, small.Length, CancellationToken.None);
+                asyncStream.Write(small, 0, small.Length);
+                asyncStream.Flush();
+                await asyncStream.FlushAsync(CancellationToken.None);
+            }
+
+            Assert.False(closedRef.CanWrite);
+            Assert.Throws<ObjectDisposedException>(() => closedRef.Write(small));
+        }
+
+        ms.Position = 0;
+        using var archive = new ZipArchive(ms, ZipArchiveMode.Read);
+        Assert.NotNull(archive.GetEntry("dir/sub/file.txt"));
+        Assert.NotNull(archive.GetEntry("empty_deflate.txt"));
+        Assert.NotNull(archive.GetEntry("async_stream.txt"));
+
+        // Non-seekable NoCompression guard
+        using var backing = new MemoryStream();
+        using var nonSeekable = new NonSeekableWriteStream(backing);
+        using var nsWriter = new FastZipWriter(nonSeekable, leaveOpen: true);
+        Assert.Throws<NotSupportedException>(() => nsWriter.OpenEntryStream("stored.dat", CompressionLevel.NoCompression));
+    }
+
+    [Fact]
+    public void ValidatorRunner_LargeUtf8Dat_ExercisesParallelValidationAndDuplicateFallback()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "zipper_parallel_val_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string validPath = Path.Combine(tempDir, "valid_large.dat");
+            string dupPath = Path.Combine(tempDir, "dup_large.dat");
+            string payloadPad = new string('X', 180);
+
+            // > 4 MiB valid DAT file (~22,000 rows * ~220 bytes)
+            using (var sw = new StreamWriter(validPath, false, new UTF8Encoding(false)))
+            {
+                sw.Write("þControl Numberþ\x14þDescriptionþ\r\n");
+                for (int i = 1; i <= 22000; i++)
+                {
+                    sw.Write($"þDOC{i:D8}þ\x14þ{payloadPad}þ\r\n");
+                }
+            }
+
+            var runner = new Zipper.Validation.ValidatorRunner();
+            var validReport = runner.ValidateLoadFile(validPath, "dat", null, "\r\n");
+            Assert.False(validReport.HasErrors);
+
+            // > 4 MiB DAT file with duplicate ID near the end (triggers parallel merge / sequential fallback)
+            using (var sw = new StreamWriter(dupPath, false, new UTF8Encoding(false)))
+            {
+                sw.Write("þControl Numberþ\x14þDescriptionþ\r\n");
+                for (int i = 1; i <= 22000; i++)
+                {
+                    int id = i == 21999 ? 1 : i;
+                    sw.Write($"þDOC{id:D8}þ\x14þ{payloadPad}þ\r\n");
+                }
+            }
+
+            var dupReport = runner.ValidateLoadFile(dupPath, "dat", null, "\r\n");
+            Assert.True(dupReport.HasErrors);
+            Assert.NotEmpty(dupReport.Findings);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private sealed class NonSeekableWriteStream(Stream inner) : Stream
     {
         public override bool CanRead => false;

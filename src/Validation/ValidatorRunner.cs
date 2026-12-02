@@ -759,7 +759,7 @@ public sealed class ValidatorRunner
             }
         });
 
-        if (anyIssue != 0)
+        if (Volatile.Read(ref anyIssue) != 0)
         {
             return false;
         }

@@ -660,9 +660,9 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             return;
         }
 
-        if (this.hasOpenEntryStream && !this.faulted)
+        if (this.hasOpenEntryStream)
         {
-            throw new InvalidOperationException("Cannot dispose FastZipWriter while a streaming entry is still open.");
+            this.faulted = true;
         }
 
         this.disposed = true;
@@ -692,9 +692,9 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             return;
         }
 
-        if (this.hasOpenEntryStream && !this.faulted)
+        if (this.hasOpenEntryStream)
         {
-            throw new InvalidOperationException("Cannot dispose FastZipWriter while a streaming entry is still open.");
+            this.faulted = true;
         }
 
         this.disposed = true;
