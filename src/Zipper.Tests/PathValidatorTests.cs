@@ -35,7 +35,10 @@ public class PathValidatorTests
     public void ResolveSecurePath_NullOrEmptyPath_ReturnsNull()
     {
         // Arrange & Act & Assert
-        Assert.Null(PathValidator.ResolveSecurePath(null!));
+        var (nullResult, _, nullErr) = ConsoleOutputCapture.RunWithCapturedOutput(() => PathValidator.ResolveSecurePath(null!));
+        Assert.Null(nullResult);
+        Assert.Contains("Error: Output path cannot be null or empty.", nullErr, StringComparison.Ordinal);
+
         Assert.Null(PathValidator.ResolveSecurePath(string.Empty));
         Assert.Null(PathValidator.ResolveSecurePath("   "));
     }

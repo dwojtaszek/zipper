@@ -1306,6 +1306,67 @@ public class ProductionSetOrchestratorTests
             .ToArray();
     }
 
+    [Fact]
+    public async Task GenerateAsync_WithTiffChaos_MutatesEmittedNativeTiffBytes()
+    {
+        var cleanOutput = Path.Combine(Path.GetTempPath(), "tiff-clean-" + Guid.NewGuid().ToString("N"));
+        var chaosOutput = Path.Combine(Path.GetTempPath(), "tiff-chaos-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cleanRequest = CreateRequest(1, "tiff", cleanOutput);
+            cleanRequest.Production = cleanRequest.Production with { ProductionId = "PROD001" };
+            cleanRequest.Metadata = new MetadataConfig { Seed = 42 };
+            await ProductionSetOrchestrator.GenerateAsync(cleanRequest, new ProductionFileMaterializer(), new HashComputer());
+
+            var chaosRequest = CreateRequest(1, "tiff", chaosOutput);
+            chaosRequest.Production = chaosRequest.Production with { ProductionId = "PROD001" };
+            chaosRequest.Metadata = new MetadataConfig { Seed = 42 };
+            chaosRequest.Chaos = new ChaosConfig
+            {
+                ChaosMode = true,
+                ChaosAmount = "100%",
+                ChaosTypes = "tiff-strip-offset",
+            };
+            await ProductionSetOrchestrator.GenerateAsync(chaosRequest, new ProductionFileMaterializer(), new HashComputer());
+
+            var cleanTiff = Directory.GetFiles(Path.Combine(cleanOutput, "PROD001", "NATIVES"), "*.tif*", SearchOption.AllDirectories).Single();
+            var chaosTiff = Directory.GetFiles(Path.Combine(chaosOutput, "PROD001", "NATIVES"), "*.tif*", SearchOption.AllDirectories).Single();
+
+            byte[] cleanBytes = await File.ReadAllBytesAsync(cleanTiff);
+            byte[] chaosBytes = await File.ReadAllBytesAsync(chaosTiff);
+            Assert.False(cleanBytes.SequenceEqual(chaosBytes));
+        }
+        finally
+        {
+            if (Directory.Exists(cleanOutput)) Directory.Delete(cleanOutput, true);
+            if (Directory.Exists(chaosOutput)) Directory.Delete(chaosOutput, true);
+        }
+    }
+
+    [Fact]
+    public async Task GenerateAsync_WithEmlAttachments_WritesChildAttachmentExtractedText()
+    {
+        var output = Path.Combine(Path.GetTempPath(), "child-attach-text-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var request = CreateRequest(1, "eml", output);
+            request.Production = request.Production with { ProductionId = "PROD001" };
+            request.Metadata = new MetadataConfig { Seed = 42, WithFamilies = true };
+            request.LoadFile = new LoadFileConfig { Encoding = "UTF-8", AttachmentRate = 100 };
+
+            await ProductionSetOrchestrator.GenerateAsync(request, new ProductionFileMaterializer(), new HashComputer());
+
+            var expectedChildBates = Zipper.LoadFiles.FamilyPlan.GetChildId("DOC00000001", 1);
+            var childTextPath = Path.Combine(output, "PROD001", "TEXT", "VOL001", $"{expectedChildBates}.txt");
+            Assert.True(File.Exists(childTextPath), $"Expected child text file at {childTextPath}");
+            Assert.Equal($"Extracted text for attachment {expectedChildBates}.", await File.ReadAllTextAsync(childTextPath));
+        }
+        finally
+        {
+            if (Directory.Exists(output)) Directory.Delete(output, true);
+        }
+    }
+
     private static FileGenerationRequest CreateRequest(int count, string fileType, string outputPath)
     {
         return new FileGenerationRequest
