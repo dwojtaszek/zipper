@@ -3,39 +3,115 @@ namespace Zipper.Profiles.Generation;
 /// <summary>Folder-number-based custodian: "Custodian {folderNumber}".</summary>
 internal sealed class LegacyFolderCustodianGenerator : IColumnValueGenerator
 {
-    public string Generate(ColumnGenerationContext context) => $"Custodian {context.FolderNumber}";
+    private static readonly string[] CachedCustodians = BuildCachedCustodians(64);
+
+    private static string[] BuildCachedCustodians(int count)
+    {
+        var arr = new string[count + 1];
+        for (int i = 0; i <= count; i++)
+        {
+            arr[i] = $"Custodian {i}";
+        }
+
+        return arr;
+    }
+
+    public string Generate(ColumnGenerationContext context)
+    {
+        int f = context.FolderNumber;
+        return (uint)f < (uint)CachedCustodians.Length ? CachedCustodians[f] : $"Custodian {f}";
+    }
 }
 
 /// <summary>Index-based custodian: "Custodian {(index % 10) + 1}".</summary>
 internal sealed class LegacyIndexCustodianGenerator : IColumnValueGenerator
 {
-    public string Generate(ColumnGenerationContext context) => $"Custodian {(context.NativeFileIndex % 10) + 1}";
+    private static readonly string[] CachedCustodians =
+    [
+        "Custodian 1", "Custodian 2", "Custodian 3", "Custodian 4", "Custodian 5",
+        "Custodian 6", "Custodian 7", "Custodian 8", "Custodian 9", "Custodian 10",
+    ];
+
+    public string Generate(ColumnGenerationContext context) => CachedCustodians[context.NativeFileIndex % 10];
 }
 
 /// <summary>Legacy DateSent: random date within 365 days before Now.</summary>
 internal sealed class LegacyDateSentGenerator : IColumnValueGenerator
 {
-    public string Generate(ColumnGenerationContext context) =>
-        context.Now.AddDays(-context.Seeded.Next(1, 365)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private DateTime cachedDay;
+    private string?[]? cache;
+
+    public string Generate(ColumnGenerationContext context)
+    {
+        int offset = context.Seeded.Next(1, 365);
+        var day = context.Now.Date;
+        if (this.cache is null || this.cachedDay != day)
+        {
+            this.cachedDay = day;
+            this.cache = new string?[365];
+        }
+
+        return this.cache[offset] ??= context.Now.AddDays(-offset).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>Legacy DateCreated: random date within 730 days before Now.</summary>
 internal sealed class LegacyDateCreatedGenerator : IColumnValueGenerator
 {
-    public string Generate(ColumnGenerationContext context) =>
-        context.Now.AddDays(-context.Seeded.Next(1, 730)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private DateTime cachedDay;
+    private string?[]? cache;
+
+    public string Generate(ColumnGenerationContext context)
+    {
+        int offset = context.Seeded.Next(1, 730);
+        var day = context.Now.Date;
+        if (this.cache is null || this.cachedDay != day)
+        {
+            this.cachedDay = day;
+            this.cache = new string?[730];
+        }
+
+        return this.cache[offset] ??= context.Now.AddDays(-offset).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>Legacy Author: "Author NNN" from random 1-99.</summary>
 internal sealed class LegacyAuthorGenerator : IColumnValueGenerator
 {
-    public string Generate(ColumnGenerationContext context) => $"Author {context.Seeded.Next(1, 100):D3}";
+    private static readonly string[] CachedAuthors = BuildCachedAuthors();
+
+    private static string[] BuildCachedAuthors()
+    {
+        var arr = new string[100];
+        for (int i = 1; i < 100; i++)
+        {
+            arr[i] = $"Author {i:D3}";
+        }
+
+        return arr;
+    }
+
+    public string Generate(ColumnGenerationContext context) => CachedAuthors[context.Seeded.Next(1, 100)];
 }
 
 /// <summary>FileSize from actual FileData.DataLength.</summary>
 internal sealed class LegacyFileSizeFromDataGenerator : IColumnValueGenerator
 {
-    public string Generate(ColumnGenerationContext context) => (context.FileData?.DataLength ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private int lastLength = -1;
+    private string lastFormatted = "0";
+
+    public string Generate(ColumnGenerationContext context)
+    {
+        int len = context.FileData?.DataLength ?? 0;
+        if (len == this.lastLength)
+        {
+            return this.lastFormatted;
+        }
+
+        this.lastLength = len;
+        this.lastFormatted = len.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return this.lastFormatted;
+    }
 }
 
 /// <summary>Random FileSize in [1024, 10485760] (loadfile-only mode).</summary>

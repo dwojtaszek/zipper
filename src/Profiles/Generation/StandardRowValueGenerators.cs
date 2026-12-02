@@ -10,34 +10,34 @@ namespace Zipper.Profiles.Generation;
 internal sealed record StandardRowResolution
 {
     /// <summary>Control Number identity (child-aware override, else Bates identity).</summary>
-    public required string ControlIdentity { get; init; }
+    public required string ControlIdentity { get; set; }
 
     /// <summary>Bates identity (IdOverride, else formatted sequence / DOC-index fallback).</summary>
-    public required string BatesIdentity { get; init; }
+    public required string BatesIdentity { get; set; }
 
     /// <summary>Native path (FilePathOverride, else the work item's in-ZIP path).</summary>
-    public required string NativePath { get; init; }
+    public required string NativePath { get; set; }
 
     /// <summary>File size (FileSizeOverride, else DataLength; null for child records).</summary>
-    public string? FileSize { get; init; }
+    public string? FileSize { get; set; }
 
     /// <summary>Resolved text path for the record (empty when text output is off).</summary>
-    public required string TextPath { get; init; }
+    public required string TextPath { get; set; }
 
     /// <summary>Page count of the parent record.</summary>
-    public required int PageCount { get; init; }
+    public required int PageCount { get; set; }
 
-    public required bool IsChild { get; init; }
+    public required bool IsChild { get; set; }
 
-    public required bool WithFamilies { get; init; }
+    public required bool WithFamilies { get; set; }
 
-    public required bool WithText { get; init; }
+    public required bool WithText { get; set; }
 
-    public required string BegAttach { get; init; }
+    public required string BegAttach { get; set; }
 
-    public required string EndAttach { get; init; }
+    public required string EndAttach { get; set; }
 
-    public required string ParentDocId { get; init; }
+    public required string ParentDocId { get; set; }
 }
 
 /// <summary>Resolves the DOCID / CONTROLNUMBER column to the record's Control Number identity.</summary>

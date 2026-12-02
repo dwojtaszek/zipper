@@ -3,23 +3,20 @@ namespace Zipper.Profiles.Generation;
 internal sealed class BooleanGenerator : IColumnValueGenerator
 {
     private readonly int truePct;
-    private readonly string? format;
+    private readonly string trueValue;
+    private readonly string falseValue;
 
     public BooleanGenerator(ColumnDefinition col)
     {
         this.truePct = col.TruePercentage ?? 50;
-        this.format = col.Format;
+        (this.trueValue, this.falseValue) = col.Format?.ToLowerInvariant() switch
+        {
+            "truefalse" => ("True", "False"),
+            "10" => ("1", "0"),
+            _ => ("Y", "N"),
+        };
     }
 
     public string Generate(ColumnGenerationContext context)
-    {
-        var value = context.Seeded.Next(100) < this.truePct;
-        return this.format?.ToLowerInvariant() switch
-        {
-            "yn" => value ? "Y" : "N",
-            "truefalse" => value ? "True" : "False",
-            "10" => value ? "1" : "0",
-            _ => value ? "Y" : "N",
-        };
-    }
+        => context.Seeded.Next(100) < this.truePct ? this.trueValue : this.falseValue;
 }

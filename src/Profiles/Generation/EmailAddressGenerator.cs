@@ -6,7 +6,8 @@ using Zipper.Profiles.Data;
 
 internal sealed class EmailAddressGenerator : IColumnValueGenerator
 {
-    private static readonly string[] Domains = { "example.com", "company.org", "corp.net", "business.io", "enterprise.co" };
+    private static readonly string[] AtDomains = { "@example.com", "@company.org", "@corp.net", "@business.io", "@enterprise.co" };
+    private static readonly string[] FirstNamesWithDot = Array.ConvertAll(Names.FirstNamesLower, static n => n + ".");
     [ThreadStatic]
     private static StringBuilder? threadSb;
 
@@ -47,30 +48,95 @@ internal sealed class EmailAddressGenerator : IColumnValueGenerator
 
     private static string BuildMultiValue(Random random, int count, string delimiter)
     {
-        var sb = threadSb ??= new StringBuilder(256);
-        sb.Clear();
+        var firsts = FirstNamesWithDot;
+        var lasts = Names.LastNamesLower;
+        var domains = AtDomains;
+
+        if (count <= 12 && delimiter.Length <= 4)
+        {
+            Span<char> buf = stackalloc char[512];
+            int pos = 0;
+            bool singleCharDelim = delimiter.Length == 1;
+            char delimChar = singleCharDelim ? delimiter[0] : '\0';
+            int firstLen = firsts.Length;
+            int lastLen = lasts.Length;
+            int domainLen = domains.Length;
+
+            for (int i = 0; i < count; i++)
+            {
+                string first = firsts[random.Next(firstLen)];
+                string last = lasts[random.Next(lastLen)];
+                string domain = domains[random.Next(domainLen)];
+
+                int needed = (i > 0 ? delimiter.Length : 0) + first.Length + last.Length + domain.Length;
+                if (pos + needed > buf.Length)
+                {
+                    var sb = threadSb ??= new StringBuilder(512);
+                    sb.Clear();
+                    sb.Append(buf[..pos]);
+                    if (i > 0)
+                    {
+                        sb.Append(delimiter);
+                    }
+
+                    sb.Append(first).Append(last).Append(domain);
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        sb.Append(delimiter);
+                        sb.Append(firsts[random.Next(firstLen)]);
+                        sb.Append(lasts[random.Next(lastLen)]);
+                        sb.Append(domains[random.Next(domainLen)]);
+                    }
+
+                    return sb.ToString();
+                }
+
+                if (i > 0)
+                {
+                    if (singleCharDelim)
+                    {
+                        buf[pos++] = delimChar;
+                    }
+                    else
+                    {
+                        delimiter.AsSpan().CopyTo(buf.Slice(pos));
+                        pos += delimiter.Length;
+                    }
+                }
+
+                first.AsSpan().CopyTo(buf.Slice(pos));
+                pos += first.Length;
+                last.AsSpan().CopyTo(buf.Slice(pos));
+                pos += last.Length;
+                domain.AsSpan().CopyTo(buf.Slice(pos));
+                pos += domain.Length;
+            }
+
+            return new string(buf[..pos]);
+        }
+
+        var fallbackSb = threadSb ??= new StringBuilder(512);
+        fallbackSb.Clear();
         for (int i = 0; i < count; i++)
         {
             if (i > 0)
             {
-                sb.Append(delimiter);
+                fallbackSb.Append(delimiter);
             }
 
-            sb.Append(Names.FirstNamesLower[random.Next(Names.FirstNamesLower.Length)]);
-            sb.Append('.');
-            sb.Append(Names.LastNamesLower[random.Next(Names.LastNamesLower.Length)]);
-            sb.Append('@');
-            sb.Append(Domains[random.Next(Domains.Length)]);
+            fallbackSb.Append(firsts[random.Next(firsts.Length)]);
+            fallbackSb.Append(lasts[random.Next(lasts.Length)]);
+            fallbackSb.Append(domains[random.Next(domains.Length)]);
         }
 
-        return sb.ToString();
+        return fallbackSb.ToString();
     }
 
     private static string GenerateSingle(Random random)
     {
-        var firstName = Names.FirstNamesLower[random.Next(Names.FirstNamesLower.Length)];
+        var firstDot = FirstNamesWithDot[random.Next(FirstNamesWithDot.Length)];
         var lastName = Names.LastNamesLower[random.Next(Names.LastNamesLower.Length)];
-        var domain = Domains[random.Next(Domains.Length)];
-        return string.Concat(firstName, ".", lastName, "@", domain);
+        var atDomain = AtDomains[random.Next(AtDomains.Length)];
+        return string.Concat(firstDot, lastName, atDomain);
     }
 }

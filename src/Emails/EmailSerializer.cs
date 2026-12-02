@@ -28,6 +28,11 @@ internal static class EmailSerializer
         Random? seeded = null,
         MimeRealismOptions? realism = null)
     {
+        if (realism is null || !realism.IsEnabled)
+        {
+            return ToEmlLegacyFast(email, attachment, seeded);
+        }
+
         return ToEmlWithAttachments(email, attachment is not null ? new[] { attachment } : null, seeded, realism);
     }
 
@@ -46,6 +51,12 @@ internal static class EmailSerializer
         MimeRealismOptions? realism = null)
     {
         ArgumentNullException.ThrowIfNull(email);
+        if (realism is null || !realism.IsEnabled)
+        {
+            var singleAttachment = attachments is not null && attachments.Count > 0 ? attachments[0] : null;
+            return ToEmlLegacyFast(email, singleAttachment, seeded);
+        }
+
         var sb = threadStringBuilder;
         if (sb is null)
         {
@@ -64,21 +75,7 @@ internal static class EmailSerializer
                 NewLine = "\r\n",
             };
             WriteToWriter(writer, email, attachments, seeded, realism);
-
-            int byteCount = 0;
-            foreach (var chunk in sb.GetChunks())
-            {
-                byteCount += Utf8NoBom.GetByteCount(chunk.Span);
-            }
-
-            var result = new byte[byteCount];
-            int offset = 0;
-            foreach (var chunk in sb.GetChunks())
-            {
-                offset += Utf8NoBom.GetBytes(chunk.Span, result.AsSpan(offset));
-            }
-
-            return result;
+            return EncodeStringBuilderUtf8(sb);
         }
         finally
         {
@@ -88,6 +85,160 @@ internal static class EmailSerializer
                 threadStringBuilder = sb;
             }
         }
+    }
+
+    private static byte[] ToEmlLegacyFast(Email email, EmailAttachment? attachment, Random? seeded)
+    {
+        ArgumentNullException.ThrowIfNull(email);
+        var sb = threadStringBuilder;
+        if (sb is null)
+        {
+            sb = new StringBuilder(2048);
+        }
+        else
+        {
+            threadStringBuilder = null;
+            sb.Clear();
+        }
+
+        try
+        {
+            var boundary = attachment is not null ? GenerateBoundary(seeded) : string.Empty;
+
+            sb.Append("From: ").Append(email.From).Append("\r\n");
+            sb.Append("To: ").Append(email.To).Append("\r\n");
+
+            if (!string.IsNullOrEmpty(email.Cc))
+            {
+                sb.Append("Cc: ").Append(email.Cc).Append("\r\n");
+            }
+
+            if (!string.IsNullOrEmpty(email.Bcc))
+            {
+                sb.Append("Bcc: ").Append(email.Bcc).Append("\r\n");
+            }
+
+            sb.Append("Subject: ").Append(email.Subject).Append("\r\n");
+            sb.Append("Date: ");
+            Span<char> dateBuf = stackalloc char[40];
+            if (email.SentDate.TryFormat(dateBuf, out int dateChars, "ddd, dd MMM yyyy HH:mm:ss zzz", CultureInfo.InvariantCulture))
+            {
+                sb.Append(dateBuf.Slice(0, dateChars));
+            }
+            else
+            {
+                sb.Append(email.SentDate.ToString("ddd, dd MMM yyyy HH:mm:ss zzz", CultureInfo.InvariantCulture));
+            }
+
+            sb.Append("\r\n");
+
+            if (!string.IsNullOrEmpty(email.MessageId))
+            {
+                sb.Append("Message-ID: ").Append(EnsureAngleBrackets(email.MessageId)).Append("\r\n");
+            }
+
+            if (!string.IsNullOrEmpty(email.InReplyTo))
+            {
+                sb.Append("In-Reply-To: ").Append(EnsureAngleBrackets(email.InReplyTo)).Append("\r\n");
+            }
+
+            if (!string.IsNullOrEmpty(email.References))
+            {
+                sb.Append("References: ").Append(email.References).Append("\r\n");
+            }
+
+            sb.Append("MIME-Version: 1.0\r\n");
+
+            if (email.IsHighPriority)
+            {
+                sb.Append("X-Priority: 1\r\nPriority: Urgent\r\n");
+            }
+
+            if (email.RequestReadReceipt)
+            {
+                sb.Append("Disposition-Notification-To: ").Append(email.From).Append("\r\n");
+            }
+
+            if (!string.IsNullOrEmpty(email.ReplyTo))
+            {
+                sb.Append("Reply-To: ").Append(email.ReplyTo).Append("\r\n");
+            }
+
+            if (attachment is not null)
+            {
+                sb.Append("Content-Type: multipart/mixed; boundary=\"").Append(boundary).Append("\"\r\n\r\n");
+                sb.Append("--").Append(boundary).Append("\r\n");
+                sb.Append("Content-Type: text/plain; charset=utf-8\r\n");
+                sb.Append("Content-Transfer-Encoding: 8bit\r\n\r\n");
+                sb.Append(email.Body).Append("\r\n\r\n");
+                sb.Append("--").Append(boundary).Append("\r\n");
+                sb.Append("Content-Type: ").Append(GetContentType(attachment)).Append("; name=\"").Append(attachment.FileName).Append("\"\r\n");
+                sb.Append("Content-Transfer-Encoding: base64\r\n");
+
+                if (attachment.IsInline && !string.IsNullOrEmpty(attachment.ContentId))
+                {
+                    sb.Append("Content-ID: <").Append(attachment.ContentId).Append(">\r\n");
+                    sb.Append("Content-Disposition: inline; filename=\"").Append(attachment.FileName).Append("\"\r\n");
+                }
+                else
+                {
+                    sb.Append("Content-Disposition: attachment; filename=\"").Append(attachment.FileName).Append("\"\r\n");
+                }
+
+                sb.Append("\r\n");
+                AppendBase64Content(sb, attachment.Content);
+                sb.Append("\r\n--").Append(boundary).Append("--\r\n");
+            }
+            else
+            {
+                sb.Append("Content-Type: text/plain; charset=utf-8\r\n");
+                sb.Append("Content-Transfer-Encoding: 8bit\r\n\r\n");
+                sb.Append(email.Body).Append("\r\n");
+            }
+
+            return EncodeStringBuilderUtf8(sb);
+        }
+        finally
+        {
+            if (sb.Capacity <= 64 * 1024)
+            {
+                sb.Clear();
+                threadStringBuilder = sb;
+            }
+        }
+    }
+
+    private static void AppendBase64Content(StringBuilder sb, byte[] content)
+    {
+        const int MaxCachedAttachmentBytes = 256 * 1024;
+        if (content.Length > 0 && content.Length <= MaxCachedAttachmentBytes)
+        {
+            var cached = Base64Cache.GetValue(content, static bytes =>
+                Convert.ToBase64String(bytes, Base64FormattingOptions.InsertLineBreaks));
+            sb.Append(cached);
+            return;
+        }
+
+        using var writer = new StringWriter(sb, CultureInfo.InvariantCulture) { NewLine = "\r\n" };
+        WriteBase64Content(writer, content);
+    }
+
+    private static byte[] EncodeStringBuilderUtf8(StringBuilder sb)
+    {
+        int byteCount = 0;
+        foreach (var chunk in sb.GetChunks())
+        {
+            byteCount += Utf8NoBom.GetByteCount(chunk.Span);
+        }
+
+        var result = new byte[byteCount];
+        int offset = 0;
+        foreach (var chunk in sb.GetChunks())
+        {
+            offset += Utf8NoBom.GetBytes(chunk.Span, result.AsSpan(offset));
+        }
+
+        return result;
     }
 
     internal static void WriteToWriter(

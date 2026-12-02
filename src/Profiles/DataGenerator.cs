@@ -14,8 +14,9 @@ internal class DataGenerator
     private readonly Dictionary<string, string[]> dataSources;
     private readonly Dictionary<string, int[]> distributionIndices;
     private readonly Dictionary<string, IColumnValueGenerator> columnGenerators;
-    private readonly (ColumnDefinition Col, IColumnValueGenerator? Gen, int EmptyPct, bool Required)[] columnSlots;
+    private readonly (ColumnDefinition Col, IColumnValueGenerator? Gen, int EmptyPct, bool Required, bool IsRngFree)[] columnSlots;
     private readonly DateTime now;
+    private readonly ColumnGenerationContext reusableContext;
     private int documentIndex;
 
     /// <summary>
@@ -60,14 +61,22 @@ internal class DataGenerator
         this.distributionIndices = new Dictionary<string, int[]>(StringComparer.Ordinal);
         this.columnGenerators = new Dictionary<string, IColumnValueGenerator>(StringComparer.Ordinal);
         this.now = now ?? DateTime.UtcNow;
+        this.reusableContext = new ColumnGenerationContext
+        {
+            NativeFileIndex = 0,
+            FolderNumber = 0,
+            DocumentIndex = 0,
+            Seeded = this.random,
+            Now = this.now,
+        };
         this.InitializeDataSources();
         this.InitializeColumnGenerators();
-        this.columnSlots = new (ColumnDefinition, IColumnValueGenerator?, int, bool)[this.profile.Columns.Count];
+        this.columnSlots = new (ColumnDefinition, IColumnValueGenerator?, int, bool, bool)[this.profile.Columns.Count];
         for (int i = 0; i < this.profile.Columns.Count; i++)
         {
             var col = this.profile.Columns[i];
             this.columnGenerators.TryGetValue(col.Name, out var gen);
-            this.columnSlots[i] = (col, gen, col.EmptyPercentage ?? this.profile.Settings.EmptyValuePercentage, col.Required);
+            this.columnSlots[i] = (col, gen, col.EmptyPercentage ?? this.profile.Settings.EmptyValuePercentage, col.Required, gen?.IsRngFree ?? true);
         }
     }
 
@@ -150,23 +159,25 @@ internal class DataGenerator
         return row;
     }
 
-    public void GenerateRowInto(FileWorkItem workItem, FileData fileData, string[] destination)
+    public void GenerateRowInto(FileWorkItem workItem, FileData fileData, string[] destination, bool[]? skipValueMask = null)
     {
         this.documentIndex++;
-        var ctx = new ColumnGenerationContext
-        {
-            NativeFileIndex = workItem.Index,
-            FolderNumber = workItem.FolderNumber,
-            DocumentIndex = this.documentIndex,
-            Seeded = this.random,
-            Now = this.now,
-            FileData = fileData,
-        };
+        var ctx = this.reusableContext;
+        ctx.NativeFileIndex = workItem.Index;
+        ctx.FolderNumber = workItem.FolderNumber;
+        ctx.DocumentIndex = this.documentIndex;
+        ctx.FileData = fileData;
         var slots = this.columnSlots;
         for (int i = 0; i < slots.Length; i++)
         {
             ref readonly var slot = ref slots[i];
             if (!slot.Required && this.random.Next(100) < slot.EmptyPct)
+            {
+                destination[i] = string.Empty;
+                continue;
+            }
+
+            if (skipValueMask is not null && skipValueMask[i] && slot.IsRngFree)
             {
                 destination[i] = string.Empty;
                 continue;
