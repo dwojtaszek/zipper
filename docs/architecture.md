@@ -28,7 +28,7 @@ The diagrams in this file are a **contract**, not just documentation:
 
 1. **Work channel**: Produces `FileWorkItem` objects using the configured distribution algorithm. In Source-Driven Generation (`--input-csv` / `--directory-template`), the work items instead come one-to-one from the Source Records, carrying the source-relative path, File Type, and identity overrides. Bounded channel provides backpressure.
 2. **Generation**: N concurrent producers generate file data and write to result channel. File payload generation is gated by an in-flight ordering window (`maxInFlight`, default `Math.Max(concurrency * 2, 2)`) to bound retained memory when earlier items are delayed. All file types run in parallel. In a File Type Mix run (`--types`), each `FileWorkItem` carries its own File Type from the `FileTypePlan` and producers route to the matching per-type generator; single-type runs resolve to one generator as before.
-3. **Archive writing**: Single consumer (`ZipArchiveSink`, implementing `IArchiveSink`) writes ZIP entries in order, draining out-of-order items into a buffer without blocking channel reads (avoiding deadlocks) and releasing ordering-window permits via `onItemCommitted` as items are written and disposed. Load File emission is delegated to `LoadFileOrchestrator`, which drives the composer → serializer → emitter seam (selected via `ILoadFileWriter`; see [Load File Composition Seam](#load-file-composition-seam)).
+3. **Archive writing**: Single consumer (`ZipArchiveSink`, implementing `IArchiveSink`) writes ZIP entries in order through `FastZipWriter`, draining out-of-order items into a buffer without blocking channel reads (avoiding deadlocks) and releasing ordering-window permits via `onItemCommitted` as items are written and disposed. Load File emission is delegated to `LoadFileOrchestrator`, which drives the composer → serializer → emitter seam (selected via `ILoadFileWriter`; see [Load File Composition Seam](#load-file-composition-seam)).
 4. **Deadlock & Fault protection**: `Task.WhenAny` races consumer with producers; linked cancellation tokens and channel error completion ensure prompt producer unblocking, buffer disposal, and temp file cleanup on consumer faults or pipeline cancellation.
 
 ## Source Record Intake
@@ -54,7 +54,8 @@ graph TD
     StandardMode --> PFG["ParallelFileGenerator"]
     PFG -->|"Work Channel"| Producers["N Concurrent Producers<br/>(email and TIFF chaos on sampled .eml and .tiff)"]
     Producers -->|"Result Channel"| ZAS["ZipArchiveSink (Consumer)"]
-    ZAS --> ZIP["ZIP Archive"]
+    ZAS --> FZW["FastZipWriter<br/>(managed CRC-32 + Deflate)"]
+    FZW --> ZIP["ZIP Archive"]
     ZAS --> LFO["LoadFileOrchestrator<br/>(format dispatch)"]
     LFO --> LF1["Load Files + Audit Files"]
 
@@ -191,7 +192,7 @@ Standard and Loadfile-Only mode adapters delegate to `ValidationOrchestrator.Run
 
 ## Archive Compression & Wire Methods
 
-Standard Archive generation (`ZipArchiveSink`) delegates entry creation and stream compression directly to `System.IO.Compression.ZipArchive`, mapping `--compression store` to `CompressionLevel.NoCompression` (method 0) and `--compression deflate` to `CompressionLevel.Fastest` (method 8; `CompressionLevel.Optimal` is retained when `--target-zip-size` is set and in `ResolveCompressionLevel` for `ProductionFileMaterializer`).
+Standard Archive generation (`ZipArchiveSink`) writes entries through `FastZipWriter`, a managed ZIP writer that computes CRC-32 with slicing-by-4 tables, serializes local headers and the central directory itself, and compresses payloads with `DeflateStream` (unique payloads are pre-compressed on producer threads; static placeholder payloads are compressed once and cached). `--compression store` maps to `CompressionLevel.NoCompression` (method 0) and `--compression deflate` to `CompressionLevel.Fastest` (method 8; `CompressionLevel.Optimal` is retained when `--target-zip-size` is set and in `ResolveCompressionLevel` for `ProductionFileMaterializer`).
 
 In contrast, Archive Test Fixture generation (`src/ArchiveTests/`, ADR-0008) is decoupled from the runtime sink and uses `System.IO.Compression.ZipArchive` for ordinary stored/deflate recipes alongside `ICSharpCode.SharpZipLib.BZip2` and hand-built ZIP header serialization/mutation within `ArchiveFixtureBuilder` and `ArchiveFixtureMutator` to construct frozen test vectors with exact wire method codes (`store`, `deflate`, `deflate64`, `bzip2`), explicit local/central directory method numbers, and bit-level header mutations. This preserves the simplicity and streaming invariants of `ZipArchiveSink` while allowing full test fixture coverage for foreign codecs.
 
