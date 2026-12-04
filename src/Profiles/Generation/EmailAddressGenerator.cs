@@ -8,6 +8,7 @@ internal sealed class EmailAddressGenerator : IColumnValueGenerator
 {
     private static readonly string[] AtDomains = { "@example.com", "@company.org", "@corp.net", "@business.io", "@enterprise.co" };
     private static readonly string[] FirstNamesWithDot = Array.ConvertAll(Names.FirstNamesLower, static n => n + ".");
+    private static readonly string?[] SingleEmailCache = new string?[FirstNamesWithDot.Length * Names.LastNamesLower.Length * AtDomains.Length];
     [ThreadStatic]
     private static StringBuilder? threadSb;
 
@@ -134,9 +135,10 @@ internal sealed class EmailAddressGenerator : IColumnValueGenerator
 
     private static string GenerateSingle(Random random)
     {
-        var firstDot = FirstNamesWithDot[random.Next(FirstNamesWithDot.Length)];
-        var lastName = Names.LastNamesLower[random.Next(Names.LastNamesLower.Length)];
-        var atDomain = AtDomains[random.Next(AtDomains.Length)];
-        return string.Concat(firstDot, lastName, atDomain);
+        int fi = random.Next(FirstNamesWithDot.Length);
+        int li = random.Next(Names.LastNamesLower.Length);
+        int di = random.Next(AtDomains.Length);
+        int idx = (((fi * Names.LastNamesLower.Length) + li) * AtDomains.Length) + di;
+        return SingleEmailCache[idx] ??= string.Concat(FirstNamesWithDot[fi], Names.LastNamesLower[li], AtDomains[di]);
     }
 }

@@ -8,7 +8,7 @@ public sealed record ValidationContext
 
     public IReadOnlyDictionary<string, string> LoadFiles { get; init; } = new Dictionary<string, string>();
 
-    public IReadOnlyList<string>? ArchiveEntryPaths { get; init; }
+    public IReadOnlyCollection<string>? ArchiveEntryPaths { get; init; }
 
     public FileGenerationRequest Request { get; init; } = new();
 

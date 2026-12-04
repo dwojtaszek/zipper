@@ -145,11 +145,21 @@ internal sealed class DatStandardComposer
     /// <summary>
     /// Composes rows for Standard mode using real processed files.
     /// </summary>
-    public IEnumerable<LoadFileRecord> ComposeStandard(IReadOnlyList<FileData> processedFiles)
+    public IEnumerable<LoadFileRecord> ComposeStandard(IReadOnlyList<FileData> processedFiles, bool reuseRecordBuffer = false)
     {
         var generator = this.profileGenerator ?? DatComposerShared.GetEffectiveProfileGenerator(
             this.request, DatComposerShared.EffectiveNow(this.request));
 
+        if (this.profileColumnNames is null && this.request.Metadata.ColumnProfile is null)
+        {
+            return this.ComposeStandardFast(processedFiles, generator, reuseRecordBuffer);
+        }
+
+        return this.ComposeStandardWithProfile(processedFiles, generator);
+    }
+
+    private IEnumerable<LoadFileRecord> ComposeStandardWithProfile(IReadOnlyList<FileData> processedFiles, DataGenerator? generator)
+    {
         foreach (var fileData in processedFiles)
         {
             var profileValues = generator?.GenerateRow(fileData.WorkItem, fileData);
@@ -202,6 +212,246 @@ internal sealed class DatStandardComposer
                             EndAttach = childId,
                             ParentDocId = parentId,
                         }));
+                }
+            }
+        }
+    }
+
+    private IEnumerable<LoadFileRecord> ComposeStandardFast(
+        IReadOnlyList<FileData> processedFiles,
+        DataGenerator? generator,
+        bool reuseRecordBuffer)
+    {
+        int colCount = this.headerColumns.Count;
+        string[]? profileBuf = generator is not null ? new string[generator.ColumnCount] : null;
+        int idxCustodian = -1, idxDateSent = -1, idxAuthor = -1, idxFileSize = -1;
+        int idxEmailTo = -1, idxEmailFrom = -1, idxEmailCc = -1, idxEmailSubject = -1, idxEmailSentDate = -1, idxEmailAttachment = -1;
+        int idxDataSource = -1, idxCollectionDate = -1, idxDenisted = -1, idxDedupeGroupId = -1, idxProcessingStatus = -1;
+
+        if (generator is not null)
+        {
+            int idx = 0;
+            foreach (var name in generator.GetColumnNames())
+            {
+                switch (name)
+                {
+                    case "CUSTODIAN": idxCustodian = idx; break;
+                    case "DATESENT": idxDateSent = idx; break;
+                    case "AUTHOR": idxAuthor = idx; break;
+                    case "FILESIZE": idxFileSize = idx; break;
+                    case "EMAILTO": idxEmailTo = idx; break;
+                    case "EMAILFROM": idxEmailFrom = idx; break;
+                    case "EMAILCC": idxEmailCc = idx; break;
+                    case "EMAILSUBJECT": idxEmailSubject = idx; break;
+                    case "EMAILSENTDATE": idxEmailSentDate = idx; break;
+                    case "EMAILATTACHMENT": idxEmailAttachment = idx; break;
+                    case "DATA_SOURCE": idxDataSource = idx; break;
+                    case "COLLECTION_DATE": idxCollectionDate = idx; break;
+                    case "DENISTED": idxDenisted = idx; break;
+                    case "DEDUPE_GROUP_ID": idxDedupeGroupId = idx; break;
+                    case "PROCESSING_STATUS": idxProcessingStatus = idx; break;
+                }
+
+                idx++;
+            }
+        }
+
+        bool isMixed = this.request.Output.IsMixedFileTypes;
+        bool includeMeta = this.request.Metadata.ShouldIncludeMetadataColumns(this.request.Output);
+        bool includeComp = this.request.Metadata.ShouldIncludeCompressionColumn(this.request.Output);
+        string compressionMethodVal = includeComp ? SyntheticRowValues.CompressionMethod(this.request) : string.Empty;
+        bool includeEml = this.request.Metadata.ShouldIncludeEmlColumns(this.request.Output);
+        bool includeCollection = this.request.Metadata.ShouldIncludeCollectionMetadataColumns();
+        bool includeBates = this.request.Bates is not null;
+        bool includePageCount = this.request.Tiff.ShouldIncludePageCount(this.request.Output);
+        bool includeText = this.request.Output.WithText;
+        bool includeFamilies = this.request.Metadata.WithFamilies;
+        bool includeThreading = this.request.Metadata.WithThreading;
+        int hashCount = this.hashColumnKeys.Count;
+
+        string[]? reusableValues = reuseRecordBuffer ? new string[colCount] : null;
+        LoadFileRecord? reusableRecord = reuseRecordBuffer
+            ? new LoadFileRecord { Columns = this.headerColumns, Values = reusableValues!, RecordId = string.Empty }
+            : null;
+
+        void FillRow(FileData fileData, DatRowContext ctx, string[] dest)
+        {
+            var wi = fileData.WorkItem;
+            var recordType = wi.EffectiveFileType(this.request);
+            bool recordIsEml = string.Equals(recordType, "eml", StringComparison.Ordinal);
+            bool recordIsTiff = string.Equals(recordType, "tiff", StringComparison.Ordinal);
+            int p = 0;
+
+            dest[p++] = ctx.ControlOverride ?? wi.ControlNumberOverride ?? FormatDocId(wi.Index);
+            dest[p++] = ctx.FilePathOverride ?? wi.FilePathInZip;
+
+            if (isMixed)
+            {
+                dest[p++] = ctx.IsChild && fileData.Attachment.HasValue
+                    ? System.IO.Path.GetExtension(fileData.Attachment.Value.filename).TrimStart('.').ToUpperInvariant()
+                    : recordType.ToUpperInvariant();
+            }
+
+            if (includeMeta)
+            {
+                dest[p++] = idxCustodian >= 0 ? profileBuf![idxCustodian] : string.Empty;
+                dest[p++] = ctx.IsChild ? string.Empty : (idxDateSent >= 0 ? profileBuf![idxDateSent] : string.Empty);
+                dest[p++] = ctx.IsChild ? string.Empty : (idxAuthor >= 0 ? profileBuf![idxAuthor] : string.Empty);
+                dest[p++] = ctx.FileSizeOverride ?? (idxFileSize >= 0 ? profileBuf![idxFileSize] : fileData.DataLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            if (includeComp)
+            {
+                dest[p++] = compressionMethodVal;
+            }
+
+            if (includeEml)
+            {
+                bool emlValues = !ctx.IsChild && recordIsEml;
+                if (emlValues)
+                {
+                    dest[p++] = idxEmailTo >= 0 ? profileBuf![idxEmailTo] : $"recipient{wi.Index}@example.com";
+                    dest[p++] = idxEmailFrom >= 0 ? profileBuf![idxEmailFrom] : $"sender{wi.Index}@example.com";
+                    dest[p++] = idxEmailCc >= 0 ? profileBuf![idxEmailCc] : (fileData.Email?.Cc ?? (fileData.Email != null ? string.Empty : $"cc{wi.Index}@example.com"));
+                    dest[p++] = idxEmailSubject >= 0 ? profileBuf![idxEmailSubject] : $"Email Subject {wi.Index}";
+                    dest[p++] = idxEmailSentDate >= 0 ? profileBuf![idxEmailSentDate] : string.Empty;
+                    dest[p++] = idxEmailAttachment >= 0 ? profileBuf![idxEmailAttachment] : string.Empty;
+                }
+                else
+                {
+                    dest[p++] = string.Empty;
+                    dest[p++] = string.Empty;
+                    dest[p++] = string.Empty;
+                    dest[p++] = string.Empty;
+                    dest[p++] = string.Empty;
+                    dest[p++] = string.Empty;
+                }
+            }
+
+            if (includeCollection)
+            {
+#pragma warning disable S2245
+                var colRandom = this.request.Metadata.Seed.HasValue ? new Random(unchecked((int)(this.request.Metadata.Seed.Value + wi.Index))) : Random.Shared;
+#pragma warning restore S2245
+                dest[p++] = idxDataSource >= 0 ? profileBuf![idxDataSource] : CollectionMetadataValues.DataSources[colRandom.Next(CollectionMetadataValues.DataSources.Length)];
+                dest[p++] = idxCollectionDate >= 0 ? profileBuf![idxCollectionDate] : DatComposerShared.EffectiveNow(this.request).AddDays(-colRandom.Next(1, 30)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                dest[p++] = idxDenisted >= 0 ? profileBuf![idxDenisted] : (colRandom.Next(100) < 85 ? "YES" : "NO");
+                dest[p++] = idxDedupeGroupId >= 0 ? profileBuf![idxDedupeGroupId] : $"GRP{colRandom.Next(1, 1000):D6}";
+                dest[p++] = idxProcessingStatus >= 0 ? profileBuf![idxProcessingStatus] : CollectionMetadataValues.ProcessingStatuses[colRandom.Next(CollectionMetadataValues.ProcessingStatuses.Length)];
+            }
+
+            if (includeBates)
+            {
+                dest[p++] = ctx.IdOverride ?? this.batesSequence!.Format(wi.Index - 1).ToString();
+            }
+
+            if (includePageCount)
+            {
+                dest[p++] = ctx.IsChild
+                    ? "1"
+                    : (recordIsTiff ? fileData.PageCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
+            }
+
+            if (includeText)
+            {
+                dest[p++] = this.StandardTextPath(fileData, ctx);
+            }
+
+            if (includeFamilies)
+            {
+                dest[p++] = ctx.BegAttach;
+                dest[p++] = ctx.EndAttach;
+                dest[p++] = ctx.ParentDocId;
+            }
+
+            if (includeThreading)
+            {
+                var threadNode = Emails.EmailThreadPlan.ResolveFallbackNode(this.request, wi, fileData.Email, recordIsEml && !ctx.IsChild);
+                bool isEml = recordIsEml && !ctx.IsChild;
+                dest[p++] = isEml ? fileData.Email?.ThreadId ?? threadNode?.ThreadDocId ?? string.Empty : string.Empty;
+                var isInclusive = fileData.Email?.IsInclusive ?? threadNode?.IsInclusive;
+                dest[p++] = isEml && isInclusive.HasValue ? (isInclusive.Value ? "Y" : "N") : string.Empty;
+                dest[p++] = isEml ? fileData.Email?.ThreadParentId ?? threadNode?.ThreadParentDocId ?? string.Empty : string.Empty;
+            }
+
+            if (hashCount > 0)
+            {
+                for (int h = 0; h < hashCount; h++)
+                {
+                    dest[p++] = DatComposerShared.ResolveHashColumn(this.hashColumnKeys[h], fileData) ?? string.Empty;
+                }
+            }
+        }
+
+        foreach (var fileData in processedFiles)
+        {
+            if (generator is not null)
+            {
+                generator.GenerateRowInto(fileData.WorkItem, fileData, profileBuf!);
+            }
+
+            var (parentId, childId, hasAttachment) = DatComposerShared.GetFamilyIdentifiers(
+                fileData, this.request, this.batesSequence);
+
+            var parentCtx = new DatRowContext { IdOverride = parentId, BegAttach = parentId, EndAttach = childId, ParentDocId = string.Empty };
+            if (reuseRecordBuffer)
+            {
+                FillRow(fileData, parentCtx, reusableValues!);
+                reusableRecord!.RecordId = parentId;
+                yield return reusableRecord;
+            }
+            else
+            {
+                var rowValues = new string[colCount];
+                FillRow(fileData, parentCtx, rowValues);
+                yield return new LoadFileRecord { Columns = this.headerColumns, Values = rowValues, RecordId = parentId };
+            }
+
+            if (hasAttachment)
+            {
+                var attachments = fileData.GetAttachmentMetadata();
+                List<string>? attachmentNames = attachments.Count > 1 ? attachments.Select(a => a.FileName).ToList() : null;
+                for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
+                {
+                    var attach = attachments[attachmentIndex];
+                    int attachmentNumber = attachmentIndex + 1;
+                    bool isDuplicate = attachmentNames is not null && FamilyPlan.IsDuplicateAttachmentName(attachmentNames, attachmentIndex);
+                    string attachmentId = FamilyPlan.GetChildId(parentId, attachmentNumber);
+                    var childFileData = fileData with
+                    {
+                        Attachment = (attach.FileName, Array.Empty<byte>()),
+                        AttachmentLength = attach.Length,
+                        Hashes = attach.Hashes,
+                    };
+                    var attachmentPath = FamilyPlan.GetAttachmentPath(fileData.WorkItem, attach.FileName, attachmentNumber, isDuplicate);
+                    var childCtx = new DatRowContext
+                    {
+                        IdOverride = attachmentId,
+                        ControlOverride = this.batesSequence is null
+                            ? attachmentId
+                            : FamilyPlan.GetChildId(FormatDocId(fileData.WorkItem.Index), attachmentIndex + 1),
+                        FilePathOverride = attachmentPath,
+                        TextPathOverride = FamilyPlan.GetAttachmentTextPath(
+                            fileData.WorkItem, attach.FileName, attachmentIndex + 1),
+                        FileSizeOverride = attach.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        IsChild = true,
+                        BegAttach = parentId,
+                        EndAttach = childId,
+                        ParentDocId = parentId,
+                    };
+
+                    if (reuseRecordBuffer)
+                    {
+                        FillRow(childFileData, childCtx, reusableValues!);
+                        reusableRecord!.RecordId = attachmentId;
+                        yield return reusableRecord;
+                    }
+                    else
+                    {
+                        var rowValues = new string[colCount];
+                        FillRow(childFileData, childCtx, rowValues);
+                        yield return new LoadFileRecord { Columns = this.headerColumns, Values = rowValues, RecordId = attachmentId };
+                    }
                 }
             }
         }
@@ -338,26 +588,7 @@ internal sealed class DatStandardComposer
         }
     }
 
-    private static string FormatDocId(long index)
-    {
-        if ((ulong)index < 100_000_000UL)
-        {
-            return string.Create(11, index, static (span, val) =>
-            {
-                span[0] = 'D';
-                span[1] = 'O';
-                span[2] = 'C';
-                long n = val;
-                for (int pos = 10; pos >= 3; pos--)
-                {
-                    (n, long rem) = Math.DivRem(n, 10);
-                    span[pos] = (char)('0' + rem);
-                }
-            });
-        }
-
-        return $"DOC{index:D8}";
-    }
+    private static string FormatDocId(long index) => IdentifierGenerator.FormatDocId(index);
 
     private void FillStandardRowValuesFromArray(
         FileData fileData,

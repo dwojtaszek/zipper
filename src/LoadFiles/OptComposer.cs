@@ -29,9 +29,20 @@ internal sealed class OptComposer : ILoadFileComposer
 
     public IReadOnlyList<string> HeaderColumns => Array.Empty<string>();
 
+    private static readonly string[] SmallPageCounts =
+    {
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+    };
+
     public IEnumerable<LoadFileRecord> Compose(IReadOnlyList<FileData> processedFiles)
+        => this.ComposeCore(processedFiles, reuseRecordBuffer: false);
+
+    internal IEnumerable<LoadFileRecord> ComposeForStreaming(IReadOnlyList<FileData> processedFiles)
+        => this.ComposeCore(processedFiles, reuseRecordBuffer: true);
+
+    private IEnumerable<LoadFileRecord> ComposeCore(IReadOnlyList<FileData> processedFiles, bool reuseRecordBuffer)
         => this.mode == WriterMode.LoadfileOnly
-            ? this.ComposeLoadfileOnly()
+            ? this.ComposeLoadfileOnly(reuseRecordBuffer)
             : this.ComposeFromFiles(processedFiles, isProductionSet: this.mode == WriterMode.ProductionSet);
 
     private static LoadFileRecord MakeRecord(string bates, string volume, string imagePath, string docBreak, string pageCountStr)
@@ -42,35 +53,97 @@ internal sealed class OptComposer : ILoadFileComposer
             RecordId = bates,
         };
 
-    private IEnumerable<LoadFileRecord> ComposeLoadfileOnly()
+    private static string FormatPageCount(int pageCount)
+        => (uint)pageCount < (uint)SmallPageCounts.Length
+            ? SmallPageCounts[pageCount]
+            : pageCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private IEnumerable<LoadFileRecord> ComposeLoadfileOnly(bool reuseRecordBuffer)
     {
 #pragma warning disable S2245
         var random = this.request.Metadata.Seed.HasValue ? new Random(this.request.Metadata.Seed.Value + 1) : new Random();
 #pragma warning restore S2245
 
-        for (long i = 1; i <= this.request.Output.FileCount; i++)
+        const string volume = "VOL001";
+        string[]? reusableValues = reuseRecordBuffer
+            ? new[] { string.Empty, volume, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty }
+            : null;
+        LoadFileRecord? reusableRecord = reuseRecordBuffer
+            ? new LoadFileRecord { Columns = OptColumns, Values = reusableValues!, RecordId = string.Empty }
+            : null;
+
+        bool hasPageRange = this.request.Tiff.PageRange.HasValue;
+        long fileCount = this.request.Output.FileCount;
+        for (long i = 1; i <= fileCount; i++)
         {
             string batesNumber = this.batesSequence is not null
                 ? this.batesSequence.Next().ToString()
                 : $"IMG{i:D8}";
-            string volume = "VOL001";
-            string imagePath = $"IMAGES\\{batesNumber}.tif";
 
-            int pageCount = this.request.Tiff.PageRange.HasValue
+            int pageCount = hasPageRange
                 ? TiffMultiPageGenerator.GetPageCount(this.request.Tiff.PageRange, this.request.Metadata.Seed, i)
                 : random.Next(1, 11);
 
-            foreach (var entry in GeneratePageEntries(batesNumber, imagePath, pageCount, this.pageSuffix))
+            if (pageCount > 1 || this.pageSuffix)
             {
-                yield return MakeRecord(entry.Bates, volume, entry.ImagePath, entry.DocBreak, entry.PageCountStr);
+                string pageCountStr = FormatPageCount(pageCount);
+                for (int pageIdx = 1; pageIdx <= pageCount; pageIdx++)
+                {
+                    string pageBates = BatesSequence.FormatPageBates(batesNumber, pageIdx);
+                    string pageImagePath = $"IMAGES\\{batesNumber}_{pageIdx:D3}.tif";
+                    string docBreak = pageIdx == 1 ? "Y" : string.Empty;
+                    string countCol = pageIdx == 1 ? pageCountStr : string.Empty;
+
+                    if (reuseRecordBuffer)
+                    {
+                        reusableValues![0] = pageBates;
+                        reusableValues[2] = pageImagePath;
+                        reusableValues[3] = docBreak;
+                        reusableValues[6] = countCol;
+                        reusableRecord!.RecordId = pageBates;
+                        yield return reusableRecord;
+                    }
+                    else
+                    {
+                        yield return MakeRecord(pageBates, volume, pageImagePath, docBreak, countCol);
+                    }
+                }
+            }
+            else
+            {
+                string imagePath = $"IMAGES\\{batesNumber}.tif";
+                if (reuseRecordBuffer)
+                {
+                    reusableValues![0] = batesNumber;
+                    reusableValues[2] = imagePath;
+                    reusableValues[3] = "Y";
+                    reusableValues[6] = "1";
+                    reusableRecord!.RecordId = batesNumber;
+                    yield return reusableRecord;
+                }
+                else
+                {
+                    yield return MakeRecord(batesNumber, volume, imagePath, "Y", "1");
+                }
             }
 
-            bool hasAttachment = FamilyPlan.HasAttachment(this.request, i);
-            if (hasAttachment)
+            if (FamilyPlan.HasAttachment(this.request, i))
             {
                 string childBates = $"{batesNumber}_A001";
                 string childImagePath = $"IMAGES\\{childBates}.tif";
-                yield return MakeRecord(childBates, volume, childImagePath, "Y", "1");
+                if (reuseRecordBuffer)
+                {
+                    reusableValues![0] = childBates;
+                    reusableValues[2] = childImagePath;
+                    reusableValues[3] = "Y";
+                    reusableValues[6] = "1";
+                    reusableRecord!.RecordId = childBates;
+                    yield return reusableRecord;
+                }
+                else
+                {
+                    yield return MakeRecord(childBates, volume, childImagePath, "Y", "1");
+                }
             }
         }
     }

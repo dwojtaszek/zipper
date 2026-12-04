@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Threading.Channels;
 using Zipper.LoadFiles;
@@ -15,7 +16,7 @@ internal class ZipArchiveSink : IArchiveSink
     /// </summary>
     public Stream? ArchiveStream { get; set; }
 
-    internal IReadOnlyList<string>? LastArchiveEntryPaths { get; private set; }
+    internal IReadOnlyCollection<string>? LastArchiveEntryPaths { get; private set; }
 
     /// <summary>
     /// Creates an Archive containing the generated Native Files and optionally a Load File.
@@ -66,9 +67,15 @@ internal class ZipArchiveSink : IArchiveSink
             await using (archiveStream.ConfigureAwait(false))
             await using (var archive = new FastZipWriter(archiveStream, leaveOpen: false))
             {
-                using var processedFiles = new DiskBackedFileDataList();
+                var formatsToGenerate = (request.LoadFile.Formats is not null && request.LoadFile.Formats.Count > 0)
+                    ? request.LoadFile.Formats
+                    : new List<LoadFileFormat> { LoadFileFormat.Dat };
+
+                var baseFileName = Path.GetFileNameWithoutExtension(loadFileName);
+                var baseFilePath = Path.GetDirectoryName(loadFilePath) ?? string.Empty;
+
                 var usedEntryPaths = new HashSet<string>(
-                    (int)Math.Min(Math.Max(request.Output.FileCount, 16), 200_000),
+                    (int)Math.Min(Math.Max(request.Output.FileCount, 16), 1_000_000),
                     StringComparer.OrdinalIgnoreCase);
 
                 var outOfOrderBuffer = new Dictionary<long, FileData>();
@@ -82,32 +89,6 @@ internal class ZipArchiveSink : IArchiveSink
                     ? PrecompressedZipPayload.GetOrCompressStatic(PlaceholderFiles.EmlExtractedText, compressionLevel)
                     : default;
 
-                var processingContext = new ZipProcessingContext(
-                    archive,
-                    request,
-                    standardTextPayload,
-                    emlTextPayload,
-                    usedEntryPaths,
-                    processedFiles,
-                    onItemCommitted,
-                    compressionLevel);
-
-                try
-                {
-                    await DrainReaderAndOrderFilesAsync(processingContext, fileDataReader, outOfOrderBuffer, cancellationToken).ConfigureAwait(false);
-                }
-                finally
-                {
-                    CleanupOperations(outOfOrderBuffer, fileDataReader);
-                }
-
-                var formatsToGenerate = (request.LoadFile.Formats is not null && request.LoadFile.Formats.Count > 0)
-                    ? request.LoadFile.Formats
-                    : new List<LoadFileFormat> { LoadFileFormat.Dat };
-
-                var baseFileName = Path.GetFileNameWithoutExtension(loadFileName);
-                var baseFilePath = Path.GetDirectoryName(loadFilePath) ?? string.Empty;
-
                 // Load Files land inside the ZIP (IncludeLoadFile) or next to it on disk; the
                 // orchestrator owns the per-format write + audit loop in either case.
                 // CancellationToken.None: prior behavior, this phase was non-cancellable, so a
@@ -117,31 +98,148 @@ internal class ZipArchiveSink : IArchiveSink
                     : target =>
                     {
                         var fullPath = Path.Combine(baseFilePath, target);
-                        var stream = new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true);
-                        createdSidecars.Add(fullPath);
+                        var stream = new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: false);
+                        lock (createdSidecars)
+                        {
+                            createdSidecars.Add(fullPath);
+                        }
+
                         return stream;
                     };
 
                 bool disambiguateConcordance = formatsToGenerate.Contains(LoadFileFormat.Dat)
                     && formatsToGenerate.Contains(LoadFileFormat.Concordance);
-                var actualLoadFileTarget = await LoadFileOrchestrator.EmitAllAsync(
-                    request,
-                    processedFiles,
-                    formatsToGenerate,
-                    WriterMode.Standard,
-                    (format, writer) =>
-                    {
-                        var extension = disambiguateConcordance && format == LoadFileFormat.Concordance
-                            ? ".concordance.dat"
-                            : writer.FileExtension;
-                        var actualLoadFileName = baseFileName + extension;
-                        return (actualLoadFileName, actualLoadFileName + "_properties.json");
-                    },
-                    openTarget,
-                    CancellationToken.None,
-                    anomalies: anomalyProvider?.Invoke()).ConfigureAwait(false);
 
-                this.LastArchiveEntryPaths = usedEntryPaths.ToArray();
+                (string LoadFileTarget, string AuditTarget) ResolveTargets(LoadFileFormat format, ILoadFileWriter writer)
+                {
+                    var extension = disambiguateConcordance && format == LoadFileFormat.Concordance
+                        ? ".concordance.dat"
+                        : writer.FileExtension;
+                    var actualLoadFileName = baseFileName + extension;
+                    return (actualLoadFileName, actualLoadFileName + "_properties.json");
+                }
+
+                // Stream committed FileData directly into LoadFileOrchestrator on a background task when
+                // emitting a single non-embedded, non-chaos Load File whose audit does not re-enumerate
+                // records (OPT and WithFamilies re-enumerate for page/attachment counts).
+                bool canStreamLoadFile = !request.Output.IncludeLoadFile
+                    && anomalyProvider is null
+                    && !request.Metadata.WithFamilies
+                    && formatsToGenerate.Count == 1
+                    && formatsToGenerate[0] is LoadFileFormat.Dat or LoadFileFormat.Csv or LoadFileFormat.Concordance;
+
+                string actualLoadFileTarget;
+                if (canStreamLoadFile)
+                {
+                    using var loadFileQueue = new BlockingCollection<FileData>(boundedCapacity: 1024);
+                    using var drainCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    var streamingFiles = new StreamingFileDataList(loadFileQueue);
+                    Exception? writerError = null;
+                    var loadFileTask = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            return await LoadFileOrchestrator.EmitAllAsync(
+                                request,
+                                streamingFiles,
+                                formatsToGenerate,
+                                WriterMode.Standard,
+                                ResolveTargets,
+                                openTarget,
+                                CancellationToken.None,
+                                anomalies: null).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            Volatile.Write(ref writerError, ex);
+                            await drainCts.CancelAsync().ConfigureAwait(false);
+                            throw;
+                        }
+                    });
+
+                    var processingContext = new ZipProcessingContext(
+                        archive,
+                        request,
+                        standardTextPayload,
+                        emlTextPayload,
+                        usedEntryPaths,
+                        processedFiles: null,
+                        loadFileQueue: loadFileQueue,
+                        onItemCommitted,
+                        compressionLevel);
+
+                    Exception? drainError = null;
+                    try
+                    {
+                        await DrainReaderAndOrderFilesAsync(processingContext, fileDataReader, outOfOrderBuffer, drainCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (Volatile.Read(ref writerError) is not null && !cancellationToken.IsCancellationRequested)
+                    {
+                        // Unblocked because the sidecar writer faulted; propagate the writer's exception below.
+                    }
+                    catch (Exception ex)
+                    {
+                        drainError = ex;
+                        throw;
+                    }
+                    finally
+                    {
+                        loadFileQueue.CompleteAdding();
+                        CleanupOperations(outOfOrderBuffer, fileDataReader);
+                        if (drainError is not null)
+                        {
+                            try
+                            {
+                                await loadFileTask.ConfigureAwait(false);
+                            }
+#pragma warning disable CA1031
+#pragma warning disable RCS1075
+                            catch (Exception)
+                            {
+                                // Preserve the primary drain error while ensuring the background file stream closes.
+                            }
+#pragma warning restore RCS1075
+#pragma warning restore CA1031
+                        }
+                    }
+
+                    actualLoadFileTarget = await loadFileTask.ConfigureAwait(false);
+                }
+                else
+                {
+                    using var processedFiles = new DiskBackedFileDataList();
+                    var processingContext = new ZipProcessingContext(
+                        archive,
+                        request,
+                        standardTextPayload,
+                        emlTextPayload,
+                        usedEntryPaths,
+                        processedFiles,
+                        loadFileQueue: null,
+                        onItemCommitted,
+                        compressionLevel);
+
+                    try
+                    {
+                        await DrainReaderAndOrderFilesAsync(processingContext, fileDataReader, outOfOrderBuffer, cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        CleanupOperations(outOfOrderBuffer, fileDataReader);
+                    }
+
+                    actualLoadFileTarget = await LoadFileOrchestrator.EmitAllAsync(
+                        request,
+                        processedFiles,
+                        formatsToGenerate,
+                        WriterMode.Standard,
+                        ResolveTargets,
+                        openTarget,
+                        CancellationToken.None,
+                        anomalies: anomalyProvider?.Invoke()).ConfigureAwait(false);
+                }
+
+                this.LastArchiveEntryPaths = usedEntryPaths;
 
                 return request.Output.IncludeLoadFile
                     ? actualLoadFileTarget
@@ -185,22 +283,25 @@ internal class ZipArchiveSink : IArchiveSink
     {
         long nextExpectedIndex = 1;
 
-        await foreach (var incomingFileData in fileDataReader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        while (await fileDataReader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (incomingFileData.WorkItem.Index == nextExpectedIndex)
+            while (fileDataReader.TryRead(out var incomingFileData))
             {
-                ProcessFileData(context, incomingFileData);
-                nextExpectedIndex++;
-
-                while (outOfOrderBuffer.Remove(nextExpectedIndex, out var buffered))
+                if (incomingFileData.WorkItem.Index == nextExpectedIndex)
                 {
-                    ProcessFileData(context, buffered);
+                    await ProcessFileDataAsync(context, incomingFileData, cancellationToken).ConfigureAwait(false);
                     nextExpectedIndex++;
+
+                    while (outOfOrderBuffer.Remove(nextExpectedIndex, out var buffered))
+                    {
+                        await ProcessFileDataAsync(context, buffered, cancellationToken).ConfigureAwait(false);
+                        nextExpectedIndex++;
+                    }
                 }
-            }
-            else
-            {
-                outOfOrderBuffer[incomingFileData.WorkItem.Index] = incomingFileData;
+                else
+                {
+                    outOfOrderBuffer[incomingFileData.WorkItem.Index] = incomingFileData;
+                }
             }
         }
 
@@ -227,7 +328,7 @@ internal class ZipArchiveSink : IArchiveSink
         }
     }
 
-    private static void ProcessFileData(ZipProcessingContext context, FileData fileData)
+    private static ValueTask ProcessFileDataAsync(ZipProcessingContext context, FileData fileData, CancellationToken cancellationToken)
     {
         try
         {
@@ -271,7 +372,6 @@ internal class ZipArchiveSink : IArchiveSink
                 }
             }
 
-            context.ProcessedFiles.Add(fileData);
             context.OnItemCommitted?.Invoke(fileData);
         }
         finally
@@ -279,6 +379,27 @@ internal class ZipArchiveSink : IArchiveSink
             fileData.MemoryOwner?.Dispose();
             fileData.PrecompressedEntry?.Owner?.Dispose();
         }
+
+        if (context.LoadFileQueue is not null)
+        {
+            // Enqueue a metadata-only projection so the queue never retains unpooled native/attachment byte arrays.
+            var metadataOnly = fileData with
+            {
+                Data = default,
+                MemoryOwner = null,
+                PrecompressedEntry = null,
+                Attachment = fileData.Attachment is { } att ? (att.filename, Array.Empty<byte>()) : null,
+                AttachmentPayloads = Array.Empty<(string filename, byte[] content)>(),
+                Email = fileData.Email is null
+                    ? null
+                    : fileData.Email with { Body = string.Empty, HtmlBody = null },
+            };
+            context.LoadFileQueue.Add(metadataOnly, cancellationToken);
+            return ValueTask.CompletedTask;
+        }
+
+        context.ProcessedFiles!.Add(fileData);
+        return ValueTask.CompletedTask;
     }
 
     internal static CompressionLevel ResolveEffectiveCompressionLevel(FileGenerationRequest request)
@@ -308,7 +429,8 @@ internal class ZipArchiveSink : IArchiveSink
         PrecompressedZipPayload standardTextPayload,
         PrecompressedZipPayload emlTextPayload,
         HashSet<string> usedEntryPaths,
-        DiskBackedFileDataList processedFiles,
+        DiskBackedFileDataList? processedFiles,
+        BlockingCollection<FileData>? loadFileQueue,
         Action<FileData>? onItemCommitted,
         CompressionLevel compressionLevel)
     {
@@ -317,9 +439,30 @@ internal class ZipArchiveSink : IArchiveSink
         public PrecompressedZipPayload StandardTextPayload = standardTextPayload;
         public PrecompressedZipPayload EmlTextPayload = emlTextPayload;
         public HashSet<string> UsedEntryPaths { get; } = usedEntryPaths;
-        public DiskBackedFileDataList ProcessedFiles { get; } = processedFiles;
+        public DiskBackedFileDataList? ProcessedFiles { get; } = processedFiles;
+        public BlockingCollection<FileData>? LoadFileQueue { get; } = loadFileQueue;
         public Action<FileData>? OnItemCommitted { get; } = onItemCommitted;
         public CompressionLevel CompressionLevel { get; } = compressionLevel;
+    }
+
+    private sealed class StreamingFileDataList(BlockingCollection<FileData> queue) : IReadOnlyList<FileData>
+    {
+        private int count;
+
+        public int Count => Volatile.Read(ref this.count);
+
+        public FileData this[int index] => throw new NotSupportedException("StreamingFileDataList only supports sequential enumeration.");
+
+        public IEnumerator<FileData> GetEnumerator()
+        {
+            foreach (var item in queue.GetConsumingEnumerable())
+            {
+                this.count++;
+                yield return item;
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 
     private static void WriteFileToArchive(FastZipWriter archive, FileData fileData, HashSet<string> usedEntryPaths, CompressionLevel compressionLevel)

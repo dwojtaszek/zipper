@@ -71,8 +71,10 @@ public sealed class ValidatorRunner
         }
 
         public bool AddUtf8(ReadOnlySpan<byte> value)
+            => this.AddUtf8Prehashed(value, ComputeHash(value));
+
+        public bool AddUtf8Prehashed(ReadOnlySpan<byte> value, int hash)
         {
-            int hash = ComputeHash(value);
             var entries = this.buckets;
             int idx = hash & this.mask;
 
@@ -112,7 +114,7 @@ public sealed class ValidatorRunner
             }
         }
 
-        private static int ComputeHash(ReadOnlySpan<byte> value)
+        public static int ComputeHash(ReadOnlySpan<byte> value)
         {
             unchecked
             {
@@ -171,75 +173,83 @@ public sealed class ValidatorRunner
             return this.slabs[slabIndex].AsSpan(pos, length).SequenceEqual(value);
         }
 
+        public int Count => this.count;
+
+        public void EnsureCapacity(int minCapacity)
+        {
+            if (minCapacity <= this.resizeThreshold)
+            {
+                return;
+            }
+
+            int newSize = this.buckets.Length;
+            while ((newSize * 3) / 4 < minCapacity)
+            {
+                newSize <<= 1;
+            }
+
+            this.ResizeTo(newSize);
+        }
+
         public bool MergeFrom(SpanIdSet other)
         {
+            if (other.count == 0)
+            {
+                return true;
+            }
+
+            this.EnsureCapacity(this.count + other.count);
+            int slabBase = this.slabs.Count;
+            this.slabs.AddRange(other.slabs);
+            int offsetDelta = slabBase << SlabShift;
+
+            var entries = this.buckets;
+            int localMask = this.mask;
             var otherBuckets = other.buckets;
             for (int i = 0; i < otherBuckets.Length; i++)
             {
-                ref readonly var entry = ref otherBuckets[i];
-                if (entry.Offset == 0)
+                ref readonly var src = ref otherBuckets[i];
+                if (src.Offset == 0)
                 {
                     continue;
                 }
 
-                int globalOffset = entry.Offset - 1;
-                int slabIndex = globalOffset >> SlabShift;
-                int pos = globalOffset & SlabMask;
-                var span = other.slabs[slabIndex].AsSpan(pos, entry.Length);
-                if (!this.AddUtf8WithHash(span, entry.Hash))
+                int newGlobalOffset = (src.Offset - 1) + offsetDelta;
+                var span = this.slabs[newGlobalOffset >> SlabShift].AsSpan(newGlobalOffset & SlabMask, src.Length);
+                int idx = src.Hash & localMask;
+                while (true)
                 {
-                    return false;
+                    ref var dst = ref entries[idx];
+                    if (dst.Offset == 0)
+                    {
+                        dst = new Entry
+                        {
+                            Hash = src.Hash,
+                            Offset = newGlobalOffset + 1,
+                            Length = src.Length,
+                        };
+                        this.count++;
+                        break;
+                    }
+
+                    if (dst.Hash == src.Hash && dst.Length == src.Length && this.EqualsStored(dst.Offset - 1, dst.Length, span))
+                    {
+                        return false;
+                    }
+
+                    idx = (idx + 1) & localMask;
                 }
             }
 
             return true;
         }
 
-        private bool AddUtf8WithHash(ReadOnlySpan<byte> value, int hash)
-        {
-            var entries = this.buckets;
-            int idx = hash & this.mask;
 
-            while (true)
-            {
-                ref var entry = ref entries[idx];
-                if (entry.Offset == 0)
-                {
-                    if (this.count >= this.resizeThreshold)
-                    {
-                        this.Grow();
-                        entries = this.buckets;
-                        idx = hash & this.mask;
-                        while (entries[idx].Offset != 0)
-                        {
-                            idx = (idx + 1) & this.mask;
-                        }
-                    }
+        private void Grow() => this.ResizeTo(this.buckets.Length * 2);
 
-                    int storedOffset = this.Store(value);
-                    entries[idx] = new Entry
-                    {
-                        Hash = hash,
-                        Offset = storedOffset + 1,
-                        Length = value.Length,
-                    };
-                    this.count++;
-                    return true;
-                }
-
-                if (entry.Hash == hash && entry.Length == value.Length && this.EqualsStored(entry.Offset - 1, entry.Length, value))
-                {
-                    return false;
-                }
-
-                idx = (idx + 1) & this.mask;
-            }
-        }
-
-        private void Grow()
+        private void ResizeTo(int newSize)
         {
             var oldBuckets = this.buckets;
-            int newSize = oldBuckets.Length * 2;
             var newBuckets = new Entry[newSize];
             int newMask = newSize - 1;
 
@@ -459,6 +469,15 @@ public sealed class ValidatorRunner
             return state.Result;
         }
 
+        if (normalizedFormat == "csv" && enc.CodePage == 65001 && bates is null && expectedPaths is null)
+        {
+            var csvState = CreateState(loadFilePath, headerColumns, expectedPaths: null, bates: null, columnDelimiter: ',', quoteDelimiter: '"');
+            if (TryValidateSimpleUtf8CsvFile(csvState, expectedEol))
+            {
+                return csvState.Result;
+            }
+        }
+
         ValidationResult result;
         using (var reader = new StreamReader(loadFilePath, enc, detectEncodingFromByteOrderMarks: true, bufferSize: PerformanceConstants.DefaultBufferSize))
         {
@@ -495,7 +514,12 @@ public sealed class ValidatorRunner
         char quoteDelimiter)
     {
         var ids = new Dictionary<string, SpanIdSet>(StringComparer.Ordinal);
-        var expectedPathSet = expectedPaths is null ? null : new HashSet<string>(expectedPaths, StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? expectedPathSet = expectedPaths switch
+        {
+            null => null,
+            HashSet<string> existing when existing.Comparer == StringComparer.OrdinalIgnoreCase => existing,
+            _ => new HashSet<string>(expectedPaths, StringComparer.OrdinalIgnoreCase),
+        };
         var plans = headerColumns is not null ? BuildColumnPlans(headerColumns, ids) : null;
         return new DelimitedValidationState
         {
@@ -599,7 +623,7 @@ public sealed class ValidatorRunner
                 startOffset = 3;
             }
 
-            if (fs.Length >= 4 * 1024 * 1024 && state.ColumnPlans is null && state.ExpectedPathSet is null && state.Bates is null
+            if (fs.Length >= 4 * 1024 * 1024 && state.ColumnPlans is null && state.Bates is null && expectedEol != "\r"
                 && TryValidateUtf8FileParallel(fs, readBuf.AsSpan(0, bytesRead), startOffset, state, expectedEol, colDelimByte, quoteBytes))
             {
                 return true;
@@ -689,7 +713,7 @@ public sealed class ValidatorRunner
             var columns = DatLineParser.Parse(headerLine, state.ColumnDelimiter, state.QuoteDelimiter);
             var dummyIds = new Dictionary<string, SpanIdSet>(StringComparer.Ordinal);
             plans = BuildColumnPlans(columns, dummyIds, 16);
-            activeIndices = BuildActiveColumnIndices(plans, checkPaths: false);
+            activeIndices = BuildActiveColumnIndices(plans, checkPaths: state.ExpectedPathSet is not null);
         }
 
         if (Environment.ProcessorCount < 2)
@@ -698,7 +722,7 @@ public sealed class ValidatorRunner
         }
 
         int expectedCount = plans.Length;
-        int workerCount = Math.Clamp((int)((fileLen - dataStart) / (16 * 1024 * 1024)), 2, Math.Min(4, Environment.ProcessorCount));
+        int workerCount = Math.Clamp((int)((fileLen - dataStart) / (8 * 1024 * 1024)), 2, Math.Min(12, Environment.ProcessorCount));
         long chunkSpan = (fileLen - dataStart) / workerCount;
 
         // Compute newline-aligned byte ranges.
@@ -720,9 +744,10 @@ public sealed class ValidatorRunner
             boundaries[w] = aligned;
         }
 
-        // Collect unique ID column indices (usually 1-2 columns like DOCID, CONTROLNUMBER).
+        // Collect unique ID column indices and optional path column indices.
         // Fall back to sequential validation if multiple columns share the same SeenIds set (e.g., normalized aliases).
         var idColList = new List<int>(activeIndices.Length);
+        var pathColList = state.ExpectedPathSet is not null ? new List<int>(2) : null;
         var seenSetRefs = new HashSet<SpanIdSet>(ReferenceEqualityComparer.Instance);
         for (int a = 0; a < activeIndices.Length; a++)
         {
@@ -736,11 +761,20 @@ public sealed class ValidatorRunner
 
                 idColList.Add(activeIndices[a]);
             }
+
+            if (pathColList is not null && plan.IsPath)
+            {
+                pathColList.Add(activeIndices[a]);
+            }
         }
 
+        const int shardBits = 3;
+        const int shardCount = 1 << shardBits; // 8 hash shards per ID column so scan + merge stay cache-resident & parallel
         int[] idCols = idColList.ToArray();
-        int estimatedRows = (int)Math.Clamp((fileLen - dataStart) / 420, 1024, 524288);
-        int perWorkerCap = Math.Max(1024, (estimatedRows / workerCount) + 512);
+        int[] pathCols = pathColList is { Count: > 0 } ? pathColList.ToArray() : Array.Empty<int>();
+        var expectedPathSet = pathCols.Length > 0 ? state.ExpectedPathSet : null;
+        int estimatedRows = (int)Math.Clamp((fileLen - dataStart) / 380, 1024, 4_194_304);
+        int perShardCap = Math.Max(128, (estimatedRows / (workerCount * shardCount)) + 64);
         var workerIdSets = new SpanIdSet[workerCount][];
         var quoteArr = quoteBytes.ToArray();
         int anyIssue = 0;
@@ -754,14 +788,14 @@ public sealed class ValidatorRunner
                 return;
             }
 
-            var localSets = new SpanIdSet[idCols.Length];
-            for (int c = 0; c < idCols.Length; c++)
+            var localSets = new SpanIdSet[idCols.Length * shardCount];
+            for (int i = 0; i < localSets.Length; i++)
             {
-                localSets[c] = new SpanIdSet(perWorkerCap);
+                localSets[i] = new SpanIdSet(perShardCap);
             }
 
             workerIdSets[w] = localSets;
-            if (!ValidateUtf8ByteRangeWorker(handle, start, end, expectedEol, colDelimByte, quoteArr, expectedCount, idCols, localSets))
+            if (!ValidateUtf8ByteRangeWorker(handle, start, end, expectedEol, colDelimByte, quoteArr, expectedCount, idCols, localSets, shardCount, pathCols, expectedPathSet))
             {
                 Volatile.Write(ref anyIssue, 1);
             }
@@ -772,25 +806,44 @@ public sealed class ValidatorRunner
             return false;
         }
 
-        // Merge ID sets across workers (in parallel per ID column when > 1).
-        if (idCols.Length > 0)
+        // Merge ID shards across workers in parallel across all CPUs (idCols.Length * shardCount independent shards).
+        int totalShards = idCols.Length * shardCount;
+        if (totalShards > 0)
         {
-            Parallel.For(0, idCols.Length, c =>
+            Parallel.For(0, totalShards, slot =>
             {
+                if (Volatile.Read(ref anyIssue) != 0)
+                {
+                    return;
+                }
+
+                int totalCount = 0;
                 SpanIdSet? merged = null;
                 for (int w = 0; w < workerCount; w++)
                 {
                     var sets = workerIdSets[w];
-                    if (sets is null)
+                    if (sets is not null)
+                    {
+                        totalCount += sets[slot].Count;
+                        merged ??= sets[slot];
+                    }
+                }
+
+                if (merged is null)
+                {
+                    return;
+                }
+
+                merged.EnsureCapacity(totalCount);
+                for (int w = 0; w < workerCount; w++)
+                {
+                    var sets = workerIdSets[w];
+                    if (sets is null || ReferenceEquals(sets[slot], merged))
                     {
                         continue;
                     }
 
-                    if (merged is null)
-                    {
-                        merged = sets[c];
-                    }
-                    else if (!merged.MergeFrom(sets[c]))
+                    if (!merged.MergeFrom(sets[slot]))
                     {
                         Volatile.Write(ref anyIssue, 1);
                         return;
@@ -835,7 +888,10 @@ public sealed class ValidatorRunner
         byte[] quoteBytesArr,
         int expectedCount,
         int[] idCols,
-        SpanIdSet[] localSets)
+        SpanIdSet[] localSets,
+        int shardCount,
+        int[] pathCols,
+        HashSet<string>? expectedPathSet)
     {
         ReadOnlySpan<byte> quoteBytes = quoteBytesArr;
         var eol = new LineEndingTracker(expectedEol);
@@ -846,6 +902,7 @@ public sealed class ValidatorRunner
 
         Span<int> colStarts = expectedCount <= 64 ? stackalloc int[expectedCount] : new int[expectedCount];
         Span<int> colLengths = expectedCount <= 64 ? stackalloc int[expectedCount] : new int[expectedCount];
+        Span<char> pathCharBuf = pathCols.Length > 0 ? stackalloc char[512] : default;
 
         try
         {
@@ -890,7 +947,7 @@ public sealed class ValidatorRunner
                         lineBufLen = 0;
                     }
 
-                    if (!line.IsEmpty && !ValidateWorkerLine(line, colDelimByte, quoteBytes, expectedCount, colStarts, colLengths, idCols, localSets))
+                    if (!line.IsEmpty && !ValidateWorkerLine(line, colDelimByte, quoteBytes, expectedCount, colStarts, colLengths, idCols, localSets, shardCount, pathCols, expectedPathSet, pathCharBuf))
                     {
                         return false;
                     }
@@ -911,7 +968,7 @@ public sealed class ValidatorRunner
 
             if (lineBufLen > 0)
             {
-                if (!ValidateWorkerLine(lineBuf.AsSpan(0, lineBufLen), colDelimByte, quoteBytes, expectedCount, colStarts, colLengths, idCols, localSets))
+                if (!ValidateWorkerLine(lineBuf.AsSpan(0, lineBufLen), colDelimByte, quoteBytes, expectedCount, colStarts, colLengths, idCols, localSets, shardCount, pathCols, expectedPathSet, pathCharBuf))
                 {
                     return false;
                 }
@@ -937,7 +994,11 @@ public sealed class ValidatorRunner
         Span<int> colStarts,
         Span<int> colLengths,
         int[] idCols,
-        SpanIdSet[] localSets)
+        SpanIdSet[] localSets,
+        int shardCount,
+        int[] pathCols,
+        HashSet<string>? expectedPathSet,
+        Span<char> pathCharBuf)
     {
         if (!TryScanSimpleQuotedUtf8Line(line, colDelimByte, quoteBytes, expectedCount, colStarts, colLengths, out int fieldCount)
             || fieldCount != expectedCount)
@@ -945,17 +1006,247 @@ public sealed class ValidatorRunner
             return false;
         }
 
+        int shardMask = shardCount - 1;
         for (int c = 0; c < idCols.Length; c++)
         {
             int colIdx = idCols[c];
             int len = colLengths[colIdx];
-            if (len > 0 && !localSets[c].AddUtf8(line.Slice(colStarts[colIdx], len)))
+            if (len > 0)
             {
-                return false;
+                var idSpan = line.Slice(colStarts[colIdx], len);
+                int hash = SpanIdSet.ComputeHash(idSpan);
+                int shard = (int)(((uint)hash >> 24) & (uint)shardMask);
+                if (!localSets[(c * shardCount) + shard].AddUtf8Prehashed(idSpan, hash))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (expectedPathSet is not null)
+        {
+            var lookup = expectedPathSet.GetAlternateLookup<ReadOnlySpan<char>>();
+            for (int p = 0; p < pathCols.Length; p++)
+            {
+                int colIdx = pathCols[p];
+                int len = colLengths[colIdx];
+                if (len <= 0)
+                {
+                    continue;
+                }
+
+                if (len > pathCharBuf.Length)
+                {
+                    return false;
+                }
+
+                var rawPath = line.Slice(colStarts[colIdx], len);
+                if (rawPath.IndexOf((byte)'\\') >= 0
+                    || Ascii.ToUtf16(rawPath, pathCharBuf.Slice(0, len), out int charsWritten) != OperationStatus.Done
+                    || !lookup.Contains(pathCharBuf.Slice(0, charsWritten)))
+                {
+                    return false;
+                }
             }
         }
 
         return true;
+    }
+
+    private static bool TryValidateSimpleUtf8CsvFile(DelimitedValidationState state, string? expectedEol)
+    {
+        using var fs = new FileStream(state.LoadFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, FileOptions.SequentialScan);
+        byte[] readBuf = ArrayPool<byte>.Shared.Rent(131072);
+        byte[]? lineBuf = null;
+        int lineBufLen = 0;
+        var eol = new LineEndingTracker(expectedEol);
+        long lineNum = 0;
+        int expectedCount = state.ColumnPlans?.Length ?? -1;
+        int[]? idCols = null;
+        SpanIdSet[]? idSets = null;
+
+        if (state.ColumnPlans is not null)
+        {
+            var list = new List<int>(2);
+            var setList = new List<SpanIdSet>(2);
+            for (int i = 0; i < state.ColumnPlans.Length; i++)
+            {
+                if (state.ColumnPlans[i].IsId && state.ColumnPlans[i].SeenIds is not null)
+                {
+                    list.Add(i);
+                    setList.Add(state.ColumnPlans[i].SeenIds!);
+                }
+            }
+
+            idCols = list.ToArray();
+            idSets = setList.ToArray();
+        }
+
+        try
+        {
+            int bytesRead = fs.Read(readBuf, 0, readBuf.Length);
+            if (bytesRead == 0)
+            {
+                return true;
+            }
+
+            int startOffset = 0;
+            if (bytesRead >= 3 && readBuf[0] == 0xEF && readBuf[1] == 0xBB && readBuf[2] == 0xBF)
+            {
+                startOffset = 3;
+            }
+            else if ((bytesRead >= 2 && ((readBuf[0] == 0xFF && readBuf[1] == 0xFE) || (readBuf[0] == 0xFE && readBuf[1] == 0xFF)))
+                || (bytesRead >= 4 && readBuf[0] == 0x00 && readBuf[1] == 0x00 && readBuf[2] == 0xFE && readBuf[3] == 0xFF))
+            {
+                // Non-UTF-8 BOM (UTF-16/UTF-32): fall back to StreamReader BOM detection.
+                return false;
+            }
+
+            bool firstChunk = true;
+
+            while (bytesRead > 0)
+            {
+                var chunk = readBuf.AsSpan(firstChunk ? startOffset : 0, bytesRead - (firstChunk ? startOffset : 0));
+                firstChunk = false;
+
+                // Any quote byte falls back to full RFC-4180 multi-line/escaped CSV validator.
+                if (chunk.IndexOf((byte)'"') >= 0)
+                {
+                    return false;
+                }
+
+                int pos = eol.ConsumePendingCr(chunk, lineNum);
+                if (eol.Failed)
+                {
+                    return false;
+                }
+
+                while (pos < chunk.Length)
+                {
+                    int nlOffset = chunk.Slice(pos).IndexOfAny((byte)'\r', (byte)'\n');
+                    if (nlOffset < 0)
+                    {
+                        AppendToByteLineBuffer(ref lineBuf, ref lineBufLen, chunk.Slice(pos));
+                        break;
+                    }
+
+                    int nlPos = pos + nlOffset;
+                    lineNum++;
+                    ReadOnlySpan<byte> line;
+                    if (lineBufLen == 0)
+                    {
+                        line = chunk.Slice(pos, nlOffset);
+                    }
+                    else
+                    {
+                        AppendToByteLineBuffer(ref lineBuf, ref lineBufLen, chunk.Slice(pos, nlOffset));
+                        line = lineBuf.AsSpan(0, lineBufLen);
+                        lineBufLen = 0;
+                    }
+
+                    if (!line.IsEmpty)
+                    {
+                        if (!System.Text.Unicode.Utf8.IsValid(line))
+                        {
+                            return false;
+                        }
+
+                        if (expectedCount < 0)
+                        {
+                            var headerLine = Encoding.UTF8.GetString(line);
+                            var cols = headerLine.Split(',');
+                            expectedCount = cols.Length;
+                            int estRows = (int)Math.Clamp(fs.Length / 256, 1024, 65_536);
+                            var plans = BuildColumnPlans(cols, state.Ids, estRows);
+                            state.ColumnPlans = plans;
+                            var list = new List<int>(2);
+                            var setList = new List<SpanIdSet>(2);
+                            for (int i = 0; i < plans.Length; i++)
+                            {
+                                if (plans[i].IsId && plans[i].SeenIds is not null)
+                                {
+                                    list.Add(i);
+                                    setList.Add(plans[i].SeenIds!);
+                                }
+                            }
+
+                            idCols = list.ToArray();
+                            idSets = setList.ToArray();
+                        }
+                        else if (!ValidateSimpleCsvLine(line, expectedCount, idCols!, idSets!))
+                        {
+                            return false;
+                        }
+                    }
+
+                    pos = eol.AdvanceNewline(chunk, nlPos, lineNum);
+                    if (eol.Failed)
+                    {
+                        return false;
+                    }
+                }
+
+                bytesRead = fs.Read(readBuf, 0, readBuf.Length);
+            }
+
+            eol.Complete(lineNum);
+            if (eol.Failed)
+            {
+                return false;
+            }
+
+            if (lineBufLen > 0)
+            {
+                var tail = lineBuf.AsSpan(0, lineBufLen);
+                if (expectedCount < 0 || !System.Text.Unicode.Utf8.IsValid(tail) || !ValidateSimpleCsvLine(tail, expectedCount, idCols!, idSets!))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(readBuf);
+            if (lineBuf is not null)
+            {
+                ArrayPool<byte>.Shared.Return(lineBuf);
+            }
+        }
+    }
+
+    private static bool ValidateSimpleCsvLine(ReadOnlySpan<byte> line, int expectedCount, int[] idCols, SpanIdSet[] idSets)
+    {
+        int col = 0;
+        int start = 0;
+        int idPos = 0;
+        int nextIdCol = idCols.Length > 0 ? idCols[0] : -1;
+
+        while (true)
+        {
+            int rel = line.Slice(start).IndexOf((byte)',');
+            int fieldLen = rel >= 0 ? rel : (line.Length - start);
+
+            if (col == nextIdCol)
+            {
+                if (fieldLen > 0 && !idSets[idPos].AddUtf8(line.Slice(start, fieldLen)))
+                {
+                    return false;
+                }
+
+                idPos++;
+                nextIdCol = idPos < idCols.Length ? idCols[idPos] : -1;
+            }
+
+            col++;
+            if (rel < 0)
+            {
+                return col == expectedCount;
+            }
+
+            start += rel + 1;
+        }
     }
 
     private static void ProcessUtf8Chunk(

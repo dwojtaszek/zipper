@@ -137,10 +137,14 @@ public class ParallelFileGenerator
                 paddingPerFile = this.CalculatePaddingPerFile(request.Output.TargetZipSize.Value, baseSize, request.Output.FileCount, request.Output.WithText, request.Output.CompressionMethod);
             }
 
-            int inFlightBound = this.maxInFlight ?? request.Output.MaxInFlight ?? Math.Max(request.Output.Concurrency * 2, 2);
+            bool hasLargeNativePayloads = paddingPerFile > 0 || hasTiff;
+            int defaultInFlight = !hasLargeNativePayloads
+                ? Math.Max(request.Output.Concurrency * 32, 64)
+                : Math.Max(request.Output.Concurrency * 2, 2);
+            int inFlightBound = this.maxInFlight ?? request.Output.MaxInFlight ?? defaultInFlight;
             if (inFlightBound <= 0)
             {
-                inFlightBound = Math.Max(request.Output.Concurrency * 2, 2);
+                inFlightBound = defaultInFlight;
             }
 
             var orderingWindow = new OrderingWindow(inFlightBound);
@@ -176,13 +180,44 @@ public class ParallelFileGenerator
                 consumerTask = this.archiveSink.CreateArchiveAsync(zipFilePath, loadFileName, loadFilePath, request, resultChannel.Reader, onItemCommitted, pipelineCts.Token, anomalyProvider);
             }
 
-            // Generate files in parallel (producers)
-            var (workChannelReader, workChannelWriter) = CreateWorkChannel(request, pipelineCts.Token);
+            // Generate files in parallel (producers).
+            // For synthetic runs (no SourceRecords), workers claim index batches lock-free instead of
+            // hopping 500k+ individual FileWorkItem objects through a work channel.
+            bool useSyntheticBatches = request.SourceRecords is null;
+            ChannelReader<FileWorkItem>? workChannelReader = null;
+            ChannelWriter<FileWorkItem>? workChannelWriter = null;
+            if (!useSyntheticBatches)
+            {
+                (workChannelReader, workChannelWriter) = CreateWorkChannel(request, pipelineCts.Token);
+            }
+
             try
             {
                 CompressionLevel? precompressLevel = this.archiveSink is ZipArchiveSink
                     ? ZipArchiveSink.ResolveEffectiveCompressionLevel(request)
                     : null;
+                Dictionary<string, (byte[] SourceContent, PrecompressedZipPayload Payload)>? staticPayloads = null;
+                if (precompressLevel.HasValue && paddingPerFile == 0 && emailChaosEngine is null && tiffChaosEngine is null)
+                {
+                    foreach (var (type, generator) in generators)
+                    {
+                        if (generator.IsPlaceholderBased)
+                        {
+                            staticPayloads ??= new Dictionary<string, (byte[], PrecompressedZipPayload)>(StringComparer.Ordinal);
+                            var content = PlaceholderFiles.GetContent(type);
+                            staticPayloads[type] = (content, PrecompressedZipPayload.GetOrCompressStatic(content, precompressLevel.Value));
+                        }
+                    }
+                }
+
+                int maxFairBatch = (int)Math.Max(1, request.Output.FileCount / Math.Max(1, request.Output.Concurrency * 2));
+                int syntheticBatchSize = inFlightBound >= request.Output.Concurrency * 8
+                    ? Math.Clamp(maxFairBatch, 1, paddingPerFile == 0 ? 32 : 4)
+                    : 1;
+                var syntheticCursor = useSyntheticBatches
+                    ? new SyntheticWorkCursor(request.Output, request.LoadFile.Distribution, syntheticBatchSize)
+                    : null;
+
                 var workerContext = new WorkerContext(
                     workChannelReader,
                     paddingPerFile,
@@ -194,7 +229,9 @@ public class ParallelFileGenerator
                     faultTracker,
                     emailChaosEngine,
                     tiffChaosEngine,
-                    precompressLevel);
+                    precompressLevel,
+                    staticPayloads,
+                    syntheticCursor);
 
                 var producerTasks = Enumerable.Range(0, request.Output.Concurrency)
                     .Select(i => Task.Run(() => this.ProcessFileWorkAsync(workerContext, cancellationToken), cancellationToken))
@@ -239,7 +276,7 @@ public class ParallelFileGenerator
                 {
                     // Signal production done so consumer can drain and exit
                     resultChannel.Writer.TryComplete(producerException);
-                    workChannelWriter.TryComplete(producerException);
+                    workChannelWriter?.TryComplete(producerException);
                 }
 
                 // Always wait for consumer (releases zip file handles)
@@ -292,7 +329,7 @@ public class ParallelFileGenerator
             finally
             {
                 resultChannel.Writer.TryComplete();
-                workChannelWriter.TryComplete();
+                workChannelWriter?.TryComplete();
                 while (resultChannel.Reader.TryRead(out var fileData))
                 {
                     fileData.MemoryOwner?.Dispose();
@@ -503,27 +540,94 @@ public class ParallelFileGenerator
 
         try
         {
-            await foreach (var workItem in context.Reader.ReadAllAsync(context.PipelineCts.Token).ConfigureAwait(false))
+            var token = context.PipelineCts.Token;
+            if (context.SyntheticCursor is not null)
             {
-                await context.OrderingWindow.WaitForPermitAsync(workItem.Index, context.PipelineCts.Token).ConfigureAwait(false);
+                var cursor = context.SyntheticCursor;
+                while (cursor.TryClaimBatch(out long startIdx, out long endIdx))
+                {
+                    token.ThrowIfCancellationRequested();
+                    for (long idx = startIdx; idx <= endIdx; idx++)
+                    {
+                        var permitTask = context.OrderingWindow.WaitForPermitAsync(idx, token);
+                        if (!permitTask.IsCompletedSuccessfully)
+                        {
+                            await permitTask.ConfigureAwait(false);
+                        }
 
-                var fileGenerator = context.Generators[workItem.EffectiveFileType(context.Request)];
-                var fileData = this.GenerateFileData(workItem, context.PaddingPerFile, context.Request, fileGenerator, context.EmailChaosEngine, context.TiffChaosEngine, context.PrecompressLevel);
-                try
-                {
-                    await context.Writer.WriteAsync(fileData, context.PipelineCts.Token).ConfigureAwait(false);
-                }
-                catch
-                {
-                    fileData.MemoryOwner?.Dispose();
-                    fileData.PrecompressedEntry?.Owner?.Dispose();
-                    throw;
-                }
+                        var workItem = cursor.CreateWorkItem(idx);
+                        var effectiveType = workItem.EffectiveFileType(context.Request);
+                        var fileGenerator = context.Generators[effectiveType];
+                        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStatic = null;
+                        if (context.StaticPayloads is not null && context.StaticPayloads.TryGetValue(effectiveType, out var sp))
+                        {
+                            cachedStatic = sp;
+                        }
 
-                filesProcessed++;
-                if (filesProcessed % PerformanceConstants.ProgressBatchSize == 0)
+                        var fileData = this.GenerateFileData(workItem, context.PaddingPerFile, context.Request, fileGenerator, context.EmailChaosEngine, context.TiffChaosEngine, context.PrecompressLevel, cachedStatic);
+                        try
+                        {
+                            if (!context.Writer.TryWrite(fileData))
+                            {
+                                await context.Writer.WriteAsync(fileData, token).ConfigureAwait(false);
+                            }
+                        }
+                        catch
+                        {
+                            fileData.MemoryOwner?.Dispose();
+                            fileData.PrecompressedEntry?.Owner?.Dispose();
+                            throw;
+                        }
+
+                        filesProcessed++;
+                        if (filesProcessed % PerformanceConstants.ProgressBatchSize == 0)
+                        {
+                            this.performanceMonitor.ReportFilesCompleted(PerformanceConstants.ProgressBatchSize);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                while (await context.Reader!.WaitToReadAsync(token).ConfigureAwait(false))
                 {
-                    this.performanceMonitor.ReportFilesCompleted(PerformanceConstants.ProgressBatchSize);
+                    while (context.Reader.TryRead(out var workItem))
+                    {
+                        var permitTask = context.OrderingWindow.WaitForPermitAsync(workItem.Index, token);
+                        if (!permitTask.IsCompletedSuccessfully)
+                        {
+                            await permitTask.ConfigureAwait(false);
+                        }
+
+                        var effectiveType = workItem.EffectiveFileType(context.Request);
+                        var fileGenerator = context.Generators[effectiveType];
+                        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStatic = null;
+                        if (context.StaticPayloads is not null && context.StaticPayloads.TryGetValue(effectiveType, out var sp))
+                        {
+                            cachedStatic = sp;
+                        }
+
+                        var fileData = this.GenerateFileData(workItem, context.PaddingPerFile, context.Request, fileGenerator, context.EmailChaosEngine, context.TiffChaosEngine, context.PrecompressLevel, cachedStatic);
+                        try
+                        {
+                            if (!context.Writer.TryWrite(fileData))
+                            {
+                                await context.Writer.WriteAsync(fileData, token).ConfigureAwait(false);
+                            }
+                        }
+                        catch
+                        {
+                            fileData.MemoryOwner?.Dispose();
+                            fileData.PrecompressedEntry?.Owner?.Dispose();
+                            throw;
+                        }
+
+                        filesProcessed++;
+                        if (filesProcessed % PerformanceConstants.ProgressBatchSize == 0)
+                        {
+                            this.performanceMonitor.ReportFilesCompleted(PerformanceConstants.ProgressBatchSize);
+                        }
+                    }
                 }
             }
 
@@ -558,8 +662,81 @@ public class ParallelFileGenerator
         public void TryClaimConsumerExit() => Interlocked.CompareExchange(ref _firstFaultSource, 2, 0);
     }
 
+    private sealed class SyntheticWorkCursor
+    {
+        private readonly OutputConfig output;
+        private readonly DistributionType distribution;
+        private readonly long fileCount;
+        private readonly int folders;
+        private readonly int batchSize;
+        private readonly string[]? folderCache;
+        private readonly string[]? folderPrefixCache;
+        private long nextIndex;
+
+        public SyntheticWorkCursor(OutputConfig output, DistributionType distribution, int batchSize)
+        {
+            this.output = output;
+            this.distribution = distribution;
+            this.fileCount = output.FileCount;
+            this.folders = output.Folders;
+            this.batchSize = Math.Max(1, batchSize);
+            this.folderCache = BuildFolderCache(this.folders);
+            if (this.folderCache is not null)
+            {
+                this.folderPrefixCache = new string[this.folderCache.Length];
+                for (int f = 1; f < this.folderCache.Length; f++)
+                {
+                    this.folderPrefixCache[f] = this.folderCache[f] + "/";
+                }
+            }
+        }
+
+        public bool TryClaimBatch(out long start, out long end)
+        {
+            long claimedEnd = Interlocked.Add(ref this.nextIndex, this.batchSize);
+            start = claimedEnd - this.batchSize + 1;
+            if (start > this.fileCount)
+            {
+                end = 0;
+                return false;
+            }
+
+            end = Math.Min(claimedEnd, this.fileCount);
+            return true;
+        }
+
+        public FileWorkItem CreateWorkItem(long i)
+        {
+            var fileType = this.output.ResolveFileType(i);
+            var folderNumber = Distributions.GetFolderNumber(i, this.fileCount, this.folders, this.distribution);
+            string folderName;
+            string folderPrefix;
+            if (this.folderCache is not null && (uint)folderNumber < (uint)this.folderCache.Length)
+            {
+                folderName = this.folderCache[folderNumber];
+                folderPrefix = this.folderPrefixCache![folderNumber];
+            }
+            else
+            {
+                folderName = $"folder_{folderNumber:D3}";
+                folderPrefix = folderName + "/";
+            }
+
+            var fileName = $"{i:D8}.{fileType}";
+            return new FileWorkItem
+            {
+                Index = i,
+                FolderNumber = folderNumber,
+                FolderName = folderName,
+                FileName = fileName,
+                FilePathInZip = string.Concat(folderPrefix, fileName),
+                FileType = fileType,
+            };
+        }
+    }
+
     private sealed record WorkerContext(
-        ChannelReader<FileWorkItem> Reader,
+        ChannelReader<FileWorkItem>? Reader,
         long PaddingPerFile,
         ChannelWriter<FileData> Writer,
         OrderingWindow OrderingWindow,
@@ -569,7 +746,9 @@ public class ParallelFileGenerator
         PipelineFaultTracker FaultTracker,
         ChaosEngine? EmailChaosEngine = null,
         ChaosEngine? TiffChaosEngine = null,
-        CompressionLevel? PrecompressLevel = null);
+        CompressionLevel? PrecompressLevel = null,
+        IReadOnlyDictionary<string, (byte[] SourceContent, PrecompressedZipPayload Payload)>? StaticPayloads = null,
+        SyntheticWorkCursor? SyntheticCursor = null);
 
     internal FileData GenerateFileData(
         FileWorkItem workItem,
@@ -578,7 +757,8 @@ public class ParallelFileGenerator
         IFileGenerator fileGenerator,
         ChaosEngine? emailChaosEngine = null,
         ChaosEngine? tiffChaosEngine = null,
-        CompressionLevel? precompressLevel = null)
+        CompressionLevel? precompressLevel = null,
+        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStaticPayload = null)
     {
         var generated = fileGenerator.Generate(workItem, request);
         if (emailChaosEngine is not null)
@@ -660,9 +840,23 @@ public class ParallelFileGenerator
                     && fileGenerator.IsPlaceholderBased
                     && emailChaosEngine is null
                     && tiffChaosEngine is null;
-                precompressed = isStaticPayload
-                    ? PrecompressedZipPayload.GetOrCompressStatic(data, precompressLevel.Value)
-                    : PrecompressedZipPayload.Compress(data, precompressLevel.Value);
+                if (isStaticPayload)
+                {
+                    precompressed = (cachedStaticPayload.HasValue && ReferenceEquals(data, cachedStaticPayload.Value.SourceContent))
+                        ? cachedStaticPayload.Value.Payload
+                        : PrecompressedZipPayload.GetOrCompressStatic(data, precompressLevel.Value);
+                }
+                else if (effectivePadding > 0)
+                {
+                    precompressed = PrecompressedZipPayload.CompressWithRandomPadding(
+                        data.AsSpan(0, fileContent.Length),
+                        data.AsSpan(fileContent.Length, (int)effectivePadding),
+                        precompressLevel.Value);
+                }
+                else
+                {
+                    precompressed = PrecompressedZipPayload.Compress(data, precompressLevel.Value);
+                }
             }
 
             return new FileData
@@ -707,7 +901,12 @@ public class ParallelFileGenerator
                 : string.Empty;
 
             PrecompressedZipPayload? precompressed = precompressLevel.HasValue
-                ? PrecompressedZipPayload.Compress(finalMemory.Span, precompressLevel.Value)
+                ? (effectivePadding > 0
+                    ? PrecompressedZipPayload.CompressWithRandomPadding(
+                        finalMemory.Span.Slice(0, fileContent.Length),
+                        finalMemory.Span.Slice(fileContent.Length, (int)effectivePadding),
+                        precompressLevel.Value)
+                    : PrecompressedZipPayload.Compress(finalMemory.Span, precompressLevel.Value))
                 : null;
 
             return new FileData
@@ -795,11 +994,28 @@ public class ParallelFileGenerator
 
         public void Fill(Span<byte> buffer)
         {
-            for (int i = 0; i < buffer.Length; i++)
+            uint s = this.state;
+            int i = 0;
+            int limit = buffer.Length - 3;
+            for (; i < limit; i += 4)
             {
-                this.state = unchecked((this.state * 1664525U) + 1013904223U);
-                buffer[i] = (byte)(this.state >> 24);
+                s = unchecked((s * 1664525U) + 1013904223U);
+                buffer[i] = (byte)(s >> 24);
+                s = unchecked((s * 1664525U) + 1013904223U);
+                buffer[i + 1] = (byte)(s >> 24);
+                s = unchecked((s * 1664525U) + 1013904223U);
+                buffer[i + 2] = (byte)(s >> 24);
+                s = unchecked((s * 1664525U) + 1013904223U);
+                buffer[i + 3] = (byte)(s >> 24);
             }
+
+            for (; i < buffer.Length; i++)
+            {
+                s = unchecked((s * 1664525U) + 1013904223U);
+                buffer[i] = (byte)(s >> 24);
+            }
+
+            this.state = s;
         }
     }
 }
@@ -1032,6 +1248,11 @@ internal sealed class OrderingWindow
             return Task.FromCanceled(cancellationToken);
         }
 
+        if (itemIndex <= Volatile.Read(ref this.committedIndex) + this.windowSize)
+        {
+            return Task.CompletedTask;
+        }
+
         TaskCompletionSource? tcsToWait = null;
 
         lock (this.lockObj)
@@ -1071,17 +1292,20 @@ internal sealed class OrderingWindow
         {
             if (index > this.committedIndex)
             {
-                this.committedIndex = index;
+                Volatile.Write(ref this.committedIndex, index);
             }
 
-            long maxAllowed = this.committedIndex + this.windowSize;
-            for (int i = this.waiters.Count - 1; i >= 0; i--)
+            if (this.waiters.Count > 0)
             {
-                if (this.waiters[i].index <= maxAllowed)
+                long maxAllowed = this.committedIndex + this.windowSize;
+                for (int i = this.waiters.Count - 1; i >= 0; i--)
                 {
-                    toNotify ??= new List<TaskCompletionSource>();
-                    toNotify.Add(this.waiters[i].tcs);
-                    this.waiters.RemoveAt(i);
+                    if (this.waiters[i].index <= maxAllowed)
+                    {
+                        toNotify ??= new List<TaskCompletionSource>();
+                        toNotify.Add(this.waiters[i].tcs);
+                        this.waiters.RemoveAt(i);
+                    }
                 }
             }
         }

@@ -7,7 +7,7 @@ using System.Text;
 namespace Zipper;
 
 /// <summary>
-/// Slicing-by-4 IEEE 802.3 CRC32 (polynomial 0xEDB88320) using pure managed spans.
+/// Slicing-by-8 IEEE 802.3 CRC32 (polynomial 0xEDB88320) using pure managed spans.
 /// </summary>
 internal static class FastCrc32
 {
@@ -21,6 +21,21 @@ internal static class FastCrc32
         var table = Table;
         int i = 0;
         int len = data.Length;
+
+        while (len - i >= 8)
+        {
+            uint low = crc ^ BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(i, 4));
+            uint high = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(i + 4, 4));
+            crc = table[1792 + (low & 0xFF)]
+                ^ table[1536 + ((low >> 8) & 0xFF)]
+                ^ table[1280 + ((low >> 16) & 0xFF)]
+                ^ table[1024 + (low >> 24)]
+                ^ table[768 + (high & 0xFF)]
+                ^ table[512 + ((high >> 8) & 0xFF)]
+                ^ table[256 + ((high >> 16) & 0xFF)]
+                ^ table[high >> 24];
+            i += 8;
+        }
 
         while (len - i >= 4)
         {
@@ -43,7 +58,7 @@ internal static class FastCrc32
 
     private static uint[] BuildTable()
     {
-        var t = new uint[1024];
+        var t = new uint[2048];
         for (uint i = 0; i < 256; i++)
         {
             uint c = i;
@@ -58,12 +73,11 @@ internal static class FastCrc32
         for (uint i = 0; i < 256; i++)
         {
             uint c = t[i];
-            c = (c >> 8) ^ t[c & 0xFF];
-            t[256 + i] = c;
-            c = (c >> 8) ^ t[c & 0xFF];
-            t[512 + i] = c;
-            c = (c >> 8) ^ t[c & 0xFF];
-            t[768 + i] = c;
+            for (int slice = 1; slice < 8; slice++)
+            {
+                c = (c >> 8) ^ t[c & 0xFF];
+                t[(slice * 256) + i] = c;
+            }
         }
 
         return t;
@@ -121,6 +135,93 @@ internal readonly record struct PrecompressedZipPayload(
 
     public static PrecompressedZipPayload Compress(ReadOnlySpan<byte> raw, CompressionLevel level)
         => CompressOwned(raw, level, poolResult: true);
+
+    /// <summary>
+    /// Compresses a file whose trailing bytes are incompressible random padding: compresses
+    /// <paramref name="content"/> with <see cref="DeflateStream"/> and appends <paramref name="randomPadding"/>
+    /// directly as RFC 1951 stored DEFLATE blocks (BTYPE=00), avoiding wasted hash-chain work on random data.
+    /// </summary>
+    public static PrecompressedZipPayload CompressWithRandomPadding(
+        ReadOnlySpan<byte> content,
+        ReadOnlySpan<byte> randomPadding,
+        CompressionLevel level)
+    {
+        if (randomPadding.IsEmpty)
+        {
+            return CompressOwned(content, level, poolResult: true);
+        }
+
+        int totalUncompressed = content.Length + randomPadding.Length;
+        uint crc = ~FastCrc32.Update(FastCrc32.Update(0xFFFFFFFFu, content), randomPadding);
+
+        if (level == CompressionLevel.NoCompression)
+        {
+            var storeOwner = MemoryPool<byte>.Shared.Rent(totalUncompressed);
+            var storeSpan = storeOwner.Memory.Span;
+            content.CopyTo(storeSpan);
+            randomPadding.CopyTo(storeSpan.Slice(content.Length));
+            return new PrecompressedZipPayload(storeOwner.Memory[..totalUncompressed], crc, totalUncompressed, Method: 0, Owner: storeOwner);
+        }
+
+        int prefixLen = 0;
+        byte[]? prefixBuf = null;
+        if (!content.IsEmpty)
+        {
+            var ms = threadDeflateBuffer;
+            if (ms is null)
+            {
+                ms = new MemoryStream(Math.Max(256, Math.Min(content.Length, 65536)));
+                threadDeflateBuffer = ms;
+            }
+            else
+            {
+                ms.SetLength(0);
+                ms.Position = 0;
+            }
+
+            using (var deflate = new DeflateStream(ms, level, leaveOpen: true))
+            {
+                deflate.Write(content);
+                deflate.Flush(); // Z_SYNC_FLUSH: ends compressed block with BFINAL=0 and aligns to byte boundary.
+                prefixLen = (int)ms.Length;
+            }
+
+            // DeflateStream.Dispose appends a final empty block; prefixLen excludes it so stored blocks can follow.
+            prefixBuf = ms.GetBuffer();
+            if (ms.Capacity > 1024 * 1024)
+            {
+                threadDeflateBuffer = null;
+            }
+        }
+
+        const int maxStoredBlockSize = 65535;
+        int blockCount = (randomPadding.Length + maxStoredBlockSize - 1) / maxStoredBlockSize;
+        int totalCompressed = prefixLen + randomPadding.Length + (blockCount * 5);
+        var owner = MemoryPool<byte>.Shared.Rent(totalCompressed);
+        var dest = owner.Memory.Span;
+
+        if (prefixLen > 0)
+        {
+            prefixBuf.AsSpan(0, prefixLen).CopyTo(dest);
+        }
+
+        int destPos = prefixLen;
+        int srcPos = 0;
+        while (srcPos < randomPadding.Length)
+        {
+            int chunkLen = Math.Min(maxStoredBlockSize, randomPadding.Length - srcPos);
+            bool isFinal = srcPos + chunkLen == randomPadding.Length;
+            dest[destPos] = isFinal ? (byte)0x01 : (byte)0x00;
+            BinaryPrimitives.WriteUInt16LittleEndian(dest.Slice(destPos + 1, 2), (ushort)chunkLen);
+            BinaryPrimitives.WriteUInt16LittleEndian(dest.Slice(destPos + 3, 2), (ushort)~chunkLen);
+            destPos += 5;
+            randomPadding.Slice(srcPos, chunkLen).CopyTo(dest.Slice(destPos, chunkLen));
+            destPos += chunkLen;
+            srcPos += chunkLen;
+        }
+
+        return new PrecompressedZipPayload(owner.Memory[..destPos], crc, totalUncompressed, Method: 8, Owner: owner);
+    }
 
     private static PrecompressedZipPayload CompressOwned(ReadOnlySpan<byte> raw, CompressionLevel level, bool poolResult)
     {
@@ -250,14 +351,25 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         try
         {
             Span<byte> nameBuf = rentedName is not null ? rentedName : stackalloc byte[512];
-            int nameLen = Encoding.UTF8.GetBytes(entryName.AsSpan(), nameBuf);
+            int nameLen;
+            ushort flags;
+            if (entryName.Length <= nameBuf.Length && Ascii.FromUtf16(entryName.AsSpan(), nameBuf, out int asciiLen) == OperationStatus.Done)
+            {
+                nameLen = asciiLen;
+                flags = 0;
+            }
+            else
+            {
+                nameLen = Encoding.UTF8.GetBytes(entryName.AsSpan(), nameBuf);
+                flags = Utf8Flag;
+            }
+
             if (nameLen > ushort.MaxValue)
             {
                 throw new ArgumentException("Encoded ZIP entry name exceeds the 65535-byte limit.", nameof(entryName));
             }
 
             ReadOnlySpan<byte> nameBytes = nameBuf[..nameLen];
-            ushort flags = IsAscii(entryName) ? (ushort)0 : Utf8Flag;
 
             bool needsZip64Sizes = compressedSize >= uint.MaxValue || uncompressedSize >= uint.MaxValue;
             bool needsZip64Offset = localHeaderOffset >= uint.MaxValue;

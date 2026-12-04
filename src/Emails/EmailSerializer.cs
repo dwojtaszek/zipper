@@ -225,6 +225,26 @@ internal static class EmailSerializer
 
     private static byte[] EncodeStringBuilderUtf8(StringBuilder sb)
     {
+        var asciiResult = new byte[sb.Length];
+        int offset = 0;
+        bool allAscii = true;
+        foreach (var chunk in sb.GetChunks())
+        {
+            var span = chunk.Span;
+            if (Ascii.FromUtf16(span, asciiResult.AsSpan(offset, span.Length), out int written) != OperationStatus.Done)
+            {
+                allAscii = false;
+                break;
+            }
+
+            offset += written;
+        }
+
+        if (allAscii)
+        {
+            return asciiResult;
+        }
+
         int byteCount = 0;
         foreach (var chunk in sb.GetChunks())
         {
@@ -232,7 +252,7 @@ internal static class EmailSerializer
         }
 
         var result = new byte[byteCount];
-        int offset = 0;
+        offset = 0;
         foreach (var chunk in sb.GetChunks())
         {
             offset += Utf8NoBom.GetBytes(chunk.Span, result.AsSpan(offset));

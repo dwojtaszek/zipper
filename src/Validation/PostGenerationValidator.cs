@@ -20,7 +20,7 @@ public sealed class PostGenerationValidator
 
         // Always extract entry paths from archive for path reconciliation,
         // even when load files are on disk (IncludeLoadFile=false).
-        IReadOnlyList<string>? entryPaths = context.ArchiveEntryPaths;
+        IReadOnlyCollection<string>? entryPaths = context.ArchiveEntryPaths;
         if (entryPaths is null && context.ArchiveFilePath is not null && File.Exists(context.ArchiveFilePath))
         {
             using var archive = ZipFile.OpenRead(context.ArchiveFilePath);
@@ -32,7 +32,7 @@ public sealed class PostGenerationValidator
         return result;
     }
 
-    private static void ValidateDiskFiles(ValidationContext context, ValidationResult result, IReadOnlyList<string>? entryPaths = null)
+    private static void ValidateDiskFiles(ValidationContext context, ValidationResult result, IReadOnlyCollection<string>? entryPaths = null)
     {
         var runner = new ValidatorRunner();
         foreach (var (formatName, filePath) in context.LoadFiles)

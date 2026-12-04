@@ -265,46 +265,72 @@ internal static class LoadFileOnlyGenerator
     /// Mirrors the Standard work-item naming and folder distribution without generating bytes.
     /// </summary>
     private static IReadOnlyList<FileData> BuildSyntheticShells(FileGenerationRequest request)
+        => new SyntheticShellList(request);
+
+    /// <summary>
+    /// Lazy sequential view of synthetic <see cref="FileData"/> shells for Loadfile-Only
+    /// CSV/Concordance/EDRM-XML generation, avoiding O(N) heap materialization on large counts.
+    /// </summary>
+    private sealed class SyntheticShellList(FileGenerationRequest request) : IReadOnlyList<FileData>
     {
-        var output = request.Output;
-        var random = request.Metadata.Seed.HasValue
+        public int Count => (int)Math.Min(request.Output.FileCount, int.MaxValue);
+
+        public FileData this[int index] => throw new NotSupportedException("SyntheticShellList only supports sequential enumeration.");
+
+        public IEnumerator<FileData> GetEnumerator()
+        {
+            var output = request.Output;
 #pragma warning disable S2245
-            ? new Random(request.Metadata.Seed.Value + 1)
-            : new Random();
+            var random = request.Metadata.Seed.HasValue
+                ? new Random(request.Metadata.Seed.Value + 1)
+                : new Random();
 #pragma warning restore S2245
 
-        var shells = new List<FileData>((int)Math.Min(output.FileCount, int.MaxValue));
-        for (long index = 1; index <= output.FileCount; index++)
-        {
-            var fileType = output.ResolveFileType(index);
-            var folderNumber = Distributions.GetFolderNumber(index, output.FileCount, output.Folders, request.LoadFile.Distribution);
-            var folderName = $"folder_{folderNumber:D3}";
-            var fileName = $"{index:D8}.{fileType}";
-            var workItem = new FileWorkItem
+            string[]? folderCache = output.Folders is > 0 and <= 1024 ? new string[output.Folders + 1] : null;
+            if (folderCache is not null)
             {
-                Index = index,
-                FolderNumber = folderNumber,
-                FolderName = folderName,
-                FileName = fileName,
-                FilePathInZip = $"{folderName}/{fileName}",
-                FileType = fileType,
-            };
-            var pageCount = request.Tiff.PageRange.HasValue
-                ? TiffMultiPageGenerator.GetPageCount(request.Tiff.PageRange, request.Metadata.Seed, index)
-                : random.Next(1, 11);
-            bool hasAttachment = FamilyPlan.HasAttachment(request, index);
+                for (int f = 1; f <= output.Folders; f++)
+                {
+                    folderCache[f] = $"folder_{f:D3}";
+                }
+            }
 
-            shells.Add(new FileData
+            bool hasPageRange = request.Tiff.PageRange.HasValue;
+            bool hashEnabled = request.Hash.IsEnabled && request.Hash.Mode == Config.HashMode.Simulated;
+            for (long index = 1; index <= output.FileCount; index++)
             {
-                WorkItem = workItem,
-                DataLength = random.Next(1024, 10_485_760),
-                PageCount = pageCount,
-                Attachment = hasAttachment ? ("attachment.pdf", Array.Empty<byte>()) : null,
-                Hashes = HashComputer.ComputeSimulatedHashesIfEnabled(workItem, request),
-            });
+                var fileType = output.ResolveFileType(index);
+                var folderNumber = Distributions.GetFolderNumber(index, output.FileCount, output.Folders, request.LoadFile.Distribution);
+                var folderName = folderCache is not null && (uint)folderNumber < (uint)folderCache.Length
+                    ? folderCache[folderNumber]
+                    : $"folder_{folderNumber:D3}";
+                var fileName = $"{index:D8}.{fileType}";
+                var workItem = new FileWorkItem
+                {
+                    Index = index,
+                    FolderNumber = folderNumber,
+                    FolderName = folderName,
+                    FileName = fileName,
+                    FilePathInZip = $"{folderName}/{fileName}",
+                    FileType = fileType,
+                };
+                var pageCount = hasPageRange
+                    ? TiffMultiPageGenerator.GetPageCount(request.Tiff.PageRange, request.Metadata.Seed, index)
+                    : random.Next(1, 11);
+                bool hasAttachment = FamilyPlan.HasAttachment(request, index);
+
+                yield return new FileData
+                {
+                    WorkItem = workItem,
+                    DataLength = random.Next(1024, 10_485_760),
+                    PageCount = pageCount,
+                    Attachment = hasAttachment ? ("attachment.pdf", Array.Empty<byte>()) : null,
+                    Hashes = hashEnabled ? HashComputer.ComputeSimulatedHashesIfEnabled(workItem, request) : null,
+                };
+            }
         }
 
-        return shells;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 
     private static FileGenerationRequest EnsureStableOptPageCounts(FileGenerationRequest request, LoadFileFormat format)
