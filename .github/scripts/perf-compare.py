@@ -109,6 +109,21 @@ def emit_outputs(table, failed, medians, table_out, measured_out):
             f.write(f"table<<EOF\n{table}\nEOF\n")
 
 
+def classify_workloads(baselines, runs, scenarios):
+    comparable = []
+    errors = []
+    for sc in scenarios:
+        baseline_workload = baselines[sc].get("workload")
+        for index, run in enumerate(runs, 1):
+            problem = workload_problem(baseline_workload, run[sc].get("workload"))
+            if problem:
+                errors.append(f"{sc} (run_{index}.json): {problem}")
+                break
+        else:
+            comparable.append(sc)
+    return comparable, errors
+
+
 def main() -> int:
     parsed = parse_args(sys.argv)
     if parsed is None:
@@ -138,17 +153,7 @@ def main() -> int:
         print(f"perf-compare: {e}", file=sys.stderr)
         return 2
 
-    comparable = []
-    errors = []
-    for sc in scenarios:
-        baseline_workload = baselines[sc].get("workload")
-        for index, run in enumerate(runs, 1):
-            problem = workload_problem(baseline_workload, run[sc].get("workload"))
-            if problem:
-                errors.append(f"{sc} (run_{index}.json): {problem}")
-                break
-        else:
-            comparable.append(sc)
+    comparable, errors = classify_workloads(baselines, runs, scenarios)
 
     medians = {
         sc: {

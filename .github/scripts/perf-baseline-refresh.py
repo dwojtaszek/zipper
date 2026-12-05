@@ -81,18 +81,20 @@ def evaluate_drift(scenarios, baselines, new_baselines):
     drifted = False
     has_increases = False
     drift_rows = []
+    metrics = ("wall_s", "rss_kb")
     for sc in scenarios:
         problem = workload_problem(baselines[sc].get("workload"), new_baselines[sc]["workload"])
+        has_increases = has_increases or any(new_baselines[sc][metric] > baselines[sc][metric] for metric in metrics)
         if problem:
             drifted = True
-        for metric in ("wall_s", "rss_kb"):
+            drift_rows.extend(
+                f"| {sc} | {metric} | {baselines[sc][metric]} | {new_baselines[sc][metric]} | — | {problem} |"
+                for metric in metrics
+            )
+            continue
+        for metric in metrics:
             old = baselines[sc][metric]
             new = new_baselines[sc][metric]
-            if new > old:
-                has_increases = True
-            if problem:
-                drift_rows.append(f"| {sc} | {metric} | {old} | {new} | — | {problem} |")
-                continue
             ratio = new / old if old > 0 else 0
             drift_pct = abs(ratio - 1.0) * 100
             if drift_pct >= DRIFT_THRESHOLD_PCT:
