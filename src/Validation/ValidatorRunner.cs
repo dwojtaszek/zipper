@@ -933,26 +933,14 @@ public sealed class ValidatorRunner
                         break;
                     }
 
-                    int nlPos = pos + nlOffset;
                     lineNum++;
-                    ReadOnlySpan<byte> line;
-                    if (lineBufLen == 0)
-                    {
-                        line = chunk.Slice(pos, nlOffset);
-                    }
-                    else
-                    {
-                        AppendToByteLineBuffer(ref lineBuf, ref lineBufLen, chunk.Slice(pos, nlOffset));
-                        line = lineBuf.AsSpan(0, lineBufLen);
-                        lineBufLen = 0;
-                    }
-
+                    var line = ExtractByteLineSpan(chunk, pos, nlOffset, ref lineBuf, ref lineBufLen);
                     if (!line.IsEmpty && !ValidateWorkerLine(line, colDelimByte, quoteBytes, expectedCount, colStarts, colLengths, idCols, localSets, shardCount, pathCols, expectedPathSet, pathCharBuf))
                     {
                         return false;
                     }
 
-                    pos = eol.AdvanceNewline(chunk, nlPos, lineNum);
+                    pos = eol.AdvanceNewline(chunk, pos + nlOffset, lineNum);
                     if (eol.Failed)
                     {
                         return false;
@@ -1132,17 +1120,7 @@ public sealed class ValidatorRunner
 
                     int nlPos = pos + nlOffset;
                     lineNum++;
-                    ReadOnlySpan<byte> line;
-                    if (lineBufLen == 0)
-                    {
-                        line = chunk.Slice(pos, nlOffset);
-                    }
-                    else
-                    {
-                        AppendToByteLineBuffer(ref lineBuf, ref lineBufLen, chunk.Slice(pos, nlOffset));
-                        line = lineBuf.AsSpan(0, lineBufLen);
-                        lineBufLen = 0;
-                    }
+                    var line = ExtractByteLineSpan(chunk, pos, nlOffset, ref lineBuf, ref lineBufLen);
 
                     if (!line.IsEmpty)
                     {
@@ -1286,6 +1264,19 @@ public sealed class ValidatorRunner
 
             pos = eol.AdvanceNewline(chunk, nlPos, state.LineNumber);
         }
+    }
+
+    private static ReadOnlySpan<byte> ExtractByteLineSpan(ReadOnlySpan<byte> chunk, int pos, int nlOffset, ref byte[]? lineBuf, ref int lineBufLen)
+    {
+        if (lineBufLen == 0)
+        {
+            return chunk.Slice(pos, nlOffset);
+        }
+
+        AppendToByteLineBuffer(ref lineBuf, ref lineBufLen, chunk.Slice(pos, nlOffset));
+        var line = lineBuf.AsSpan(0, lineBufLen);
+        lineBufLen = 0;
+        return line;
     }
 
     private static void AppendToByteLineBuffer(ref byte[]? lineBuf, ref int lineBufLen, ReadOnlySpan<byte> chunk)

@@ -62,6 +62,13 @@ internal sealed class CsvSerializer : ILoadFileSerializer
     }
 
     public bool TryRenderRecordUtf8(LoadFileRecord record, Span<byte> destination, out int bytesWritten)
+        => TryRenderCommaSeparatedAsciiUtf8(record, destination, replaceCommasWithSemicolons: false, out bytesWritten);
+
+    internal static bool TryRenderCommaSeparatedAsciiUtf8(
+        LoadFileRecord record,
+        Span<byte> destination,
+        bool replaceCommasWithSemicolons,
+        out int bytesWritten)
     {
         int colCount = record.Columns.Count;
         var values = record.Values;
@@ -107,7 +114,14 @@ internal sealed class CsvSerializer : ILoadFileSerializer
                 return false;
             }
 
-            if (target.IndexOfAny(CsvSpecialBytes) >= 0)
+            if (replaceCommasWithSemicolons)
+            {
+                if (target.IndexOf((byte)',') >= 0)
+                {
+                    target.Replace((byte)',', (byte)';');
+                }
+            }
+            else if (target.IndexOfAny(CsvSpecialBytes) >= 0)
             {
                 bytesWritten = 0;
                 return false;

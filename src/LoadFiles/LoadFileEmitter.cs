@@ -270,7 +270,7 @@ internal static class LoadFileEmitter
                     FullMode = BoundedChannelFullMode.Wait,
                 });
                 var ch = writeChannel;
-                writerTask = Task.Run(() => DrainWriteChannelAsync(stream, ch));
+                writerTask = Task.Run(() => DrainWriteChannelAsync(stream, ch), CancellationToken.None);
             }
 
             byte[] toSend = activeBuf;

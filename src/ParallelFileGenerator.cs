@@ -534,6 +534,38 @@ public class ParallelFileGenerator
         }
     }
 
+    private async ValueTask ProcessSingleWorkItemAsync(WorkerContext context, FileWorkItem workItem, CancellationToken token)
+    {
+        var permitTask = context.OrderingWindow.WaitForPermitAsync(workItem.Index, token);
+        if (!permitTask.IsCompletedSuccessfully)
+        {
+            await permitTask.ConfigureAwait(false);
+        }
+
+        var effectiveType = workItem.EffectiveFileType(context.Request);
+        var fileGenerator = context.Generators[effectiveType];
+        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStatic = null;
+        if (context.StaticPayloads is not null && context.StaticPayloads.TryGetValue(effectiveType, out var sp))
+        {
+            cachedStatic = sp;
+        }
+
+        var fileData = this.GenerateFileData(workItem, context.PaddingPerFile, context.Request, fileGenerator, context.EmailChaosEngine, context.TiffChaosEngine, context.PrecompressLevel, cachedStatic);
+        try
+        {
+            if (!context.Writer.TryWrite(fileData))
+            {
+                await context.Writer.WriteAsync(fileData, token).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            fileData.MemoryOwner?.Dispose();
+            fileData.PrecompressedEntry?.Owner?.Dispose();
+            throw;
+        }
+    }
+
     private async Task ProcessFileWorkAsync(WorkerContext context, CancellationToken cancellationToken)
     {
         long filesProcessed = 0;
@@ -549,36 +581,7 @@ public class ParallelFileGenerator
                     token.ThrowIfCancellationRequested();
                     for (long idx = startIdx; idx <= endIdx; idx++)
                     {
-                        var permitTask = context.OrderingWindow.WaitForPermitAsync(idx, token);
-                        if (!permitTask.IsCompletedSuccessfully)
-                        {
-                            await permitTask.ConfigureAwait(false);
-                        }
-
-                        var workItem = cursor.CreateWorkItem(idx);
-                        var effectiveType = workItem.EffectiveFileType(context.Request);
-                        var fileGenerator = context.Generators[effectiveType];
-                        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStatic = null;
-                        if (context.StaticPayloads is not null && context.StaticPayloads.TryGetValue(effectiveType, out var sp))
-                        {
-                            cachedStatic = sp;
-                        }
-
-                        var fileData = this.GenerateFileData(workItem, context.PaddingPerFile, context.Request, fileGenerator, context.EmailChaosEngine, context.TiffChaosEngine, context.PrecompressLevel, cachedStatic);
-                        try
-                        {
-                            if (!context.Writer.TryWrite(fileData))
-                            {
-                                await context.Writer.WriteAsync(fileData, token).ConfigureAwait(false);
-                            }
-                        }
-                        catch
-                        {
-                            fileData.MemoryOwner?.Dispose();
-                            fileData.PrecompressedEntry?.Owner?.Dispose();
-                            throw;
-                        }
-
+                        await this.ProcessSingleWorkItemAsync(context, cursor.CreateWorkItem(idx), token).ConfigureAwait(false);
                         filesProcessed++;
                         if (filesProcessed % PerformanceConstants.ProgressBatchSize == 0)
                         {
@@ -593,35 +596,7 @@ public class ParallelFileGenerator
                 {
                     while (context.Reader.TryRead(out var workItem))
                     {
-                        var permitTask = context.OrderingWindow.WaitForPermitAsync(workItem.Index, token);
-                        if (!permitTask.IsCompletedSuccessfully)
-                        {
-                            await permitTask.ConfigureAwait(false);
-                        }
-
-                        var effectiveType = workItem.EffectiveFileType(context.Request);
-                        var fileGenerator = context.Generators[effectiveType];
-                        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStatic = null;
-                        if (context.StaticPayloads is not null && context.StaticPayloads.TryGetValue(effectiveType, out var sp))
-                        {
-                            cachedStatic = sp;
-                        }
-
-                        var fileData = this.GenerateFileData(workItem, context.PaddingPerFile, context.Request, fileGenerator, context.EmailChaosEngine, context.TiffChaosEngine, context.PrecompressLevel, cachedStatic);
-                        try
-                        {
-                            if (!context.Writer.TryWrite(fileData))
-                            {
-                                await context.Writer.WriteAsync(fileData, token).ConfigureAwait(false);
-                            }
-                        }
-                        catch
-                        {
-                            fileData.MemoryOwner?.Dispose();
-                            fileData.PrecompressedEntry?.Owner?.Dispose();
-                            throw;
-                        }
-
+                        await this.ProcessSingleWorkItemAsync(context, workItem, token).ConfigureAwait(false);
                         filesProcessed++;
                         if (filesProcessed % PerformanceConstants.ProgressBatchSize == 0)
                         {

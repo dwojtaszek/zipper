@@ -155,7 +155,7 @@ internal class ZipArchiveSink : IArchiveSink
                             await drainCts.CancelAsync().ConfigureAwait(false);
                             throw;
                         }
-                    });
+                    }, CancellationToken.None);
 
                     var processingContext = new ZipProcessingContext(
                         archive,

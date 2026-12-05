@@ -179,41 +179,53 @@ internal sealed class DatStandardComposer
 
             if (hasAttachment)
             {
-                var attachments = fileData.GetAttachmentMetadata();
-                List<string>? attachmentNames = attachments.Count > 1 ? attachments.Select(a => a.FileName).ToList() : null;
-                for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
+                foreach (var (childFileData, childCtx, attachmentId) in this.EnumerateAttachmentRows(fileData, parentId, childId))
                 {
-                    var attach = attachments[attachmentIndex];
-                    int attachmentNumber = attachmentIndex + 1;
-                    bool isDuplicate = attachmentNames is not null && FamilyPlan.IsDuplicateAttachmentName(attachmentNames, attachmentIndex);
-                    string attachmentId = FamilyPlan.GetChildId(parentId, attachmentNumber);
-                    var childFileData = fileData with
-                    {
-                        Attachment = (attach.FileName, Array.Empty<byte>()),
-                        AttachmentLength = attach.Length,
-                        Hashes = attach.Hashes,
-                    };
-                    var attachmentPath = FamilyPlan.GetAttachmentPath(fileData.WorkItem, attach.FileName, attachmentNumber, isDuplicate);
                     yield return DatComposerShared.MakeRecord(
                         this.headerColumns,
                         attachmentId,
-                        this.StandardRowValues(childFileData, profileValues, new DatRowContext
-                        {
-                            IdOverride = attachmentId,
-                            ControlOverride = this.batesSequence is null
-                                ? attachmentId
-                                : FamilyPlan.GetChildId($"DOC{fileData.WorkItem.Index:D8}", attachmentIndex + 1),
-                            FilePathOverride = attachmentPath,
-                            TextPathOverride = FamilyPlan.GetAttachmentTextPath(
-                                fileData.WorkItem, attach.FileName, attachmentIndex + 1),
-                            FileSizeOverride = attach.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                            IsChild = true,
-                            BegAttach = parentId,
-                            EndAttach = childId,
-                            ParentDocId = parentId,
-                        }));
+                        this.StandardRowValues(childFileData, profileValues, childCtx));
                 }
             }
+        }
+    }
+
+    private IEnumerable<(FileData ChildFileData, DatRowContext ChildContext, string AttachmentId)> EnumerateAttachmentRows(
+        FileData fileData,
+        string parentId,
+        string childId)
+    {
+        var attachments = fileData.GetAttachmentMetadata();
+        List<string>? attachmentNames = attachments.Count > 1 ? attachments.Select(a => a.FileName).ToList() : null;
+        for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
+        {
+            var attach = attachments[attachmentIndex];
+            int attachmentNumber = attachmentIndex + 1;
+            bool isDuplicate = attachmentNames is not null && FamilyPlan.IsDuplicateAttachmentName(attachmentNames, attachmentIndex);
+            string attachmentId = FamilyPlan.GetChildId(parentId, attachmentNumber);
+            var childFileData = fileData with
+            {
+                Attachment = (attach.FileName, Array.Empty<byte>()),
+                AttachmentLength = attach.Length,
+                Hashes = attach.Hashes,
+            };
+            var attachmentPath = FamilyPlan.GetAttachmentPath(fileData.WorkItem, attach.FileName, attachmentNumber, isDuplicate);
+            var childCtx = new DatRowContext
+            {
+                IdOverride = attachmentId,
+                ControlOverride = this.batesSequence is null
+                    ? attachmentId
+                    : FamilyPlan.GetChildId(FormatDocId(fileData.WorkItem.Index), attachmentIndex + 1),
+                FilePathOverride = attachmentPath,
+                TextPathOverride = FamilyPlan.GetAttachmentTextPath(
+                    fileData.WorkItem, attach.FileName, attachmentIndex + 1),
+                FileSizeOverride = attach.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                IsChild = true,
+                BegAttach = parentId,
+                EndAttach = childId,
+                ParentDocId = parentId,
+            };
+            yield return (childFileData, childCtx, attachmentId);
         }
     }
 
@@ -409,37 +421,8 @@ internal sealed class DatStandardComposer
 
             if (hasAttachment)
             {
-                var attachments = fileData.GetAttachmentMetadata();
-                List<string>? attachmentNames = attachments.Count > 1 ? attachments.Select(a => a.FileName).ToList() : null;
-                for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
+                foreach (var (childFileData, childCtx, attachmentId) in this.EnumerateAttachmentRows(fileData, parentId, childId))
                 {
-                    var attach = attachments[attachmentIndex];
-                    int attachmentNumber = attachmentIndex + 1;
-                    bool isDuplicate = attachmentNames is not null && FamilyPlan.IsDuplicateAttachmentName(attachmentNames, attachmentIndex);
-                    string attachmentId = FamilyPlan.GetChildId(parentId, attachmentNumber);
-                    var childFileData = fileData with
-                    {
-                        Attachment = (attach.FileName, Array.Empty<byte>()),
-                        AttachmentLength = attach.Length,
-                        Hashes = attach.Hashes,
-                    };
-                    var attachmentPath = FamilyPlan.GetAttachmentPath(fileData.WorkItem, attach.FileName, attachmentNumber, isDuplicate);
-                    var childCtx = new DatRowContext
-                    {
-                        IdOverride = attachmentId,
-                        ControlOverride = this.batesSequence is null
-                            ? attachmentId
-                            : FamilyPlan.GetChildId(FormatDocId(fileData.WorkItem.Index), attachmentIndex + 1),
-                        FilePathOverride = attachmentPath,
-                        TextPathOverride = FamilyPlan.GetAttachmentTextPath(
-                            fileData.WorkItem, attach.FileName, attachmentIndex + 1),
-                        FileSizeOverride = attach.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        IsChild = true,
-                        BegAttach = parentId,
-                        EndAttach = childId,
-                        ParentDocId = parentId,
-                    };
-
                     if (reuseRecordBuffer)
                     {
                         FillRow(childFileData, childCtx, reusableValues!);
