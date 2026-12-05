@@ -366,6 +366,15 @@ zipper --compare-production-manifests "/path/to/prior1/_manifest.json,/path/to/p
     --comparison-output "/path/to/report.json"
 ```
 
+### Partial-Import Retry Fixture
+
+`src/Zipper.Tests/ProductionSetPartialImportRetryTests.cs` is an offline, synthetic fixture for consumer-side retry behavior after an interrupted Production Set import. It generates a seeded five-document Production Set through `Program.Main` in an owned temporary directory, reads document identities (`DOCID`/Bates) and Native File SHA-256 evidence from the generated DAT, and presents the unchanged delivery twice to the local `PartialImportRetryReceiver` stub in `src/Zipper.Tests/TestHelpers/PartialImportRetryReceiver.cs`:
+
+1. **First attempt:** commit the first two documents, then stop.
+2. **Retry:** present the entire unchanged delivery to the same receiver state.
+
+The selected policy is **skip-existing**: a document already committed keeps its identity and payload evidence, and documents not yet committed are accepted exactly once. The fixture reports missing, duplicated, and changed identities separately. Negative stubs show that an append-duplicates receiver fails with a duplicate identity finding and a replace-payload receiver fails with a preservation finding. All artifacts stay under the test's owned temporary directory; no network or credentials are required. Vendor-specific APIs and other legitimate retry policies are outside this pilot.
+
 ---
 
 ## 6. Audit & Manifest File Schemas
