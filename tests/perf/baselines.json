@@ -60,14 +60,39 @@
   "_justification": "Scheduled refresh on 2026-11-30 reflects the runner image update (ubuntu26 20261116.88.1 -> 20261122.9.1) and .NET SDK update (10.0.404 -> 11.0.100, pinned in global.json via #1503). Median peak RSS remained flat (-0.4% PDF, +0.5% EML, +0.1% Loadfile-Only) and wall-time shifts (+6.8% PDF, +5.2% EML, +1.1% Loadfile-Only) track the runner/SDK environment change rather than a code regression.",
   "pdf_50k": {
     "wall_s": 1.73,
-    "rss_kb": 188128
+    "rss_kb": 188128,
+    "workload": {
+      "version": 1,
+      "type": "pdf",
+      "count": 50000,
+      "folders": 4,
+      "with-metadata": true,
+      "seed": 42,
+      "mode": "standard"
+    }
   },
   "eml_20k": {
     "wall_s": 1.41,
-    "rss_kb": 169212
+    "rss_kb": 169212,
+    "workload": {
+      "version": 1,
+      "type": "eml",
+      "count": 20000,
+      "attachment-rate": 30,
+      "seed": 42,
+      "mode": "standard"
+    }
   },
   "loadfile_200k": {
     "wall_s": 3.72,
-    "rss_kb": 172444
+    "rss_kb": 172444,
+    "workload": {
+      "version": 1,
+      "count": 200000,
+      "column-profile": "standard",
+      "seed": 42,
+      "mode": "loadfile-only",
+      "type": "pdf"
+    }
   }
 }

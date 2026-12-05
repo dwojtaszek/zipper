@@ -279,7 +279,7 @@ print_info "Test Case 5: Successful fake CLI produces valid numeric JSON for all
 t5_out="$TEMP_DIR/t5.out"
 t5_err="$TEMP_DIR/t5.err"
 t5_exit=0
-TIME_CMD="$MOCK_TIME" bash "$MEASURE_SCRIPT" "$FAKE_CLI_SUCCESS" > "$t5_out" 2> "$t5_err" || t5_exit=$?
+TIME_CMD="$MOCK_TIME" bash "$MEASURE_SCRIPT" "$FAKE_CLI_SUCCESS" --seed 42 > "$t5_out" 2> "$t5_err" || t5_exit=$?
 
 if [[ $t5_exit -ne 0 ]]; then
     print_error "Test 5 FAILED: Expected 0 exit code for fake_cli_success, got $t5_exit. Stderr:"
@@ -312,6 +312,33 @@ PYCHECK
         print_info "PASS: Successful fake CLI produced valid numeric JSON for all scenarios"
         PASSED=$((PASSED + 1))
     fi
+fi
+
+# Fresh output directories and equivalent Seed spellings must describe the same work.
+t5_repeat="$TEMP_DIR/t5-repeat.out"
+TIME_CMD="$MOCK_TIME" bash "$MEASURE_SCRIPT" "$FAKE_CLI_SUCCESS" --seed 00042 > "$t5_repeat"
+if python3 - "$t5_out" "$t5_repeat" <<'PYCHECK'
+import json
+import sys
+
+with open(sys.argv[1]) as first, open(sys.argv[2]) as second:
+    actual = {name: sample["workload"] for name, sample in json.load(first).items()}
+    repeated = {name: sample["workload"] for name, sample in json.load(second).items()}
+assert actual == repeated
+assert actual == {
+    "pdf_50k": {"version": 1, "seed": 42, "mode": "standard", "count": 50000,
+                "type": "pdf", "folders": 4, "with-metadata": True},
+    "eml_20k": {"version": 1, "seed": 42, "mode": "standard", "count": 20000,
+                "type": "eml", "attachment-rate": 30},
+    "loadfile_200k": {"version": 1, "seed": 42, "mode": "loadfile-only", "count": 200000,
+                     "type": "pdf", "column-profile": "standard"},
+}
+PYCHECK
+then
+    PASSED=$((PASSED + 1))
+else
+    print_error "Workload definitions must match the measured scenario arguments"
+    FAILED=$((FAILED + 1))
 fi
 
 # --- Test Case 6: Perf Guard integration test with broken binary ---

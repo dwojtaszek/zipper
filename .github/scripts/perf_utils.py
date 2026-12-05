@@ -116,3 +116,32 @@ def format_context_section(context):
         f"- **Seed**: {context.get('seed', 42)}",
     ]
     return "\n".join(lines)
+
+
+def workload_problem(expected, actual):
+    """Return why two workload descriptions cannot be compared."""
+    for label, workload in (("reference", expected), ("measurement", actual)):
+        if workload is None:
+            return f"{label} workload description is missing"
+        if not isinstance(workload, dict):
+            return f"{label} workload description must be an object"
+        version = workload.get("version")
+        if type(version) is not int or version != 1:
+            return f"{label} workload version {version!r} is unsupported (expected 1)"
+        required = {"seed": int, "count": int, "mode": str}
+        required["types" if "types" in workload else "type"] = str
+        invalid = [field for field, kind in required.items()
+                   if type(workload.get(field)) is not kind]
+        if invalid:
+            return f"{label} workload has missing or invalid fields: {', '.join(invalid)}"
+
+    fields = sorted(expected.keys() | actual.keys())
+    absent = object()
+    differing = [
+        field for field in fields
+        if expected.get(field, absent) != actual.get(field, absent)
+        or type(expected.get(field, absent)) is not type(actual.get(field, absent))
+    ]
+    if differing:
+        return f"workload differs in fields: {', '.join(differing)}"
+    return None
