@@ -9,6 +9,13 @@
 
 set -u
 
+case "${ZIPPER_RUNNER_THIN_HOST:-0}" in
+    1|true|TRUE|yes|YES)
+        echo "✓ Pre-push (thin-host): deferring full unit, mutation, and E2E suites to GitHub Actions CI."
+        exit 0
+        ;;
+esac
+
 SKIP_WINDOW_SECONDS=600
 
 echo "┌──────────────────────────────────────────────────────────┐"

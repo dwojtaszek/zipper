@@ -68,11 +68,22 @@ FETCH_TIMEOUT="${DEPLOY_FETCH_TIMEOUT:-45}"
 # mistaken for a crashed one and stolen.
 LOCK_STALE_SECONDS="${DEPLOY_LOCK_STALE_SECONDS:-1200}"
 
-mkdir -p "$LOGS_DIR"
+# Lazy log file creation: quiet no-op ticks must not create empty deploy_*.log
+# files (which otherwise accumulate 1,440 0-byte files per day). Set
+# DEPLOY_LOG_TO_FILE=0 under systemd to emit solely to journald.
+DEPLOY_LOG_TO_FILE="${DEPLOY_LOG_TO_FILE:-1}"
 LOG_FILE="$LOGS_DIR/deploy_$(date +%Y%m%d_%H%M%S)_$$.log"
-exec >> "$LOG_FILE" 2>&1
 
-log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
+log() {
+    local line
+    line="$(date '+%Y-%m-%d %H:%M:%S') $*"
+    if [ "$DEPLOY_LOG_TO_FILE" = "0" ]; then
+        printf '%s\n' "$line"
+    else
+        mkdir -p "$LOGS_DIR"
+        printf '%s\n' "$line" >> "$LOG_FILE"
+    fi
+}
 
 now_epoch() { date +%s; }
 
