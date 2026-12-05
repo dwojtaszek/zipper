@@ -227,6 +227,69 @@ class RunnerPerfAndThinHostTests(unittest.TestCase):
             self.assertEqual(pr_url, "")
             self.assertIn("already be claimed", err)
 
+    def test_deploy_gate_main_preserves_remote_sha_when_deploy_defers(self):
+        repo = self.tmp / "repo"
+        state_dir = self.tmp / "state"
+        (repo / ".git" / "refs" / "heads").mkdir(parents=True)
+        local_sha = "a" * 40
+        remote_sha = "b" * 40
+        (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        (repo / ".git" / "refs" / "heads" / "main").write_text(local_sha + "\n")
+
+        # First call gets 200 with remote_sha, target exits 0 without advancing HEAD (deferred deploy).
+        with patch.object(etag_gate, "_read_gh_token", return_value="tok"), \
+             patch.object(etag_gate, "_conditional_get", return_value=(200, '"e-remote"', {"sha": remote_sha})), \
+             patch.object(etag_gate.subprocess, "run") as mock_run:
+            mock_run.return_value.returncode = 0
+            rc = etag_gate.main([
+                "--deploy", "--repo", "o/r", "--repo-path", str(repo),
+                "--state-dir", str(state_dir), "--target", "true",
+            ])
+            self.assertEqual(rc, 0)
+
+        saved = json.loads((state_dir / "etag-gate-deploy.json").read_text())
+        self.assertEqual(saved["main_sha"], remote_sha)
+
+        # Next tick gets 304 Not Modified: must still retry deploy because local HEAD != remote_sha.
+        should_run, reason, _ = etag_gate.evaluate_gate(
+            "deploy",
+            repo="o/r",
+            repo_path=repo,
+            state_dir=state_dir,
+            fallback_seconds=0,
+            fetcher=lambda url, etag, tok: (304, etag, None),
+            now=500.0,
+        )
+        self.assertTrue(should_run)
+        self.assertIn("local HEAD differs", reason)
+
+    def test_thin_host_draft_lease_authorizes_resume_without_weakening_authorized_pr(self):
+        state_dir = self.tmp / "state"
+        state_dir.mkdir()
+        sha = "c" * 40
+        (state_dir / "issue-42.json").write_text(json.dumps({
+            "pr_number": "99",
+            "branch": "feat/ISSUE-42-x",
+            "authorized_head": sha,
+        }))
+        draft_pr = {
+            "state": "open",
+            "draft": True,
+            "base": {"ref": "main", "repo": {"full_name": runner.GITHUB_REPOSITORY}},
+            "head": {"ref": "feat/ISSUE-42-x", "sha": sha, "repo": {"full_name": runner.GITHUB_REPOSITORY}},
+            "user": {"login": next(iter(runner.TRUSTED_AUTHORS))},
+        }
+        with patch.object(runner, "STATE_DIR", str(state_dir)), \
+             patch.object(runner, "run_cmd", return_value=(0, json.dumps(draft_pr), "")), \
+             patch.dict(os.environ, {"ZIPPER_RUNNER_THIN_HOST": "1"}):
+            # Merge/general authorization still strictly rejects drafts.
+            self.assertIsNone(runner._authorized_pr(99, 42))
+            # Narrow thin-host lease helper authorizes resuming the recorded draft.
+            resumed = runner._authorized_thin_host_draft_lease(99, 42, "feat/ISSUE-42-x")
+            self.assertIsNotNone(resumed)
+            # Wrong branch is rejected.
+            self.assertIsNone(runner._authorized_thin_host_draft_lease(99, 42, "feat/ISSUE-42-other"))
+
 
 if __name__ == "__main__":
     unittest.main()

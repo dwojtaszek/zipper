@@ -3088,6 +3088,49 @@ def _promote_draft_pr_if_ready(pr_num: str, cwd: str) -> None:
     _invalidate_gh_read_cache()
 
 
+def _authorized_thin_host_draft_lease(pr_number, issue_number, branch: str) -> dict | None:
+    """Narrowly authorize resuming an interrupted runner-owned thin-host draft lease.
+
+    Never used for merging: `_authorized_pr()` still rejects all drafts. This
+    helper only allows babysit to resume implementation on a recorded, same-repo,
+    trusted-author draft PR opened on this branch by the runner.
+    """
+    if not _is_thin_host() or not issue_number:
+        return None
+    state = _load_pr_state(str(issue_number))
+    if not _pr_state_matches(state, pr_number, branch):
+        return None
+    code, out, _ = _cached_gh_api(f"repos/{GITHUB_REPOSITORY}/pulls/{pr_number}")
+    try:
+        pr = json.loads(out) if code == 0 else {}
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(pr, dict):
+        return None
+    head, base, user = pr.get("head") or {}, pr.get("base") or {}, pr.get("user") or {}
+    sha = head.get("sha", "")
+    if (
+        pr.get("state") != "open"
+        or pr.get("draft") is not True
+        or base.get("ref") != "main"
+        or (base.get("repo") or {}).get("full_name") != GITHUB_REPOSITORY
+        or (head.get("repo") or {}).get("full_name") != GITHUB_REPOSITORY
+        or head.get("ref") != branch
+        or not re.fullmatch(r"[0-9a-f]{40}", sha)
+        or user.get("login") not in TRUSTED_AUTHORS
+    ):
+        return None
+    return pr
+
+
+def _branch_has_non_lease_commits(wt_path: str) -> bool:
+    code, out, _ = run_cmd(["git", "log", "--format=%s", f"{MAIN_REMOTE_REF}..HEAD"], cwd=wt_path)
+    if code != 0:
+        return False
+    subjects = [line.strip() for line in out.splitlines() if line.strip()]
+    return any(not s.startswith("chore: claim issue #") for s in subjects)
+
+
 def _build_intake_prompt(
     num,
     title: str,
@@ -5550,6 +5593,28 @@ def _babysit_active_worktrees_impl():
 
         authorized = _authorized_pr(pr_number, issue_number)
         if not authorized:
+            draft_lease = _authorized_thin_host_draft_lease(pr_number, issue_number, branch)
+            if draft_lease:
+                if _worktree_backoff_should_skip(branch):
+                    continue
+                if DRY_RUN:
+                    print(f"[DRY RUN] Would resume thin-host draft lease PR #{pr_number} for issue #{issue_number}.")
+                    continue
+                print(f"[thin-host] Resuming interrupted draft lease PR #{pr_number} for issue #{issue_number}.")
+                issue_title, safe_body = _fetch_issue_body(issue_number)
+                prompt = _build_babysit_prompt(issue_number, issue_title, safe_body, branch)
+                prompt += (
+                    f"\nDraft PR #{pr_number} is your unfinished thin-host lease on '{branch}'. "
+                    f"Complete the implementation, push real commits to '{branch}', and run 'gh pr ready {pr_number}'."
+                )
+                wait_for_tokens()
+                _babysit_with_fallback(prompt, wt_path, branch, issue_number, pr_number)
+                if _worktree_is_clean(wt_path) and not _latest_commit_is_wip(wt_path) and _branch_has_non_lease_commits(wt_path):
+                    _promote_draft_pr_if_ready(str(pr_number), wt_path)
+                    local_code, local_head, _ = run_cmd(["git", "rev-parse", "HEAD"], cwd=wt_path)
+                    if local_code == 0 and local_head.strip():
+                        _save_pr_state(str(issue_number), str(pr_number), branch, local_head.strip())
+                continue
             # A PR the runner cannot authorize used to stall this worktree
             # forever with no signal, holding the only runner slot. Escalate
             # instead. A worktree holding that slot is a stall whatever CI says,

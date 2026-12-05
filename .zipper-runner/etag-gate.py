@@ -216,11 +216,13 @@ def evaluate_gate(
     repo_path: Path,
     state_dir: Path,
     fallback_seconds: int,
-    fetcher=_conditional_get,
+    fetcher=None,
     token: str | None = None,
     now: float | None = None,
 ) -> tuple[bool, str, dict]:
     """Return (should_run_target, reason, updated_state)."""
+    if fetcher is None:
+        fetcher = _conditional_get
     now = time.time() if now is None else now
     state_path = state_dir / f"etag-gate-{mode}.json"
     state = _load_state(state_path)
@@ -361,10 +363,10 @@ def main(argv: list[str] | None = None) -> int:
     rc = subprocess.run(target, cwd=str(repo_path), check=False).returncode
     if rc == 0:
         new_state["last_run"] = time.time()
-        if mode == "deploy":
-            head_after = read_local_head_sha(repo_path)
-            if head_after:
-                new_state["main_sha"] = head_after
+        # Preserve the remote main_sha obtained from GitHub: deploy-main.sh exits
+        # 0 when it skips (lock busy, dirty tree, fetch timeout), so overwriting
+        # main_sha with unchanged local HEAD would make subsequent 304 responses
+        # suppress retries until another remote commit arrives.
         _save_state(state_path, new_state)
     return rc
 
