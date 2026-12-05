@@ -202,6 +202,63 @@ class MyWriter
     }
 
     [Fact]
+    public async Task StreamReadInRecordSink_ReportsDiagnostic()
+    {
+        const string source = @"
+using System.IO;
+
+record MySink
+{
+    public void ReadFrom(Stream stream)
+    {
+        var buffer = new byte[1024];
+        {|ZIP003:stream.Read|}(buffer, 0, buffer.Length);
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task StreamReadInStructWriter_ReportsDiagnostic()
+    {
+        const string source = @"
+using System.IO;
+
+struct MyWriter
+{
+    public void ReadFrom(Stream stream)
+    {
+        var buffer = new byte[1024];
+        {|ZIP003:stream.Read|}(buffer, 0, buffer.Length);
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task StreamReadInNestedClassInsideWriter_ReportsDiagnostic()
+    {
+        const string source = @"
+using System.IO;
+
+class FastZipWriter
+{
+    private sealed class Helper
+    {
+        public void ReadFrom(Stream stream)
+        {
+            var buffer = new byte[1024];
+            {|ZIP003:stream.Read|}(buffer, 0, buffer.Length);
+        }
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public void SupportedDiagnostics_DefaultSeverityIsWarning()
     {
         var analyzer = new ExactStreamReadAnalyzer();

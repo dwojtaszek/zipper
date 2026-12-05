@@ -58,8 +58,7 @@ public sealed class DeterministicFormattableAnalyzer : ZipperAnalyzerBase
             return;
         }
 
-        var classDecl = invocation.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault();
-        if (classDecl is null || !IsFormatterLayer(classDecl.Identifier.Text))
+        if (!IsInEnclosingType(invocation, IsFormatterLayer))
         {
             return;
         }
@@ -102,8 +101,7 @@ public sealed class DeterministicFormattableAnalyzer : ZipperAnalyzerBase
             return;
         }
 
-        var classDecl = invocation.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault();
-        if (classDecl is null || !IsFormatterLayer(classDecl.Identifier.Text))
+        if (!IsInEnclosingType(invocation, IsFormatterLayer))
         {
             return;
         }
