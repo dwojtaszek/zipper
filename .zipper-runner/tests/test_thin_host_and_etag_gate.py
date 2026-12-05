@@ -1,0 +1,232 @@
+"""Unit tests for etag-gate.py, thin-host offload mode, gh read dedup, and lazy deploy logs."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+_RUNNER_DIR = Path(__file__).resolve().parents[1]
+if str(_RUNNER_DIR) not in sys.path:
+    sys.path.insert(0, str(_RUNNER_DIR))
+
+import runner  # noqa: E402
+
+
+def _load_etag_gate():
+    spec = importlib.util.spec_from_file_location("etag_gate", _RUNNER_DIR / "etag-gate.py")
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    return mod
+
+
+etag_gate = _load_etag_gate()
+
+
+class EtagGateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="zipper-etag-gate-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.repo = self.tmp / "repo"
+        self.state = self.tmp / "state"
+        (self.repo / ".git" / "refs" / "heads").mkdir(parents=True)
+        self.sha = "a" * 40
+        (self.repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        (self.repo / ".git" / "refs" / "heads" / "main").write_text(self.sha + "\n")
+
+    def test_read_local_head_sha_reads_ref_and_packed_refs(self):
+        self.assertEqual(etag_gate.read_local_head_sha(self.repo), self.sha)
+        (self.repo / ".git" / "refs" / "heads" / "main").unlink()
+        sha2 = "b" * 40
+        (self.repo / ".git" / "packed-refs").write_text(f"# pack-refs\n{sha2} refs/heads/main\n")
+        self.assertEqual(etag_gate.read_local_head_sha(self.repo), sha2)
+
+    def test_deploy_gate_skips_on_304_when_local_head_matches(self):
+        main_url = f"{etag_gate.API_BASE}/repos/o/r/commits/main"
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "etag-gate-deploy.json").write_text(
+            json.dumps({"etags": {main_url: '"e1"'}, "main_sha": self.sha, "last_run": 100.0})
+        )
+        should_run, reason, _ = etag_gate.evaluate_gate(
+            "deploy",
+            repo="o/r",
+            repo_path=self.repo,
+            state_dir=self.state,
+            fallback_seconds=0,
+            fetcher=lambda url, etag, tok: (304, '"e1"', None),
+            now=200.0,
+        )
+        self.assertFalse(should_run)
+        self.assertIn("304", reason)
+
+    def test_deploy_gate_runs_on_new_sha_and_fails_open_on_error(self):
+        new_sha = "c" * 40
+        should_run, _, st = etag_gate.evaluate_gate(
+            "deploy",
+            repo="o/r",
+            repo_path=self.repo,
+            state_dir=self.state,
+            fallback_seconds=0,
+            fetcher=lambda url, etag, tok: (200, '"e2"', {"sha": new_sha}),
+            now=200.0,
+        )
+        self.assertTrue(should_run)
+        self.assertEqual(st["main_sha"], new_sha)
+
+        should_run_err, reason_err, _ = etag_gate.evaluate_gate(
+            "deploy",
+            repo="o/r",
+            repo_path=self.repo,
+            state_dir=self.state,
+            fallback_seconds=0,
+            fetcher=lambda url, etag, tok: (0, etag, None),
+            now=200.0,
+        )
+        self.assertTrue(should_run_err)
+        self.assertIn("fail-open", reason_err)
+
+    def test_babysit_gate_skips_when_all_304_and_runs_when_check_runs_changes(self):
+        wt = self.repo / ".worktrees" / "issue-42"
+        (wt / ".git").mkdir(parents=True)
+        pr_sha = "d" * 40
+        (wt / ".git" / "HEAD").write_text(pr_sha + "\n")
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "issue-42.json").write_text(json.dumps({"pr_number": "99", "authorized_head": pr_sha}))
+        (self.state / "etag-gate-babysit.json").write_text(json.dumps({"etags": {}, "last_run": 1000.0}))
+
+        should_run, _, _ = etag_gate.evaluate_gate(
+            "babysit",
+            repo="o/r",
+            repo_path=self.repo,
+            state_dir=self.state,
+            fallback_seconds=3600,
+            fetcher=lambda url, etag, tok: (304, etag or '"e"', None),
+            now=1200.0,
+        )
+        self.assertFalse(should_run)
+
+        def check_run_changed(url, etag, tok):
+            if "/check-runs" in url:
+                return (200, '"cr2"', {"total_count": 1})
+            return (304, '"e"', None)
+
+        should_run2, reason2, _ = etag_gate.evaluate_gate(
+            "babysit",
+            repo="o/r",
+            repo_path=self.repo,
+            state_dir=self.state,
+            fallback_seconds=3600,
+            fetcher=check_run_changed,
+            now=1200.0,
+        )
+        self.assertTrue(should_run2)
+        self.assertIn("check-runs", reason2)
+
+
+class LazyDeployLogTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="zipper-lazy-deploy-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.origin = self.tmp / "origin.git"
+        self.checkout = self.tmp / "checkout"
+        self.logs = self.tmp / "logs"
+        subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(self.origin)], check=True)
+        subprocess.run(["git", "clone", "--quiet", str(self.origin), str(self.checkout)], check=True)
+        subprocess.run(["git", "config", "user.email", "t@example.invalid"], cwd=self.checkout, check=True)
+        subprocess.run(["git", "config", "user.name", "Test"], cwd=self.checkout, check=True)
+        (self.checkout / "a.txt").write_text("1\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.checkout, check=True)
+        subprocess.run(["git", "commit", "--quiet", "-m", "c1"], cwd=self.checkout, check=True)
+        subprocess.run(["git", "branch", "-M", "main"], cwd=self.checkout, check=True)
+        subprocess.run(["git", "push", "--quiet", "-u", "origin", "main"], cwd=self.checkout, check=True)
+
+    def test_already_current_creates_zero_deploy_log_files(self):
+        env = dict(os.environ)
+        env["REPO_PATH"] = str(self.checkout)
+        env["DEPLOY_LOGS_DIR"] = str(self.logs)
+        env["REPO_MUTATION_LOCK_PATH"] = str(self.tmp / "repo.lock")
+        res = subprocess.run([str(_RUNNER_DIR / "deploy-main.sh")], env=env, capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        log_files = list(self.logs.glob("*.log")) if self.logs.exists() else []
+        self.assertEqual(log_files, [], "quiet deploy tick must not create empty deploy_*.log files")
+
+
+class RunnerPerfAndThinHostTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="zipper-runner-perf-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def test_cleanup_git_state_skips_aborts_when_repo_clean(self):
+        (self.tmp / ".git").mkdir()
+        with patch.object(runner, "REPO_PATH", str(self.tmp)), \
+             patch.object(runner, "run_cmd") as mock_cmd:
+            runner._cleanup_git_state_locked()
+            mock_cmd.assert_not_called()
+
+        (self.tmp / ".git" / "rebase-merge").mkdir()
+        with patch.object(runner, "REPO_PATH", str(self.tmp)), \
+             patch.object(runner, "run_cmd") as mock_cmd:
+            runner._cleanup_git_state_locked()
+            cmds = [call.args[0] for call in mock_cmd.call_args_list]
+            self.assertEqual(cmds, [["git", "rebase", "--abort"], ["git", "reset", "--merge"]])
+
+    def test_gh_read_cache_deduplicates_only_within_scope(self):
+        with patch.object(runner, "run_cmd", return_value=(0, '[{"number":1}]', "")) as mock_cmd:
+            with runner._gh_read_cache_scope():
+                a = runner._list_open_prs_cached()
+                b = runner._list_open_prs_cached()
+                self.assertEqual(a, b)
+                self.assertEqual(mock_cmd.call_count, 1)
+                runner._invalidate_gh_read_cache()
+                runner._list_open_prs_cached()
+                self.assertEqual(mock_cmd.call_count, 2)
+            # Outside scope: cache inactive
+            runner._list_open_prs_cached()
+            self.assertEqual(mock_cmd.call_count, 3)
+
+    def test_thin_host_skips_local_coderabbit_and_adjusts_prompts(self):
+        with patch.dict(os.environ, {"ZIPPER_RUNNER_THIN_HOST": "1"}):
+            gate = runner._run_coderabbit_pre_pr_check(str(self.tmp))
+            self.assertTrue(gate.ok)
+            self.assertTrue(gate.skipped)
+            self.assertIn("thin-host", gate.detail.lower())
+
+            intake_prompt = runner._build_intake_prompt(1548, "Title", "Body", "feat/ISSUE-1548-x", lease_pr_num="1552")
+            self.assertIn("THIN-HOST MODE", intake_prompt)
+            self.assertIn("Draft PR #1552", intake_prompt)
+            self.assertNotIn("coderabbit review --committed", intake_prompt)
+
+            babysit_prompt = runner._build_babysit_prompt("1548", "Title", "Body", "feat/ISSUE-1548-x")
+            self.assertIn("THIN-HOST MODE", babysit_prompt)
+            self.assertNotIn("run-mutation-smoke.sh", babysit_prompt)
+
+    def test_close_audit_interval_throttles_when_configured(self):
+        state_dir = self.tmp / "state"
+        state_dir.mkdir()
+        (state_dir / "close-audit-last.ts").write_text(str(time.time()))
+        with patch.object(runner, "STATE_DIR", str(state_dir)), \
+             patch.dict(os.environ, {"CLOSE_AUDIT_INTERVAL_SECONDS": "3600"}), \
+             patch.object(runner, "_audit_silently_closed_issues_locked") as mock_sweep:
+            self.assertEqual(runner.audit_silently_closed_issues(), 0)
+            mock_sweep.assert_not_called()
+
+    def test_claim_issue_with_draft_pr_fails_cleanly_when_branch_claimed(self):
+        with patch.object(runner, "DRY_RUN", False), \
+             patch.object(runner, "run_cmd", side_effect=[(0, "", ""), (1, "", "rejected non-fast-forward")]):
+            pr_num, pr_url, err = runner._claim_issue_with_draft_pr("feat/ISSUE-1-x", "1", "Title", str(self.tmp))
+            self.assertEqual(pr_num, "")
+            self.assertEqual(pr_url, "")
+            self.assertIn("already be claimed", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

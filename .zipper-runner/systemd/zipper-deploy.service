@@ -9,6 +9,8 @@ WorkingDirectory=/home/dom/repos/zipper
 # untracked file in the commit that adds it, which blocks the fast-forward that
 # would deploy it. See .zipper-runner/deploy-main.sh.
 Environment=REPO_PATH=/home/dom/repos/zipper
-ExecStart=/home/dom/.local/bin/zipper-deploy-main.sh
+Environment=DEPLOY_LOG_TO_FILE=0
+Environment=DEPLOY_SCRIPT_PATH=/home/dom/.local/bin/zipper-deploy-main.sh
+ExecStart=/home/dom/.local/bin/zipper-etag-gate.py --deploy
 StandardOutput=journal
 StandardError=journal

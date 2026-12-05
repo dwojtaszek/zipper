@@ -112,8 +112,15 @@ if [[ -f .github/scripts/change-scope.py ]]; then
 elif [[ "$TOTAL" -gt 0 && "$DOCS" -eq "$TOTAL" ]]; then
     DOCS_ONLY=true
 fi
+THIN_HOST=false
+case "${ZIPPER_RUNNER_THIN_HOST:-0}" in
+    1|true|TRUE|yes|YES) THIN_HOST=true ;;
+esac
+
 if [[ "$DOCS_ONLY" == "true" || "$RUNNER_ONLY" == "true" ]]; then
-    if [[ -f "src/Zipper.Tests/Zipper.Tests.csproj" ]]; then
+    if [[ "$THIN_HOST" == "true" ]]; then
+        echo "▶ Pre-commit (thin-host): deferring DocsDriftTests build to GitHub Actions CI."
+    elif [[ -f "src/Zipper.Tests/Zipper.Tests.csproj" ]]; then
         echo "▶ Pre-commit (docs-only): running DocsDriftTests..."
         DRIFT_ARGS=(dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter "FullyQualifiedName~DocsDriftTests" --logger "console;verbosity=quiet")
         if ! "${DRIFT_ARGS[@]}"; then
@@ -155,7 +162,7 @@ run_staged_tooling_checks() {
 CI_SCRIPTS_ONLY=false
 if [[ -d tests/ci ]]; then
     RUNNER_PREF_MATCH=$(printf '%s\n' "$STAGED" | grep -c -E '^\.zipper-runner/' || true)
-    CI_MATCHED=$(printf '%s\n' "$STAGED" | grep -c -E '^(\.github/(workflows|scripts|actions)/|tools/|tests/(ci|perf)/|tests/wait-for-reviews\.sh$|tests/test-(unified-workflow|typesafe-audit|ci-build-props|artifact-handling)\.(sh|bat)$|tests/validate-.*\.(sh|bat)$|dev\.(sh|bat)$|\.pi-lens\.json$|ruff\.toml$|docs/|CHANGELOG(\.md)?$|.*\.(md|markdown)$)' || true)
+    CI_MATCHED=$(printf '%s\n' "$STAGED" | grep -c -E '^(\.github/(workflows|scripts|actions)/|tools/|tests/(ci|perf)/|tests/wait-for-reviews\.sh$|tests/test-(unified-workflow|typesafe-audit|ci-build-props|artifact-handling|perf-measure)\.(sh|bat)$|tests/validate-.*\.(sh|bat)$|dev\.(sh|bat)$|\.pi-lens\.json$|ruff\.toml$|docs/|CHANGELOG(\.md)?$|.*\.(md|markdown)$)' || true)
     if [[ "$TOTAL" -gt 0 && "$RUNNER_PREF_MATCH" -eq 0 && "$CI_MATCHED" -eq "$TOTAL" ]]; then
         CI_SCRIPTS_ONLY=true
     fi
@@ -168,7 +175,9 @@ if [[ "$CI_SCRIPTS_ONLY" == "true" ]]; then
             python3 -m unittest discover -s tests/ci -p 'test_*.py'
     ) || exit 1
     run_staged_tooling_checks
-    if [[ -f "src/Zipper.Tests/Zipper.Tests.csproj" ]]; then
+    if [[ "$THIN_HOST" == "true" ]]; then
+        echo "▶ Pre-commit (thin-host): deferring DocsDriftTests build to GitHub Actions CI."
+    elif [[ -f "src/Zipper.Tests/Zipper.Tests.csproj" ]]; then
         echo "▶ Running DocsDriftTests..."
         dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter "FullyQualifiedName~DocsDriftTests" --logger "console;verbosity=quiet" || exit 1
     fi
@@ -206,6 +215,13 @@ if [[ ${#STAGED_CS[@]} -gt 0 ]]; then
     fi
 else
     echo "▶ No staged C# files; skipping dotnet format."
+fi
+
+if [[ "$THIN_HOST" == "true" ]]; then
+    run_staged_tooling_checks
+    echo "✓ Pre-commit (thin-host): staged format/tooling checks passed; deferring full unit suite to GitHub Actions CI."
+    record_verified_scope thin
+    exit 0
 fi
 
 # ──────────────────────────────────────────────────
