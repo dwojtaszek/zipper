@@ -27,7 +27,7 @@ print_info "=== E2E Coverage Gap Tests ==="
 
 print_info "Test: --benchmark runs and produces output"
 bench_output=$(zipper --benchmark 2>&1) && bench_exit=0 || bench_exit=$?
-if [[ $bench_exit -eq 0 || $bench_exit -eq 1 ]] && echo "$bench_output" | grep -q "Benchmark Suite"; then
+if [[ ( $bench_exit -eq 0 || $bench_exit -eq 1 ) && $bench_output == *"Benchmark Suite"* ]]; then
     pass "--benchmark runs and produces benchmark output (exit $bench_exit)"
 else
     fail "--benchmark failed to run (exit $bench_exit)"

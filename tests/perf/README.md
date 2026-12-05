@@ -4,8 +4,8 @@ Automated performance regression detection for Zipper.
 
 ## How It Works
 
-1. `measure.sh` runs three scenarios and emits wall time + peak RSS as JSON.
-2. `perf-guard.yml` runs on PRs that touch product code under `src/**` (not test or analyzer projects), takes the **median** of 5 runs, and compares against `baselines.json`.
+1. `measure.sh` runs three scenarios and emits wall time, peak RSS, and a versioned workload description as JSON.
+2. `perf-guard.yml` runs on PRs that touch product code or the guard’s workload and comparison inputs, takes the **median** of 5 runs, and compares against `baselines.json`.
 3. **RSS is advisory:** if peak RSS exceeds 1.20× baseline, the check posts a warning and comparison table. It does not fail for a threshold exceedance; measurement or comparison errors still fail.
 4. **Wall time is informational only.** Shared GitHub runners vary 15–40% run-to-run with no code change, and baselines are captured on a different runner than each PR is measured on, so the wall ratio mixes hardware delta with code delta. It is reported (1.25× reference line) but never fails the job.
 
@@ -15,6 +15,13 @@ Automated performance regression detection for Zipper.
 > run-to-run spread and biased baselines toward worst-run outliers). Run-to-run variability
 > and runtime context (runner image, .NET SDK version, seed) are recorded with the baselines
 > and reported in the guard comment.
+
+All five samples for a scenario must match its baseline workload before the guard
+reports metric ratios. The description includes the Seed, Generation Mode, requested
+count, File Type selection, and scenario arguments. File Type Mix order is preserved
+because it can affect allocation. Each run can use a fresh output directory.
+A missing, unsupported, or changed description fails the check for that scenario.
+Use the refresh workflow to capture a compatible baseline.
 
 ## Scenarios
 
@@ -26,7 +33,7 @@ Automated performance regression detection for Zipper.
 
 ## Capturing New Baselines
 
-When a legitimate performance change occurs (new feature, algorithm change):
+When a workload changes or a baseline needs to be recaptured:
 
 ```bash
 # Build release binary
@@ -42,7 +49,7 @@ done
 python3 .github/scripts/perf-baseline-refresh.py results tests/perf/baselines.json --seed 42
 ```
 
-On CI, the `perf-baseline-refresh.yml` workflow runs weekly (Monday 04:00 UTC) and auto-proposes a PR if drift exceeds 5%. Baseline increases require recorded justification before merge, and raw measurement runs (`run_1..run_5.json`) are attached to the refresh PR.
+On CI, the `perf-baseline-refresh.yml` workflow runs weekly (Monday 04:00 UTC) and auto-proposes a PR when the workload changes or metric drift reaches 5%. Baseline increases require recorded justification before merge, and raw measurement runs (`run_1..run_5.json`) are attached to the refresh PR.
 
 ## Reading the PR Comment
 

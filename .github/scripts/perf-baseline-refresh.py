@@ -22,6 +22,7 @@ from perf_utils import (
     get_runtime_context,
     load_runs,
     median,
+    workload_problem,
 )
 
 DRIFT_THRESHOLD_PCT = 5.0
@@ -56,14 +57,22 @@ def parse_args(argv):
     return args.results_dir, args.baselines_file, pr_body_out, args.justification.strip(), args.seed, args.force
 
 
-def compute_new_baselines(runs, scenarios):
+def compute_new_baselines(runs, scenarios, seed):
     new_baselines = {}
     for sc in scenarios:
+        workload = runs[0][sc].get("workload")
+        for index, run in enumerate(runs, 1):
+            problem = workload_problem(workload, run[sc].get("workload"))
+            if problem:
+                raise ValueError(f"{sc} (run_{index}.json): {problem}. Capture five runs with the same supported workload.")
+        if workload["seed"] != seed:
+            raise ValueError(f"{sc}: workload seed is {workload['seed']}, but refresh requested --seed {seed}.")
         walls = [r[sc]["wall_s"] for r in runs]
         rsss = [r[sc]["rss_kb"] for r in runs]
         new_baselines[sc] = {
             "wall_s": round(median(walls), 2),
             "rss_kb": int(round(median(rsss))),
+            "workload": workload,
         }
     return new_baselines
 
@@ -72,16 +81,24 @@ def evaluate_drift(scenarios, baselines, new_baselines):
     drifted = False
     has_increases = False
     drift_rows = []
+    metrics = ("wall_s", "rss_kb")
     for sc in scenarios:
-        for metric in ("wall_s", "rss_kb"):
+        problem = workload_problem(baselines[sc].get("workload"), new_baselines[sc]["workload"])
+        has_increases = has_increases or any(new_baselines[sc][metric] > baselines[sc][metric] for metric in metrics)
+        if problem:
+            drifted = True
+            drift_rows.extend(
+                f"| {sc} | {metric} | {baselines[sc][metric]} | {new_baselines[sc][metric]} | — | {problem} |"
+                for metric in metrics
+            )
+            continue
+        for metric in metrics:
             old = baselines[sc][metric]
             new = new_baselines[sc][metric]
             ratio = new / old if old > 0 else 0
             drift_pct = abs(ratio - 1.0) * 100
             if drift_pct >= DRIFT_THRESHOLD_PCT:
                 drifted = True
-            if new > old:
-                has_increases = True
             drift_rows.append(f"| {sc} | {metric} | {old} | {new} | {ratio:.2f}× | {drift_pct:.1f}% |")
     return drifted, has_increases, drift_rows
 
@@ -191,6 +208,7 @@ def main() -> int:
 
     try:
         runs = load_runs(results_dir, scenarios)
+        new_baselines = compute_new_baselines(runs, scenarios, seed)
     except FileNotFoundError as e:
         print(f"perf-baseline-refresh: missing run file: {e.filename}", file=sys.stderr)
         return 2
@@ -198,7 +216,6 @@ def main() -> int:
         print(f"perf-baseline-refresh: {e}", file=sys.stderr)
         return 2
 
-    new_baselines = compute_new_baselines(runs, scenarios)
     variability = compute_variability(runs, scenarios)
     context = get_runtime_context(seed=seed)
 

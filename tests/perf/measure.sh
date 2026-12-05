@@ -1,6 +1,6 @@
 #!/bin/bash
 # Performance measurement script for Zipper CI perf guard.
-# Runs three scenarios and emits JSON with wall time (seconds) and peak RSS (KB).
+# Runs three scenarios and emits JSON with wall time, peak RSS, and workload descriptions.
 #
 # Usage: ./tests/perf/measure.sh [path-to-zipper-binary] [--seed N]
 # Output: JSON to stdout
@@ -108,7 +108,30 @@ run_scenario() {
 
     rm -rf "$out_dir" "$time_file" "$err_file"
     trap - EXIT INT TERM
-    echo "{\"wall_s\": $wall_s, \"rss_kb\": $rss_kb}"
+    python3 - "$wall_s" "$rss_kb" "$@" <<'PYJSON'
+import json
+import sys
+
+wall_s, rss_kb, *args = sys.argv[1:]
+workload = {"version": 1}
+while args:
+    field = args.pop(0).removeprefix("--").lower()
+    workload[field] = args.pop(0) if args and not args[0].startswith("--") else True
+
+workload["mode"] = (
+    "loadfile-only" if workload.pop("loadfile-only", False)
+    else "production-set" if workload.pop("production-set", False)
+    else "standard"
+)
+if "types" not in workload:
+    workload["type"] = workload.get("type", "pdf").lower()
+for field in ("seed", "count", "folders", "attachment-rate"):
+    if field in workload:
+        workload[field] = int(workload[field])
+
+# Keep mix order and weights as supplied, since order can break allocation ties.
+print(json.dumps({"wall_s": float(wall_s), "rss_kb": int(rss_kb), "workload": workload}))
+PYJSON
 }
 
 # --- Scenarios ---

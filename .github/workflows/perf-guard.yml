@@ -7,6 +7,11 @@ on:
       - '!src/Zipper.Tests/**'
       - '!src/Zipper.Analyzers/**'
       - '!src/Zipper.Analyzers.Tests/**'
+      - 'tests/perf/measure.sh'
+      - 'tests/perf/baselines.json'
+      - '.github/scripts/perf-compare.py'
+      - '.github/scripts/perf_utils.py'
+      - '.github/workflows/perf-guard.yml'
 
 jobs:
   perf-guard:

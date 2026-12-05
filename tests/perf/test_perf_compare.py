@@ -48,6 +48,7 @@ def build_runs_from_baselines(baselines, high_rss=True):
                 wm = HEALTHY_WALL_MULTS[run_idx]
                 rm = HEALTHY_RSS_MULTS[run_idx]
             run_data[sc] = {
+                "workload": baselines[sc]["workload"],
                 "wall_s": round(bw * wm, 2),
                 "rss_kb": int(round(br * rm)),
             }
@@ -99,6 +100,60 @@ class PerfCompareTests(unittest.TestCase):
             text=True,
             check=False,
         )
+
+    def test_changed_or_unavailable_workload_is_non_comparable(self):
+        for workload, field in (
+            ({"version": 1, "count": 100}, "count"),
+            ({"version": 1, "types": "pdf:1,eml:1"}, "types"),
+            (None, "missing"),
+            ({"version": 99}, "version"),
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as directory:
+                results = Path(directory)
+                baseline_path = ROOT / "tests/perf/baselines.json"
+                before = baseline_path.read_bytes()
+                runs = json.loads(json.dumps(self.runs_high_rss))
+                scenario = "eml_20k"
+                sample = runs[-1][scenario]
+                if workload is None:
+                    del sample["workload"]
+                else:
+                    sample["workload"].update(workload)
+                    if "types" in workload:
+                        del sample["workload"]["type"]
+                self._write_runs(results, runs)
+
+                result = self._run_compare(results)
+
+                self.assertEqual(2, result.returncode, result.stdout)
+                self.assertIn(f"{scenario} (run_5.json)", result.stderr)
+                self.assertIn(field, result.stderr)
+                self.assertIn("capture a compatible baseline", result.stderr)
+                self.assertNotIn(f"| {scenario} | wall_s", result.stdout)
+                self.assertNotIn(f"::{scenario} wall_s is", result.stdout)
+                self.assertIn("| pdf_50k | wall_s", result.stdout)
+                self.assertEqual(before, baseline_path.read_bytes())
+
+    def test_comparison_refuses_to_use_baseline_as_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory)
+            # Run in a temporary repository layout so this test cannot mutate the published baseline.
+            baseline_path = results / "tests/perf/baselines.json"
+            baseline_path.parent.mkdir(parents=True)
+            before = json.dumps(self.baselines)
+            baseline_path.write_text(before)
+            self._write_runs(results, self.runs_high_rss)
+            result = subprocess.run(
+                [sys.executable, str(ROOT / ".github/scripts/perf-compare.py"), str(results),
+                 "--measured-out", str(baseline_path)],
+                cwd=results,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(2, result.returncode, result.stdout)
+            self.assertIn("baseline file as output", result.stderr)
+            self.assertEqual(before, baseline_path.read_text())
 
     def test_median_function_odd_and_even_lengths(self):
         """Directly tests perf_compare.median on odd, even, and single-element sequences."""
@@ -381,8 +436,9 @@ class PerfBaselineRefreshTests(unittest.TestCase):
         if extra_args:
             args.extend(extra_args)
         run_env = dict(os.environ) if env is None else dict(env)
+        run_env.pop("PERF_SEED", None)
         if env is None:
-            for key in ("GITHUB_OUTPUT", "JUSTIFICATION", "PERF_SEED"):
+            for key in ("GITHUB_OUTPUT", "JUSTIFICATION"):
                 run_env.pop(key, None)
         return subprocess.run(
             args,
@@ -408,7 +464,7 @@ class PerfBaselineRefreshTests(unittest.TestCase):
             for i in range(5):
                 run = {}
                 for sc in self.scenarios:
-                    run[sc] = {"wall_s": wall_vals[i], "rss_kb": rss_vals[i]}
+                    run[sc] = {"workload": self.baselines[sc]["workload"], "wall_s": wall_vals[i], "rss_kb": rss_vals[i]}
                 runs.append(run)
             self._write_runs(results, runs)
 
@@ -468,7 +524,7 @@ class PerfBaselineRefreshTests(unittest.TestCase):
                 for sc in self.scenarios:
                     bw = self.baselines[sc]["wall_s"]
                     br = self.baselines[sc]["rss_kb"]
-                    run[sc] = {"wall_s": round(bw * 1.5, 2), "rss_kb": int(round(br * 1.5))}
+                    run[sc] = {"workload": self.baselines[sc]["workload"], "wall_s": round(bw * 1.5, 2), "rss_kb": int(round(br * 1.5))}
                 runs.append(run)
             self._write_runs(results, runs)
 
@@ -521,6 +577,7 @@ class PerfBaselineRefreshTests(unittest.TestCase):
                     bw = self.baselines[sc]["wall_s"]
                     br = self.baselines[sc]["rss_kb"]
                     run[sc] = {
+                        "workload": self.baselines[sc]["workload"],
                         "wall_s": round(bw * (0.9 + i * 0.1), 2),
                         "rss_kb": int(round(br * (0.9 + i * 0.1))),
                     }
@@ -569,6 +626,36 @@ class PerfBaselineRefreshTests(unittest.TestCase):
                     refreshed_baselines[sc]["rss_kb"],
                     f"RSS median mismatch for {sc}",
                 )
+
+    def test_refresh_accepts_changed_workload_and_rejects_mixed_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory)
+            path = results / "baselines.json"
+            path.write_text(json.dumps(self.baselines))
+            scenario = "eml_20k"
+            runs = [json.loads(path.read_text()) for _ in range(5)]
+            workload = {**self.baselines[scenario].get("workload", {}), "count": 100}
+            runs[-1][scenario]["workload"] = workload
+            self._write_runs(results, runs)
+
+            before = path.read_bytes()
+            mixed = self._run_refresh(results, path)
+            self.assertEqual(2, mixed.returncode, mixed.stdout)
+            self.assertIn(scenario, mixed.stderr)
+            self.assertIn("count", mixed.stderr)
+            self.assertEqual(before, path.read_bytes())
+
+            for run in runs:
+                run[scenario]["workload"] = workload
+            self._write_runs(results, runs)
+            refreshed = self._run_refresh(results, path)
+
+            self.assertEqual(0, refreshed.returncode, refreshed.stderr)
+            self.assertEqual(workload, json.loads(path.read_text())[scenario]["workload"])
+            body = (results / "pr_body.md").read_text()
+            self.assertIn(f"| {scenario} | wall_s", body)
+            self.assertIn("workload", body)
+            self.assertNotIn("1.00×", next(line for line in body.splitlines() if f"| {scenario} | wall_s" in line))
 
     def test_baseline_refresh_no_drift_and_force_flag(self):
         """Verifies < 5% drift early exit without update, and --force flag behavior."""
@@ -629,7 +716,7 @@ class PerfBaselineRefreshTests(unittest.TestCase):
                 for sc in self.scenarios:
                     bw = self.baselines[sc]["wall_s"]
                     br = self.baselines[sc]["rss_kb"]
-                    run[sc] = {"wall_s": round(bw * 1.3, 2), "rss_kb": int(round(br * 1.3))}
+                    run[sc] = {"workload": self.baselines[sc]["workload"], "wall_s": round(bw * 1.3, 2), "rss_kb": int(round(br * 1.3))}
                 runs.append(run)
             self._write_runs(results, runs)
 

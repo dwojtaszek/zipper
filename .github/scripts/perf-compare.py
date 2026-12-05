@@ -25,6 +25,7 @@ from perf_utils import (
     get_runtime_context,
     load_runs,
     median,
+    workload_problem,
 )
 
 WALL_THRESHOLD = 1.25  # informational only — never fails the job
@@ -108,6 +109,21 @@ def emit_outputs(table, failed, medians, table_out, measured_out):
             f.write(f"table<<EOF\n{table}\nEOF\n")
 
 
+def classify_workloads(baselines, runs, scenarios):
+    comparable = []
+    errors = []
+    for sc in scenarios:
+        baseline_workload = baselines[sc].get("workload")
+        for index, run in enumerate(runs, 1):
+            problem = workload_problem(baseline_workload, run[sc].get("workload"))
+            if problem:
+                errors.append(f"{sc} (run_{index}.json): {problem}")
+                break
+        else:
+            comparable.append(sc)
+    return comparable, errors
+
+
 def main() -> int:
     parsed = parse_args(sys.argv)
     if parsed is None:
@@ -118,7 +134,13 @@ def main() -> int:
         return 2
     results_dir, table_out, measured_out = parsed
 
-    with open("tests/perf/baselines.json") as f:
+    baseline_path = Path("tests/perf/baselines.json")
+    for destination in (measured_out, table_out, os.environ.get("GITHUB_OUTPUT")):
+        if destination and Path(destination).exists() and baseline_path.samefile(destination):
+            print("perf-compare: cannot use the baseline file as output", file=sys.stderr)
+            return 2
+
+    with baseline_path.open() as f:
         baselines = json.load(f)
     scenarios = [k for k in baselines if not k.startswith("_")]
 
@@ -131,30 +153,39 @@ def main() -> int:
         print(f"perf-compare: {e}", file=sys.stderr)
         return 2
 
+    comparable, errors = classify_workloads(baselines, runs, scenarios)
+
     medians = {
         sc: {
             "wall_s": median([r[sc]["wall_s"] for r in runs]),
             "rss_kb": median([r[sc]["rss_kb"] for r in runs]),
         }
-        for sc in scenarios
+        for sc in comparable
     }
-    variability = compute_variability(runs, scenarios)
+    variability = compute_variability(runs, comparable)
     context = get_runtime_context()
 
     table, failed = build_table(
         baselines,
         medians,
-        scenarios,
+        comparable,
         variability=variability,
         context=context,
     )
-    emit_outputs(table, failed, medians, table_out, measured_out)
+    if errors:
+        guidance = "Rerun the measurements and capture a compatible baseline with the Performance Baseline Refresh workflow."
+        for error in errors:
+            print(f"perf-compare: {error}. {guidance}", file=sys.stderr)
+        table += "\n\n### Non-comparable workloads\n\n"
+        table += "\n".join(f"- {error}" for error in errors)
+        table += f"\n\n{guidance}"
+    emit_outputs(table, failed or bool(errors), medians, table_out, measured_out)
 
     if failed:
         print("::warning title=Perf Guard (rss_kb)::Peak RSS exceeds 1.20× baseline; review recommended.")
-        return 0
-    print("✅ All scenarios within thresholds.")
-    return 0
+    elif not errors:
+        print("✅ All scenarios within thresholds.")
+    return 2 if errors else 0
 
 
 if __name__ == "__main__":
