@@ -16,6 +16,7 @@ internal sealed class TextGenerator : IColumnValueGenerator
 
     private readonly TextMode mode;
     private readonly string colName;
+    private readonly string defaultSuffix;
     private readonly string? generatorName;
     private readonly string? generatorNameLower;
     private readonly string[]? dataSourceValues;
@@ -24,6 +25,7 @@ internal sealed class TextGenerator : IColumnValueGenerator
     public TextGenerator(ColumnDefinition col, string[]? dataSourceValues, int[]? distributionIndices)
     {
         this.colName = col.Name;
+        this.defaultSuffix = "_" + col.Name;
         this.generatorName = col.Generator;
         this.generatorNameLower = col.Generator?.ToLowerInvariant();
         this.dataSourceValues = dataSourceValues;
@@ -89,7 +91,7 @@ internal sealed class TextGenerator : IColumnValueGenerator
                 return this.GenerateFromNamed(context);
 
             default:
-                return $"Value_{context.DocumentIndex}_{this.colName}";
+                return FormatDefaultValue(context.DocumentIndex, this.defaultSuffix);
         }
     }
 
@@ -137,6 +139,19 @@ internal sealed class TextGenerator : IColumnValueGenerator
         return Path.GetFileName(wi.FilePathInZip);
     }
 
+    private static string FormatDefaultValue(int docIndex, string suffix)
+    {
+        Span<char> numBuf = stackalloc char[16];
+        docIndex.TryFormat(numBuf, out int numLen, default, System.Globalization.CultureInfo.InvariantCulture);
+        int totalLen = 6 + numLen + suffix.Length;
+        return string.Create(totalLen, (docIndex, numLen, suffix), static (span, state) =>
+        {
+            "Value_".AsSpan().CopyTo(span);
+            state.docIndex.TryFormat(span.Slice(6, state.numLen), out _, default, System.Globalization.CultureInfo.InvariantCulture);
+            state.suffix.AsSpan().CopyTo(span.Slice(6 + state.numLen));
+        });
+    }
+
     private static string ResolveFileExt(FileWorkItem? wi)
     {
         if (wi is null)
@@ -144,16 +159,23 @@ internal sealed class TextGenerator : IColumnValueGenerator
             return string.Empty;
         }
 
-        var ext = Path.GetExtension(wi.FilePathInZip.AsSpan());
+        var path = wi.FilePathInZip;
+        var ft = wi.FileType;
+        if (ft.Length > 0 && path.Length > ft.Length && path[path.Length - ft.Length - 1] == '.' && path.EndsWith(ft, StringComparison.Ordinal))
+        {
+            return ft;
+        }
+
+        var ext = Path.GetExtension(path.AsSpan());
         if (ext.IsEmpty)
         {
             return string.Empty;
         }
 
         var trimmed = ext[0] == '.' ? ext[1..] : ext;
-        if (wi.FileType.Length == trimmed.Length && trimmed.SequenceEqual(wi.FileType.AsSpan()))
+        if (ft.Length == trimmed.Length && trimmed.SequenceEqual(ft.AsSpan()))
         {
-            return wi.FileType;
+            return ft;
         }
 
         return trimmed.ToString();

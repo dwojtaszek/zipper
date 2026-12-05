@@ -98,7 +98,7 @@ public sealed class FileGenerationResult
 
     public ZipSizeVerificationResult? ZipSizeVerification { get; set; }
 
-    internal IReadOnlyList<string>? ArchiveEntryPaths { get; set; }
+    internal IReadOnlyCollection<string>? ArchiveEntryPaths { get; set; }
 }
 
 public sealed record ZipSizeVerificationResult(bool IsWithinTolerance, double Deviation);

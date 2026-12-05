@@ -15,7 +15,7 @@ internal sealed class DiskBackedFileDataList : IReadOnlyList<FileData>, IDisposa
     public DiskBackedFileDataList()
     {
         this.tempFilePath = Path.Combine(Path.GetTempPath(), "zipper-" + Guid.NewGuid().ToString("N") + ".tmp");
-        this.writeStream = new FileStream(this.tempFilePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, PerformanceConstants.DefaultBufferSize, FileOptions.DeleteOnClose);
+        this.writeStream = new FileStream(this.tempFilePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, 262144, FileOptions.DeleteOnClose);
         this.writer = new BinaryWriter(this.writeStream, Encoding.UTF8, leaveOpen: true);
     }
 
@@ -43,7 +43,7 @@ internal sealed class DiskBackedFileDataList : IReadOnlyList<FileData>, IDisposa
             this.writer.Flush();
             this.writeStream?.Flush();
             snapshotCount = this.count;
-            readStream = new FileStream(this.tempFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, PerformanceConstants.DefaultBufferSize);
+            readStream = new FileStream(this.tempFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 262144);
         }
 
         return new SnapshotEnumerator(readStream, snapshotCount);
@@ -125,138 +125,127 @@ internal sealed class DiskBackedFileDataList : IReadOnlyList<FileData>, IDisposa
 /// </summary>
 internal static class FileDataSerializer
 {
+    private const ushort FlagHash = 1 << 0;
+    private const ushort FlagHashes = 1 << 1;
+    private const ushort FlagAttachments = 1 << 2;
+    private const ushort FlagEmail = 1 << 3;
+    private const ushort FlagControlOverride = 1 << 4;
+    private const ushort FlagBatesOverride = 1 << 5;
+    private const ushort FlagSourceMeta = 1 << 6;
+    private const ushort FlagRedactedImage = 1 << 7;
+    private const ushort FlagRedactedText = 1 << 8;
+    private const ushort FlagTextRel = 1 << 9;
+    private const ushort FlagImageRel = 1 << 10;
+    private const ushort FlagNativeOverride = 1 << 11;
+    private const ushort FlagRedactionReason = 1 << 12;
+
     public static void Serialize(BinaryWriter writer, FileData data)
     {
-        writer.Write(data.WorkItem.Index);
-        writer.Write(data.WorkItem.FolderNumber);
-        writer.Write(data.WorkItem.FolderName ?? string.Empty);
-        writer.Write(data.WorkItem.FileName ?? string.Empty);
-        writer.Write(data.WorkItem.FilePathInZip ?? string.Empty);
-        writer.Write(data.WorkItem.FileType ?? string.Empty);
+        var wi = data.WorkItem;
+        writer.Write(wi.Index);
+        writer.Write(wi.FolderNumber);
+        writer.Write(wi.FolderName ?? string.Empty);
+        writer.Write(wi.FileName ?? string.Empty);
+        writer.Write(wi.FilePathInZip ?? string.Empty);
+        writer.Write(wi.FileType ?? string.Empty);
         writer.Write(data.DataLength);
         writer.Write(data.PageCount);
-        writer.Write(data.Hash ?? string.Empty);
 
-        if (data.Hashes is not null)
+        var attachmentMetadata = data.GetAttachmentMetadata();
+        ushort flags = 0;
+        if (!string.IsNullOrEmpty(data.Hash)) flags |= FlagHash;
+        if (data.Hashes is not null) flags |= FlagHashes;
+        if (attachmentMetadata.Count > 0) flags |= FlagAttachments;
+        if (data.Email is not null) flags |= FlagEmail;
+        if (!string.IsNullOrEmpty(wi.ControlNumberOverride)) flags |= FlagControlOverride;
+        if (!string.IsNullOrEmpty(wi.BatesNumberOverride)) flags |= FlagBatesOverride;
+        if (wi.SourceMetadata is not null) flags |= FlagSourceMeta;
+        if (data.RedactedImageRelPath is not null) flags |= FlagRedactedImage;
+        if (data.RedactedTextRelPath is not null) flags |= FlagRedactedText;
+        if (data.TextRelPath is not null) flags |= FlagTextRel;
+        if (data.ImageRelPath is not null) flags |= FlagImageRel;
+        if (data.NativePathOverride is not null) flags |= FlagNativeOverride;
+        if (data.RedactionReason is not null) flags |= FlagRedactionReason;
+        writer.Write(flags);
+
+        if ((flags & FlagHash) != 0)
         {
-            writer.Write(true);
-            writer.Write(data.Hashes.Count);
+            writer.Write(data.Hash);
+        }
+
+        if ((flags & FlagHashes) != 0)
+        {
+            writer.Write(data.Hashes!.Count);
             foreach (var kvp in data.Hashes)
             {
                 writer.Write((int)kvp.Key);
                 writer.Write(kvp.Value);
             }
         }
-        else
-        {
-            writer.Write(false);
-        }
 
-        var attachmentMetadata = data.GetAttachmentMetadata();
-        writer.Write(attachmentMetadata.Count);
-        foreach (var attachment in attachmentMetadata)
+        if ((flags & FlagAttachments) != 0)
         {
-            writer.Write(attachment.FileName ?? string.Empty);
-            writer.Write(attachment.Length);
-            writer.Write(attachment.Hashes is not null);
-            if (attachment.Hashes is not null)
+            writer.Write(attachmentMetadata.Count);
+            foreach (var attachment in attachmentMetadata)
             {
-                writer.Write(attachment.Hashes.Count);
-                foreach (var (algorithm, hash) in attachment.Hashes)
+                writer.Write(attachment.FileName ?? string.Empty);
+                writer.Write(attachment.Length);
+                writer.Write(attachment.Hashes is not null);
+                if (attachment.Hashes is not null)
                 {
-                    writer.Write((int)algorithm);
-                    writer.Write(hash);
+                    writer.Write(attachment.Hashes.Count);
+                    foreach (var (algorithm, hash) in attachment.Hashes)
+                    {
+                        writer.Write((int)algorithm);
+                        writer.Write(hash);
+                    }
                 }
             }
         }
 
-        writer.Write(data.Email is not null);
-        if (data.Email is not null)
+        if ((flags & FlagEmail) != 0)
         {
-            writer.Write(data.Email.To ?? string.Empty);
-            writer.Write(data.Email.From ?? string.Empty);
-            writer.Write(data.Email.Subject ?? string.Empty);
-            writer.Write(data.Email.SentDate.Ticks);
-            writer.Write(data.Email.Cc is not null);
-            if (data.Email.Cc is not null)
-            {
-                writer.Write(data.Email.Cc);
-            }
-
-            writer.Write(data.Email.MessageId is not null);
-            if (data.Email.MessageId is not null)
-            {
-                writer.Write(data.Email.MessageId);
-            }
-
-            writer.Write(data.Email.InReplyTo is not null);
-            if (data.Email.InReplyTo is not null)
-            {
-                writer.Write(data.Email.InReplyTo);
-            }
-
-            writer.Write(data.Email.References is not null);
-            if (data.Email.References is not null)
-            {
-                writer.Write(data.Email.References);
-            }
-
-            writer.Write(data.Email.ThreadId is not null);
-            if (data.Email.ThreadId is not null)
-            {
-                writer.Write(data.Email.ThreadId);
-            }
-
-            writer.Write(data.Email.IsInclusive.HasValue);
-            if (data.Email.IsInclusive.HasValue)
-            {
-                writer.Write(data.Email.IsInclusive.Value);
-            }
-
-            writer.Write(data.Email.ThreadParentId is not null);
-            if (data.Email.ThreadParentId is not null)
-            {
-                writer.Write(data.Email.ThreadParentId);
-            }
+            var email = data.Email!;
+            writer.Write(email.To ?? string.Empty);
+            writer.Write(email.From ?? string.Empty);
+            writer.Write(email.Subject ?? string.Empty);
+            writer.Write(email.SentDate.Ticks);
+            writer.Write(email.Cc is not null);
+            if (email.Cc is not null) writer.Write(email.Cc);
+            writer.Write(email.MessageId is not null);
+            if (email.MessageId is not null) writer.Write(email.MessageId);
+            writer.Write(email.InReplyTo is not null);
+            if (email.InReplyTo is not null) writer.Write(email.InReplyTo);
+            writer.Write(email.References is not null);
+            if (email.References is not null) writer.Write(email.References);
+            writer.Write(email.ThreadId is not null);
+            if (email.ThreadId is not null) writer.Write(email.ThreadId);
+            writer.Write(email.IsInclusive.HasValue);
+            if (email.IsInclusive.HasValue) writer.Write(email.IsInclusive.Value);
+            writer.Write(email.ThreadParentId is not null);
+            if (email.ThreadParentId is not null) writer.Write(email.ThreadParentId);
         }
 
-        writer.Write(data.WorkItem.ControlNumberOverride ?? string.Empty);
-        writer.Write(data.WorkItem.BatesNumberOverride ?? string.Empty);
+        if ((flags & FlagControlOverride) != 0) writer.Write(wi.ControlNumberOverride!);
+        if ((flags & FlagBatesOverride) != 0) writer.Write(wi.BatesNumberOverride!);
 
-        if (data.WorkItem.SourceMetadata is not null)
+        if ((flags & FlagSourceMeta) != 0)
         {
-            writer.Write(true);
-            writer.Write(data.WorkItem.SourceMetadata.Count);
-            foreach (var kvp in data.WorkItem.SourceMetadata)
+            writer.Write(wi.SourceMetadata!.Count);
+            foreach (var kvp in wi.SourceMetadata)
             {
                 writer.Write(kvp.Key);
                 writer.Write(kvp.Value);
             }
         }
-        else
-        {
-            writer.Write(false);
-        }
 
-        WriteNullableString(writer, data.RedactedImageRelPath);
-        WriteNullableString(writer, data.RedactedTextRelPath);
-        WriteNullableString(writer, data.TextRelPath);
-        WriteNullableString(writer, data.ImageRelPath);
-        WriteNullableString(writer, data.NativePathOverride);
-        WriteNullableString(writer, data.RedactionReason);
+        if ((flags & FlagRedactedImage) != 0) writer.Write(data.RedactedImageRelPath!);
+        if ((flags & FlagRedactedText) != 0) writer.Write(data.RedactedTextRelPath!);
+        if ((flags & FlagTextRel) != 0) writer.Write(data.TextRelPath!);
+        if ((flags & FlagImageRel) != 0) writer.Write(data.ImageRelPath!);
+        if ((flags & FlagNativeOverride) != 0) writer.Write(data.NativePathOverride!);
+        if ((flags & FlagRedactionReason) != 0) writer.Write(data.RedactionReason!);
     }
-
-    private static void WriteNullableString(BinaryWriter writer, string? value)
-    {
-        writer.Write(value is not null);
-        if (value is not null)
-        {
-            writer.Write(value);
-        }
-    }
-
-    private static string? ReadNullableString(BinaryReader reader)
-        => reader.ReadBoolean() ? reader.ReadString() : null;
 
     public static FileData Deserialize(BinaryReader reader)
     {
@@ -268,10 +257,12 @@ internal static class FileDataSerializer
         var fileType = reader.ReadString();
         var dataLength = reader.ReadInt32();
         var pageCount = reader.ReadInt32();
-        var hash = reader.ReadString();
+        var flags = reader.ReadUInt16();
+
+        var hash = (flags & FlagHash) != 0 ? reader.ReadString() : string.Empty;
 
         IReadOnlyDictionary<Config.HashAlgorithm, string>? hashes = null;
-        if (reader.ReadBoolean())
+        if ((flags & FlagHashes) != 0)
         {
             var count = reader.ReadInt32();
             var dict = new Dictionary<Config.HashAlgorithm, string>(count);
@@ -285,82 +276,51 @@ internal static class FileDataSerializer
             hashes = dict;
         }
 
-        var attachmentCount = reader.ReadInt32();
-        var attachmentMetadata = attachmentCount == 0
-            ? Array.Empty<FileAttachmentMetadata>()
-            : new FileAttachmentMetadata[attachmentCount];
-        for (int i = 0; i < attachmentCount; i++)
+        var attachmentMetadata = Array.Empty<FileAttachmentMetadata>();
+        if ((flags & FlagAttachments) != 0)
         {
-            var attFilename = reader.ReadString();
-            int attachmentLength = reader.ReadInt32();
-            IReadOnlyDictionary<Config.HashAlgorithm, string>? attachmentHashes = null;
-            if (reader.ReadBoolean())
+            var attachmentCount = reader.ReadInt32();
+            attachmentMetadata = new FileAttachmentMetadata[attachmentCount];
+            for (int i = 0; i < attachmentCount; i++)
             {
-                var hashCount = reader.ReadInt32();
-                var attHashesDict = new Dictionary<Config.HashAlgorithm, string>(hashCount);
-                for (int hashIndex = 0; hashIndex < hashCount; hashIndex++)
+                var attFilename = reader.ReadString();
+                int attachmentLength = reader.ReadInt32();
+                IReadOnlyDictionary<Config.HashAlgorithm, string>? attachmentHashes = null;
+                if (reader.ReadBoolean())
                 {
-                    var algorithm = (Config.HashAlgorithm)reader.ReadInt32();
-                    attHashesDict[algorithm] = reader.ReadString();
+                    var hashCount = reader.ReadInt32();
+                    var attHashesDict = new Dictionary<Config.HashAlgorithm, string>(hashCount);
+                    for (int hashIndex = 0; hashIndex < hashCount; hashIndex++)
+                    {
+                        var algorithm = (Config.HashAlgorithm)reader.ReadInt32();
+                        attHashesDict[algorithm] = reader.ReadString();
+                    }
+
+                    attachmentHashes = attHashesDict;
                 }
 
-                attachmentHashes = attHashesDict;
+                attachmentMetadata[i] = new FileAttachmentMetadata(attFilename, attachmentLength, attachmentHashes);
             }
-
-            attachmentMetadata[i] = new FileAttachmentMetadata(attFilename, attachmentLength, attachmentHashes);
         }
+
         (string filename, byte[] content)? attachment = attachmentMetadata.Length > 0
             ? (attachmentMetadata[0].FileName, Array.Empty<byte>())
             : null;
 
         Email? email = null;
-        if (reader.ReadBoolean())
+        if ((flags & FlagEmail) != 0)
         {
             var to = reader.ReadString();
             var from = reader.ReadString();
             var subject = reader.ReadString();
             var sentDateTicks = reader.ReadInt64();
-            string? cc = null;
-            if (reader.ReadBoolean())
-            {
-                cc = reader.ReadString();
-            }
-
-            string? messageId = null;
-            if (reader.ReadBoolean())
-            {
-                messageId = reader.ReadString();
-            }
-
-            string? inReplyTo = null;
-            if (reader.ReadBoolean())
-            {
-                inReplyTo = reader.ReadString();
-            }
-
-            string? references = null;
-            if (reader.ReadBoolean())
-            {
-                references = reader.ReadString();
-            }
-
-            string? threadId = null;
-            if (reader.ReadBoolean())
-            {
-                threadId = reader.ReadString();
-            }
-
-            bool? isInclusive = null;
-            if (reader.ReadBoolean())
-            {
-                isInclusive = reader.ReadBoolean();
-            }
-
-            string? threadParentId = null;
-            if (reader.ReadBoolean())
-            {
-                threadParentId = reader.ReadString();
-            }
+            string? cc = reader.ReadBoolean() ? reader.ReadString() : null;
+            string? messageId = reader.ReadBoolean() ? reader.ReadString() : null;
+            string? inReplyTo = reader.ReadBoolean() ? reader.ReadString() : null;
+            string? references = reader.ReadBoolean() ? reader.ReadString() : null;
+            string? threadId = reader.ReadBoolean() ? reader.ReadString() : null;
+            bool? isInclusive = reader.ReadBoolean() ? reader.ReadBoolean() : null;
+            string? threadParentId = reader.ReadBoolean() ? reader.ReadString() : null;
 
             email = new Email
             {
@@ -378,11 +338,11 @@ internal static class FileDataSerializer
             };
         }
 
-        var controlNumberOverride = reader.ReadString();
-        var batesNumberOverride = reader.ReadString();
+        var controlNumberOverride = (flags & FlagControlOverride) != 0 ? reader.ReadString() : null;
+        var batesNumberOverride = (flags & FlagBatesOverride) != 0 ? reader.ReadString() : null;
 
         IReadOnlyDictionary<string, string>? sourceMetadata = null;
-        if (reader.ReadBoolean())
+        if ((flags & FlagSourceMeta) != 0)
         {
             var metadataCount = reader.ReadInt32();
             var metadata = new Dictionary<string, string>(metadataCount, StringComparer.Ordinal);
@@ -394,12 +354,12 @@ internal static class FileDataSerializer
             sourceMetadata = metadata;
         }
 
-        var redactedImageRelPath = ReadNullableString(reader);
-        var redactedTextRelPath = ReadNullableString(reader);
-        var textRelPath = ReadNullableString(reader);
-        var imageRelPath = ReadNullableString(reader);
-        var nativePathOverride = ReadNullableString(reader);
-        var redactionReason = ReadNullableString(reader);
+        var redactedImageRelPath = (flags & FlagRedactedImage) != 0 ? reader.ReadString() : null;
+        var redactedTextRelPath = (flags & FlagRedactedText) != 0 ? reader.ReadString() : null;
+        var textRelPath = (flags & FlagTextRel) != 0 ? reader.ReadString() : null;
+        var imageRelPath = (flags & FlagImageRel) != 0 ? reader.ReadString() : null;
+        var nativePathOverride = (flags & FlagNativeOverride) != 0 ? reader.ReadString() : null;
+        var redactionReason = (flags & FlagRedactionReason) != 0 ? reader.ReadString() : null;
 
         return new FileData
         {
@@ -411,8 +371,8 @@ internal static class FileDataSerializer
                 FileName = fileName,
                 FilePathInZip = filePathInZip,
                 FileType = fileType,
-                ControlNumberOverride = controlNumberOverride.Length > 0 ? controlNumberOverride : null,
-                BatesNumberOverride = batesNumberOverride.Length > 0 ? batesNumberOverride : null,
+                ControlNumberOverride = controlNumberOverride,
+                BatesNumberOverride = batesNumberOverride,
                 SourceMetadata = sourceMetadata
             },
             DataLength = dataLength,

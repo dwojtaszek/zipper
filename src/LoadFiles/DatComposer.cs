@@ -104,7 +104,7 @@ internal sealed class DatComposer : ILoadFileComposer
                 ? this.standardComposer!.ComposeProfile(reuseRecordBuffer)
                 : this.loadfileOnlyComposer!.Compose(),
             WriterMode.ProductionSet => this.productionComposer!.Compose(processedFiles),
-            _ => this.standardComposer!.ComposeStandard(processedFiles),
+            _ => this.standardComposer!.ComposeStandard(processedFiles, reuseRecordBuffer),
         };
 
         return this.adversarialValueTailPlan is null

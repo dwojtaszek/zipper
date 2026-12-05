@@ -47,7 +47,9 @@ internal sealed class OptComposingWriter : ILoadFileWriter
         var effectiveChaos = inArchive ? null : chaosEngine;
         var policy = new TextOutputPolicy(request, LoadFileFormat.Opt, this.mode, effectiveChaos is not null);
 
-        var records = composer.Compose(processedFiles);
+        var records = effectiveChaos is null
+            ? composer.ComposeForStreaming(processedFiles)
+            : composer.Compose(processedFiles);
         await LoadFileEmitter.EmitAsync(stream, serializer, composer.HeaderColumns, records, policy.Encoding, policy.EndOfLine, effectiveChaos, cancellationToken).ConfigureAwait(false);
     }
 

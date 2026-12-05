@@ -261,6 +261,87 @@ public sealed class FastZipWriterTests
         }
     }
 
+    [Theory]
+    [InlineData(CompressionLevel.Optimal, 150_000)]
+    [InlineData(CompressionLevel.Fastest, 70_000)]
+    [InlineData(CompressionLevel.NoCompression, 70_000)]
+    public void CompressWithRandomPadding_MultiBlockAndStore_RoundTripsExactBytes(CompressionLevel level, int paddingLength)
+    {
+        byte[] content = Encoding.UTF8.GetBytes("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
+        byte[] padding = new byte[paddingLength];
+        new Random(12345).NextBytes(padding);
+
+        byte[] expected = new byte[content.Length + padding.Length];
+        Buffer.BlockCopy(content, 0, expected, 0, content.Length);
+        Buffer.BlockCopy(padding, 0, expected, content.Length, padding.Length);
+
+        using var ms = new MemoryStream();
+        using (var writer = new FastZipWriter(ms, leaveOpen: true))
+        {
+            var payload = PrecompressedZipPayload.CompressWithRandomPadding(content, padding, level);
+            try
+            {
+                writer.WritePrecompressedEntry("folder_001/doc.pdf", in payload);
+            }
+            finally
+            {
+                payload.Owner?.Dispose();
+            }
+
+            var emptyPrefixPayload = PrecompressedZipPayload.CompressWithRandomPadding(ReadOnlySpan<byte>.Empty, padding.AsSpan(0, 1024), level);
+            try
+            {
+                writer.WritePrecompressedEntry("folder_001/padonly.bin", in emptyPrefixPayload);
+            }
+            finally
+            {
+                emptyPrefixPayload.Owner?.Dispose();
+            }
+        }
+
+        ms.Position = 0;
+        using var archive = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: true);
+        var entry = archive.GetEntry("folder_001/doc.pdf");
+        Assert.NotNull(entry);
+        using var entryStream = entry!.Open();
+        using var actualMs = new MemoryStream();
+        entryStream.CopyTo(actualMs);
+        Assert.Equal(expected, actualMs.ToArray());
+
+        var padOnly = archive.GetEntry("folder_001/padonly.bin");
+        Assert.NotNull(padOnly);
+        using var padStream = padOnly!.Open();
+        using var actualPadMs = new MemoryStream();
+        padStream.CopyTo(actualPadMs);
+        Assert.Equal(padding.AsSpan(0, 1024).ToArray(), actualPadMs.ToArray());
+    }
+
+    [Fact]
+    public void ValidateLoadFile_SimpleUtf8CsvFastPath_ValidatesAndDetectsDuplicatesAndQuotes()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"zipper-csv-fast-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var validPath = Path.Combine(tempDir, "valid.csv");
+            var dupPath = Path.Combine(tempDir, "dup.csv");
+            var quotedPath = Path.Combine(tempDir, "quoted.csv");
+
+            File.WriteAllText(validPath, "Control Number,File Path\r\nDOC00000001,folder_001/a.pdf\r\nDOC00000002,folder_001/b.pdf\r\n", new UTF8Encoding(false));
+            File.WriteAllText(dupPath, "Control Number,File Path\r\nDOC00000001,folder_001/a.pdf\r\nDOC00000001,folder_001/b.pdf\r\n", new UTF8Encoding(false));
+            File.WriteAllText(quotedPath, "Control Number,File Path\r\n\"DOC00000001\",\"folder_001/a,b.pdf\"\r\n", new UTF8Encoding(false));
+
+            var runner = new Zipper.Validation.ValidatorRunner();
+            Assert.False(runner.ValidateLoadFile(validPath, "csv", null, "\r\n").HasErrors);
+            Assert.True(runner.ValidateLoadFile(dupPath, "csv", null, "\r\n").HasErrors);
+            Assert.False(runner.ValidateLoadFile(quotedPath, "csv", null, "\r\n").HasErrors);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private sealed class NonSeekableWriteStream(Stream inner) : Stream
     {
         public override bool CanRead => false;

@@ -167,7 +167,8 @@ internal sealed class DatSerializer : ILoadFileSerializer
 
         int colCount = record.Columns.Count;
         var values = record.Values;
-        int valCount = values.Count;
+        var valueArray = values as string[];
+        int valCount = valueArray is not null ? valueArray.Length : values.Count;
         int pos = 0;
         int len = destination.Length;
         byte colDelim = this.utf8ColDelim;
@@ -179,25 +180,22 @@ internal sealed class DatSerializer : ILoadFileSerializer
 
         for (int i = 0; i < colCount; i++)
         {
+            var value = i < valCount ? (valueArray is not null ? valueArray[i] : values[i]) : string.Empty;
+            int vLen = value is not null ? value.Length : 0;
+            int needed = (i > 0 ? 1 : 0) + (qLen * 2) + vLen;
+            if (pos + needed > len)
+            {
+                bytesWritten = 0;
+                return false;
+            }
+
             if (i > 0)
             {
-                if (pos >= len)
-                {
-                    bytesWritten = 0;
-                    return false;
-                }
-
                 destination[pos++] = colDelim;
             }
 
             if (qLen > 0)
             {
-                if (pos + qLen > len)
-                {
-                    bytesWritten = 0;
-                    return false;
-                }
-
                 destination[pos++] = q0;
                 if (qLen == 2)
                 {
@@ -205,16 +203,9 @@ internal sealed class DatSerializer : ILoadFileSerializer
                 }
             }
 
-            var value = i < valCount ? values[i] : string.Empty;
-            if (!string.IsNullOrEmpty(value))
+            if (vLen > 0)
             {
-                if (pos + value.Length > len)
-                {
-                    bytesWritten = 0;
-                    return false;
-                }
-
-                var target = destination.Slice(pos, value.Length);
+                var target = destination.Slice(pos, vLen);
                 if (System.Text.Ascii.FromUtf16(value.AsSpan(), target, out int written) != OperationStatus.Done)
                 {
                     bytesWritten = 0;
@@ -232,12 +223,6 @@ internal sealed class DatSerializer : ILoadFileSerializer
 
             if (qLen > 0)
             {
-                if (pos + qLen > len)
-                {
-                    bytesWritten = 0;
-                    return false;
-                }
-
                 destination[pos++] = q0;
                 if (qLen == 2)
                 {

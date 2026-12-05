@@ -9,6 +9,7 @@ Small TLA+ specifications verified with [`everystate`](https://github.com/mattzc
 | `ZipperPipeline.tla` | `src/ParallelFileGenerator.cs`, `src/ZipArchiveSink.cs` | `CommittedImpliesWritten`, `RootProducerFaultPreserved`, `CleanFinishComplete`, deadlock-freedom |
 | `DiskBackedList.tla` | `src/DiskBackedFileDataList.cs` | `NoEndOfStream`, `NoFileNotFound` |
 | `ArchiveDeadline.tla` | `src/ArchiveTests/ArchiveTestSuiteGenerator.cs` | `DeadlineNotMasked` (REQ-213), `UserCancelNotMasked` |
+| `SidecarWriter.tla` | `src/ZipArchiveSink.cs` | `QueueBounds`, `CleanFinishComplete`, `WriterFaultSurfaces`, `PrimaryDrainFaultPreserved`, `NoBlockedDrainAfterWriterFault` |
 
 ## Running
 
