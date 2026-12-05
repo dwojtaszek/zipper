@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Xunit;
 using Zipper.ArchiveTests;
@@ -15,6 +16,34 @@ public class ArchiveTestSuiteGeneratorTests : WorkingDirectoryTestBase
         Func<string, CancellationToken, Task>? beforeFixtureBuild = null,
         TimeSpan? deadlineOverride = null) =>
         await ArchiveTestSuiteGenerator.GenerateAsync(request, cancellationToken, afterStaging, beforeFixtureBuild, deadlineOverride);
+
+    [Fact]
+    public async Task GenerateAsync_ManifestRecordCase_PublishesIncorrectRecordForPlainText()
+    {
+        var result = await GenerateAsync(ArchiveTestRequest.Create(
+            [ArchiveTestCatalog.ManifestRecordCaseKey], 42, Path.Combine(TempDir, "record")));
+        var basePath = Path.Combine(result.PublishedDirectory, Assert.Single(result.FixtureIds));
+        using var archive = new ZipArchive(File.OpenRead(basePath + ".zip"));
+        Assert.Equal(["document.txt", "notes.txt", "RECORD"], archive.Entries.Select(e => e.FullName));
+        var document = archive.Entries[0];
+        using var documentReader = new StreamReader(document.Open());
+        var documentText = await documentReader.ReadToEndAsync();
+        Assert.Equal("document contents\n", documentText);
+        using var notesReader = new StreamReader(archive.Entries[1].Open());
+        Assert.Equal("document notes\n", await notesReader.ReadToEndAsync());
+
+        using var manifest = new StreamReader(archive.Entries[2].Open());
+        var fields = (await manifest.ReadLineAsync())!.Split(',');
+        Assert.Equal(document.FullName, fields[0]);
+        var documentDigest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(documentText)));
+        Assert.NotEqual("sha256=" + documentDigest, fields[1]);
+        Assert.NotEqual(document.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), fields[2]);
+        Assert.Equal("RECORD,,", await manifest.ReadLineAsync());
+        Assert.Null(await manifest.ReadLineAsync());
+
+        using var json = JsonDocument.Parse(await File.ReadAllBytesAsync(basePath + ".json"));
+        Assert.Equal("malformed", json.RootElement.GetProperty("classification").GetString());
+    }
 
     [Theory]
     [InlineData("valid-max-eocd-comment", 65535, 1)]

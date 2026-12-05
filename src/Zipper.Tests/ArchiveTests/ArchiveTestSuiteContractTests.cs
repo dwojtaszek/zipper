@@ -371,8 +371,8 @@ public class ArchiveTestSuiteContractTests
         // +1 for #1289 the DEFLATE-control CRC mismatch, +1 for #1290 the
         // normalization-sensitive hostile-name corpus, +2 for #1465 producer
         // compatibility controls, +2 for #1467 opaque nested controls, +4 for #1466
-        // directory and name controls): any non-opt-in case dropped from the catalog
-        // or unlisted from every suite fails here.
-        Assert.Equal(127, AllKeys().Count);
+        // directory and name controls, and the manifest RECORD case): any non-opt-in case
+        // dropped from the catalog or unlisted from every suite fails here.
+        Assert.Equal(128, AllKeys().Count);
     }
 }

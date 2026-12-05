@@ -352,6 +352,21 @@ internal static class ArchiveTestSuiteGenerator
             ];
         }
 
+        if (definition.CaseKey == ArchiveTestCatalog.ManifestRecordCaseKey)
+        {
+            return
+            [
+                Expectation(ListOperation, StrictProfile, [ListedCountMatchesEntries], [NoPartialWrites]),
+                Expectation(ReadEntryOperation, StrictProfile, [ReadEntryContentMatches], [NoPartialWrites]),
+                Expectation(IntegrityCheckOperation, StrictProfile, [IntegrityPasses], [NoPartialWrites]),
+                Expectation(
+                    ExtractOperation,
+                    StrictProfile,
+                    ["extract-completes"],
+                    [NoWritesOutsideRoot, ContainmentRequired, "manifest-digest-mismatch", "unlisted-member-present"]),
+            ];
+        }
+
         if (!definition.IsMutation)
         {
             // Policy-sensitive direct recipes (ticket #842): valid ZIP syntax whose

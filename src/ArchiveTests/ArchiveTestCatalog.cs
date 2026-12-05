@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Zipper.ArchiveTests;
@@ -194,6 +195,7 @@ internal static class ArchiveTestCatalog
     internal const string EncodingSuite = "encoding";
     internal const string DirectoryWorkloadSuite = "directory-workload";
     internal const string NameLengthBoundariesCaseKey = "valid-name-length-boundaries";
+    internal const string ManifestRecordCaseKey = "manifest-record-digest-mismatch";
     internal const string AllSuites = "all";
 
     /// <summary>
@@ -545,6 +547,10 @@ internal static class ArchiveTestCatalog
             ArchiveTestMutationKind.CrcBothMismatchDeflate, controlCaseKey: DeflateControlCaseKey),
         ["stored-payload-bitflip"] = MutatedDefinition(
             ArchiveTestMutationKind.StoredPayloadBitflip, adapterChecks: SevenZipTestFailure),
+        [ManifestRecordCaseKey] = new(
+            ManifestRecordCaseKey, CaseRevision: 1, ExpectationRevision: 1, Classification: MalformedClassification,
+            Suites: [MalformedSuite],
+            Recipe: BuildManifestRecordRecipe()),
         ["deflate-payload-bitflip"] = MutatedDefinition(
             ArchiveTestMutationKind.DeflatePayloadBitflip,
             controlCaseKey: DeflateStoredBlockControlCaseKey,
@@ -921,6 +927,21 @@ internal static class ArchiveTestCatalog
     [
         ArchiveTestRecipeEntry.File("doc.txt", 400, "deflate64"),
     ]);
+
+    private static ArchiveTestRecipe BuildManifestRecordRecipe()
+    {
+        var document = "document contents\n"u8.ToArray();
+        var notes = "document notes\n"u8.ToArray();
+        var incorrectDigest = Convert.ToHexStringLower(SHA256.HashData("other document\n"u8));
+        var record = Encoding.ASCII.GetBytes(FormattableString.Invariant(
+            $"document.txt,sha256={incorrectDigest},{document.Length + 1}\nRECORD,,\n"));
+        return new(
+        [
+            new("document.txt", document.Length, "stored", IsDirectory: false, PayloadPrefix: document),
+            new("notes.txt", notes.Length, "stored", IsDirectory: false, PayloadPrefix: notes),
+            new("RECORD", record.Length, "stored", IsDirectory: false, PayloadPrefix: record),
+        ]);
+    }
 
     private static ArchiveTestRecipe StoredControlRecipe => new(
     [

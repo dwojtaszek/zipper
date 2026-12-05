@@ -140,6 +140,30 @@ def case_for(case_key, classification, zip_bytes, entries, mutations, expectatio
     }
 
 
+def make_manifest_record_zip(*, digest_matches=False, size_matches=False, list_all=False,
+                             duplicate_notes=False, digest_field=None):
+    data = b"document contents\n"
+    notes = b"document notes\n"
+    digest = sha256_hex(data if digest_matches else b"other document\n")
+    size = len(data) if size_matches else len(data) + 1
+    digest_field = f"sha256={digest}" if digest_field is None else digest_field
+    record = f"document.txt,{digest_field},{size}\n"
+    if list_all:
+        record += f"notes.txt,sha256={sha256_hex(notes)},{len(notes)}\n"
+    record += "RECORD,,\n"
+    entries = [("document.txt", data), ("notes.txt", notes), ("RECORD", record.encode("ascii"))]
+    if duplicate_notes:
+        entries.append(("notes.txt", notes))
+    archive = make_zip(entries)
+    extract = {**VALID_EXPECTATIONS[3],
+               "invariants": ["manifest-digest-mismatch", "unlisted-member-present"]}
+    case = case_for("manifest-record-digest-mismatch", "malformed", archive,
+                    [entry_record(index, name, content)
+                     for index, (name, content) in enumerate(entries)],
+                    [], [*VALID_EXPECTATIONS[:3], extract])
+    return case, archive
+
+
 VALID_EXPECTATIONS = [
     {"operation": "list", "profile": "strict",
      "allowedOutcomes": ["listed-count-matches-entries"],
@@ -3157,6 +3181,52 @@ class InvariantEnforcementTests(TempDirTest):
         failure = report["fixtures"][0]["failure"]
         self.assertEqual("invariant", failure["check"])
         self.assertIn("no-files-created", failure["message"])
+
+
+class ManifestRecordTests(TempDirTest):
+    def test_invalid_digest_syntax_fails_manifest_structure_check(self):
+        case, archive = make_manifest_record_zip(digest_field="not-a-sha256-digest")
+        write_pair(self.dir, case, archive)
+
+        report, exit_code = verify(self.dir)
+
+        self.assertEqual(1, exit_code, report["summary"])
+        failure = report["fixtures"][0]["failure"]
+        self.assertEqual("manifest-record", failure["check"])
+        self.assertIn("must have a SHA-256 digest", failure["message"])
+
+    def test_duplicate_archive_member_fails_manifest_structure_check(self):
+        with self.assertWarns(UserWarning):
+            case, archive = make_manifest_record_zip(duplicate_notes=True)
+        write_pair(self.dir, case, archive)
+
+        report, exit_code = verify(self.dir)
+
+        self.assertEqual(1, exit_code, report["summary"])
+        failure = report["fixtures"][0]["failure"]
+        self.assertEqual("manifest-record", failure["check"])
+        self.assertIn("duplicate member name", failure["message"])
+
+    def test_digest_size_and_membership_errors_are_verified_without_extraction(self):
+        case, archive = make_manifest_record_zip()
+        write_pair(self.dir, case, archive)
+
+        report, exit_code = verify(self.dir)
+
+        self.assertEqual(0, exit_code, report)
+        operations = {op["operation"]: op for op in report["fixtures"][0]["operations"]}
+        self.assertEqual("not-run", operations["extract"]["normalizedOutcome"])
+
+    def test_fixing_any_manifest_error_invalidates_the_fixture(self):
+        for field in ("digest_matches", "size_matches", "list_all"):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as directory:
+                case, archive = make_manifest_record_zip(**{field: True})
+                write_pair(directory, case, archive)
+
+                report, exit_code = verify(directory)
+
+                self.assertEqual(1, exit_code, report)
+                self.assertEqual("manifest-record", report["fixtures"][0]["failure"]["check"])
 
 
 class ProducerCompatibilityControlTests(TempDirTest):
