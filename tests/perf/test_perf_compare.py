@@ -436,8 +436,9 @@ class PerfBaselineRefreshTests(unittest.TestCase):
         if extra_args:
             args.extend(extra_args)
         run_env = dict(os.environ) if env is None else dict(env)
+        run_env.pop("PERF_SEED", None)
         if env is None:
-            for key in ("GITHUB_OUTPUT", "JUSTIFICATION", "PERF_SEED"):
+            for key in ("GITHUB_OUTPUT", "JUSTIFICATION"):
                 run_env.pop(key, None)
         return subprocess.run(
             args,
