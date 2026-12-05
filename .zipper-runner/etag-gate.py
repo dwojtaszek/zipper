@@ -10,6 +10,7 @@ any network, auth, or parsing error so the runner never wedges.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -150,7 +151,7 @@ def _conditional_get(url: str, etag: str | None, token: str | None) -> tuple[int
         if exc.code == 304:
             return 304, exc.headers.get("ETag") or etag, None
         return exc.code, etag, None
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError):
         return 0, etag, None
 
 

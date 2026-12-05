@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import json
 import os
@@ -93,6 +94,15 @@ class EtagGateTests(unittest.TestCase):
         )
         self.assertTrue(should_run_err)
         self.assertIn("fail-open", reason_err)
+
+    def test_conditional_get_catches_http_client_exceptions_and_fails_open(self):
+        for exc in (http.client.RemoteDisconnected("peer closed"), http.client.IncompleteRead(b"partial")):
+            with self.subTest(exc=type(exc).__name__):
+                with patch.object(etag_gate.urllib.request, "urlopen", side_effect=exc):
+                    status, returned_etag, body = etag_gate._conditional_get(
+                        "https://api.github.com/repos/o/r/commits/main", '"e1"', None
+                    )
+                self.assertEqual((status, returned_etag, body), (0, '"e1"', None))
 
     def test_babysit_gate_skips_when_all_304_and_runs_when_check_runs_changes(self):
         wt = self.repo / ".worktrees" / "issue-42"
