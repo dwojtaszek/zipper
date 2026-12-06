@@ -3446,6 +3446,14 @@ class ProducerCompatibilityControlTests(TempDirTest):
                 struct.pack_into("<I", bad_local_crc, 14, 1)
                 self._assert_fails(case_key, wrong_zip, entries)
                 self._assert_fails(case_key, bytes(bad_local_crc), entries)
+                # Leave the sole payload and central directory intact; corrupt only
+                # one size in the descriptor immediately before the directory.
+                cd_offset = struct.unpack_from("<I", zip_bytes, len(zip_bytes) - 6)[0]
+                for size_field in (cd_offset - 8, cd_offset - 4):
+                    with self.subTest(size_field=size_field):
+                        bad_descriptor = bytearray(zip_bytes)
+                        struct.pack_into("<I", bad_descriptor, size_field, len(content) + 1)
+                        self._assert_fails(case_key, bytes(bad_descriptor), entries)
                 for key, wrong_name in (
                     ("readableName", "other.txt"),
                     ("localNameRaw", "6f746865722e747874"),
