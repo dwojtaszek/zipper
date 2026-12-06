@@ -67,7 +67,6 @@ See [docs/property-based-testing.md](property-based-testing.md) for the full gui
 
 When reviewing Python or Bash automation scripts:
 
-- **`urllib` exception handling:** Catch `http.client.HTTPException` alongside `OSError` / `urllib.error.URLError` — `HTTPException` (such as `IncompleteRead` or `RemoteDisconnected`) does not inherit from `OSError`.
 - **Single-line directive regexes:** Use `[ \t]` rather than `\s` when matching parameters after a line-anchored directive (e.g., `qodo-ack:`) so optional whitespace cannot cross a newline into unrelated lines.
 - **Dry-run isolation:** Verify every failure, hand-back, and fallback branch checks `dry_run` / `DRY_RUN` before mutating worktrees, locks, or GitHub state.
 - **Fail-closed GraphQL pagination:** Require `isinstance(hasNextPage, bool)` and a strict cursor advance check so malformed or stalled pages cannot drop comments or pass silently.
