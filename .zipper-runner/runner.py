@@ -4984,6 +4984,9 @@ def audit_silently_closed_issues() -> int:
     and held only for the sweep, because skipping one cycle costs nothing -- the
     window stays open and the next sweep re-reads the same closes.
     """
+    if DRY_RUN:
+        print("[close-audit] Skipped in a dry run.")
+        return 0
     interval = int(os.environ.get("CLOSE_AUDIT_INTERVAL_SECONDS", "0") or "0")
     stamp_path = _silent_close_audit_stamp_path()
     if interval > 0 and os.path.isfile(stamp_path):
@@ -4999,7 +5002,8 @@ def audit_silently_closed_issues() -> int:
         lock_file = open(_silent_close_audit_lock_path(), "a")
     except OSError as e:
         print(f"[close-audit] Could not open the audit lock ({e}); running unsynchronized.")
-        return _audit_silently_closed_issues_locked()
+        count, _ = _audit_silently_closed_issues_locked()
+        return count
     try:
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except (IOError, OSError):
@@ -5007,8 +5011,8 @@ def audit_silently_closed_issues() -> int:
         print("[close-audit] Skipped: another runner mode is auditing.")
         return 0
     try:
-        count = _audit_silently_closed_issues_locked()
-        if interval > 0:
+        count, completed = _audit_silently_closed_issues_locked()
+        if interval > 0 and completed:
             try:
                 with open(stamp_path, "w") as sf:
                     sf.write(str(time.time()))
@@ -5019,10 +5023,13 @@ def audit_silently_closed_issues() -> int:
         _release_lock(lock_file)
 
 
-def _audit_silently_closed_issues_locked() -> int:
+def _audit_silently_closed_issues_locked() -> tuple[int, bool]:
     """Email when an issue was closed as completed with no evidence of the work.
 
     Callers must hold the single-flight lock via ``audit_silently_closed_issues``.
+    Returns ``(flagged_count, completed)`` where ``completed`` is True only when
+    a whole sweep finished cleanly (no fresh issues or alert actually delivered)
+    and may be throttled for ``CLOSE_AUDIT_INTERVAL_SECONDS``.
 
     Issue #1363 -- a weekly CLI QA review that recorded a genuinely failing gate --
     was closed COMPLETED with zero comments and no merged PR behind it, so the
@@ -5045,21 +5052,21 @@ def _audit_silently_closed_issues_locked() -> int:
     """
     if DRY_RUN:
         print("[close-audit] Skipped in a dry run.")
-        return 0
+        return 0, False
     now = datetime.now(timezone.utc)
     since, reported = _load_silent_close_audit()
     if since is None:
         since = now - timedelta(minutes=_SILENT_CLOSE_AUDIT_LOOKBACK_MINUTES)
     sweep = _silently_closed_issues(since, now)
     if sweep is None:
-        return 0
+        return 0, False
     if not sweep.complete:
         strikes = _record_silent_close_incomplete(since)
         print(f"[close-audit] Closed-issue list hit the {_SILENT_CLOSE_READ_LIMIT}-issue read limit; "
               f"leaving the window open to re-read it (strike {strikes}).")
         if strikes >= _SILENT_CLOSE_INCOMPLETE_STRIKES:
             _alert_silent_close_incomplete(strikes)
-        return 0
+        return 0, False
     # A whole read is recorded by _save_silent_close_audit, which writes only the
     # window and the reported numbers -- so the strike count is cleared with it.
     # The overlap re-read below is expected, so an issue already reported in a
@@ -5070,7 +5077,7 @@ def _audit_silently_closed_issues_locked() -> int:
     watermark = now - timedelta(minutes=_SILENT_CLOSE_AUDIT_MARGIN_MINUTES)
     if not fresh:
         _save_silent_close_audit(watermark, reported)
-        return 0
+        return 0, True
     flagged = fresh
     numbers = [str(issue.get("number")) for issue in flagged]
     print(f"[close-audit] {len(flagged)} issue(s) closed as completed with no comment and "
@@ -5079,7 +5086,7 @@ def _audit_silently_closed_issues_locked() -> int:
                + ", ".join(f"#{n}" for n in numbers))
     if not _should_send_rate_limited(subject, min_consecutive=1):
         print("[close-audit] Alert already attempted within the retry window; keeping it open.")
-        return len(flagged)
+        return len(flagged), False
     items = "".join(
         f"<li><a href=\"{html.escape(str(issue.get('url', '')))}\">#{issue.get('number')}</a> "
         f"{html.escape(str(issue.get('title', '')))}"
@@ -5094,11 +5101,11 @@ def _audit_silently_closed_issues_locked() -> int:
     ))
     if delivered is False:
         print("[close-audit] Delivery failed; keeping the window open to retry.")
-        return len(flagged)
+        return len(flagged), False
     for number in numbers:
         reported[number] = now.isoformat()
     _save_silent_close_audit(watermark, reported)
-    return len(flagged)
+    return len(flagged), True
 
 
 def _record_silent_close_incomplete(since: datetime) -> int:
