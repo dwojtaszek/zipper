@@ -48,11 +48,9 @@ Before flagging missing test coverage for specific exception paths (e.g., `NotIm
 See [docs/property-based-testing.md](property-based-testing.md) for the full guide. When reviewing `[Property]` tests:
 
 - **Flag as defects (must fix):**
-  - Calling `Math.Abs(int)` on an FsCheck-generated `int` without casting to `long` first (throws `OverflowException` when shrunk to `int.MinValue`).
-  - Folding a seed through `Math.Abs((long)seed) % N` inside a `[Property]` body instead of drawing the bounded range in the arbitrary with `Gen.Choose`.
   - Copying production logic into a private test helper instead of invoking the real production type/seam.
-  - Creating/deleting temporary directories per iteration inside a `[Property]` method instead of reusing a class-level `IDisposable` temp root.
   - Unconstrained primitive arbitraries where guard clauses discard most generated inputs.
+  - (`PropertyTestConventionsTests` enforces sealing, `[Trait("Category", "Property")]`, `[Properties(Arbitrary = [typeof(ZipperArbitraries)], MaxTest = 100)]`, and bans `Math.Abs(int)`, `Math.Abs((long)seed) % N`, and per-iteration `Path.GetTempPath()` inside `[Property]` bodies.)
 - **Do NOT flag (deliberate patterns):**
   - Returning `bool` or `FsCheck.Property` instead of `void` with `Assert.*`: both are idiomatic `FsCheck.Xunit` styles (`Property` with `.Label(...)` is preferred when counterexample diagnostics need context).
 
