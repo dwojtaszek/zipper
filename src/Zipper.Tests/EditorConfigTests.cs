@@ -109,4 +109,81 @@ public class EditorConfigTests
             activeRuleInTestSection.Success,
             $"Found non-none diagnostic severity in test-only section ('{activeRuleInTestSection.Value.Trim()}'). Production rules must appear in [*.cs] above the test section.");
     }
+
+    [Fact]
+    public void SourceFiles_ShouldNotDisableRulesAlreadyDisabledInEditorConfig()
+    {
+        var editorConfigContent = File.ReadAllText(Path.Combine(RepoRoot, EditorConfigFileName));
+        var testSectionIndex = editorConfigContent.IndexOf("[**/{Zipper.Tests,Zipper.Analyzers.Tests}/**.cs]", StringComparison.Ordinal);
+        Assert.True(testSectionIndex > 0, "Expected test-project override section in .editorconfig.");
+
+        var globalDisabled = ParseDisabledDiagnosticIds(editorConfigContent[..testSectionIndex]);
+        var testDisabled = new HashSet<string>(globalDisabled, StringComparer.Ordinal);
+        testDisabled.UnionWith(ParseDisabledDiagnosticIds(editorConfigContent[testSectionIndex..]));
+
+        var srcRoot = Path.Combine(RepoRoot, "src");
+        var files = Directory.GetFiles(srcRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.NotEmpty(files);
+
+        var violations = new List<string>();
+        foreach (var file in files)
+        {
+            var relPath = Path.GetRelativePath(RepoRoot, file).Replace('\\', '/');
+            var isTestFile = relPath.StartsWith("src/Zipper.Tests/", StringComparison.Ordinal)
+                || relPath.StartsWith("src/Zipper.Analyzers.Tests/", StringComparison.Ordinal);
+            var disabledIds = isTestFile ? testDisabled : globalDisabled;
+
+            violations.AddRange(FindRedundantPragmaDisables(File.ReadAllText(file), relPath, disabledIds));
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    private static HashSet<string> ParseDisabledDiagnosticIds(string section)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match match in Regex.Matches(
+            section,
+            @"^(?!\s*#)\s*dotnet_diagnostic\.(?<id>[A-Za-z0-9_]+)\.severity\s*=\s*none\b",
+            RegexOptions.Multiline,
+            TimeSpan.FromSeconds(RegexTimeoutSeconds)))
+        {
+            ids.Add(match.Groups["id"].Value);
+        }
+
+        return ids;
+    }
+
+    private static List<string> FindRedundantPragmaDisables(string source, string relativePath, HashSet<string> disabledIds)
+    {
+        var violations = new List<string>();
+        var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var match = Regex.Match(
+                lines[i],
+                @"^\s*#pragma\s+warning\s+disable\s+(?<ids>[^/\r\n]+)",
+                RegexOptions.None,
+                TimeSpan.FromSeconds(RegexTimeoutSeconds));
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            foreach (var rawId in match.Groups["ids"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (disabledIds.Contains(rawId))
+                {
+                    violations.Add($"{relativePath}:{i + 1}: Remove redundant '#pragma warning disable {rawId}' — {rawId} is already set to 'none' in .editorconfig.");
+                }
+            }
+        }
+
+        return violations;
+    }
 }

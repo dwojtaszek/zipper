@@ -54,7 +54,6 @@ See [docs/property-based-testing.md](property-based-testing.md) for the full gui
   - Creating/deleting temporary directories per iteration inside a `[Property]` method instead of reusing a class-level `IDisposable` temp root.
   - Unconstrained primitive arbitraries where guard clauses discard most generated inputs.
 - **Do NOT flag (deliberate patterns):**
-  - `#pragma warning disable CA5394` in property tests that exercise `Distributions`, `ChaosSampler`, or `DataGenerator`: those production APIs require `System.Random` for deterministic seeded replay (`REQ-075`).
   - Returning `bool` or `FsCheck.Property` instead of `void` with `Assert.*`: both are idiomatic `FsCheck.Xunit` styles (`Property` with `.Label(...)` is preferred when counterexample diagnostics need context).
 
 ## 7. Post-generation validation & Chaos Mode contracts

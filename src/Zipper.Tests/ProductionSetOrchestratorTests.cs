@@ -221,9 +221,7 @@ public class ProductionSetOrchestratorTests
 
         var expectedHash = algorithm switch
         {
-#pragma warning disable CA5351 // MD5 tested for e-discovery compatibility
             Config.HashAlgorithm.MD5 => Convert.ToHexString(System.Security.Cryptography.MD5.HashData(writtenNative.content)).ToLowerInvariant(),
-#pragma warning restore CA5351
 #pragma warning disable CA5350 // SHA-1 tested for e-discovery compatibility
             Config.HashAlgorithm.SHA1 => Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(writtenNative.content)).ToLowerInvariant(),
 #pragma warning restore CA5350
