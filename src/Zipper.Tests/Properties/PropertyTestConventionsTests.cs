@@ -1,6 +1,9 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using FsCheck.Xunit;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace Zipper.Tests.Properties;
@@ -22,10 +25,11 @@ public sealed class PropertyTestConventionsTests
         RegexOptions.Compiled,
         RegexTimeout);
 
-    private static readonly Regex BareIntMathAbsRegex = new(
-        @"Math\.Abs\s*\(\s*[A-Za-z_]\w*\s*\)",
-        RegexOptions.Compiled,
-        RegexTimeout);
+    private static readonly CSharpCompilation PropertyCompilation = CSharpCompilation.Create(
+        "PropertyTestConventions",
+        [CSharpSyntaxTree.ParseText("global using System; global using System.IO; global using System.Linq; global using System.Collections.Generic;")],
+        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Select(path => MetadataReference.CreateFromFile(path)));
 
     private static readonly Regex PropertyAttributeLineRegex = new(
         @"^\s*\[Property(?:\s*\(.*\))?\]\s*$",
@@ -97,10 +101,11 @@ public sealed class PropertyTestConventionsTests
                 }
 
                 [Property]
-                public void Bad_SeedFolding_ShouldFail(int commaSeed, int rawSeed)
+                public void Bad_SeedFolding_ShouldFail(int commaSeed, int rawSeed, (int Seed, double Delta) input)
                 {
                     int count = (int)(Math.Abs((long)commaSeed) % 20) + 1;
                     int seed = Math.Abs(rawSeed);
+                    int memberSeed = Math.Abs(input.Seed);
                     var dir = Path.Combine(Path.GetTempPath(), "iter");
                 }
 
@@ -108,6 +113,11 @@ public sealed class PropertyTestConventionsTests
                 public void Good_DeltaAbs_ShouldPass(double count, double exactQuota)
                 {
                     Assert.True(Math.Abs(count - exactQuota) < 1.0);
+                    var delta = count - exactQuota;
+                    Assert.True(Math.Abs(delta) < 1.0);
+                    long wideSeed = (long)count;
+                    decimal amount = (decimal)exactQuota;
+                    Assert.True(Math.Abs(wideSeed) >= 0 && Math.Abs(amount) >= 0);
                 }
 
                 private static string HelperAfterProperty() => Path.GetTempPath();
@@ -116,15 +126,16 @@ public sealed class PropertyTestConventionsTests
 
         var findings = FindGuidelineViolations(historicalViolations, "SamplePropertyTests.cs");
 
-        Assert.Equal(3, findings.Count);
+        Assert.Equal(4, findings.Count);
         Assert.Contains(findings, f => f.Contains("Gen.Choose", StringComparison.Ordinal));
-        Assert.Contains(findings, f => f.Contains("int.MinValue", StringComparison.Ordinal));
+        Assert.Equal(2, findings.Count(f => f.Contains("int.MinValue", StringComparison.Ordinal)));
         Assert.Contains(findings, f => f.Contains("Dispose()", StringComparison.Ordinal));
     }
 
     internal static List<string> FindGuidelineViolations(string source, string fileName)
     {
         var violations = new List<string>();
+        AddIntMathAbsViolations(source, fileName, violations);
         var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
         var inPropertyMethod = false;
@@ -167,14 +178,29 @@ public sealed class PropertyTestConventionsTests
         {
             violations.Add($"{fileName}:{lineNumber}: Draw bounded ranges in ZipperArbitraries with Gen.Choose instead of folding a seed with Math.Abs((long)...) % N (Guideline §6).");
         }
-        else if (BareIntMathAbsRegex.IsMatch(codeOnly))
-        {
-            violations.Add($"{fileName}:{lineNumber}: Avoid Math.Abs(int) in [Property] bodies — it throws OverflowException when FsCheck shrinks to int.MinValue. Draw a bounded seed in ZipperArbitraries with Gen.Choose (Guideline §6).");
-        }
-
         if (codeOnly.Contains("Path.GetTempPath(", StringComparison.Ordinal))
         {
             violations.Add($"{fileName}:{lineNumber}: Do not allocate per-iteration temp roots via Path.GetTempPath() inside a [Property] method — create one temp root in the class constructor and clean up in Dispose() (Guideline §6).");
+        }
+    }
+
+    private static void AddIntMathAbsViolations(string source, string fileName, List<string> violations)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source, path: fileName);
+        var model = PropertyCompilation.AddSyntaxTrees(tree).GetSemanticModel(tree, ignoreAccessibility: true);
+        var properties = tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(method =>
+            method.AttributeLists.SelectMany(list => list.Attributes)
+                .Any(attribute => attribute.Name.GetLastToken().ValueText is "Property" or "PropertyAttribute"));
+        foreach (var invocation in properties.SelectMany(method => method.DescendantNodes().OfType<InvocationExpressionSyntax>()))
+        {
+            if (invocation.Expression.GetLastToken().ValueText == nameof(Math.Abs)
+                && model.GetSymbolInfo(invocation).Symbol is IMethodSymbol symbol
+                && symbol.ContainingType.ToDisplayString() == "System.Math"
+                && symbol.Parameters is [{ Type.SpecialType: SpecialType.System_Int32 }])
+            {
+                var lineNumber = invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                violations.Add($"{fileName}:{lineNumber}: Avoid Math.Abs(int) in [Property] bodies — it throws OverflowException when FsCheck shrinks to int.MinValue. Draw a bounded seed in ZipperArbitraries with Gen.Choose (Guideline §6).");
+            }
         }
     }
 
