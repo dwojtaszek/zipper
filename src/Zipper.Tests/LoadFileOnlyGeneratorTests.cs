@@ -1021,4 +1021,18 @@ public class LoadFileOnlyGeneratorTests : IDisposable
         var preservedBytes = await File.ReadAllBytesAsync(sentinelFile);
         Assert.Equal(sentinelBytes, preservedBytes);
     }
+
+    [Fact]
+    public void BuildSyntheticShells_UnseededReEnumeration_ProducesIdenticalRecordsAcrossPasses()
+    {
+        var request = this.CreateRequest(count: 25);
+        request.Output = request.Output with { FileType = "tiff" };
+        request.Metadata = request.Metadata with { Seed = null };
+
+        var shells = LoadFileOnlyGenerator.BuildSyntheticShells(request);
+        var firstPass = shells.Select(f => (f.WorkItem.Index, f.WorkItem.FilePathInZip, f.DataLength, f.PageCount)).ToList();
+        var secondPass = shells.Select(f => (f.WorkItem.Index, f.WorkItem.FilePathInZip, f.DataLength, f.PageCount)).ToList();
+
+        Assert.Equal(firstPass, secondPass);
+    }
 }
