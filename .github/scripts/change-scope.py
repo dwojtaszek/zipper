@@ -7,6 +7,12 @@ import subprocess
 import sys
 
 DOCS = re.compile(r'^(docs/|CHANGELOG(\.md)?$|.*\.(md|markdown)$)')
+HOOK_CI = re.compile(
+    r'^(\.github/(workflows|scripts|actions)/|tools/|tests/(ci|perf)/'
+    r'|tests/wait-for-reviews\.sh$'
+    r'|tests/test-(unified-workflow|typesafe-audit|ci-build-props|artifact-handling|perf-measure)\.(sh|bat)$'
+    r'|tests/validate-.*\.(sh|bat)$|dev\.(sh|bat)$|\.pi-lens\.json$|ruff\.toml$)'
+)
 CI_SCRIPT_PREFIXES = ('.zipper-runner/', 'tests/ci/')
 CI_SCRIPT_FILES = frozenset({
     '.github/scripts/change-scope.py',
@@ -27,15 +33,21 @@ def is_ci_script(path):
     return is_doc(path) or path.startswith(CI_SCRIPT_PREFIXES) or path in CI_SCRIPT_FILES
 
 
+def is_hook_ci(path):
+    return not path.startswith('.zipper-runner/') and (is_doc(path) or bool(HOOK_CI.search(path)))
+
+
 def classify(paths):
     if any(path.startswith('/') or '..' in path.split('/') for path in paths):
-        return False, False, False
+        return False, False, False, False
     docs_only = bool(paths) and all(is_doc(path) for path in paths)
     runner_only = (bool(paths) and not docs_only
                    and all(path.startswith('.zipper-runner/') or is_doc(path) for path in paths))
     ci_scripts_only = (bool(paths) and not docs_only and not runner_only
                        and all(is_ci_script(path) for path in paths))
-    return docs_only, runner_only, ci_scripts_only
+    hook_ci_only = (bool(paths) and not docs_only and not runner_only
+                    and all(is_hook_ci(path) for path in paths))
+    return docs_only, runner_only, ci_scripts_only, hook_ci_only
 
 
 def main():
@@ -58,10 +70,11 @@ def main():
     else:
         data = sys.stdin.buffer.read()
         paths = [os.fsdecode(path) for path in (data.splitlines() if args.lines else data.split(b'\0')) if path]
-    docs, runner, ci_scripts = classify(paths)
+    docs, runner, ci_scripts, hook_ci = classify(paths)
     print('only_docs=' + str(docs).lower())
     print('only_runner=' + str(runner).lower())
     print('only_ci_scripts=' + str(ci_scripts).lower())
+    print('only_hook_ci=' + str(hook_ci).lower())
     return 0
 
 

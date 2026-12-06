@@ -227,17 +227,14 @@ if [[ "$RUN_UNIT_TESTS" == "true" ]]; then
                 continue
             elif [[ "$SCOPE" == *"only_docs=true"* ]]; then
                 continue
+            elif [[ -d tests/ci && "$SCOPE" == *"only_hook_ci=true"* ]]; then
+                ANY_CI_ONLY=true
+                continue
             fi
         elif [[ "$TOTAL_CHANGED" -gt 0 && "$DOCS_CHANGED" -eq "$TOTAL_CHANGED" ]]; then
             continue
         fi
-        RUNNER_PREF_MATCH=$(printf '%s\n' "$ALL_BRANCH_CHANGES" | grep -c -E '^\.zipper-runner/' || true)
-        CI_MATCHED=$(printf '%s\n' "$ALL_BRANCH_CHANGES" | grep -c -E '^(\.github/(workflows|scripts|actions)/|tools/|tests/(ci|perf)/|tests/wait-for-reviews\.sh$|tests/test-(unified-workflow|typesafe-audit|ci-build-props|artifact-handling)\.(sh|bat)$|tests/validate-.*\.(sh|bat)$|dev\.(sh|bat)$|\.pi-lens\.json$|ruff\.toml$|docs/|CHANGELOG(\.md)?$|.*\.(md|markdown)$)' || true)
-        if [[ -d tests/ci && "$TOTAL_CHANGED" -gt 0 && "$RUNNER_PREF_MATCH" -eq 0 && "$CI_MATCHED" -eq "$TOTAL_CHANGED" ]]; then
-            ANY_CI_ONLY=true
-        else
-            ALL_REFS_DOCS_ONLY=false
-        fi
+        ALL_REFS_DOCS_ONLY=false
     done
 
     if [[ "$ALL_REFS_DOCS_ONLY" == "true" ]]; then
