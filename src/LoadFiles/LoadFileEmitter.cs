@@ -180,10 +180,36 @@ internal static class LoadFileEmitter
         }
     }
 
+    private sealed class BackgroundWriterState
+    {
+        private int aborted;
+
+        public bool IsAborted => Volatile.Read(ref this.aborted) != 0;
+
+        public void Abort() => Volatile.Write(ref this.aborted, 1);
+    }
+
+    private static (ChannelWriter<(byte[] Buffer, int Length)> Writer, Task Task) StartBackgroundWriter(
+        Stream stream,
+        BackgroundWriterState state)
+    {
+        var channel = Channel.CreateBounded<(byte[] Buffer, int Length)>(new BoundedChannelOptions(8)
+        {
+            SingleWriter = true,
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.Wait,
+        });
+        var task = Task.Run(() => DrainWriteChannelAsync(stream, channel, state), CancellationToken.None);
+        return (channel.Writer, task);
+    }
+
     private static void WriteSyncChunk(Stream stream, byte[] buffer, int length)
         => stream.Write(buffer, 0, length);
 
-    private static async Task DrainWriteChannelAsync(Stream stream, Channel<(byte[] Buffer, int Length)> channel)
+    private static async Task DrainWriteChannelAsync(
+        Stream stream,
+        Channel<(byte[] Buffer, int Length)> channel,
+        BackgroundWriterState state)
     {
         var reader = channel.Reader;
         try
@@ -194,7 +220,10 @@ internal static class LoadFileEmitter
                 {
                     try
                     {
-                        WriteSyncChunk(stream, chunk.Buffer, chunk.Length);
+                        if (!state.IsAborted)
+                        {
+                            WriteSyncChunk(stream, chunk.Buffer, chunk.Length);
+                        }
                     }
                     finally
                     {
@@ -230,7 +259,8 @@ internal static class LoadFileEmitter
     {
         bool allowBackgroundWrite = stream is FileStream;
         int bgBufSize = maxWriteBytes;
-        Channel<(byte[] Buffer, int Length)>? writeChannel = null;
+        ChannelWriter<(byte[] Buffer, int Length)>? writeChannelWriter = null;
+        BackgroundWriterState? writerState = null;
         Task? writerTask = null;
         byte[] activeBuf = byteBuf;
         int activeMaxBytes = maxWriteBytes;
@@ -261,16 +291,10 @@ internal static class LoadFileEmitter
                 return;
             }
 
-            if (writeChannel is null)
+            if (writeChannelWriter is null)
             {
-                writeChannel = Channel.CreateBounded<(byte[] Buffer, int Length)>(new BoundedChannelOptions(8)
-                {
-                    SingleWriter = true,
-                    SingleReader = true,
-                    FullMode = BoundedChannelFullMode.Wait,
-                });
-                var ch = writeChannel;
-                writerTask = Task.Run(() => DrainWriteChannelAsync(stream, ch), CancellationToken.None);
+                writerState = new BackgroundWriterState();
+                (writeChannelWriter, writerTask) = StartBackgroundWriter(stream, writerState);
             }
 
             byte[] toSend = activeBuf;
@@ -290,11 +314,11 @@ internal static class LoadFileEmitter
             }
 
             bytePos = 0;
-            if (!writeChannel.Writer.TryWrite((toSend, sendLen)))
+            if (!writeChannelWriter.TryWrite((toSend, sendLen)))
             {
                 try
                 {
-                    await writeChannel.Writer.WriteAsync((toSend, sendLen), cancellationToken).ConfigureAwait(false);
+                    await writeChannelWriter.WriteAsync((toSend, sendLen), cancellationToken).ConfigureAwait(false);
                 }
                 catch (ChannelClosedException)
                 {
@@ -316,15 +340,17 @@ internal static class LoadFileEmitter
 
         async ValueTask FlushBackgroundWriterAsync()
         {
-            if (writeChannel is not null)
+            if (writeChannelWriter is not null)
             {
-                writeChannel.Writer.TryComplete();
+                writeChannelWriter.TryComplete();
                 await writerTask!.ConfigureAwait(false);
-                writeChannel = null;
+                writeChannelWriter = null;
+                writerState = null;
                 writerTask = null;
             }
         }
 
+        bool producerCompletedNormally = false;
         try
         {
             if (hasHeader)
@@ -348,7 +374,7 @@ internal static class LoadFileEmitter
                 }
                 else
                 {
-                    if (writeChannel is null && bytePos > 0)
+                    if (writeChannelWriter is null && bytePos > 0)
                     {
                         WriteSyncChunk(stream, activeBuf, bytePos);
                         bytePos = 0;
@@ -394,7 +420,7 @@ internal static class LoadFileEmitter
 
             if (bytePos > 0)
             {
-                if (writeChannel is not null)
+                if (writeChannelWriter is not null)
                 {
                     await FlushActiveBufferAsync().ConfigureAwait(false);
                 }
@@ -405,17 +431,18 @@ internal static class LoadFileEmitter
             }
 
             await FlushBackgroundWriterAsync().ConfigureAwait(false);
+            producerCompletedNormally = true;
         }
         finally
         {
-            if (writeChannel is not null)
+            if (writeChannelWriter is not null)
             {
-                writeChannel.Writer.TryComplete();
-                while (writeChannel.Reader.TryRead(out var leftover))
+                if (!producerCompletedNormally)
                 {
-                    ArrayPool<byte>.Shared.Return(leftover.Buffer);
+                    writerState?.Abort();
                 }
 
+                writeChannelWriter.TryComplete();
                 if (writerTask is not null)
                 {
                     try
