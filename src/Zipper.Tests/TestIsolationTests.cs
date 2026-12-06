@@ -1,5 +1,8 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace Zipper.Tests;
@@ -15,23 +18,8 @@ public sealed class TestIsolationTests
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
-    private static readonly Regex CwdMutationRegex = new(
-        @"\b(?:Directory\.SetCurrentDirectory\s*\(|Environment\.CurrentDirectory\s*=[^=])",
-        RegexOptions.Compiled,
-        RegexTimeout);
-
     private static readonly Regex ConsoleRedirectionRegex = new(
         @"\bConsole\.Set(?:Out|Error)\s*\(",
-        RegexOptions.Compiled,
-        RegexTimeout);
-
-    private static readonly Regex ConsoleTestsCollectionRegex = new(
-        @"\[Collection\(\s*""ConsoleTests""\s*\)\]",
-        RegexOptions.Compiled,
-        RegexTimeout);
-
-    private static readonly Regex InheritsWorkingDirectoryBaseRegex = new(
-        @":\s*WorkingDirectoryTestBase\b",
         RegexOptions.Compiled,
         RegexTimeout);
 
@@ -125,6 +113,8 @@ public sealed class TestIsolationTests
 
         Assert.Empty(FindGlobalStateViolations(serializedCwdSource, "ManifestComparison/ProductionManifestComparerTests.cs"));
         Assert.Empty(FindGlobalStateViolations(directConsoleSource, "TestHelpers/ConsoleOutputCapture.cs"));
+        Assert.Single(FindGlobalStateViolations(serializedCwdSource + "\n" + unserializedCwdSource.Replace(
+            "ProductionManifestComparerTests", "UnserializedTests", StringComparison.Ordinal), "MixedTests.cs"));
     }
 
     internal static List<string> FindGlobalStateViolations(string source, string relativePath)
@@ -132,12 +122,21 @@ public sealed class TestIsolationTests
         var violations = new List<string>();
         var codeWithoutComments = StripComments(source);
 
-        if (CwdMutationRegex.IsMatch(codeWithoutComments)
-            && !ConsoleTestsCollectionRegex.IsMatch(codeWithoutComments)
-            && !InheritsWorkingDirectoryBaseRegex.IsMatch(codeWithoutComments))
+        var mutatingTypes = CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes()
+            .OfType<MemberAccessExpressionSyntax>()
+            .Where(IsCwdMutation)
+            .Select(access => access.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault())
+            .Distinct();
+
+        foreach (var type in mutatingTypes)
         {
+            if (type is not null && IsSerialized(type))
+            {
+                continue;
+            }
+
             violations.Add(
-                $"{relativePath}: mutates process current working directory without serialization. " +
+                $"{relativePath}: {type?.Identifier.ValueText ?? "top-level code"} mutates process current working directory without serialization. " +
                 "Add [Collection(\"ConsoleTests\")] or inherit WorkingDirectoryTestBase so CWD changes cannot race with parallel xUnit tests.");
         }
 
@@ -151,6 +150,33 @@ public sealed class TestIsolationTests
 
         return violations;
     }
+
+    private static bool IsCwdMutation(MemberAccessExpressionSyntax access) =>
+        (RightmostName(access.Expression), access.Name.Identifier.ValueText) switch
+        {
+            ("Directory", "SetCurrentDirectory") =>
+                access.Parent is InvocationExpressionSyntax invocation && invocation.Expression == access,
+            ("Environment", "CurrentDirectory") =>
+                access.Parent is AssignmentExpressionSyntax assignment && assignment.Left == access,
+            _ => false,
+        };
+
+    private static bool IsSerialized(TypeDeclarationSyntax type) =>
+        type.BaseList?.Types.Any(baseType => RightmostName(baseType.Type) == nameof(WorkingDirectoryTestBase)) == true
+        || type.AttributeLists.SelectMany(list => list.Attributes).Any(attribute =>
+            RightmostName(attribute.Name) is "Collection" or "CollectionAttribute"
+            && attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax literal
+            && literal.IsKind(SyntaxKind.StringLiteralExpression)
+            && literal.Token.ValueText == "ConsoleTests");
+
+    private static string? RightmostName(ExpressionSyntax expression) => expression switch
+    {
+        SimpleNameSyntax name => name.Identifier.ValueText,
+        QualifiedNameSyntax name => name.Right.Identifier.ValueText,
+        AliasQualifiedNameSyntax name => name.Name.Identifier.ValueText,
+        MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+        _ => null,
+    };
 
     private static string StripComments(string source)
     {
