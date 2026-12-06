@@ -1173,15 +1173,16 @@ public class ArchiveFixtureMutationTests : WorkingDirectoryTestBase
                 Sha: Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(result.PublishedDirectory, id + ".zip"))))))
             .ToDictionary(pair => pair.Id, pair => pair.Sha);
 
-        var classificationByKey = malformedCases.ToDictionary(c => c.CaseKey, c => c.Classification);
+        var definitionsByKey = malformedCases.ToDictionary(c => c.CaseKey);
         foreach (var fixtureId in result.FixtureIds)
         {
             var testCase = ArchiveTestJson.Parse(
                 await File.ReadAllBytesAsync(Path.Combine(result.PublishedDirectory, fixtureId + ".json")));
 
             Assert.Equal(fixtureId, testCase.FixtureId);
-            Assert.Equal(classificationByKey[testCase.CaseKey], testCase.Classification);
-            Assert.NotEmpty(testCase.Mutations);
+            var definition = definitionsByKey[testCase.CaseKey];
+            Assert.Equal(definition.Classification, testCase.Classification);
+            Assert.Equal(definition.IsMutation, testCase.Mutations.Count > 0);
             Assert.All(testCase.Mutations, mutation => Assert.Equal("before-mutation", mutation.OffsetBasis));
             Assert.Equal(zipShaById[fixtureId], testCase.Archive.Sha256);
             Assert.Empty(ArchiveTestCaseSemantics.Validate(testCase));

@@ -32,6 +32,7 @@ Seed, Expectation File, Fixture ID.
 """
 
 import argparse
+import binascii
 import hashlib
 import io
 import json
@@ -169,6 +170,8 @@ STRUCTURAL_INVARIANT_CHECKS = {
     "trailing-bytes-are-undeclared": "undeclared-trailing-data",
     "one-member-fails": "mutations",
     "one-member-unsupported": "mutations",
+    "manifest-digest-mismatch": "manifest-record",
+    "unlisted-member-present": "manifest-record",
     "spanning-declared-single-file": "mutations",
 }
 # Policy/containment invariants ride the extract expectation of policy-sensitive
@@ -2571,6 +2574,7 @@ def _read_length_anchored_entry(check, zip_bytes, ordinal, cursor, eocd_offset, 
         "l_comp": l_comp,
         "l_uncomp": l_uncomp,
         "l_name": zip_bytes[l_name_start:l_extra_start],
+        "local_offset": local_offset,
         "l_extra": zip_bytes[l_extra_start:data_offset],
         "data_offset": data_offset,
     }
@@ -2722,6 +2726,106 @@ def _verify_descriptor_form(check, case, zip_bytes):
     return "descriptor=%s" % ("signed-16B" if signed else "unsigned-12B")
 
 
+def _stored_manifest_payload(check, archive, entry):
+    name = entry["c_name"]
+    flags = entry["c_flags"]
+    if (flags not in (0, 0x0800) or flags != entry["l_flags"]
+            or entry["c_method"] != zipfile.ZIP_STORED or entry["l_method"] != zipfile.ZIP_STORED
+            or entry["c_extra_len"] or entry["l_extra"]):
+        raise VerificationError(check, "expected plain Stored headers for member %r" % name)
+
+    size = entry["c_comp"]
+    if size != entry["c_uncomp"] or size != entry["l_comp"] or size != entry["l_uncomp"]:
+        raise VerificationError(check, "Stored size declarations disagree for member %r" % name)
+    start = entry["data_offset"]
+    payload = archive[start:start + size]
+    if entry["c_crc"] != entry["l_crc"] or binascii.crc32(payload) != entry["c_crc"]:
+        raise VerificationError(check, "CRC-32 does not agree for member %r" % name)
+    return payload
+
+
+def _parse_manifest_members(check, zip_bytes, entry_count):
+    """Read the seekable Stored layout used by the RECORD fixture."""
+    _, cd_offset, _, entries = _parse_length_anchored_entries(check, zip_bytes, 0, entry_count)
+    files = {}
+    archive = memoryview(zip_bytes)
+    next_offset = 0
+    for entry in sorted(entries, key=lambda member: member["local_offset"]):
+        name = entry["c_name"]
+        if not name or b"\x00" in name or name != entry["l_name"]:
+            raise VerificationError(check, "invalid or inconsistent member name %r" % name)
+        if name in files:
+            raise VerificationError(check, "duplicate member name %r" % name)
+        if entry["local_offset"] != next_offset:
+            raise VerificationError(check, "member records are not contiguous")
+        payload = _stored_manifest_payload(check, archive, entry)
+        next_offset = entry["data_offset"] + len(payload)
+        files[name] = payload
+    if next_offset != cd_offset:
+        raise VerificationError(check, "member records do not reach the central directory")
+    return files
+
+
+def _parse_manifest_row(check, line, record_name):
+    parts = line.split(",")
+    if len(parts) != 3:
+        raise VerificationError(check, "RECORD line must have path, digest, and size")
+    name, digest, size_text = parts
+    path = name.encode("ascii")
+    if path == record_name:
+        if digest or size_text:
+            raise VerificationError(check, "RECORD self-entry must leave digest and size blank")
+        return path, None
+
+    digest_match = re.fullmatch(r"sha256=([0-9a-f]{64})", digest)
+    if digest_match is None or re.fullmatch(r"[0-9]{1,10}", size_text) is None:
+        raise VerificationError(check, "RECORD member %r must have a SHA-256 digest and unsigned size" % path)
+    return path, (digest_match[1], int(size_text))
+
+
+def _parse_manifest_claims(check, files, record_name):
+    claims = {}
+    try:
+        record = bytes(files[record_name]).decode("ascii")
+    except UnicodeDecodeError as exc:
+        raise VerificationError(check, "RECORD must contain ASCII text") from exc
+    for line in record.splitlines():
+        if not line.strip():
+            continue
+        path, claim = _parse_manifest_row(check, line, record_name)
+        if path in claims:
+            raise VerificationError(check, "RECORD lists member %r more than once" % path)
+        if path not in files:
+            raise VerificationError(check, "RECORD lists missing member %r" % path)
+        claims[path] = claim
+    if record_name not in claims:
+        raise VerificationError(check, "RECORD is missing its self-entry")
+    del claims[record_name]
+    return claims
+
+
+def verify_manifest_record(case, zip_bytes, *, parse_members):
+    check = "manifest-record"
+    files = parse_members(check, zip_bytes, case["limits"]["entryCount"])
+    record_names = [name for name in files if name == b"RECORD" or name.endswith(b"/RECORD")]
+    if len(record_names) != 1:
+        raise VerificationError(check, "expected exactly one RECORD manifest")
+    record_name = record_names[0]
+    claims = _parse_manifest_claims(check, files, record_name)
+    mismatches = 0
+    for path, (digest, size) in claims.items():
+        actual = files[path]
+        if size != len(actual) and digest != sha256_hex(actual):
+            mismatches += 1
+    unlisted = sorted(files.keys() - claims.keys() - {record_name})
+    if mismatches == 0:
+        raise VerificationError(check, "expected a RECORD member with both an incorrect digest and size")
+    if not unlisted:
+        raise VerificationError(check, "RECORD lists every member; no rogue member is unlisted")
+    return ("digest-and-size-mismatches=%d unlisted=%s"
+            % (mismatches, b",".join(unlisted).decode("ascii", "replace")))
+
+
 PRODUCER_COMPATIBILITY_VERIFIERS = {
     "valid-max-eocd-comment": _verify_max_eocd_comment,
     "valid-directory-attributes": _verify_directory_attributes,
@@ -2741,6 +2845,8 @@ def verify_producer_compatibility(case, zip_bytes):
 
 
 CASE_STRUCTURE_AUDITS = (
+    (("manifest-record-digest-mismatch",), "manifest-record",
+     lambda c, z: verify_manifest_record(c, z, parse_members=_parse_manifest_members)),
     (("extra-field-truncated",), "central-extra-length-overrun", verify_central_extra_length_overrun),
     (("zip64-eocd-offset-disagreement",), "zip64-eocd-offset-disagreement", verify_zip64_eocd_offset_disagreement),
     (("trailing-data-undeclared",), "undeclared-trailing-data", verify_undeclared_trailing_data),

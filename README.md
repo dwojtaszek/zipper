@@ -148,6 +148,13 @@ zipper --archive-test-suite compatibility --archive-test-cases nested-opaque-for
 The [directory trees and name boundaries](docs/archive-test-suites.md#directory-trees-and-name-boundaries) include explicit, implicit, and directory-only ZIPs. Select `--archive-test-suite directory-workload` to publish 10,000 empty directory entries as ten fixture pairs within the standard budgets. The `all` suite excludes this workload.
 
 Expectation Files can declare Adapter Checks for named Reader Adapter Profiles. The E2E matrix requires Python `zipfile` and the .NET reference reader, compares Info-ZIP `unzip` when available, runs declared optional checks, and prints per-fixture agreement or splits; missing optional readers and platform-inapplicable Archive Test Fixtures are reported as skips. See [Archive Test Suites](docs/archive-test-suites.md).
+
+Generate the `manifest-record-digest-mismatch` fixture to test a plain-text manifest with incorrect claims about its Archive members.
+
+```bash
+zipper --archive-test-suite malformed --archive-test-cases manifest-record-digest-mismatch --seed 42 --output-path ./manifest-verification
+```
+
 To generate the malformed `stored-payload-bitflip` Archive Test Fixture on its own:
 ```bash
 zipper --archive-test-suite malformed --archive-test-cases stored-payload-bitflip --seed 42 --output-path ./payload-corruption
