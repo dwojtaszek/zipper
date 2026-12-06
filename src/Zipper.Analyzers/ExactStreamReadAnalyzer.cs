@@ -41,8 +41,7 @@ public sealed class ExactStreamReadAnalyzer : ZipperAnalyzerBase
             return;
         }
 
-        var classDecl = memberAccess.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault();
-        if (classDecl is null || !IsSinkLayer(classDecl.Identifier.Text))
+        if (!IsInEnclosingType(memberAccess, IsSinkLayer))
         {
             return;
         }

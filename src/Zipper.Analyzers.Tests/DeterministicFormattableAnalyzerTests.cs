@@ -301,6 +301,72 @@ class DatEmitter
     }
 
     [Fact]
+    public async Task ToStringOnValueTypeInRecordFormatter_ReportsDiagnostic()
+    {
+        const string source = @"
+record DatFormatter
+{
+    public string Format(int value)
+    {
+        return {|ZIP002:value.ToString()|};
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task StringFormatInStructSerializer_ReportsDiagnostic()
+    {
+        const string source = @"
+struct DatSerializer
+{
+    public string Format(string value)
+    {
+        return {|ZIP002:string.Format(""{0}"", value)|};
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task ToStringOnValueTypeInNestedClassInsideComposer_ReportsDiagnostic()
+    {
+        const string source = @"
+class DatStandardComposer
+{
+    private sealed class Helper
+    {
+        public string Format(int value)
+        {
+            return {|ZIP002:value.ToString()|};
+        }
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
+    public async Task ToStringOnValueTypeInNestedStructInsideComposer_ReportsDiagnostic()
+    {
+        const string source = @"
+class DatStandardComposer
+{
+    private readonly struct RowCtx
+    {
+        public string Format(int value)
+        {
+            return {|ZIP002:value.ToString()|};
+        }
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public void SupportedDiagnostics_DefaultSeverityIsWarning()
     {
         var analyzer = new DeterministicFormattableAnalyzer();
