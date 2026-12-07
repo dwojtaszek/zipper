@@ -264,7 +264,7 @@ internal static class LoadFileOnlyGenerator
     /// composer needs records (CSV, Concordance, EDRM-XML) but no Source Records were supplied.
     /// Mirrors the Standard work-item naming and folder distribution without generating bytes.
     /// </summary>
-    private static IReadOnlyList<FileData> BuildSyntheticShells(FileGenerationRequest request)
+    internal static IReadOnlyList<FileData> BuildSyntheticShells(FileGenerationRequest request)
         => new SyntheticShellList(request);
 
     /// <summary>
@@ -273,6 +273,12 @@ internal static class LoadFileOnlyGenerator
     /// </summary>
     private sealed class SyntheticShellList(FileGenerationRequest request) : IReadOnlyList<FileData>
     {
+#pragma warning disable S2245
+        private readonly int effectiveSeed = request.Metadata.Seed.HasValue
+            ? unchecked(request.Metadata.Seed.Value + 1)
+            : Random.Shared.Next();
+#pragma warning restore S2245
+
         public int Count => (int)Math.Min(request.Output.FileCount, int.MaxValue);
 
         public FileData this[int index] => throw new NotSupportedException("SyntheticShellList only supports sequential enumeration.");
@@ -281,9 +287,7 @@ internal static class LoadFileOnlyGenerator
         {
             var output = request.Output;
 #pragma warning disable S2245
-            var random = request.Metadata.Seed.HasValue
-                ? new Random(request.Metadata.Seed.Value + 1)
-                : new Random();
+            var random = new Random(this.effectiveSeed);
 #pragma warning restore S2245
 
             string[]? folderCache = output.Folders is > 0 and <= 1024 ? new string[output.Folders + 1] : null;
