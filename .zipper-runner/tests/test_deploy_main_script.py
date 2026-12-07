@@ -14,10 +14,17 @@ Run from the .zipper-runner directory:
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
+
+import gitenv  # noqa: E402, F401
 
 _SCRIPT = Path(__file__).resolve().parents[1] / "deploy-main.sh"
 
