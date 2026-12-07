@@ -105,10 +105,12 @@ TOTAL=$(printf '%s\n' "$STAGED" | grep -c .)
 DOCS=$(printf '%s\n' "$STAGED" | grep -c -E '^(docs/|CHANGELOG(\.md)?$|.*\.(md|markdown)$)' || true)
 RUNNER_ONLY=false
 DOCS_ONLY=false
+HOOK_CI_ONLY=false
 if [[ -f .github/scripts/change-scope.py ]]; then
     SCOPE=$(python3 .github/scripts/change-scope.py --staged) || exit 1
     [[ "$SCOPE" == *"only_runner=true"* ]] && RUNNER_ONLY=true
     [[ "$SCOPE" == *"only_docs=true"* ]] && DOCS_ONLY=true
+    [[ "$SCOPE" == *"only_hook_ci=true"* ]] && HOOK_CI_ONLY=true
 elif [[ "$TOTAL" -gt 0 && "$DOCS" -eq "$TOTAL" ]]; then
     DOCS_ONLY=true
 fi
@@ -160,12 +162,8 @@ run_staged_tooling_checks() {
 }
 
 CI_SCRIPTS_ONLY=false
-if [[ -d tests/ci ]]; then
-    RUNNER_PREF_MATCH=$(printf '%s\n' "$STAGED" | grep -c -E '^\.zipper-runner/' || true)
-    CI_MATCHED=$(printf '%s\n' "$STAGED" | grep -c -E '^(\.github/(workflows|scripts|actions)/|tools/|tests/(ci|perf)/|tests/wait-for-reviews\.sh$|tests/test-(unified-workflow|typesafe-audit|ci-build-props|artifact-handling|perf-measure)\.(sh|bat)$|tests/validate-.*\.(sh|bat)$|dev\.(sh|bat)$|\.pi-lens\.json$|ruff\.toml$|docs/|CHANGELOG(\.md)?$|.*\.(md|markdown)$)' || true)
-    if [[ "$TOTAL" -gt 0 && "$RUNNER_PREF_MATCH" -eq 0 && "$CI_MATCHED" -eq "$TOTAL" ]]; then
-        CI_SCRIPTS_ONLY=true
-    fi
+if [[ -d tests/ci && "$HOOK_CI_ONLY" == "true" ]]; then
+    CI_SCRIPTS_ONLY=true
 fi
 if [[ "$CI_SCRIPTS_ONLY" == "true" ]]; then
     echo "▶ Pre-commit (CI/workflow/script-only): running tests/ci..."
