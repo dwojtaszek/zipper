@@ -143,6 +143,55 @@ public class EditorConfigTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
+    [Fact]
+    public void SourceFiles_ShouldNotContainCopyrightHeaders()
+    {
+        var srcRoot = Path.Combine(RepoRoot, "src");
+        var files = Directory.GetFiles(srcRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.NotEmpty(files);
+
+        var violations = new List<string>();
+        foreach (var file in files)
+        {
+            var relPath = Path.GetRelativePath(RepoRoot, file).Replace('\\', '/');
+            violations.AddRange(FindCopyrightHeaderViolations(File.ReadAllText(file), relPath));
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
+    public void FindCopyrightHeaderViolations_StyleCopHeader_ShouldReportFixableViolation()
+    {
+        const string sample = "// <copyright file=\"Sample.cs\" company=\"Example\">\n// Copyright (c) Example.\n// </copyright>\nnamespace Zipper;\n";
+
+        var violations = FindCopyrightHeaderViolations(sample, "src/Sample.cs");
+
+        var violation = Assert.Single(violations);
+        Assert.Contains("src/Sample.cs:1:", violation, StringComparison.Ordinal);
+        Assert.Contains("Remove", violation, StringComparison.Ordinal);
+    }
+
+    private static List<string> FindCopyrightHeaderViolations(string source, string relativePath)
+    {
+        var violations = new List<string>();
+        var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (Regex.IsMatch(lines[i], @"^\s*//\s*<copyright\b", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(RegexTimeoutSeconds)))
+            {
+                violations.Add($"{relativePath}:{i + 1}: Remove copyright header ('// <copyright ...>') — file copyright headers are banned in this repository.");
+            }
+        }
+
+        return violations;
+    }
+
     private static HashSet<string> ParseDisabledDiagnosticIds(string section)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
