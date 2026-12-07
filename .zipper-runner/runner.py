@@ -3080,12 +3080,33 @@ def _claim_issue_with_draft_pr(branch: str, issue_number: str, issue_title: str,
     return pr_num, pr_url, ""
 
 
-def _promote_draft_pr_if_ready(pr_num: str, cwd: str) -> None:
-    """Promote a thin-host Draft PR to ready once real commits are pushed."""
-    if not pr_num or DRY_RUN:
-        return
-    run_cmd(["gh", "pr", "ready", str(pr_num)], cwd=cwd)
+def _promote_draft_pr_if_ready(pr_num: str, branch: str, cwd: str) -> str | None:
+    """Promote a thin-host Draft PR to ready only after HEAD is pushed to origin/<branch>.
+
+    Returns the verified pushed commit SHA on success, or None if promotion was
+    skipped (dry-run, unpushed local commits) or failed.
+    """
+    if not pr_num or not branch or DRY_RUN:
+        return None
+    local_code, local_out, _ = run_cmd(["git", "rev-parse", "HEAD"], cwd=cwd)
+    local_head = local_out.strip()
+    if local_code != 0 or not re.fullmatch(r"[0-9a-f]{40}", local_head):
+        return None
+    remote_code, remote_out, _ = run_cmd(
+        ["git", "ls-remote", "origin", f"refs/heads/{branch}"],
+        cwd=cwd,
+        timeout=NETWORK_GIT_TIMEOUT,
+    )
+    remote_head = remote_out.split()[0] if remote_code == 0 and remote_out.split() else ""
+    if remote_head != local_head:
+        print(f"[thin-host] Deferring promotion of Draft PR #{pr_num}: local HEAD is not pushed to origin/{branch}.")
+        return None
+    ready_code, _, ready_err = run_cmd(["gh", "pr", "ready", str(pr_num)], cwd=cwd)
     _invalidate_gh_read_cache()
+    if ready_code != 0:
+        print(f"[thin-host] Failed to promote Draft PR #{pr_num} (exit {ready_code}): {ready_err}")
+        return None
+    return local_head
 
 
 def _authorized_thin_host_draft_lease(pr_number, issue_number, branch: str) -> dict | None:
@@ -4984,6 +5005,9 @@ def audit_silently_closed_issues() -> int:
     and held only for the sweep, because skipping one cycle costs nothing -- the
     window stays open and the next sweep re-reads the same closes.
     """
+    if DRY_RUN:
+        print("[close-audit] Skipped in a dry run.")
+        return 0
     interval = int(os.environ.get("CLOSE_AUDIT_INTERVAL_SECONDS", "0") or "0")
     stamp_path = _silent_close_audit_stamp_path()
     if interval > 0 and os.path.isfile(stamp_path):
@@ -4999,7 +5023,8 @@ def audit_silently_closed_issues() -> int:
         lock_file = open(_silent_close_audit_lock_path(), "a")
     except OSError as e:
         print(f"[close-audit] Could not open the audit lock ({e}); running unsynchronized.")
-        return _audit_silently_closed_issues_locked()
+        count, _ = _audit_silently_closed_issues_locked()
+        return count
     try:
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except (IOError, OSError):
@@ -5007,8 +5032,8 @@ def audit_silently_closed_issues() -> int:
         print("[close-audit] Skipped: another runner mode is auditing.")
         return 0
     try:
-        count = _audit_silently_closed_issues_locked()
-        if interval > 0:
+        count, completed = _audit_silently_closed_issues_locked()
+        if interval > 0 and completed:
             try:
                 with open(stamp_path, "w") as sf:
                     sf.write(str(time.time()))
@@ -5019,10 +5044,13 @@ def audit_silently_closed_issues() -> int:
         _release_lock(lock_file)
 
 
-def _audit_silently_closed_issues_locked() -> int:
+def _audit_silently_closed_issues_locked() -> tuple[int, bool]:
     """Email when an issue was closed as completed with no evidence of the work.
 
     Callers must hold the single-flight lock via ``audit_silently_closed_issues``.
+    Returns ``(flagged_count, completed)`` where ``completed`` is True only when
+    a whole sweep finished cleanly (no fresh issues or alert actually delivered)
+    and may be throttled for ``CLOSE_AUDIT_INTERVAL_SECONDS``.
 
     Issue #1363 -- a weekly CLI QA review that recorded a genuinely failing gate --
     was closed COMPLETED with zero comments and no merged PR behind it, so the
@@ -5045,21 +5073,21 @@ def _audit_silently_closed_issues_locked() -> int:
     """
     if DRY_RUN:
         print("[close-audit] Skipped in a dry run.")
-        return 0
+        return 0, False
     now = datetime.now(timezone.utc)
     since, reported = _load_silent_close_audit()
     if since is None:
         since = now - timedelta(minutes=_SILENT_CLOSE_AUDIT_LOOKBACK_MINUTES)
     sweep = _silently_closed_issues(since, now)
     if sweep is None:
-        return 0
+        return 0, False
     if not sweep.complete:
         strikes = _record_silent_close_incomplete(since)
         print(f"[close-audit] Closed-issue list hit the {_SILENT_CLOSE_READ_LIMIT}-issue read limit; "
               f"leaving the window open to re-read it (strike {strikes}).")
         if strikes >= _SILENT_CLOSE_INCOMPLETE_STRIKES:
             _alert_silent_close_incomplete(strikes)
-        return 0
+        return 0, False
     # A whole read is recorded by _save_silent_close_audit, which writes only the
     # window and the reported numbers -- so the strike count is cleared with it.
     # The overlap re-read below is expected, so an issue already reported in a
@@ -5070,7 +5098,7 @@ def _audit_silently_closed_issues_locked() -> int:
     watermark = now - timedelta(minutes=_SILENT_CLOSE_AUDIT_MARGIN_MINUTES)
     if not fresh:
         _save_silent_close_audit(watermark, reported)
-        return 0
+        return 0, True
     flagged = fresh
     numbers = [str(issue.get("number")) for issue in flagged]
     print(f"[close-audit] {len(flagged)} issue(s) closed as completed with no comment and "
@@ -5079,7 +5107,7 @@ def _audit_silently_closed_issues_locked() -> int:
                + ", ".join(f"#{n}" for n in numbers))
     if not _should_send_rate_limited(subject, min_consecutive=1):
         print("[close-audit] Alert already attempted within the retry window; keeping it open.")
-        return len(flagged)
+        return len(flagged), False
     items = "".join(
         f"<li><a href=\"{html.escape(str(issue.get('url', '')))}\">#{issue.get('number')}</a> "
         f"{html.escape(str(issue.get('title', '')))}"
@@ -5094,11 +5122,11 @@ def _audit_silently_closed_issues_locked() -> int:
     ))
     if delivered is False:
         print("[close-audit] Delivery failed; keeping the window open to retry.")
-        return len(flagged)
+        return len(flagged), False
     for number in numbers:
         reported[number] = now.isoformat()
     _save_silent_close_audit(watermark, reported)
-    return len(flagged)
+    return len(flagged), True
 
 
 def _record_silent_close_incomplete(since: datetime) -> int:
@@ -5610,10 +5638,9 @@ def _babysit_active_worktrees_impl():
                 wait_for_tokens()
                 _babysit_with_fallback(prompt, wt_path, branch, issue_number, pr_number)
                 if _worktree_is_clean(wt_path) and not _latest_commit_is_wip(wt_path) and _branch_has_non_lease_commits(wt_path):
-                    _promote_draft_pr_if_ready(str(pr_number), wt_path)
-                    local_code, local_head, _ = run_cmd(["git", "rev-parse", "HEAD"], cwd=wt_path)
-                    if local_code == 0 and local_head.strip():
-                        _save_pr_state(str(issue_number), str(pr_number), branch, local_head.strip())
+                    promoted_head = _promote_draft_pr_if_ready(str(pr_number), branch, wt_path)
+                    if promoted_head:
+                        _save_pr_state(str(issue_number), str(pr_number), branch, promoted_head)
                 continue
             # A PR the runner cannot authorize used to stall this worktree
             # forever with no signal, holding the only runner slot. Escalate
@@ -7888,7 +7915,7 @@ def main():
                             and _worktree_is_clean(wt_path)
                             and not _latest_commit_is_wip(wt_path)
                         ):
-                            _promote_draft_pr_if_ready(pr_num_val, wt_path)
+                            _promote_draft_pr_if_ready(pr_num_val, branch_name, wt_path)
 
                         origin = None
                         if pr_num_val:

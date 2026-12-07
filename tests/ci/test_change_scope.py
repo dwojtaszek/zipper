@@ -122,6 +122,33 @@ class ChangeScopeTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn('=true', result.stdout)
 
+    def test_hook_ci_classification_includes_perf_measure_and_excludes_product_and_runner(self):
+        for paths, expected in [
+            ([], False),
+            (['tests/test-perf-measure.sh'], True),
+            (['tests/test-perf-measure.bat', 'README.md'], True),
+            (['tests/perf/measure.sh'], True),
+            (['.github/workflows/ci.yml', 'dev.sh'], True),
+            (['README.md'], False),
+            (['.zipper-runner/runner.py'], False),
+            (['tests/test-perf-measure.sh', '.zipper-runner/runner.py'], False),
+            (['tests/test-perf-measure.sh', 'src/Program.cs'], False),
+            (['tests/run-tests.sh'], False),
+        ]:
+            with self.subTest(paths=paths):
+                result = subprocess.run([sys.executable, str(SCOPE)], input='\0'.join(paths),
+                                        text=True, capture_output=True, check=True)
+                self.assertIn('only_hook_ci=' + str(expected).lower(), result.stdout)
+
+    def test_hooks_do_not_duplicate_inline_ci_matched_regex(self):
+        for hook_name in ('pre-commit', 'pre-push'):
+            content = (ROOT / '.github/hooks' / hook_name).read_text(encoding='utf-8')
+            self.assertNotIn(
+                'CI_MATCHED=',
+                content,
+                f'.github/hooks/{hook_name} must classify hook CI scope via .github/scripts/change-scope.py (only_hook_ci=true) instead of duplicating a regex.',
+            )
+
 
 class BoundedCheckTests(unittest.TestCase):
     def test_keeps_full_log_and_nonzero_exit_without_dumping_large_lines(self):

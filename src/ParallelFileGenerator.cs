@@ -186,9 +186,9 @@ public class ParallelFileGenerator
             bool useSyntheticBatches = request.SourceRecords is null;
             ChannelReader<FileWorkItem>? workChannelReader = null;
             ChannelWriter<FileWorkItem>? workChannelWriter = null;
-            if (!useSyntheticBatches)
+            if (request.SourceRecords is { } sourceRecords)
             {
-                (workChannelReader, workChannelWriter) = CreateWorkChannel(request, pipelineCts.Token);
+                (workChannelReader, workChannelWriter) = CreateSourceWorkChannel(sourceRecords, request.Output.Concurrency, pipelineCts.Token);
             }
 
             try
@@ -438,14 +438,12 @@ public class ParallelFileGenerator
     private static IReadOnlyDictionary<string, IFileGenerator> BuildGenerators(FileGenerationRequest request)
         => FileGeneratorFactory.CreateMap(request);
 
-    private static (ChannelReader<FileWorkItem> Reader, ChannelWriter<FileWorkItem> Writer) CreateWorkChannel(FileGenerationRequest request, CancellationToken cancellationToken)
+    private static (ChannelReader<FileWorkItem> Reader, ChannelWriter<FileWorkItem> Writer) CreateSourceWorkChannel(
+        IReadOnlyList<SourceInput.SourceRecord> sourceRecords,
+        int concurrency,
+        CancellationToken cancellationToken)
     {
-        var output = request.Output;
-        var fileCount = output.FileCount;
-        var folders = output.Folders;
-        var distribution = request.LoadFile.Distribution;
-        var sourceRecords = request.SourceRecords;
-        var channel = Channel.CreateBounded<FileWorkItem>(new BoundedChannelOptions(Math.Max(output.Concurrency * 32, 256))
+        var channel = Channel.CreateBounded<FileWorkItem>(new BoundedChannelOptions(Math.Max(concurrency * 32, 256))
         {
             FullMode = BoundedChannelFullMode.Wait,
             SingleWriter = true,
@@ -456,20 +454,13 @@ public class ParallelFileGenerator
         {
             try
             {
-                if (sourceRecords is not null)
+                // Source-Driven Generation: paths, File Types, and record identity come from
+                // Source Records; the distribution algorithm and folder numbering do not apply.
+                long sourceIndex = 0;
+                foreach (var row in sourceRecords)
                 {
-                    // Source-Driven Generation: paths, File Types, and record identity come from
-                    // Source Records; the distribution algorithm and folder numbering do not apply.
-                    long sourceIndex = 0;
-                    foreach (var row in sourceRecords)
-                    {
-                        sourceIndex++;
-                        await writer.WriteAsync(row.ToWorkItem(sourceIndex), cancellationToken).ConfigureAwait(false);
-                    }
-                }
-                else
-                {
-                    await WriteSyntheticWorkItemsAsync(writer, output, distribution, cancellationToken).ConfigureAwait(false);
+                    sourceIndex++;
+                    await writer.WriteAsync(row.ToWorkItem(sourceIndex), cancellationToken).ConfigureAwait(false);
                 }
 
                 writer.TryComplete();
@@ -497,41 +488,6 @@ public class ParallelFileGenerator
         }
 
         return cache;
-    }
-
-    private static async Task WriteSyntheticWorkItemsAsync(
-        ChannelWriter<FileWorkItem> writer,
-        OutputConfig output,
-        DistributionType distribution,
-        CancellationToken cancellationToken)
-    {
-        long fileCount = output.FileCount;
-        int folders = output.Folders;
-        string[]? folderCache = BuildFolderCache(folders);
-
-        for (long i = 1; i <= fileCount; i++)
-        {
-            var fileType = output.ResolveFileType(i);
-            var folderNumber = Distributions.GetFolderNumber(i, fileCount, folders, distribution);
-            var folderName = folderCache is not null && (uint)folderNumber < (uint)folderCache.Length
-                ? folderCache[folderNumber]
-                : $"folder_{folderNumber:D3}";
-            var fileName = $"{i:D8}.{fileType}";
-            var item = new FileWorkItem
-            {
-                Index = i,
-                FolderNumber = folderNumber,
-                FolderName = folderName,
-                FileName = fileName,
-                FilePathInZip = $"{folderName}/{fileName}",
-                FileType = fileType,
-            };
-
-            if (!writer.TryWrite(item))
-            {
-                await writer.WriteAsync(item, cancellationToken).ConfigureAwait(false);
-            }
-        }
     }
 
     private async ValueTask ProcessSingleWorkItemAsync(WorkerContext context, FileWorkItem workItem, CancellationToken token)
