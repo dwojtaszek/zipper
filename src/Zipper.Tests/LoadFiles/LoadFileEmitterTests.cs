@@ -123,13 +123,13 @@ public class LoadFileEmitterTests
         {
             var serializer = new DatSerializer();
             var header = new[] { "Control Number", "Description" };
-            var payload = new string('A', 200);
-            var hugeFallback = new string('é', 40_000); // > 64 KiB UTF-8 => forces StringBuilder fallback after background writer started
-            var records = Enumerable.Range(1, 700)
+            var payload = new string('A', 500);
+            var hugeFallback = new string('é', 140_000); // > 256 KiB UTF-8 => forces StringBuilder fallback after background writer starts
+            var records = Enumerable.Range(1, 1200)
                 .Select(i => Rec(
                     i.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     ("Control Number", $"DOC{i:D8}"),
-                    ("Description", i == 500 ? hugeFallback : payload)))
+                    ("Description", i == 700 ? hugeFallback : payload)))
                 .ToList();
 
             using var memory = new MemoryStream();
@@ -185,25 +185,25 @@ public class LoadFileEmitterTests
     public async Task FileStreamBackgroundWriter_MidStreamCancellation_AwaitsWriterAndStopsQueuedWrites()
     {
         var tempPath = Path.Combine(Path.GetTempPath(), $"zipper-emitter-cancel-{Guid.NewGuid():N}.dat");
+        using var firstWriteEntered = new ManualResetEventSlim(false);
+        using var releaseFirstWrite = new ManualResetEventSlim(false);
         try
         {
             var serializer = new DatSerializer();
             var header = new[] { "Control Number", "Description" };
             var payload = new string('C', 500);
-            using var firstWriteEntered = new ManualResetEventSlim(false);
-            using var releaseFirstWrite = new ManualResetEventSlim(false);
             using var cts = new CancellationTokenSource();
 
             IEnumerable<LoadFileRecord> StreamRecords()
             {
                 for (int i = 1; i <= 5000; i++)
                 {
-                    if (i == 900)
+                    if (i == 2500)
                     {
-                        // Multiple 64 KiB chunks are queued behind the blocked first background write.
-                        Assert.True(firstWriteEntered.Wait(TimeSpan.FromSeconds(5)));
+                        // Sync FileStream uses a 262,144-byte buffer with a 258,048-byte flush threshold
+                        // (~495 records/chunk), so by record 2500 chunk 1 is blocked and 4 chunks are queued.
+                        Assert.True(firstWriteEntered.Wait(TimeSpan.FromSeconds(10)));
                         cts.Cancel();
-                        releaseFirstWrite.Set();
                     }
 
                     yield return Rec(
@@ -214,14 +214,30 @@ public class LoadFileEmitterTests
             }
 
             await using var fs = new GatedFileStream(tempPath, firstWriteEntered, releaseFirstWrite);
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                LoadFileEmitter.EmitAsync(fs, serializer, header, StreamRecords(), NoBom, "\r\n", chaosEngine: null, cancellationToken: cts.Token));
+            var emitTask = LoadFileEmitter.EmitAsync(
+                fs,
+                serializer,
+                header,
+                StreamRecords(),
+                NoBom,
+                "\r\n",
+                chaosEngine: null,
+                cancellationToken: cts.Token);
 
-            // Writer task must have finished before EmitAsync returned and must not write aborted queued chunks.
+            // EmitAsync ran synchronously through cancellation and finally's Abort()/TryComplete(),
+            // and is now suspended on await writerTask while the first write remains gated.
+            Assert.True(firstWriteEntered.IsSet);
+            Assert.False(emitTask.IsCompleted);
+
+            releaseFirstWrite.Set();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => emitTask);
+
             Assert.Equal(1, fs.CompletedWriteCalls);
         }
         finally
         {
+            releaseFirstWrite.Set();
             if (File.Exists(tempPath))
             {
                 File.Delete(tempPath);
@@ -258,32 +274,33 @@ public class LoadFileEmitterTests
     private sealed class GatedFileStream(string path, ManualResetEventSlim firstWriteEntered, ManualResetEventSlim releaseFirstWrite)
         : FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: false)
     {
-        private int writeCalls;
+        private int enteredWriteCalls;
+        private int completedWriteCalls;
 
-        public int CompletedWriteCalls => Volatile.Read(ref this.writeCalls);
+        public int CompletedWriteCalls => Volatile.Read(ref this.completedWriteCalls);
 
         public override void Write(byte[] buffer, int offset, int count)
         {
-            int call = Interlocked.Increment(ref this.writeCalls);
-            if (call == 1)
+            if (Interlocked.Increment(ref this.enteredWriteCalls) == 1)
             {
                 firstWriteEntered.Set();
-                releaseFirstWrite.Wait(TimeSpan.FromSeconds(5));
+                releaseFirstWrite.Wait(TimeSpan.FromSeconds(30));
             }
 
             base.Write(buffer, offset, count);
+            Interlocked.Increment(ref this.completedWriteCalls);
         }
 
         public override void Write(ReadOnlySpan<byte> buffer)
         {
-            int call = Interlocked.Increment(ref this.writeCalls);
-            if (call == 1)
+            if (Interlocked.Increment(ref this.enteredWriteCalls) == 1)
             {
                 firstWriteEntered.Set();
-                releaseFirstWrite.Wait(TimeSpan.FromSeconds(5));
+                releaseFirstWrite.Wait(TimeSpan.FromSeconds(30));
             }
 
             base.Write(buffer);
+            Interlocked.Increment(ref this.completedWriteCalls);
         }
     }
 }
