@@ -58,3 +58,9 @@ M:System.IO.Directory.GetLastAccessTime(System.String);Use GetLastAccessTimeUtc 
 P:System.IO.FileSystemInfo.CreationTime;Use CreationTimeUtc instead
 P:System.IO.FileSystemInfo.LastWriteTime;Use LastWriteTimeUtc instead
 P:System.IO.FileSystemInfo.LastAccessTime;Use LastAccessTimeUtc instead
+
+# Cancellation propagation: SonarCloud csharpsquid:S8949 fails CI when Task.Run omits a CancellationToken.
+M:System.Threading.Tasks.Task.Run(System.Action);Pass an explicit CancellationToken (or CancellationToken.None) to Task.Run (csharpsquid:S8949)
+M:System.Threading.Tasks.Task.Run(System.Func{System.Threading.Tasks.Task});Pass an explicit CancellationToken (or CancellationToken.None) to Task.Run (csharpsquid:S8949)
+M:System.Threading.Tasks.Task.Run``1(System.Func{``0});Pass an explicit CancellationToken (or CancellationToken.None) to Task.Run (csharpsquid:S8949)
+M:System.Threading.Tasks.Task.Run``1(System.Func{System.Threading.Tasks.Task{``0}});Pass an explicit CancellationToken (or CancellationToken.None) to Task.Run (csharpsquid:S8949)
