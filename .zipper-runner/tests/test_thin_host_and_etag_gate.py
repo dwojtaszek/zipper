@@ -229,6 +229,53 @@ class RunnerPerfAndThinHostTests(unittest.TestCase):
             self.assertEqual(runner.audit_silently_closed_issues(), 0)
             mock_sweep.assert_not_called()
 
+    def test_close_audit_dry_run_does_not_touch_state_or_throttle_stamp(self):
+        state_dir = self.tmp / "dry-state"
+        with patch.object(runner, "STATE_DIR", str(state_dir)), \
+             patch.object(runner, "DRY_RUN", True), \
+             patch.dict(os.environ, {"CLOSE_AUDIT_INTERVAL_SECONDS": "3600"}):
+            self.assertEqual(runner.audit_silently_closed_issues(), 0)
+        self.assertFalse(state_dir.exists(), "DRY_RUN must not create STATE_DIR, lock, or close-audit-last.ts")
+
+    def test_close_audit_only_writes_throttle_stamp_on_completed_sweep(self):
+        cases = [
+            ("failed_lookup", None, True),
+            ("incomplete_read", runner._ClosedIssueSweep(flagged=[], complete=False), True),
+            (
+                "mailer_failed",
+                runner._ClosedIssueSweep(
+                    flagged=[{"number": 77, "title": "Silent", "url": "https://example/77", "closedAt": "2026-01-01T00:00:00Z"}],
+                    complete=True,
+                ),
+                False,
+            ),
+        ]
+        for label, sweep_result, send_result in cases:
+            with self.subTest(case=label):
+                state_dir = self.tmp / f"state-{label}"
+                with patch.object(runner, "STATE_DIR", str(state_dir)), \
+                     patch.object(runner, "DRY_RUN", False), \
+                     patch.dict(os.environ, {"CLOSE_AUDIT_INTERVAL_SECONDS": "3600"}), \
+                     patch.object(runner, "_silently_closed_issues", return_value=sweep_result), \
+                     patch.object(runner, "_should_send_rate_limited", return_value=True), \
+                     patch.object(runner, "send_email", return_value=send_result):
+                    runner.audit_silently_closed_issues()
+                self.assertFalse(
+                    (state_dir / "close-audit-last.ts").exists(),
+                    f"{label} must leave close-audit-last.ts unwritten so next cycle retries",
+                )
+
+        # Clean completed sweep DOES write the throttle stamp and skips the immediate next call.
+        ok_state = self.tmp / "state-ok"
+        with patch.object(runner, "STATE_DIR", str(ok_state)), \
+             patch.object(runner, "DRY_RUN", False), \
+             patch.dict(os.environ, {"CLOSE_AUDIT_INTERVAL_SECONDS": "3600"}), \
+             patch.object(runner, "_silently_closed_issues", return_value=runner._ClosedIssueSweep(flagged=[], complete=True)) as mock_fetch:
+            self.assertEqual(runner.audit_silently_closed_issues(), 0)
+            self.assertTrue((ok_state / "close-audit-last.ts").is_file())
+            self.assertEqual(runner.audit_silently_closed_issues(), 0)
+            self.assertEqual(mock_fetch.call_count, 1)
+
     def test_claim_issue_with_draft_pr_fails_cleanly_when_branch_claimed(self):
         with patch.object(runner, "DRY_RUN", False), \
              patch.object(runner, "run_cmd", side_effect=[(0, "", ""), (1, "", "rejected non-fast-forward")]):
