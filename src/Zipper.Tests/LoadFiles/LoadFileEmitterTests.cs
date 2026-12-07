@@ -114,4 +114,193 @@ public class LoadFileEmitterTests
 
         Assert.Equal(plain.ToArray(), chaosMs.ToArray());
     }
+
+    [Fact]
+    public async Task FileStreamBackgroundWriter_MatchesMemoryStreamByteForByte_IncludingFallbackAndTrailingRows()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"zipper-emitter-parity-{Guid.NewGuid():N}.dat");
+        try
+        {
+            var serializer = new DatSerializer();
+            var header = new[] { "Control Number", "Description" };
+            var payload = new string('A', 500);
+            var hugeFallback = new string('é', 140_000); // > 256 KiB UTF-8 => forces StringBuilder fallback after background writer starts
+            var records = Enumerable.Range(1, 1200)
+                .Select(i => Rec(
+                    i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ("Control Number", $"DOC{i:D8}"),
+                    ("Description", i == 700 ? hugeFallback : payload)))
+                .ToList();
+
+            using var memory = new MemoryStream();
+            await LoadFileEmitter.EmitAsync(memory, serializer, header, records, NoBom, "\r\n", chaosEngine: null, trailingEmptyRows: 2);
+
+            await using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: false))
+            {
+                await LoadFileEmitter.EmitAsync(fs, serializer, header, records, NoBom, "\r\n", chaosEngine: null, trailingEmptyRows: 2);
+            }
+
+            Assert.Equal(memory.ToArray(), await File.ReadAllBytesAsync(tempPath));
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task FileStreamBackgroundWriter_WriterIoFailure_PropagatesOriginalIoException()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"zipper-emitter-fault-{Guid.NewGuid():N}.dat");
+        try
+        {
+            var serializer = new DatSerializer();
+            var header = new[] { "Control Number", "Description" };
+            var payload = new string('B', 500);
+            var records = Enumerable.Range(1, 2000)
+                .Select(i => Rec(
+                    i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ("Control Number", $"DOC{i:D8}"),
+                    ("Description", payload)));
+
+            await using var fs = new FaultingFileStream(tempPath, failAfterWriteCalls: 2);
+            var ex = await Assert.ThrowsAsync<IOException>(() =>
+                LoadFileEmitter.EmitAsync(fs, serializer, header, records, NoBom, "\r\n", chaosEngine: null));
+
+            Assert.Contains("Simulated background write failure", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task FileStreamBackgroundWriter_MidStreamCancellation_AwaitsWriterAndStopsQueuedWrites()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"zipper-emitter-cancel-{Guid.NewGuid():N}.dat");
+        using var firstWriteEntered = new ManualResetEventSlim(false);
+        using var releaseFirstWrite = new ManualResetEventSlim(false);
+        try
+        {
+            var serializer = new DatSerializer();
+            var header = new[] { "Control Number", "Description" };
+            var payload = new string('C', 500);
+            using var cts = new CancellationTokenSource();
+
+            IEnumerable<LoadFileRecord> StreamRecords()
+            {
+                for (int i = 1; i <= 5000; i++)
+                {
+                    if (i == 2500)
+                    {
+                        // Sync FileStream uses a 262,144-byte buffer with a 258,048-byte flush threshold
+                        // (~495 records/chunk), so by record 2500 chunk 1 is blocked and 4 chunks are queued.
+                        Assert.True(firstWriteEntered.Wait(TimeSpan.FromSeconds(10)));
+                        cts.Cancel();
+                    }
+
+                    yield return Rec(
+                        i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ("Control Number", $"DOC{i:D8}"),
+                        ("Description", payload));
+                }
+            }
+
+            await using var fs = new GatedFileStream(tempPath, firstWriteEntered, releaseFirstWrite);
+            var emitTask = LoadFileEmitter.EmitAsync(
+                fs,
+                serializer,
+                header,
+                StreamRecords(),
+                NoBom,
+                "\r\n",
+                chaosEngine: null,
+                cancellationToken: cts.Token);
+
+            // EmitAsync ran synchronously through cancellation and finally's Abort()/TryComplete(),
+            // and is now suspended on await writerTask while the first write remains gated.
+            Assert.True(firstWriteEntered.IsSet);
+            Assert.False(emitTask.IsCompleted);
+
+            releaseFirstWrite.Set();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => emitTask);
+
+            Assert.Equal(1, fs.CompletedWriteCalls);
+        }
+        finally
+        {
+            releaseFirstWrite.Set();
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    private sealed class FaultingFileStream(string path, int failAfterWriteCalls)
+        : FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: false)
+    {
+        private int writeCalls;
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (Interlocked.Increment(ref this.writeCalls) >= failAfterWriteCalls)
+            {
+                throw new IOException("Simulated background write failure");
+            }
+
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (Interlocked.Increment(ref this.writeCalls) >= failAfterWriteCalls)
+            {
+                throw new IOException("Simulated background write failure");
+            }
+
+            base.Write(buffer);
+        }
+    }
+
+    private sealed class GatedFileStream(string path, ManualResetEventSlim firstWriteEntered, ManualResetEventSlim releaseFirstWrite)
+        : FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: false)
+    {
+        private int enteredWriteCalls;
+        private int completedWriteCalls;
+
+        public int CompletedWriteCalls => Volatile.Read(ref this.completedWriteCalls);
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (Interlocked.Increment(ref this.enteredWriteCalls) == 1)
+            {
+                firstWriteEntered.Set();
+                releaseFirstWrite.Wait(TimeSpan.FromSeconds(30));
+            }
+
+            base.Write(buffer, offset, count);
+            Interlocked.Increment(ref this.completedWriteCalls);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (Interlocked.Increment(ref this.enteredWriteCalls) == 1)
+            {
+                firstWriteEntered.Set();
+                releaseFirstWrite.Wait(TimeSpan.FromSeconds(30));
+            }
+
+            base.Write(buffer);
+            Interlocked.Increment(ref this.completedWriteCalls);
+        }
+    }
 }
