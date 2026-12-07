@@ -4,6 +4,7 @@ using Zipper.Config;
 using Zipper.Emails;
 using Zipper.LoadFiles;
 using Zipper.Profiles;
+using Zipper.Validation;
 
 namespace Zipper.Tests;
 
@@ -228,6 +229,234 @@ public sealed class PerfFastPathEquivalenceTests
         AssertStreamingMatchesReference(
             new OptComposer(loadfileOnlyRequest, WriterMode.LoadfileOnly).Compose(Array.Empty<FileData>()),
             new OptComposer(loadfileOnlyRequest, WriterMode.LoadfileOnly).ComposeForStreaming(Array.Empty<FileData>()));
+    }
+
+    [Fact]
+    public void ValidatorRunner_SimpleUtf8CsvFastPath_MatchesTextReaderReferenceAcrossEdgeCases()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"zipper-fastpath-csv-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var runner = new ValidatorRunner();
+            var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            var utf8WithBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+
+            (string Name, byte[] Bytes, string[]? ExplicitHeaders, string? ExpectedEol, bool ExpectValid, string? ExpectedCategory)[] cases =
+            [
+                (
+                    "clean-crlf-nobom",
+                    utf8NoBom.GetBytes("Control Number,Title,Notes\r\nDOC00000001,Alpha,Plain\r\nDOC00000002,Beta,Clean\r\n"),
+                    null,
+                    "\r\n",
+                    true,
+                    null),
+                (
+                    "clean-utf8-bom-no-trailing-eol",
+                    utf8WithBom.GetBytes("Control Number,Title,Notes\r\nDOC00000001,Alpha,Plain\r\nDOC00000002,Beta,NoEol"),
+                    null,
+                    "\r\n",
+                    true,
+                    null),
+                (
+                    "explicit-headers-clean",
+                    utf8NoBom.GetBytes("Control Number,Title,Notes\r\nDOC00000001,Alpha,Plain\r\nDOC00000002,Beta,Clean\r\n"),
+                    ["Control Number", "Title", "Notes"],
+                    "\r\n",
+                    true,
+                    null),
+                (
+                    "duplicate-id",
+                    utf8NoBom.GetBytes("Control Number,Title,Notes\r\nDOC00000001,Alpha,One\r\nDOC00000001,Beta,Two\r\n"),
+                    null,
+                    "\r\n",
+                    false,
+                    "UniqueId"),
+                (
+                    "normalized-alias-id-columns",
+                    utf8NoBom.GetBytes("DocId,DOC_ID,Title\r\nDOC00000001,DOC00000002,First\r\nDOC00000003,DOC00000001,Second\r\n"),
+                    null,
+                    "\r\n",
+                    false,
+                    "UniqueId"),
+                (
+                    "column-count-mismatch",
+                    utf8NoBom.GetBytes("Control Number,Title,Notes\r\nDOC00000001,OnlyTwo\r\nDOC00000002,Three,Cols,Extra\r\n"),
+                    null,
+                    "\r\n",
+                    false,
+                    "ColumnCount"),
+                (
+                    "quoted-fields-fallback",
+                    utf8NoBom.GetBytes("Control Number,Title,Notes\r\nDOC00000001,\"Hello, World\",\"Line \"\"quoted\"\"\"\r\nDOC00000001,\"Dup\",Ok\r\n"),
+                    null,
+                    "\r\n",
+                    false,
+                    "UniqueId"),
+                (
+                    "invalid-utf8-fallback",
+                    [.. utf8NoBom.GetBytes("Control Number,Title\r\nDOC00000001,"), 0xFF, 0xFE, .. utf8NoBom.GetBytes("\r\nDOC00000001,Dup\r\n")],
+                    null,
+                    "\r\n",
+                    false,
+                    "UniqueId"),
+            ];
+
+            foreach (var testCase in cases)
+            {
+                string filePath = Path.Combine(tempDir, $"{testCase.Name}.csv");
+                File.WriteAllBytes(filePath, testCase.Bytes);
+
+                var fastResult = runner.ValidateLoadFile(filePath, "csv", testCase.ExplicitHeaders, testCase.ExpectedEol, encoding: utf8NoBom);
+                ValidationResult referenceResult;
+                using (var reader = new StreamReader(filePath, utf8NoBom, detectEncodingFromByteOrderMarks: true))
+                {
+                    referenceResult = runner.ValidateLoadFile(reader, filePath, "csv", testCase.ExplicitHeaders);
+                }
+
+                Assert.Equal(testCase.ExpectValid, !fastResult.HasErrors);
+                Assert.Equal(referenceResult.Findings, fastResult.Findings);
+                if (testCase.ExpectedCategory is not null)
+                {
+                    Assert.Contains(fastResult.Findings, f => f.Category == testCase.ExpectedCategory);
+                }
+            }
+
+            // Mixed/wrong EOL: fast path must reject and report LineEnding finding.
+            string wrongEolPath = Path.Combine(tempDir, "wrong-eol.csv");
+            File.WriteAllBytes(wrongEolPath, utf8NoBom.GetBytes("Control Number,Title\r\nDOC00000001,Ok\nDOC00000002,BadEol\r\n"));
+            var wrongEolResult = runner.ValidateLoadFile(wrongEolPath, "csv", null, "\r\n", encoding: utf8NoBom);
+            Assert.True(wrongEolResult.HasErrors);
+            Assert.Contains(wrongEolResult.Findings, f => f.Category == "LineEnding");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ValidatorRunner_ParallelUtf8DatFastPath_MatchesTextReaderReferenceAcrossShardMergesAndAliases()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"zipper-fastpath-dat-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var runner = new ValidatorRunner();
+            var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            const char colDelim = '\x14';
+            const char quote = '\xfe';
+            string padding = new('X', 150);
+
+            // > 4 MiB guarantees TryValidateUtf8FileParallel executes (threshold is 4 * 1024 * 1024 bytes).
+            const int rowCount = 24_000;
+
+            void WriteLargeDat(string path, string headerLine, Func<int, string> formatRow)
+            {
+                using var writer = new StreamWriter(path, append: false, utf8NoBom, bufferSize: 65_536);
+                writer.NewLine = "\r\n";
+                writer.WriteLine(headerLine);
+                for (int i = 1; i <= rowCount; i++)
+                {
+                    writer.WriteLine(formatRow(i));
+                }
+            }
+
+            static string DatRow(params string[] fields) =>
+                string.Join(colDelim, fields.Select(f => $"{quote}{f}{quote}"));
+
+            var expectedPaths = new HashSet<string>(rowCount, StringComparer.OrdinalIgnoreCase);
+            for (int i = 1; i <= rowCount; i++)
+            {
+                expectedPaths.Add($"NATIVES/001/DOC{i:D8}.pdf");
+            }
+
+            // 1. Clean >= 4 MiB DAT with expectedPaths: parallel path succeeds with zero findings.
+            string cleanPath = Path.Combine(tempDir, "clean.dat");
+            WriteLargeDat(
+                cleanPath,
+                DatRow("Control Number", "File Path", "Notes"),
+                i => DatRow($"DOC{i:D8}", $"NATIVES\\001\\DOC{i:D8}.pdf", padding));
+            Assert.True(new FileInfo(cleanPath).Length >= 4 * 1024 * 1024);
+
+            var cleanFast = runner.ValidateLoadFile(cleanPath, "dat", null, "\r\n", expectedPaths, encoding: utf8NoBom);
+            ValidationResult cleanRef;
+            using (var reader = new StreamReader(cleanPath, utf8NoBom, detectEncodingFromByteOrderMarks: true))
+            {
+                cleanRef = runner.ValidateLoadFile(reader, cleanPath, "dat", null, expectedPaths);
+            }
+
+            Assert.False(cleanFast.HasErrors);
+            Assert.Equal(cleanRef.Findings, cleanFast.Findings);
+
+            // 2. Cross-worker duplicate ID (row 1 vs last row): exercises 8-way sharded SpanIdSet.MergeFrom.
+            string dupPath = Path.Combine(tempDir, "cross-shard-dup.dat");
+            WriteLargeDat(
+                dupPath,
+                DatRow("Control Number", "File Path", "Notes"),
+                i => DatRow(i == rowCount ? "DOC00000001" : $"DOC{i:D8}", $"NATIVES\\001\\DOC{i:D8}.pdf", padding));
+            Assert.True(new FileInfo(dupPath).Length >= 4 * 1024 * 1024);
+
+            var dupFast = runner.ValidateLoadFile(dupPath, "dat", null, "\r\n", expectedPaths, encoding: utf8NoBom);
+            ValidationResult dupRef;
+            using (var reader = new StreamReader(dupPath, utf8NoBom, detectEncodingFromByteOrderMarks: true))
+            {
+                dupRef = runner.ValidateLoadFile(reader, dupPath, "dat", null, expectedPaths);
+            }
+
+            Assert.True(dupFast.HasErrors);
+            Assert.Contains(dupFast.Findings, f => f.Category == "UniqueId" && f.LineNumber == rowCount + 1);
+            Assert.Equal(dupRef.Findings, dupFast.Findings);
+
+            // 3. Missing expected path in final worker slice: exercises parallel path reconciliation fallback.
+            string missingPathFile = Path.Combine(tempDir, "missing-path.dat");
+            WriteLargeDat(
+                missingPathFile,
+                DatRow("Control Number", "File Path", "Notes"),
+                i => DatRow($"DOC{i:D8}", i == rowCount ? "NATIVES\\001\\MISSING.pdf" : $"NATIVES\\001\\DOC{i:D8}.pdf", padding));
+            Assert.True(new FileInfo(missingPathFile).Length >= 4 * 1024 * 1024);
+
+            var missingFast = runner.ValidateLoadFile(missingPathFile, "dat", null, "\r\n", expectedPaths, encoding: utf8NoBom);
+            ValidationResult missingRef;
+            using (var reader = new StreamReader(missingPathFile, utf8NoBom, detectEncodingFromByteOrderMarks: true))
+            {
+                missingRef = runner.ValidateLoadFile(reader, missingPathFile, "dat", null, expectedPaths);
+            }
+
+            Assert.True(missingFast.HasErrors);
+            Assert.Contains(missingFast.Findings, f => f.Category == "PathReconciliation" && f.LineNumber == rowCount + 1);
+            Assert.Equal(missingRef.Findings, missingFast.Findings);
+
+            // 4. Normalized ID column aliases (DocId + DOC_ID) on >= 4 MiB DAT (PR #1543 regression):
+            // parallel path must detect shared SeenIds aliases and fall back so cross-column duplicates are caught.
+            string aliasPath = Path.Combine(tempDir, "alias-id-columns.dat");
+            WriteLargeDat(
+                aliasPath,
+                DatRow("DocId", "DOC_ID", "Notes"),
+                i => DatRow($"DOC{i:D8}", i == rowCount ? "DOC00000001" : $"ALT{i:D8}", padding));
+            Assert.True(new FileInfo(aliasPath).Length >= 4 * 1024 * 1024);
+
+            var aliasFast = runner.ValidateLoadFile(aliasPath, "dat", null, "\r\n", encoding: utf8NoBom);
+            ValidationResult aliasRef;
+            using (var reader = new StreamReader(aliasPath, utf8NoBom, detectEncodingFromByteOrderMarks: true))
+            {
+                aliasRef = runner.ValidateLoadFile(reader, aliasPath, "dat", null);
+            }
+
+            Assert.True(aliasFast.HasErrors);
+            Assert.Contains(aliasFast.Findings, f => f.Category == "UniqueId" && f.LineNumber == rowCount + 1);
+            Assert.Equal(aliasRef.Findings, aliasFast.Findings);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private static void AssertStreamingMatchesReference(
