@@ -339,14 +339,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     state_path = state_dir / f"etag-gate-{mode}.json"
 
-    if not should_run:
-        _save_state(state_path, new_state)
-        if args.dry_run:
-            print(f"[etag-gate:{mode}] SKIP ({reason})")
+    if args.dry_run:
+        action = "RUN" if should_run else "SKIP"
+        print(f"[etag-gate:{mode}] {action} ({reason})")
         return 0
 
-    if args.dry_run:
-        print(f"[etag-gate:{mode}] RUN ({reason})")
+    if not should_run:
+        _save_state(state_path, new_state)
         return 0
 
     target = [t for t in (args.target or []) if t != "--"]
