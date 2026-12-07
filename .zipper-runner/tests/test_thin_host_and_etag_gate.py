@@ -347,6 +347,52 @@ class RunnerPerfAndThinHostTests(unittest.TestCase):
             # Wrong branch is rejected.
             self.assertIsNone(runner._authorized_thin_host_draft_lease(99, 42, "feat/ISSUE-42-other"))
 
+    def test_promote_draft_pr_requires_pushed_head_and_ready_success(self):
+        local_sha = "1" * 40
+        remote_lease_sha = "0" * 40
+        branch = "feat/ISSUE-42-x"
+
+        # Case 1: unpushed local commits -> must not call `gh pr ready` and must return None.
+        with patch.object(runner, "DRY_RUN", False), \
+             patch.object(
+                 runner,
+                 "run_cmd",
+                 side_effect=[
+                     (0, local_sha + "\n", ""),
+                     (0, f"{remote_lease_sha}\trefs/heads/{branch}\n", ""),
+                 ],
+             ) as mock_cmd:
+            result = runner._promote_draft_pr_if_ready("99", branch, str(self.tmp))
+            self.assertIsNone(result)
+            cmds = [c.args[0] for c in mock_cmd.call_args_list]
+            self.assertFalse(any(cmd[:3] == ["gh", "pr", "ready"] for cmd in cmds))
+
+        # Case 2: pushed head, but `gh pr ready` fails -> must return None.
+        with patch.object(runner, "DRY_RUN", False), \
+             patch.object(
+                 runner,
+                 "run_cmd",
+                 side_effect=[
+                     (0, local_sha + "\n", ""),
+                     (0, f"{local_sha}\trefs/heads/{branch}\n", ""),
+                     (1, "", "GraphQL: pull request cannot be marked ready"),
+                 ],
+             ):
+            self.assertIsNone(runner._promote_draft_pr_if_ready("99", branch, str(self.tmp)))
+
+        # Case 3: pushed head and `gh pr ready` succeeds -> returns verified pushed SHA.
+        with patch.object(runner, "DRY_RUN", False), \
+             patch.object(
+                 runner,
+                 "run_cmd",
+                 side_effect=[
+                     (0, local_sha + "\n", ""),
+                     (0, f"{local_sha}\trefs/heads/{branch}\n", ""),
+                     (0, "", ""),
+                 ],
+             ):
+            self.assertEqual(runner._promote_draft_pr_if_ready("99", branch, str(self.tmp)), local_sha)
+
 
 if __name__ == "__main__":
     unittest.main()
