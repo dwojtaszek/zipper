@@ -39,6 +39,11 @@ RUNNER_BASE = Path(__file__).resolve().parents[1]
 PLUGINS = RUNNER_BASE / "plugins"
 
 sys.path.insert(0, str(RUNNER_BASE))
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
+
+import gitenv  # noqa: E402, F401
 
 # Agents that emit nothing until they exit: the bound is the only hang guard.
 SILENT_AGENTS = ("opencode", "hermes", "codex", "claude")

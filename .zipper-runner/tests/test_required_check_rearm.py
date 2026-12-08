@@ -27,7 +27,11 @@ from unittest.mock import patch
 
 RUNNER_BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RUNNER_BASE))
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
 
+import gitenv  # noqa: E402, F401
 import runner  # noqa: E402
 
 

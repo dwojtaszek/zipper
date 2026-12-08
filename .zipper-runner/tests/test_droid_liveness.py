@@ -40,6 +40,11 @@ LONGEST_MEASURED_MISSION_SECONDS = 5340
 CEILING_HEADROOM = 5 / 4  # at least 25% above the longest measured mission
 
 sys.path.insert(0, str(RUNNER_BASE))
+_TESTS_DIR = str(Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
+
+import gitenv  # noqa: E402, F401
 
 # Prints every 0.1s for 2s: never silent for the 1s bound, so it must finish.
 PROGRESSING = (
