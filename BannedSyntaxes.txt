@@ -3,3 +3,4 @@
 # https://www.meziantou.net/querying-roslyn-syntax-trees-with-xpath.htm
 GotoStatement; Use structured control flow instead of goto
 UnsafeStatement; Avoid unsafe blocks in managed e-discovery generation code
+//InvocationExpression[(SimpleMemberAccessExpression/IdentifierName[last()][.='Replace'] or MemberBindingExpression/IdentifierName[.='Replace']) and ArgumentList/Argument[1]//IdentifierName[.='DirectorySeparatorChar'] and ArgumentList/Argument[2][CharacterLiteralExpression[.="'\\'"] or StringLiteralExpression[.='"\\"' or .='@"\"']]]; Use .Replace('/', '\\') instead of .Replace(Path.DirectorySeparatorChar, '\\') — Path.DirectorySeparatorChar is already '\\' on Windows (no-op)
