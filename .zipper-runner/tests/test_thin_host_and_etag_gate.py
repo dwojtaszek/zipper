@@ -141,6 +141,57 @@ class EtagGateTests(unittest.TestCase):
         self.assertTrue(should_run2)
         self.assertIn("check-runs", reason2)
 
+    def test_main_dry_run_skip_does_not_create_or_mutate_state_file(self):
+        new_state = {"etags": {"https://api.github.com/repos/o/r/commits/main": '"e2"'}, "main_sha": self.sha}
+        argv = [
+            "--deploy",
+            "--dry-run",
+            "--repo", "o/r",
+            "--repo-path", str(self.repo),
+            "--state-dir", str(self.state),
+        ]
+        with patch.object(etag_gate, "_read_gh_token", return_value=None), \
+             patch.object(etag_gate, "evaluate_gate", return_value=(False, "all endpoints 304 Not Modified", new_state)), \
+             patch.object(etag_gate.subprocess, "run") as mock_run:
+            rc = etag_gate.main(argv)
+
+        self.assertEqual(rc, 0)
+        mock_run.assert_not_called()
+        self.assertFalse(self.state.exists(), "--dry-run SKIP must not create state_dir or write state files")
+
+        self.state.mkdir(parents=True, exist_ok=True)
+        state_file = self.state / "etag-gate-deploy.json"
+        original_content = json.dumps({"etags": {"old": '"e1"'}, "main_sha": "0" * 40})
+        state_file.write_text(original_content)
+
+        with patch.object(etag_gate, "_read_gh_token", return_value=None), \
+             patch.object(etag_gate, "evaluate_gate", return_value=(False, "all endpoints 304 Not Modified", new_state)), \
+             patch.object(etag_gate.subprocess, "run") as mock_run:
+            rc = etag_gate.main(argv)
+
+        self.assertEqual(rc, 0)
+        mock_run.assert_not_called()
+        self.assertEqual(state_file.read_text(), original_content, "--dry-run SKIP must not mutate existing state file")
+
+    def test_main_dry_run_run_does_not_create_state_or_spawn_target(self):
+        new_state = {"etags": {"https://api.github.com/repos/o/r/commits/main": '"e3"'}, "main_sha": "c" * 40}
+        argv = [
+            "--deploy",
+            "--dry-run",
+            "--repo", "o/r",
+            "--repo-path", str(self.repo),
+            "--state-dir", str(self.state),
+            "--target", "true",
+        ]
+        with patch.object(etag_gate, "_read_gh_token", return_value=None), \
+             patch.object(etag_gate, "evaluate_gate", return_value=(True, "remote main sha changed", new_state)), \
+             patch.object(etag_gate.subprocess, "run") as mock_run:
+            rc = etag_gate.main(argv)
+
+        self.assertEqual(rc, 0)
+        mock_run.assert_not_called()
+        self.assertFalse(self.state.exists(), "--dry-run RUN must not create state_dir or write state files")
+
 
 class LazyDeployLogTests(unittest.TestCase):
     def setUp(self):
