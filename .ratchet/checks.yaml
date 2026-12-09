@@ -42,11 +42,11 @@ checks:
     from: { source: "zipper:analyzers", quote: "Enforce Zipper custom analyzers (ZIP001-ZIP004) and disallow blanket warning suppressions." }
     level: enforce
     scope: { paths: ["src/**/*.cs"] }
-    check: { line: { pattern: "(?m)^\\s*(?:#pragma\\s+warning\\s+disable\\s*(?:$|.*\\bZIP00[1-4]\\b)|\\[SuppressMessage\\()" } }
+    check: { line: { pattern: "(?m)^\\s*(?:#pragma\\s+warning\\s+disable\\s*(?:$|//|/\\*|.*\\bZIP00[1-4]\\b)|\\[SuppressMessage\\()" } }
     message: "{{file}}:{{line}} suppresses a Zipper analyzer or uses a blanket/attribute warning suppression."
     fix: "Fix the underlying analyzer diagnostic at {{file}}:{{line}} instead of suppressing it."
     tests:
-      invalid: ["#pragma warning disable", "#pragma warning disable ZIP002", "[SuppressMessage(\"Design\", \"CA1031\")]"]
+      invalid: ["#pragma warning disable", "#pragma warning disable // temporary", "#pragma warning disable ZIP002", "[SuppressMessage(\"Design\", \"CA1031\")]"]
       valid:   ["#pragma warning disable S2245 // Pseudo-randomness is safe for mock metadata", "// [SuppressMessage(\"x\", \"y\")]"]
 
   - id: no-treat-warnings-as-errors-off
@@ -79,12 +79,12 @@ checks:
     from: { source: "zipper:ci", quote: "Pin every GitHub Action to a 40-character commit SHA." }
     level: enforce
     scope: { paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"] }
-    check: { line: { pattern: "^\\s*-?\\s*uses:\\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*@(?:v\\d|main\\b|master\\b)" } }
+    check: { line: { pattern: "^\\s*-?\\s*uses:\\s*[\"']?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*@(?:[0-9a-fA-F]{0,39}[^0-9a-fA-F\\s\"'#]|[0-9a-fA-F]{1,39}(?:[\"']|\\s|#|$)|[0-9a-fA-F]{41,})" } }
     message: "{{file}}:{{line}} uses a mutable GitHub Action ref instead of a pinned commit SHA."
     fix: "Pin the action at {{file}}:{{line}} to its full 40-character commit SHA (with `# vX.Y.Z` comment)."
     tests:
-      invalid: ["      - uses: actions/checkout@v4", "        uses: actions/setup-dotnet@main"]
-      valid:   ["      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"]
+      invalid: ["      - uses: actions/checkout@v4", "      - uses: \"actions/checkout@v4\"", "      - uses: actions/checkout@release", "        uses: actions/setup-dotnet@deadbeef"]
+      valid:   ["      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "      - uses: \"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\"", "      - uses: ./.github/actions/local"]
 
   - id: no-curl-pipe-shell
     kind: artifact
