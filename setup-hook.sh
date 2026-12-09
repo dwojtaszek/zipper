@@ -67,6 +67,14 @@ install_hook "pre-commit"
 install_hook "post-commit"
 install_hook "pre-push"
 
+if [[ -f ".ratchet/checks.yaml" ]] && command -v ratchet >/dev/null 2>&1; then
+    if [[ "$QUIET" -eq 1 ]]; then
+        ratchet sync >/dev/null 2>&1 || true
+    else
+        ratchet sync || true
+    fi
+fi
+
 if [[ "$QUIET" -eq 0 ]]; then
     echo ""
     echo "Done. Hooks installed from $TEMPLATE_DIR/ into $HOOK_DIR/"

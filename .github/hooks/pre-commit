@@ -25,6 +25,11 @@ if ! git diff --cached --check; then
     exit 1
 fi
 
+# Run ratchet staged checks when ratchet is installed locally.
+if command -v ratchet >/dev/null 2>&1; then
+    ratchet check --staged || exit 1
+fi
+
 record_verified_scope() {
     PENDING_DIR=$(git rev-parse --git-path zipper-hooks 2>/dev/null || echo "")
     if [[ -n "$PENDING_DIR" ]]; then

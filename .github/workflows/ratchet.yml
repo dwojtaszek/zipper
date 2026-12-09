@@ -1,0 +1,47 @@
+name: Ratchet
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ratchet:
+    name: Lint, test & check rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install ratchet
+        env:
+          RATCHET_VERSION: v0.2.1
+          RATCHET_ARCHIVE: ratchet-v0.2.1-x86_64-unknown-linux-gnu.tar.gz
+          RATCHET_SHA256: e70f940cb80faf5b296a971c62b952ef3601fa896aec8c020be7e8e7d979d116
+        run: |
+          set -euo pipefail
+          if ! command -v ratchet >/dev/null 2>&1; then
+            tmp_dir="$(mktemp -d)"
+            trap 'rm -rf "$tmp_dir"' EXIT
+            curl --proto '=https' --tlsv1.2 -fsSL \
+              "https://github.com/itsthecsguy/ratchet/releases/download/${RATCHET_VERSION}/${RATCHET_ARCHIVE}" \
+              -o "${tmp_dir}/${RATCHET_ARCHIVE}"
+            printf '%s  %s\n' "${RATCHET_SHA256}" "${tmp_dir}/${RATCHET_ARCHIVE}" | sha256sum -c -
+            tar -xzf "${tmp_dir}/${RATCHET_ARCHIVE}" -C "${tmp_dir}"
+            mkdir -p "$HOME/.local/bin"
+            install -m 755 "${tmp_dir}/ratchet-${RATCHET_VERSION}-x86_64-unknown-linux-gnu/ratchet" "$HOME/.local/bin/ratchet"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Lint guidance files
+        run: ratchet lint --strict --format github
+
+      - name: Verify rule examples
+        run: ratchet test
+
+      - name: Check PR diff and no-weaken policy
+        if: github.event_name == 'pull_request'
+        run: ratchet check --ci
