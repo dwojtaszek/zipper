@@ -1,5 +1,6 @@
 ratchet: 1
 checks:
+  # ── Test integrity ──────────────────────────────────────────────────────────
   - id: no-skipped-tests
     kind: artifact
     from: { source: AGENTS.md, quote: "**Test coverage must not decrease in substance:** Replace any removed or weakened test with equal or stricter behavioral coverage; retarget existing output-asserting tests behind stable interfaces (never delete test files to pass)." }
@@ -12,6 +13,92 @@ checks:
       invalid: ["[Fact(Skip = \"flaky\")]", "    [Theory(DisplayName = \"x\", Skip = \"todo\")]"]
       valid:   ["[Fact]", "[Theory]", "// [Fact(Skip = \"commented\")]"]
 
+  - id: no-test-file-deletion
+    kind: action
+    from: { source: AGENTS.md, quote: "never delete test files to pass" }
+    level: enforce
+    match: { program: [rm, git], pattern: "(?:^|\\s)(?:rm|git\\s+rm)\\b[^\\n]*Tests\\.cs\\b" }
+    message: "Deleting test files to pass violates Critical Rule 3."
+    fix: "Retarget or replace assertions behind stable interfaces instead of deleting test files."
+    tests:
+      match:    ["rm src/Zipper.Tests/FooTests.cs", "git rm src/Zipper.Tests/FooTests.cs", "rm -f src/Zipper.Tests/BarTests.cs"]
+      no_match: ["rm temp.txt", "git status src/Zipper.Tests/FooTests.cs"]
+
+  - id: no-frozen-vector-mutation
+    kind: artifact
+    from: { source: UBIQUITOUS_LANGUAGE.md, quote: "A deterministic, version-pinned test fixture reference" }
+    level: enforce
+    scope: { paths: ["tests/fixtures/archive-tests/valid-*.zip", "tests/fixtures/archive-tests/valid-*.json"] }
+    check: { diff: { modified_or_deleted: true, existed_at: base } }
+    message: "{{file}} is a Frozen Test Vector and must not be modified or deleted."
+    fix: "Restore {{file}}; add a new versioned vector instead of mutating a frozen baseline."
+    tests:
+      - { base: [tests/fixtures/archive-tests/valid-empty.json], modified: [tests/fixtures/archive-tests/valid-empty.json], expect: fail }
+      - { added: [tests/fixtures/archive-tests/valid-new.json], expect: pass }
+
+  # ── .NET / C# analyzer & security guardrails (beyond Roslyn) ───────────────
+  - id: no-analyzer-suppression-bypass
+    kind: artifact
+    from: { source: "zipper:analyzers", quote: "Enforce Zipper custom analyzers (ZIP001-ZIP004) and disallow blanket warning suppressions." }
+    level: enforce
+    scope: { paths: ["src/**/*.cs"] }
+    check: { line: { pattern: "(?m)^\\s*(?:#pragma\\s+warning\\s+disable\\s*(?:$|//|/\\*|.*\\bZIP00[1-4]\\b)|\\[SuppressMessage\\()" } }
+    message: "{{file}}:{{line}} suppresses a Zipper analyzer or uses a blanket/attribute warning suppression."
+    fix: "Fix the underlying analyzer diagnostic at {{file}}:{{line}} instead of suppressing it."
+    tests:
+      invalid: ["#pragma warning disable", "#pragma warning disable // temporary", "#pragma warning disable ZIP002", "[SuppressMessage(\"Design\", \"CA1031\")]"]
+      valid:   ["#pragma warning disable S2245 // Pseudo-randomness is safe for mock metadata", "// [SuppressMessage(\"x\", \"y\")]"]
+
+  - id: no-treat-warnings-as-errors-off
+    kind: artifact
+    from: { source: "zipper:analyzers", quote: "Keep TreatWarningsAsErrors enabled across all projects." }
+    level: enforce
+    scope: { paths: ["**/*.csproj", "**/Directory.Build.props"] }
+    check: { line: { pattern: "<TreatWarningsAsErrors>\\s*false\\s*</TreatWarningsAsErrors>" } }
+    message: "{{file}}:{{line}} disables TreatWarningsAsErrors."
+    fix: "Keep `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` and fix the compiler or analyzer warning."
+    tests:
+      invalid: ["<TreatWarningsAsErrors>false</TreatWarningsAsErrors>"]
+      valid:   ["<TreatWarningsAsErrors>true</TreatWarningsAsErrors>"]
+
+  - id: no-zip-slip-extract-in-prod
+    kind: artifact
+    from: { source: "zipper:security", quote: "Never extract archives directly in production code without path containment validation." }
+    level: enforce
+    scope: { paths: ["src/**/*.cs"], exclude: ["src/Zipper.Tests/**"] }
+    check: { line: { pattern: "\\b(?:ZipFile\\.ExtractToDirectory|\\.ExtractToFile)\\s*\\(" } }
+    message: "{{file}}:{{line}} calls raw ZIP extraction in production code (Zip Slip risk)."
+    fix: "Validate every entry path through Zipper's path-containment guard before writing extracted bytes."
+    tests:
+      invalid: ["ZipFile.ExtractToDirectory(zipPath, outDir);", "entry.ExtractToFile(destPath);"]
+      valid:   ["// ZipFile.ExtractToDirectory is banned in prod", "var entry = archive.CreateEntry(safePath);"]
+
+  # ── Supply chain & CI hardening ─────────────────────────────────────────────
+  - id: no-unpinned-github-actions
+    kind: artifact
+    from: { source: "zipper:ci", quote: "Pin every GitHub Action to a 40-character commit SHA." }
+    level: enforce
+    scope: { paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"] }
+    check: { line: { pattern: "^\\s*-?\\s*uses:\\s*[\"']?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*@(?:[0-9a-fA-F]{0,39}[^0-9a-fA-F\\s\"'#]|[0-9a-fA-F]{1,39}(?:[\"']|\\s|#|$)|[0-9a-fA-F]{41,})" } }
+    message: "{{file}}:{{line}} uses a mutable GitHub Action ref instead of a pinned commit SHA."
+    fix: "Pin the action at {{file}}:{{line}} to its full 40-character commit SHA (with `# vX.Y.Z` comment)."
+    tests:
+      invalid: ["      - uses: actions/checkout@v4", "      - uses: \"actions/checkout@v4\"", "      - uses: actions/checkout@release", "        uses: actions/setup-dotnet@deadbeef"]
+      valid:   ["      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "      - uses: \"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\"", "      - uses: ./.github/actions/local"]
+
+  - id: no-curl-pipe-shell
+    kind: artifact
+    from: { source: "zipper:ci", quote: "Verify downloaded artifacts with SHA-256 instead of piping curl/wget into a shell (SonarCloud S8482)." }
+    level: enforce
+    scope: { paths: [".github/workflows/*.yml", ".github/workflows/*.yaml", "**/*.sh"] }
+    check: { line: { pattern: "\\b(?:curl|wget)\\b[^|\\n]*\\|\\s*(?:ba)?sh\\b" } }
+    message: "{{file}}:{{line}} pipes a remote download directly into a shell (SonarCloud S8482)."
+    fix: "Download with `curl --proto '=https' --tlsv1.2 -fsSL`, verify SHA-256, then execute."
+    tests:
+      invalid: ["curl -fsSL https://example.com/install.sh | sh", "wget -qO- https://example.com/x.sh | bash"]
+      valid:   ["curl --proto '=https' --tlsv1.2 -fsSL https://example.com/a.tar.gz -o a.tar.gz"]
+
+  # ── Git & workspace safety (PreToolUse) ─────────────────────────────────────
   - id: no-verify
     kind: action
     from: { source: "pack:git-hygiene", quote: "Never commit with --no-verify." }
@@ -56,6 +143,29 @@ checks:
       match:    ["git push --force", "git push -f origin main"]
       no_match: ["git push origin main", "git commit -m force", "git push -of origin main"]
 
+  - id: no-destructive-git-reset
+    kind: action
+    from: { source: AGENTS.md, quote: "Preserve unrelated work, behavior, validation, and error handling." }
+    level: enforce
+    match: { program: [git], pattern: "(?:^|\\s)(?:reset\\s+--hard\\b|clean\\s+-[a-zA-Z]*f[a-zA-Z]*\\b|checkout\\s+--\\s+\\.(?:\\s|$))" }
+    message: "Destructive git command would discard uncommitted user work."
+    fix: "Use a new worktree or ask the user before discarding uncommitted changes."
+    tests:
+      match:    ["git reset --hard", "git reset --hard HEAD~1", "git clean -fd", "git checkout -- ."]
+      no_match: ["git reset --soft HEAD~1", "git clean -n", "git status"]
+
+  - id: guard-policy-files
+    kind: action
+    from: { source: AGENTS.md, quote: "Surgical changes:" }
+    level: ask
+    match: { write: ["BannedSymbols.txt", "BannedSyntaxes.txt", "Directory.Build.props", ".editorconfig", ".ratchet/checks.yaml"] }
+    message: "Editing {{file}} changes repository-wide analyzer or guardrail policy; confirm with the user."
+    fix: "Confirm the policy change with the user or fix the code instead of relaxing {{file}}."
+    tests:
+      match:    ["BannedSymbols.txt", "Directory.Build.props", ".ratchet/checks.yaml"]
+      no_match: ["src/Program.cs", "README.md"]
+
+  # ── Secrets protection ──────────────────────────────────────────────────────
   - id: no-env-edits
     kind: action
     from: { source: "pack:secrets", quote: "Never edit .env files." }
@@ -79,3 +189,16 @@ checks:
     tests:
       invalid: ["const key = \"AKIAIOSFODNN7EXAMPLE\";", "-----BEGIN OPENSSH PRIVATE KEY-----"]
       valid:   ["const key = process.env.AWS_ACCESS_KEY_ID;"]
+
+  # ── Test freshness (Stop hook) ──────────────────────────────────────────────
+  - id: tests-fresh
+    kind: freshness
+    from: { source: AGENTS.md, quote: "Run the affected checks and finish the authorized work." }
+    level: warn
+    when: { changed: ["src/**/*.cs"] }
+    require: { commands: ["dotnet test"], accept_scoped: true }
+    message: "C# files changed after the last passing `dotnet test` ({{stale_files}}). Run affected tests before finishing."
+    tests:
+      - { trace: [{ edit: src/Program.cs }, { run: "dotnet test", exit: 0 }, { stop: {} }], expect: pass }
+      - { trace: [{ run: "dotnet test", exit: 0 }, { edit: src/Program.cs }, { stop: {} }], expect: fail }
+      - { trace: [{ edit: src/Program.cs }, { run: "dotnet test || true", exit: 0 }, { stop: {} }], expect: fail }
