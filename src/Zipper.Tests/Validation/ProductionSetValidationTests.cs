@@ -195,6 +195,64 @@ public class ProductionSetValidationTests : IDisposable
             && f.Message.Contains("image path", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData("keep-native", 0, 0, 3)]
+    [InlineData("omit-native-path", 2, 0, 1)]
+    [InlineData("replace-with-placeholder", 0, 2, 1)]
+    public async Task Validate_OriginalsWithMixedFamily_ReportsCountsAndChecksAttachmentInventory(
+        string policy, int omissions, int placeholders, int nativePaths)
+    {
+        var request = this.CreateTestRequest(2);
+        request.Output = request.Output with { SourceFileTypes = ["tiff", "eml"] };
+        request.SourceRecords =
+        [
+            new() { RelativePath = "documents/scan.tiff", FileType = "tiff" },
+            new() { RelativePath = "mail/message.eml", FileType = "eml" },
+        ];
+        request.Metadata = request.Metadata with { WithFamilies = true };
+        request.LoadFile = request.LoadFile with { AttachmentRate = 100 };
+        request.Tiff = new TiffConfig { PageRange = (3, 3) };
+        request.Production = request.Production with
+        {
+            SourcePathMode = SourcePathMode.Originals,
+            RedactedProduction = true,
+            WithheldNativePolicy = policy,
+        };
+
+        var generated = await ProductionSetGenerator.GenerateAsync(request);
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(generated.ProductionPath, "_validation_report.json")));
+        var counts = json.RootElement.GetProperty("aggregateCounts");
+        AssertCount("datParents", 2);
+        AssertCount("datAttachmentChildren", 1);
+        AssertCount("optPages", 5);
+        AssertCount("nativePaths", nativePaths);
+        AssertCount("nativeInventory", nativePaths);
+        AssertCount("withheldOmissions", omissions);
+        AssertCount("withheldPlaceholders", placeholders);
+
+        var intact = ProductionSetPostValidator.Validate(generated.ProductionPath, request);
+        Assert.Equal("passed", intact.Status);
+        var dat = await File.ReadAllLinesAsync(generated.DatFilePath);
+        var child = Assert.Single(Directory.EnumerateFiles(Path.Combine(generated.ProductionPath, "NATIVES"), "*", SearchOption.AllDirectories));
+        var original = Path.GetRelativePath(generated.ProductionPath, child).Replace('\\', '/');
+        const string missing = "NATIVES/VOL001/missing.pdf";
+        Assert.Contains(original.Replace('/', '\\'), dat[^1], StringComparison.Ordinal);
+        dat[^1] = dat[^1].Replace(original.Replace('/', '\\'), missing.Replace('/', '\\'), StringComparison.Ordinal);
+        await File.WriteAllLinesAsync(generated.DatFilePath, dat);
+
+        var changed = ProductionSetPostValidator.Validate(generated.ProductionPath, request);
+        Assert.Equal(nativePaths, changed.AggregateCounts["nativePaths"].Observed);
+        Assert.Equal(nativePaths, changed.AggregateCounts["nativeInventory"].Observed);
+        Assert.Contains(changed.Findings, f => f.Code == "PathExistence" && f.ReferencedPath == missing && f.Line == 4);
+        Assert.Contains(changed.Findings, f => f.Code == "UnreferencedNativeFile" && f.Path == original);
+
+        void AssertCount(string category, int count)
+        {
+            Assert.Equal(count, counts.GetProperty(category).GetProperty("expected").GetInt32());
+            Assert.Equal(count, counts.GetProperty(category).GetProperty("observed").GetInt32());
+        }
+    }
+
     [Fact]
     public async Task Validate_MissingNativeFile_ShouldCreateFailedReport()
     {
@@ -1012,4 +1070,3 @@ public class ProductionSetValidationTests : IDisposable
             f.Message.Contains("must be an object of string key/value pairs, but it is a String"));
     }
 }
-

@@ -309,7 +309,7 @@ internal static class ProductionSetOrchestrator
             materializer).ConfigureAwait(false);
 
         // Run validation when running against real file system
-        await ValidateProductionSetAsync(productionPath, request, materializer, cancellationToken).ConfigureAwait(false);
+        await ValidateProductionSetAsync(productionPath, request, fileDataList, materializer, cancellationToken).ConfigureAwait(false);
 
         // Optionally wrap in ZIP
         var zipPath = await CreateZipArchiveAsync(productionPath, productionName, request, materializer, createdZips, cancellationToken).ConfigureAwait(false);
@@ -758,6 +758,7 @@ internal static class ProductionSetOrchestrator
     private static async Task ValidateProductionSetAsync(
         string productionPath,
         FileGenerationRequest request,
+        IReadOnlyList<FileData> fileDataList,
         IFileMaterializer materializer,
         CancellationToken cancellationToken)
     {
@@ -773,6 +774,7 @@ internal static class ProductionSetOrchestrator
                     ["opt"] = Path.Combine(productionPath, "DATA", "loadfile.opt"),
                 },
                 Request = request,
+                ProductionEvidence = fileDataList,
                 // Cross-format chaos deliberately breaks DAT↔OPT structure, so its report
                 // findings are expected; Native File chaos keeps the structural contract.
                 IsChaosMode = ChaosScenarios.IsCrossFormatChaos(request.Chaos.ChaosMode, request.Chaos.ChaosScenario),
@@ -838,4 +840,3 @@ internal static class ProductionSetOrchestrator
         return zipPath;
     }
 }
-

@@ -201,6 +201,34 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
 
         Assert.Equal("passed", report.Status);
         Assert.Equal(0, report.ErrorCount);
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(report, new System.Text.Json.JsonSerializerOptions
+        {
+            PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+        });
+        Assert.Equal("checked", json.GetProperty("checks").GetProperty("production.dat-opt").GetString());
+        Assert.Equal(3, json.GetProperty("aggregateCounts").GetProperty("optPages").GetProperty("expected").GetInt32());
+
+        var optPath = Path.Combine(prodDir, "DATA", "loadfile.opt");
+        File.WriteAllLines(optPath, optRows.Take(2));
+        report = ProductionSetPostValidator.Validate(prodDir, request);
+        Assert.Contains(report.Findings, f => f.Code == "AggregateCountMismatch" && f.Path == "DATA/loadfile.opt");
+        Assert.Contains(report.Findings, f => f.Code == "OptBoundary");
+
+        File.WriteAllText(optPath, "malformed OPT row");
+        report = ProductionSetPostValidator.Validate(prodDir, request);
+        Assert.Equal("failed", report.Status);
+        Assert.Equal("checked", report.Checks["loadfile.opt"]);
+        Assert.Contains(report.Findings, f => f.Code == "OptBoundary" && f.Line == 1);
+
+        File.Delete(optPath);
+        report = ProductionSetPostValidator.Validate(prodDir, request);
+        Assert.Equal("failed", report.Status);
+        json = System.Text.Json.JsonSerializer.SerializeToElement(report, new System.Text.Json.JsonSerializerOptions
+        {
+            PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+        });
+        Assert.Equal("missing required evidence", json.GetProperty("checks").GetProperty("production.dat-opt").GetString());
+        Assert.Single(report.Findings, f => f.Path == "DATA/loadfile.opt" && f.Code == "PathExistence");
     }
 
     [Fact]
@@ -378,6 +406,13 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
 
         Assert.Equal("passed", report.Status);
         Assert.Equal(0, report.ErrorCount);
+
+        var withoutParentColumn = datRows.Select(row => row[..row.LastIndexOf(ColDelim)]);
+        File.WriteAllLines(Path.Combine(prodDir, "DATA", "loadfile.dat"), withoutParentColumn, Encoding.UTF8);
+        var incomplete = ProductionSetPostValidator.Validate(prodDir, request);
+        Assert.Equal("failed", incomplete.Status);
+        Assert.Equal(CheckDisposition.MissingEvidence, incomplete.Checks["production.aggregate-counts"]);
+        Assert.Contains(incomplete.Findings, f => f.Code == "MissingEvidence" && f.Message.Contains("Parent Doc ID", StringComparison.Ordinal));
     }
 
     [Fact]

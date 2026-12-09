@@ -13,5 +13,45 @@
     "dat": 51,
     "opt": 50
   },
-  "findings": []
+  "findings": [],
+  "checks": {
+    "loadfile.opt": "checked",
+    "production.dat-opt": "checked",
+    "production.native-inventory": "checked",
+    "production.aggregate-counts": "checked"
+  },
+  "aggregateCounts": {
+    "datRecords": {
+      "expected": 50,
+      "observed": 50
+    },
+    "datParents": {
+      "expected": 50,
+      "observed": 50
+    },
+    "datAttachmentChildren": {
+      "expected": 0,
+      "observed": 0
+    },
+    "optPages": {
+      "expected": 50,
+      "observed": 50
+    },
+    "nativePaths": {
+      "expected": 50,
+      "observed": 50
+    },
+    "nativeInventory": {
+      "expected": 50,
+      "observed": 50
+    },
+    "withheldOmissions": {
+      "expected": 0,
+      "observed": 0
+    },
+    "withheldPlaceholders": {
+      "expected": 0,
+      "observed": 0
+    }
+  }
 }

@@ -99,6 +99,7 @@ internal sealed class LoadFileOnlyMode : IGenerationMode
                 LoadFiles = extraStandardLoadFiles,
                 Request = request,
                 IsChaosMode = false,
+                OnlyExtraCrossFormatLoadFiles = true,
             });
         }
     }

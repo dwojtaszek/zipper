@@ -63,7 +63,17 @@ public class ProductionSetValidationReport
 
     [JsonPropertyName("findings")]
     public List<ValidationReportFinding> Findings { get; set; } = new();
+
+    [JsonPropertyName("checks")]
+    public Dictionary<string, string> Checks { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonPropertyName("aggregateCounts")]
+    public Dictionary<string, ValidationCount> AggregateCounts { get; init; } = new(StringComparer.Ordinal);
 }
+
+public sealed record ValidationCount(
+    [property: JsonPropertyName("expected"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? Expected,
+    [property: JsonPropertyName("observed"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? Observed);
 
 public class ValidationReportFinding
 {
@@ -81,6 +91,10 @@ public class ValidationReportFinding
 
     [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
+
+    [JsonPropertyName("referencedPath")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReferencedPath { get; set; }
 
     public static ValidationReportFinding Error(string code, string? path, string message, long? line = null) =>
         new()
@@ -110,7 +124,7 @@ internal sealed class ProductionSetPostValidator
 
     // The caller owns productionPath and must not retarget it while validation runs:
     // these guards reject crafted references, not concurrent directory replacement.
-    public static ProductionSetValidationReport Validate(string productionPath, FileGenerationRequest request)
+    public static ProductionSetValidationReport Validate(string productionPath, FileGenerationRequest request, IReadOnlyList<FileData>? evidence = null)
     {
         var (productionRoot, resolvedProductionRoot) = ResolveProductionRoots(productionPath);
         if (string.IsNullOrEmpty(productionRoot) || string.IsNullOrEmpty(resolvedProductionRoot))
@@ -151,6 +165,7 @@ internal sealed class ProductionSetPostValidator
             ProductionPath = productionRoot,
             ProductionRoot = productionRoot,
             ResolvedProductionRoot = resolvedProductionRoot,
+            Evidence = evidence,
             SkipNativePathValidation = string.Equals(request.Production.WithheldNativePolicy, "replace-with-placeholder", StringComparison.OrdinalIgnoreCase),
         };
 
@@ -159,6 +174,8 @@ internal sealed class ProductionSetPostValidator
         ValidateBatesContinuity(state);
         ValidateOptLoadFile(state);
         ReconcileDatAndOpt(state);
+        ReconcileNativeInventory(state);
+        ReconcileAggregateCounts(state);
         FinalizeReport(state);
 
         return state.Report;
@@ -220,6 +237,19 @@ internal sealed class ProductionSetPostValidator
         public required string ProductionRoot { get; init; }
         public required string ResolvedProductionRoot { get; init; }
         public required bool SkipNativePathValidation { get; init; }
+        public IReadOnlyList<FileData>? Evidence { get; init; }
+        public bool DatHeaderRead { get; set; }
+        public bool HasNativeColumn { get; set; }
+        public bool HasParentColumn { get; set; }
+        public int DatChildCount { get; set; }
+        public int OptPageCount { get; set; }
+        public int WithheldOmissions { get; set; }
+        public int WithheldPlaceholders { get; set; }
+        public int? NativeInventoryCount { get; set; }
+        public long? ManifestParents { get; set; }
+        public long? ManifestChildren { get; set; }
+        public HashSet<string> NativeReferences { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> WithheldFiles { get; } = new(StringComparer.Ordinal);
 
         public string DatPath => Path.Combine(ProductionPath, DatRelativePath);
         public string OptPath => Path.Combine(ProductionPath, OptRelativePath);
@@ -428,6 +458,9 @@ internal sealed class ProductionSetPostValidator
 
                     var headers = ParseDatLine(headerLine, colDelimChar, quoteDelimChar);
                     var columns = DatOptDocumentMatcher.ResolveDatHeaderSchema(headers);
+                    state.DatHeaderRead = true;
+                    state.HasNativeColumn = columns.NativePathIndex >= 0;
+                    state.HasParentColumn = columns.ParentDocIdIndex >= 0;
 
                     int i = 0;
                     while (enumerator.MoveNext())
@@ -469,10 +502,12 @@ internal sealed class ProductionSetPostValidator
         }
 
         state.DatRecords.Add(new DatRecordInfo(docId, bates, volume, imagePath, pageCountRaw, lineNumber));
+        var isChild = !string.IsNullOrWhiteSpace(fields.ElementAtOrDefault(columns.ParentDocIdIndex));
+        state.DatChildCount += Convert.ToInt32(isChild);
 
         ValidateDatDocId(state, columns.DocIdIndex, fields, lineNumber);
         ValidateDatBates(state, columns, fields, lineNumber);
-        ValidateDatNativePath(state, columns.NativePathIndex, fields, lineNumber);
+        ValidateDatNativePath(state, columns, fields, lineNumber, isChild, bates);
         ValidateDatTextPath(state, columns.TextPathIndex, fields, lineNumber);
         ValidateDatImagePath(state, columns.ImagePathIndex, fields, lineNumber);
         ValidateDatRedactedPath(state, columns.RedactedImagePathIndex, fields, lineNumber, "redacted image");
@@ -543,18 +578,72 @@ internal sealed class ProductionSetPostValidator
         }
     }
 
-    private static void ValidateDatNativePath(ValidationState state, int nativeIdx, List<string> fields, long lineNumber)
+    private static void ValidateDatNativePath(ValidationState state, DatHeaderSchema columns, List<string> fields, long lineNumber, bool isChild, string? bates)
     {
-        // Native path existence
-        if (nativeIdx >= 0 && nativeIdx < fields.Count && !state.SkipNativePathValidation)
+        var nativeIdx = columns.NativePathIndex;
+        if (nativeIdx < 0 || nativeIdx >= fields.Count)
+            return;
+
+        var nativePath = fields[nativeIdx];
+        var normalized = nativePath.Replace('\\', '/');
+        if (RecordWithheldNative(state, columns, fields, isChild, bates, normalized) || nativePath.Length == 0)
+            return;
+
+        if (!state.SkipNativePathValidation)
+            state.CheckedNativesCount++;
+
+        var resolution = TryResolveProductionReference(state, normalized, out var fullPath, out _, out var exists);
+        if (resolution != ReferenceResolution.Resolved)
         {
-            var nativePath = fields[nativeIdx];
-            if (!string.IsNullOrEmpty(nativePath))
-            {
-                state.CheckedNativesCount++;
-                AddReferencedFileFinding(state, new ReferencedFile(state.DatRelPath, lineNumber, "native", nativePath));
-            }
+            state.Findings.Add(ValidationReportFinding.Error("PathExistence", state.DatRelPath,
+                ReferenceFailureMessage(resolution, $"Referenced native file '{nativePath}'"), lineNumber));
+            return;
         }
+
+        if (!exists)
+        {
+            var finding = ValidationReportFinding.Error("PathExistence", state.DatRelPath,
+                $"Referenced native file '{nativePath}' does not exist.", lineNumber);
+            state.Findings.Add(finding);
+            // Count syntactically valid references independently of whether their targets exist.
+            if (!normalized.EndsWith('/'))
+            {
+                var relativePath = Path.GetRelativePath(state.ProductionRoot, Path.Combine(state.ProductionRoot, normalized)).Replace('\\', '/');
+                finding.ReferencedPath = relativePath;
+                state.NativeReferences.Add(relativePath);
+            }
+            return;
+        }
+
+        state.NativeReferences.Add(Path.GetRelativePath(state.ResolvedProductionRoot, fullPath).Replace('\\', '/'));
+    }
+
+    private static bool RecordWithheldNative(ValidationState state, DatHeaderSchema columns, List<string> fields, bool isChild, string? bates, string normalized)
+    {
+        bool withheld = !isChild && state.Request.Production.RedactedProduction
+            && string.Equals(fields.ElementAtOrDefault(columns.NativeWithheldIndex), "YES", StringComparison.OrdinalIgnoreCase);
+        bool omission = withheld && normalized.Length == 0
+            && string.Equals(state.Request.Production.WithheldNativePolicy, "omit-native-path", StringComparison.OrdinalIgnoreCase);
+        bool placeholder = withheld && state.SkipNativePathValidation && normalized.StartsWith("PLACEHOLDER/", StringComparison.Ordinal)
+            && normalized.Split('/').All(segment => segment.Length > 0 && segment is not "." and not "..");
+        if (!omission && !placeholder)
+            return false;
+
+        state.WithheldOmissions += Convert.ToInt32(omission);
+        state.WithheldPlaceholders += Convert.ToInt32(placeholder);
+
+        // Without live generation evidence, reconstruct the policy-hidden parent path
+        // from the existing plan rules, not from the placeholder spelling.
+        var index = state.DatRecords.Count - state.DatChildCount - 1;
+        if (state.Evidence is null && !string.IsNullOrEmpty(bates) && index < state.Request.Output.FileCount)
+        {
+            var source = state.Request.SourceRecords?[index];
+            var volume = $"VOL{index / state.Request.Production.VolumeSize + 1:D3}";
+            var fileType = source?.FileType ?? state.Request.Output.ResolveFileType(index + 1);
+            var path = ProductionSetPlanner.BuildNativeRelPath(state.Request.Production.SourcePathMode, volume, bates, fileType, source);
+            state.WithheldFiles.Add(path.Replace('\\', '/'));
+        }
+        return true;
     }
 
     private static void ValidateDatTextPath(ValidationState state, int textIdx, List<string> fields, long lineNumber)
@@ -689,6 +778,7 @@ internal sealed class ProductionSetPostValidator
             try
             {
                 using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifestPath));
+                ReadManifestCounts(state, doc.RootElement);
                 if (doc.RootElement.TryGetProperty("batesNumberStart", out var startElem))
                 {
                     state.ManifestStart = startElem.GetString();
@@ -747,6 +837,21 @@ internal sealed class ProductionSetPostValidator
             }
         }
     }
+
+    private static void ReadManifestCounts(ValidationState state, System.Text.Json.JsonElement root)
+    {
+        state.ManifestParents = ReadManifestCount(root, "parentNativeFileCount");
+        state.ManifestChildren = ReadManifestCount(root, "attachmentNativeFileCount");
+        if (!state.Request.Metadata.WithFamilies)
+        {
+            state.ManifestParents ??= ReadManifestCount(root, "nativeFileCount");
+            state.ManifestChildren ??= state.ManifestParents is not null ? 0 : null;
+        }
+    }
+
+    private static long? ReadManifestCount(System.Text.Json.JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.Number
+            && value.TryGetInt64(out long count) && count >= 0 ? count : null;
 
     /// <summary>Azure Blob metadata keys follow the C# identifier rule: start with a letter or underscore, then ASCII letters, digits, or underscores (ticket #881).</summary>
     private static bool IsAzureSafeKey(string key)
@@ -858,10 +963,12 @@ internal sealed class ProductionSetPostValidator
         // 2. Verify OPT load file existence and contents
         if (!File.Exists(state.OptPath))
         {
+            state.Report.Checks[PostGenerationValidator.OptCheck] = CheckDisposition.MissingEvidence;
             state.Findings.Add(ValidationReportFinding.Error("PathExistence", state.OptRelPath, "OPT load file does not exist."));
         }
         else
         {
+            state.Report.Checks[PostGenerationValidator.OptCheck] = CheckDisposition.Checked;
             var optEncoding = EncodingHelper.GetEncodingOrDefault(state.Request.LoadFile?.Encoding);
             int i = -1;
             string? firstOptBates = null;
@@ -909,6 +1016,10 @@ internal sealed class ProductionSetPostValidator
                 state.OptRelPath,
                 $"OPT line {lineNumber} has {columns.Length} columns, expected 7",
                 lineNumber));
+        }
+        else
+        {
+            state.OptPageCount++;
         }
 
         var optBatesVal = columns.Length > 0 ? columns[0] : string.Empty;
@@ -1001,6 +1112,8 @@ internal sealed class ProductionSetPostValidator
 
     private static void ReconcileDatAndOpt(ValidationState state)
     {
+        state.Report.Checks["production.dat-opt"] = File.Exists(state.DatPath) && File.Exists(state.OptPath)
+            ? CheckDisposition.Checked : CheckDisposition.MissingEvidence;
         ProductionSetDatOptReconciliationValidator.Reconcile(
             state.DatPath,
             state.OptPath,
@@ -1009,6 +1122,157 @@ internal sealed class ProductionSetPostValidator
             state.DatRecords,
             state.OptDocuments,
             state.Findings);
+    }
+
+    private static void ReconcileNativeInventory(ValidationState state)
+    {
+        const string check = "production.native-inventory";
+        if (!state.HasNativeColumn)
+        {
+            bool datExists = File.Exists(state.DatPath);
+            bool applicable = !datExists || state.Evidence is not null || state.ManifestParents.HasValue;
+            state.Report.Checks[check] = applicable ? CheckDisposition.MissingEvidence : CheckDisposition.Inapplicable;
+            if (datExists && applicable)
+                state.Findings.Add(ValidationReportFinding.Error("MissingEvidence", state.DatRelPath, "DAT has no Native Path column."));
+            return;
+        }
+
+        foreach (var file in state.Evidence ?? [])
+        {
+            if (file.NativePathOverride is not null)
+                state.WithheldFiles.Add(file.WorkItem.FilePathInZip.Replace('\\', '/'));
+        }
+
+        state.Report.Checks[check] = CheckDisposition.Checked;
+        try
+        {
+            var natives = InspectNativeDirectory(state, "NATIVES");
+            state.NativeInventoryCount = state.Request.Production.SourcePathMode == Config.SourcePathMode.Originals
+                ? natives + InspectNativeDirectory(state, "ORIGINALS") : natives;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            state.Report.Checks[check] = CheckDisposition.MissingEvidence;
+            state.Findings.Add(ValidationReportFinding.Error("MissingEvidence", state.DatRelPath, $"Could not enumerate delivered Native Files: {e.Message}"));
+        }
+    }
+
+    private static int InspectNativeDirectory(ValidationState state, string root)
+    {
+        var directory = new DirectoryInfo(Path.Combine(state.ProductionRoot, root));
+        if (!directory.Exists)
+            return 0;
+        if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException($"Native File inventory root '{root}' must be a directory, not a link.");
+
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+        int count = 0;
+        foreach (var file in directory.EnumerateFiles("*", options))
+        {
+            var path = Path.GetRelativePath(state.ProductionRoot, file.FullName).Replace('\\', '/');
+            if (state.WithheldFiles.Contains(path))
+                continue;
+            var isReferenced = state.NativeReferences.Contains(path);
+            if (!isReferenced && IsInventorySidecar(file.Name))
+                continue;
+
+            count++;
+            if (!isReferenced)
+                state.Findings.Add(ValidationReportFinding.Error("UnreferencedNativeFile", path, $"Delivered Native File '{path}' is not referenced by the DAT Load File."));
+        }
+        return count;
+    }
+
+    private static bool IsInventorySidecar(string name) =>
+        name.EndsWith("_properties.json", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith("_chaos_expectations.json", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "_manifest.json", StringComparison.OrdinalIgnoreCase);
+
+    private static (long Parents, long Children, long OptPages, long Omissions, long Placeholders) CountGeneratedRecords(
+        FileGenerationRequest request, IReadOnlyList<FileData> evidence)
+    {
+        long children = 0;
+        long parentPages = 0;
+        long omissions = 0;
+        long placeholders = 0;
+        bool expandTiff = request.Tiff.ShouldIncludePageCount(request.Output);
+        foreach (var file in evidence)
+        {
+            var fileType = file.WorkItem.EffectiveFileType(request);
+            if (request.Metadata.WithFamilies && fileType == "eml")
+                children += file.GetAttachmentMetadata().Count;
+            parentPages += expandTiff && fileType == "tiff" ? Math.Max(1, file.PageCount) : 1;
+            if (file.NativePathOverride == string.Empty)
+                omissions++;
+            else if (file.NativePathOverride is not null)
+                placeholders++;
+        }
+        return (evidence.Count, children, parentPages + children, omissions, placeholders);
+    }
+
+    private static (long? Parents, long? Children, long? OptPages, long? Omissions, long? Placeholders) ExpectedCounts(ValidationState state)
+    {
+        if (state.Evidence is { } evidence)
+            return CountGeneratedRecords(state.Request, evidence);
+
+        var optPages = SumDeclaredPages(state.DatRecords.Select(row => row.PageCountRaw));
+        // Do not use OPT declarations if an entire document could be absent.
+        if (!optPages.HasValue && state.OptDocuments.Count == state.DatRecords.Count)
+            optPages = SumDeclaredPages(state.OptDocuments.Select(document => document.DeclaredPageCountRaw));
+        var production = state.Request.Production;
+        long? PolicyCount(string policy) => string.Equals(production.WithheldNativePolicy, policy, StringComparison.OrdinalIgnoreCase)
+            && production.RedactedProduction ? state.ManifestParents : 0;
+
+        return (state.ManifestParents, state.ManifestChildren, optPages, PolicyCount("omit-native-path"), PolicyCount("replace-with-placeholder"));
+    }
+
+    private static void ReconcileAggregateCounts(ValidationState state)
+    {
+        var (expectedParents, expectedChildren, expectedOptPages, expectedOmissions, expectedPlaceholders) = ExpectedCounts(state);
+        bool hasFamilyEvidence = state.DatHeaderRead && (state.HasParentColumn || !state.Request.Metadata.WithFamilies);
+        if (state.DatHeaderRead && !hasFamilyEvidence)
+            state.Findings.Add(ValidationReportFinding.Error("MissingEvidence", state.DatRelPath, "DAT has no Parent Doc ID column to classify Attachment child rows."));
+        long? parents = hasFamilyEvidence ? state.DatRecords.Count - state.DatChildCount : null;
+        long? childrenObserved = hasFamilyEvidence ? state.DatChildCount : null;
+        long? expectedNatives = expectedParents + expectedChildren - expectedOmissions - expectedPlaceholders;
+        bool hasOpt = state.Report.Checks[PostGenerationValidator.OptCheck] == CheckDisposition.Checked;
+        AddCount("datRecords", state.DatRelPath, expectedParents + expectedChildren, state.DatHeaderRead ? state.DatRecords.Count : null);
+        AddCount("datParents", state.DatRelPath, expectedParents, parents);
+        AddCount("datAttachmentChildren", state.DatRelPath, expectedChildren, childrenObserved);
+        AddCount("optPages", state.OptRelPath, expectedOptPages, hasOpt ? state.OptPageCount : null);
+        AddCount("nativePaths", state.DatRelPath, expectedNatives, state.HasNativeColumn ? state.NativeReferences.Count : null);
+        AddCount("nativeInventory", state.DatRelPath, expectedNatives, state.NativeInventoryCount);
+        AddCount("withheldOmissions", state.DatRelPath, expectedOmissions, state.HasNativeColumn ? state.WithheldOmissions : null);
+        AddCount("withheldPlaceholders", state.DatRelPath, expectedPlaceholders, state.HasNativeColumn ? state.WithheldPlaceholders : null);
+
+        bool evidenceMissing = !hasOpt || !File.Exists(state.DatPath) || !hasFamilyEvidence;
+        SetAggregateDisposition(state, evidenceMissing);
+
+        void AddCount(string category, string path, long? expected, long? observed)
+        {
+            state.Report.AggregateCounts.Add(category, new ValidationCount(expected, observed));
+            if (expected.HasValue && observed.HasValue && expected != observed)
+                state.Findings.Add(ValidationReportFinding.Error("AggregateCountMismatch", path, $"{category}: expected {expected}, observed {observed}."));
+        }
+    }
+
+    private static void SetAggregateDisposition(ValidationState state, bool evidenceMissing)
+    {
+        bool anyCountsCompared = state.Report.AggregateCounts.Values.Any(count => count.Expected.HasValue && count.Observed.HasValue);
+        state.Report.Checks["production.aggregate-counts"] = evidenceMissing ? CheckDisposition.MissingEvidence
+            : anyCountsCompared ? CheckDisposition.Checked : CheckDisposition.Inapplicable;
+    }
+
+    private static long? SumDeclaredPages(IEnumerable<string?> declarations)
+    {
+        long sum = 0;
+        foreach (var value in declarations)
+        {
+            if (!ProductionSetDatOptReconciliationValidator.TryParsePositivePageCount(value, out var pages))
+                return null;
+            sum += pages;
+        }
+        return sum == 0 ? null : sum;
     }
 
     private static void FinalizeReport(ValidationState state)

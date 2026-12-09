@@ -13,5 +13,45 @@
     "dat": 1501,
     "opt": 1500
   },
-  "findings": []
+  "findings": [],
+  "checks": {
+    "loadfile.opt": "checked",
+    "production.dat-opt": "checked",
+    "production.native-inventory": "checked",
+    "production.aggregate-counts": "checked"
+  },
+  "aggregateCounts": {
+    "datRecords": {
+      "expected": 1500,
+      "observed": 1500
+    },
+    "datParents": {
+      "expected": 1500,
+      "observed": 1500
+    },
+    "datAttachmentChildren": {
+      "expected": 0,
+      "observed": 0
+    },
+    "optPages": {
+      "expected": 1500,
+      "observed": 1500
+    },
+    "nativePaths": {
+      "expected": 1500,
+      "observed": 1500
+    },
+    "nativeInventory": {
+      "expected": 1500,
+      "observed": 1500
+    },
+    "withheldOmissions": {
+      "expected": 0,
+      "observed": 0
+    },
+    "withheldPlaceholders": {
+      "expected": 0,
+      "observed": 0
+    }
+  }
 }

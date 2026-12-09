@@ -90,6 +90,10 @@ metadata = json.loads((root / "_manifest.json").read_text()).get("metadata")
 validation = json.loads((root / "_validation_report.json").read_text())
 if validation.get("status") != "passed" or validation.get("errorCount") != 0:
     raise SystemExit("Production Set validation report did not pass")
+if validation["checks"].get("production.dat-opt") != "checked":
+    raise SystemExit("Production Set DAT/OPT check did not run")
+if validation["aggregateCounts"].get("datParents") != {"expected": 10, "observed": 10}:
+    raise SystemExit("Production Set DAT parent counts differ from the request")
 if not isinstance(metadata, dict):
     raise SystemExit("manifest metadata block missing or not an object")
 for key in ("production_id", "bates_number_start", "bates_number_end", "volume_count"):
