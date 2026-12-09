@@ -1,10 +1,18 @@
 namespace Zipper.Validation;
 
+internal static class CheckDisposition
+{
+    public const string Checked = "checked";
+    public const string Inapplicable = "inapplicable";
+    public const string MissingEvidence = "missing required evidence";
+}
+
 public sealed class ValidationResult
 {
     private readonly List<ValidationFinding> _findings = [];
 
     public IReadOnlyList<ValidationFinding> Findings => _findings;
+    public Dictionary<string, string> Checks { get; internal set; } = new(StringComparer.Ordinal);
 
     public bool HasErrors => _findings.Any(f => f.Severity == ValidationSeverity.Error);
 

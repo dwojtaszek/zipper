@@ -8,6 +8,19 @@ namespace Zipper.Tests;
 public class PostGenerationValidatorTests : TempDirectoryTestBase
 {
     [Fact]
+    public void Validate_DatOnlyLoadfileOnly_ReportsOptInapplicable()
+    {
+        var result = new PostGenerationValidator().Validate(new ValidationContext
+        {
+            Request = new FileGenerationRequest { LoadfileOnly = true },
+        });
+
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(result);
+        Assert.Equal("inapplicable", json.GetProperty("Checks").GetProperty("loadfile.opt").GetString());
+        Assert.False(result.HasErrors);
+    }
+
+    [Fact]
     public void Validate_StaleProductionSetReport_ShouldRevalidateCurrentFiles()
     {
         var context = new ValidationContext

@@ -109,7 +109,7 @@ internal sealed class StandardMode : IGenerationMode
                 ValidateChaosExpectations = request.Chaos.ChaosMode,
                 SkipEolValidation = true, // ponytail: StandardMode uses Environment.NewLine regardless of --eol config
             };
-            if (request.Output.IncludeLoadFile && request.Chaos.ChaosMode)
+            if (request.Output.IncludeLoadFile && (request.Chaos.ChaosMode || request.LoadFile.Formats.Contains(LoadFileFormat.Opt)))
                 ValidateArchivedLoadFiles(context);
             else
                 ValidationOrchestrator.RunAfterGeneration(context);
@@ -125,6 +125,9 @@ internal sealed class StandardMode : IGenerationMode
             var paths = new Dictionary<string, string>();
             foreach (var (format, target) in context.LoadFiles)
             {
+                if (!context.ValidateChaosExpectations && format != "opt")
+                    continue;
+
                 var fileName = Path.GetFileName(target);
                 var baseName = Path.GetFileNameWithoutExtension(fileName);
                 string[] names = [fileName, fileName + "_properties.json", baseName + "_properties.json",

@@ -265,7 +265,7 @@ internal static class ProductionSetDatOptReconciliationValidator
         }
     }
 
-    private static bool TryParsePositivePageCount(string? value, out int pageCount)
+    internal static bool TryParsePositivePageCount(string? value, out int pageCount)
         => int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out pageCount)
             && pageCount > 0;
 

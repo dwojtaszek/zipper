@@ -123,7 +123,7 @@ internal static class ProductionSetPlanner
         return plans;
     }
 
-    private static string BuildNativeRelPath(Config.SourcePathMode mode, string volName, string batesNumber, string nativeExt, SourceInput.SourceRecord? sourceRecord)
+    internal static string BuildNativeRelPath(Config.SourcePathMode mode, string volName, string batesNumber, string nativeExt, SourceInput.SourceRecord? sourceRecord)
     {
         if (sourceRecord is null || mode == Config.SourcePathMode.Bates)
         {

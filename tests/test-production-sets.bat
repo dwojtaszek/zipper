@@ -71,6 +71,8 @@ set "MAX_PRODUCTION_ID_BYTES=250"
 powershell -NoProfile -Command ^
   "$report = Get-Content (Join-Path '%PROD_DIR%' '_validation_report.json') -Raw | ConvertFrom-Json;" ^
   "if ($report.status -ne 'passed' -or $report.errorCount -ne 0) { throw 'Production Set validation report did not pass' }" ^
+  "if ($report.checks.'production.dat-opt' -ne 'checked') { throw 'Production Set DAT/OPT check did not run' }" ^
+  "if ($report.aggregateCounts.datParents.expected -ne 10 -or $report.aggregateCounts.datParents.observed -ne 10) { throw 'Production Set DAT parent counts differ from the request' }" ^
   "$metadata = (Get-Content (Join-Path '%PROD_DIR%' '_manifest.json') -Raw | ConvertFrom-Json).metadata;" ^
   "if (-not $metadata) { throw 'manifest metadata block missing' }" ^
   "foreach ($key in @('production_id','bates_number_start','bates_number_end','volume_count'))" ^

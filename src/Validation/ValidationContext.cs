@@ -16,6 +16,9 @@ public sealed record ValidationContext
 
     public ProductionSetValidationReport? ProductionSetReport { get; set; }
 
+    internal IReadOnlyList<FileData>? ProductionEvidence { get; init; }
+    internal bool OnlyExtraCrossFormatLoadFiles { get; init; }
+
     public bool ValidateChaosExpectations { get; init; }
 
     public bool IsChaosMode { get; init; }

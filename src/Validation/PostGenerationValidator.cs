@@ -4,6 +4,8 @@ namespace Zipper.Validation;
 
 public sealed class PostGenerationValidator
 {
+    internal const string OptCheck = "loadfile.opt";
+
     public ValidationResult Validate(ValidationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -35,6 +37,14 @@ public sealed class PostGenerationValidator
     private static void ValidateDiskFiles(ValidationContext context, ValidationResult result, IReadOnlyCollection<string>? entryPaths = null)
     {
         var runner = new ValidatorRunner();
+        var optPath = context.LoadFiles.GetValueOrDefault("opt");
+        bool optRequested = !context.OnlyExtraCrossFormatLoadFiles && context.Request.LoadFile.Formats.Contains(LoadFileFormat.Opt);
+        optRequested |= optPath is not null;
+        result.Checks[OptCheck] = !optRequested ? CheckDisposition.Inapplicable
+            : File.Exists(optPath) ? CheckDisposition.Checked : CheckDisposition.MissingEvidence;
+        if (result.Checks[OptCheck] == CheckDisposition.MissingEvidence)
+            result.Add(new ValidationFinding(ValidationSeverity.Error, "PathExistence", "OPT load file does not exist.", optPath));
+
         foreach (var (formatName, filePath) in context.LoadFiles)
         {
             if (formatName == "edrmxml" || !File.Exists(filePath))
@@ -57,8 +67,9 @@ public sealed class PostGenerationValidator
 
     private static void ValidateProductionSet(ValidationContext context, ValidationResult result)
     {
-        var report = ProductionSetPostValidator.Validate(context.ProductionSetPath!, context.Request);
+        var report = ProductionSetPostValidator.Validate(context.ProductionSetPath!, context.Request, context.ProductionEvidence);
         context.ProductionSetReport = report;
+        result.Checks = report.Checks;
         var injectedImageLines = context.IsChaosMode ? ReadInjectedImageLines(context.ProductionSetPath!) : [];
         foreach (var finding in report.Findings)
         {
