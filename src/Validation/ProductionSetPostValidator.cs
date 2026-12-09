@@ -1230,7 +1230,7 @@ internal sealed class ProductionSetPostValidator
     {
         var (expectedParents, expectedChildren, expectedOptPages, expectedOmissions, expectedPlaceholders) = ExpectedCounts(state);
         bool hasFamilyEvidence = state.DatHeaderRead && (state.HasParentColumn || !state.Request.Metadata.WithFamilies);
-        if (state.Evidence is not null && state.DatHeaderRead && !hasFamilyEvidence)
+        if (state.DatHeaderRead && !hasFamilyEvidence)
             state.Findings.Add(ValidationReportFinding.Error("MissingEvidence", state.DatRelPath, "DAT has no Parent Doc ID column to classify Attachment child rows."));
         long? parents = hasFamilyEvidence ? state.DatRecords.Count - state.DatChildCount : null;
         long? childrenObserved = hasFamilyEvidence ? state.DatChildCount : null;
@@ -1245,7 +1245,7 @@ internal sealed class ProductionSetPostValidator
         AddCount("withheldOmissions", state.DatRelPath, expectedOmissions, state.HasNativeColumn ? state.WithheldOmissions : null);
         AddCount("withheldPlaceholders", state.DatRelPath, expectedPlaceholders, state.HasNativeColumn ? state.WithheldPlaceholders : null);
 
-        bool evidenceMissing = !hasOpt || !File.Exists(state.DatPath) || (state.Evidence is not null && !hasFamilyEvidence);
+        bool evidenceMissing = !hasOpt || !File.Exists(state.DatPath) || !hasFamilyEvidence;
         SetAggregateDisposition(state, evidenceMissing);
 
         void AddCount(string category, string path, long? expected, long? observed)

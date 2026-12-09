@@ -406,6 +406,13 @@ public sealed class ProductionSetPostValidatorTests : IDisposable
 
         Assert.Equal("passed", report.Status);
         Assert.Equal(0, report.ErrorCount);
+
+        var withoutParentColumn = datRows.Select(row => row[..row.LastIndexOf(ColDelim)]);
+        File.WriteAllLines(Path.Combine(prodDir, "DATA", "loadfile.dat"), withoutParentColumn, Encoding.UTF8);
+        var incomplete = ProductionSetPostValidator.Validate(prodDir, request);
+        Assert.Equal("failed", incomplete.Status);
+        Assert.Equal(CheckDisposition.MissingEvidence, incomplete.Checks["production.aggregate-counts"]);
+        Assert.Contains(incomplete.Findings, f => f.Code == "MissingEvidence" && f.Message.Contains("Parent Doc ID", StringComparison.Ordinal));
     }
 
     [Fact]
