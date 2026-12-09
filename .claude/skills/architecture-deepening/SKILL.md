@@ -1,5 +1,5 @@
 ---
-name: Architecture-Deepening
+name: architecture-deepening
 description: Guide the agent through a structured 4-phase process (Explore, Synthesize, Validate, and Issue/Reject) to systematically deepen codebase architecture.
 ---
 

@@ -1,0 +1,36 @@
+name: Ratchet
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ratchet:
+    name: Lint, test & check rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install ratchet
+        env:
+          RATCHET_VERSION: v0.2.1
+        run: |
+          if ! command -v ratchet >/dev/null 2>&1; then
+            curl -fsSL "https://raw.githubusercontent.com/itsthecsguy/ratchet/$RATCHET_VERSION/scripts/install.sh" | sh
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Lint guidance files
+        run: ratchet lint --strict --format github
+
+      - name: Verify rule examples
+        run: ratchet test
+
+      - name: Check PR diff and no-weaken policy
+        if: github.event_name == 'pull_request'
+        run: ratchet check --ci

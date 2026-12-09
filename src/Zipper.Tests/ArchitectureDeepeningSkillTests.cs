@@ -21,7 +21,7 @@ public class ArchitectureDeepeningSkillTests
         var content = File.ReadAllText(path);
 
         // Assert frontmatter exists at the start and has correct name and description
-        var frontmatterRegex = @"^---\r?\nname:\s*Architecture-Deepening\r?\ndescription:[\s\S]*?\r?\n---";
+        var frontmatterRegex = @"^---\r?\nname:\s*architecture-deepening\r?\ndescription:[\s\S]*?\r?\n---";
         var isMatch = Regex.IsMatch(
             content,
             frontmatterRegex,

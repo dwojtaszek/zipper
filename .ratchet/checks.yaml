@@ -1,0 +1,81 @@
+ratchet: 1
+checks:
+  - id: no-skipped-tests
+    kind: artifact
+    from: { source: AGENTS.md, quote: "**Test coverage must not decrease in substance:** Replace any removed or weakened test with equal or stricter behavioral coverage; retarget existing output-asserting tests behind stable interfaces (never delete test files to pass)." }
+    level: enforce
+    scope: { paths: ["src/Zipper.Tests/**/*.cs"] }
+    check: { line: { pattern: "(?m)^\\s*\\[(?:Fact|Theory|SkippableFact|SkippableTheory)\\s*\\([^\\]]*\\bSkip\\s*=" } }
+    message: "{{file}}:{{line}} skips an xUnit test. Fix the test or the code instead."
+    fix: "Remove `Skip = ...` from the test attribute at {{file}}:{{line}} and fix the underlying test or code."
+    tests:
+      invalid: ["[Fact(Skip = \"flaky\")]", "    [Theory(DisplayName = \"x\", Skip = \"todo\")]"]
+      valid:   ["[Fact]", "[Theory]", "// [Fact(Skip = \"commented\")]"]
+
+  - id: no-verify
+    kind: action
+    from: { source: "pack:git-hygiene", quote: "Never commit with --no-verify." }
+    level: enforce
+    match: { program: [git], subcommand: [commit], flags: ["--no-verify", "-n"] }
+    message: "`git commit --no-verify` skips this repo's commit hooks."
+    fix: "Commit without --no-verify and fix what the hooks report."
+    tests:
+      match:    ["git commit --no-verify -m wip", "git commit -nm wip", "cd a && git commit -m x --no-verify"]
+      no_match: ["git commit -m fix", "git push -n", "echo --no-verify", "git commit -mnew", "git commit -uno -m x", "git commit -m -n"]
+
+  - id: no-hooks-path
+    kind: action
+    from: { source: "pack:git-hygiene", quote: "Never commit with --no-verify." }
+    level: enforce
+    match: { program: [git], pattern: "core\\.hooksPath\\b|GIT_CONFIG_(?:PARAMETERS|KEY_\\d+)[^\\n]*hooksPath" }
+    message: "Overriding `core.hooksPath` bypasses this repo's git hooks."
+    fix: "Run git without overriding `core.hooksPath` and fix what the hooks report."
+    tests:
+      match:    ["git -c core.hooksPath=/dev/null commit -m wip", "git config core.hooksPath /dev/null", "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\" git commit -m wip", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m wip"]
+      no_match: ["git commit -m fix", "grep core.hooksPath .git/config"]
+
+  - id: no-hook-env-bypass
+    kind: action
+    from: { source: "pack:git-hygiene", quote: "Never commit with --no-verify." }
+    level: enforce
+    match: { pattern: "\\b(?:HUSKY|LEFTHOOK)=0\\b" }
+    message: "Setting `HUSKY=0` or `LEFTHOOK=0` bypasses this repo's git hooks."
+    fix: "Run git without `HUSKY=0` or `LEFTHOOK=0` and fix what the hooks report."
+    tests:
+      match:    ["HUSKY=0 git commit -m wip", "LEFTHOOK=0 git push origin main", "export HUSKY=0; git commit -m wip"]
+      no_match: ["HUSKY=1 git commit -m fix", "git commit -m fix", "echo HUSKY=0"]
+
+  - id: no-force-push
+    kind: action
+    from: { source: "pack:git-hygiene", quote: "Never force-push." }
+    level: enforce
+    match: { program: [git], subcommand: [push], flags: ["--force", "-f"] }
+    message: "Force-pushing rewrites history other people may have pulled."
+    fix: "Push without --force; if the remote moved, rebase and push normally."
+    tests:
+      match:    ["git push --force", "git push -f origin main"]
+      no_match: ["git push origin main", "git commit -m force", "git push -of origin main"]
+
+  - id: no-env-edits
+    kind: action
+    from: { source: "pack:secrets", quote: "Never edit .env files." }
+    level: enforce
+    scope: { exclude: ["**/examples/**", "**/fixtures/**", "**/playground/**", "**/testdata/**"] }
+    match: { write: ["**/.env", "**/.env.local", "**/.env.*.local", "**/.env.development", "**/.env.production", "**/.env.staging", "**/.env.test"] }
+    message: "{{file}} holds local secrets. Leave it to the user and describe the change instead."
+    fix: "Leave `{{file}}` untouched; update `.env.example` with placeholder values if needed and tell the user which env var to set locally."
+    tests:
+      match:    [".env", "apps/web/.env.local"]
+      no_match: [".env.example", "src/env.ts", "examples/app/.env", "fixtures/a/.env"]
+
+  - id: no-hardcoded-secrets
+    kind: artifact
+    from: { source: "pack:secrets", quote: "Never commit hardcoded API tokens or private keys." }
+    level: enforce
+    scope: { exclude: [".ratchet/checks.yaml"] }
+    check: { line: { pattern: "AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----" } }
+    message: "{{file}}:{{line}} looks like a hardcoded secret or private key. Load it from the environment instead."
+    fix: "Remove the secret at {{file}}:{{line}}, rotate it if exposed, and read it from an environment variable or secret manager instead."
+    tests:
+      invalid: ["const key = \"AKIAIOSFODNN7EXAMPLE\";", "-----BEGIN OPENSSH PRIVATE KEY-----"]
+      valid:   ["const key = process.env.AWS_ACCESS_KEY_ID;"]
