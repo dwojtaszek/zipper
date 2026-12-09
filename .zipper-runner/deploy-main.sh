@@ -307,11 +307,15 @@ elif command -v gtimeout >/dev/null 2>&1; then
 else
     "${FETCH_CMD[@]}" > "$fetch_out_file" 2>&1 &
     fetch_pid=$!
+    # Give the watchdog its own process group so cancellation also kills sleep,
+    # which otherwise keeps the caller's output pipes open until the deadline.
+    set -m
     ( sleep "$FETCH_TIMEOUT"; kill -TERM "$fetch_pid" 2>/dev/null ) &
     watchdog_pid=$!
+    set +m
     wait "$fetch_pid"
     fetch_rc=$?
-    kill "$watchdog_pid" 2>/dev/null || true
+    kill -TERM -- "-$watchdog_pid" 2>/dev/null || true
     wait "$watchdog_pid" 2>/dev/null || true
 fi
 fetch_out="$(cat "$fetch_out_file")"

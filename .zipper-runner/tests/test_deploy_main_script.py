@@ -682,6 +682,28 @@ class DeployMainScriptTests(unittest.TestCase):
                               f"{absent} must not be reachable for this test to mean anything")
         return f"{extra_bin}:{sandbox}"
 
+    def test_deploy_whenWatchdogFetchSucceeds_shouldNotWaitForTheDeadline(self):
+        new_upstream = self.repo.push_upstream_commit("two\n", "c2")
+        fake_bin = self.repo.root / "fakebin-notimeout"
+        fake_bin.mkdir()
+        (fake_bin / "git").symlink_to(shutil.which("git"))
+        env = {
+            **os.environ,
+            "REPO_PATH": str(self.repo.checkout),
+            "DEPLOY_LOGS_DIR": str(self.repo.root / "logs"),
+            "REPO_MUTATION_LOCK_PATH": str(self.repo.lock_path),
+            "DEPLOY_FETCH_TIMEOUT": "12",
+            "PATH": self._pathWithoutTimeoutBinaries(fake_bin),
+        }
+
+        started = time.monotonic()
+        result = subprocess.run([str(self.repo.installed)], capture_output=True, text=True,
+                                env=env, timeout=20)
+
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(self.repo.head(), new_upstream)
+        self.assertLess(time.monotonic() - started, 8, "a successful fetch must cancel the watchdog")
+
     def test_deploy_whenTimeoutBinaryIsMissing_shouldBoundTheFetchWithTheWatchdog(self):
         """macOS ships neither `timeout` nor `gtimeout`, so without the watchdog a
         non-HTTP remote would be unbounded while holding the lock. This is also why
