@@ -5,6 +5,12 @@ namespace Zipper.Tests;
 
 public sealed class DerivedPathTests
 {
+    [Fact]
+    public void GetTextPath_WithNullNativePath_RejectsMissingArgument()
+    {
+        Assert.Throws<ArgumentNullException>("relativePath", () => TextPathHelper.GetTextPath(null!));
+    }
+
     [Theory]
     [InlineData("photo.jpeg", "photo.txt")]
     [InlineData("REPORT.PDF", "REPORT.txt")]
