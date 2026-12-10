@@ -1971,7 +1971,7 @@ public sealed class ValidatorRunner
         try
         {
             long lineNumber = 1;
-            int charsRead;
+            int charsRead = 0;
             while (!eol.Failed && (charsRead = reader.Read(buffer, 0, buffer.Length)) > 0)
             {
                 var span = buffer.AsSpan(0, charsRead);
