@@ -2492,4 +2492,54 @@ public class PathValidatorTests
             }
         }
     }
+
+    [Theory]
+    [InlineData("", "/tmp/a")]
+    [InlineData("   ", "/tmp/a")]
+    [InlineData("/tmp/a", "")]
+    [InlineData("/tmp/a", "   ")]
+    [InlineData("relative/root", "/tmp/a")]
+    [InlineData("/tmp/a", "relative/candidate")]
+    public void ClassifyDirectoryRelation_BlankOrRelativeInputs_ReturnsOutside(string root, string candidate)
+    {
+        Assert.Equal(PathValidator.DirectoryRelation.Outside, PathValidator.ClassifyDirectoryRelation(root, candidate));
+    }
+
+    [Fact]
+    public void ClassifyDirectoryRelation_OnLinuxCaseDiffers_ReturnsOutside()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), "zipper_case_root");
+        var candidate = Path.Combine(Path.GetTempPath(), "ZIPPER_CASE_ROOT", "child.dat");
+        Assert.Equal(PathValidator.DirectoryRelation.Outside, PathValidator.ClassifyDirectoryRelation(root, candidate));
+    }
+
+    [Fact]
+    public void ResolveSecurePath_PathTraversal_WritesErrorToStderr()
+    {
+        var baseDir = Path.Combine(Path.GetTempPath(), $"zipper_pv_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(baseDir);
+        try
+        {
+            var outside = Path.GetFullPath(Path.Combine(baseDir, "..", "escaped"));
+            DirectoryInfo? result = null;
+            var (_, stderr) = ConsoleOutputCapture.RunWithCapturedOutput(() =>
+            {
+                result = PathValidator.ResolveSecurePath(outside, baseDir);
+            });
+            Assert.Null(result);
+            Assert.Contains("Path traversal detected", stderr, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(baseDir))
+            {
+                Directory.Delete(baseDir, true);
+            }
+        }
+    }
 }

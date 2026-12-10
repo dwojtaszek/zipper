@@ -301,6 +301,8 @@ All command-line flags recognized by Zipper:
 | `--hash-algorithms` | `md5` when `--hash-mode` is `actual` or `simulated` | `md5`, `sha1`, `sha256` | Comma-separated hash algorithms |
 | `--benchmark` | `false` | flag | Run performance benchmark suite and exit |
 | `--zip-workload` | — | standalone command | Generate a deterministic ZIP workload and exit |
+| `--conformance-suite` | — | `smoke` | Publish a Conformance Fixture directory and Expectation File. Example: `zipper --conformance-suite smoke --conformance-cases smoke-text --seed 42 --output-path results/smoke`. The destination must be new. After installing the pinned dependencies with `npm ci --prefix tests/archive-tests`, run `python tests/conformance/verify-conformance.py results/smoke` offline. |
+| `--conformance-cases` | all cases in the suite | `smoke-text` | Select a Case Key. The smoke suite currently contains one case. |
 | `--explain-request` | off | generation flag | Validate and explain without writing files. Example: `zipper --type eml --count 1 --output-path out --explain-request`. Encoding describes the output setting; individual formats can override it. |
 | `--archive-test-suite` | none | `smoke`, `compatibility`, `malformed`, `security`, `encoding`, `directory-workload`, `all` | Publish an Archive Test Fixture suite (the `security` suite includes `name-sibling-prefix-traversal`; the `encoding` suite includes local/central codec divergence; closed flag set: requires `--output-path` pointing to a new directory; accepts only `--archive-test-suite`, `--archive-test-cases`, `--seed`, `--output-path`; see [Archive Test Suites](docs/archive-test-suites.md)) |
 | `--archive-test-cases` | none | comma-separated Case Keys | Filter the suite to the named cases (closed flag set; requires `--archive-test-suite`) |
@@ -341,6 +343,8 @@ In Standard generation mode (no custom `--column-profile`), Load File columns ar
 | `MD5HASH`, `SHA1HASH`, `SHA256HASH` | `MD5HASH`, `SHA1HASH`, `SHA256HASH` | `MD5HASH`, `SHA1HASH`, `SHA256HASH` | `--hash-mode actual` or `--hash-mode simulated` |
 
 For in-depth explanations, delimiter syntax, argument interaction rules, and audit schemas, see the [Advanced CLI & Reference Guide](docs/advanced-guide.md). Argument interactions for `--compression` and the exclusive `--archive-test-suite` workflow are in [§7 Argument Interactions Reference](docs/advanced-guide.md#7-argument-interactions-reference).
+
+Conformance Suites accept only `--conformance-suite`, `--conformance-cases`, `--seed`, and `--output-path`. Generation arguments such as `--count` do not apply.
 
 ---
 

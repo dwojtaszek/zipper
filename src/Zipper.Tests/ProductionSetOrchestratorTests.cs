@@ -1402,4 +1402,139 @@ public class ProductionSetOrchestratorTests
             },
         };
     }
+
+    [Fact]
+    public async Task GenerateAsync_RollingCountZero_ClampsToOneProduction()
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"zipper_roll0_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(output);
+        try
+        {
+            var request = CreateRequest(2, "pdf", output);
+            request.Production = request.Production with { RollingCount = 0, ProductionId = "PROD001" };
+
+            var result = await ProductionSetOrchestrator.GenerateAsync(request, new ProductionFileMaterializer(), new HashComputer());
+
+            Assert.Equal(2, result.TotalDocuments);
+            Assert.True(Directory.Exists(Path.Combine(output, "PROD001")));
+        }
+        finally
+        {
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GenerateAsync_ProductionZipAlreadyExists_ThrowsInvalidOperationException()
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"zipper_pzip_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(output);
+        try
+        {
+            var request = CreateRequest(2, "pdf", output);
+            request.Production = request.Production with { ProductionZip = true, ProductionId = "PRODZIP" };
+            var existingZip = Path.Combine(output, "PRODZIP.zip");
+            await File.WriteAllBytesAsync(existingZip, new byte[] { 0x50, 0x4B, 0x05, 0x06 });
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => ProductionSetOrchestrator.GenerateAsync(request, new ProductionFileMaterializer(), new HashComputer()));
+
+            Assert.Contains("Production zip already exists", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("PRODZIP.zip", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GenerateAsync_RollingBatesRestartWithPerProductionStartsAndPrefixes_UsesEachConfiguredStartAndPrefix()
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"zipper_roll1_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(output);
+        try
+        {
+            var request = CreateRequest(2, "pdf", output);
+            request.Production = request.Production with
+            {
+                RollingCount = 2,
+                RollingBatesMode = Config.RollingBatesMode.Restart,
+                ProductionId = "ROLL001",
+            };
+            request.Bates = new BatesNumberConfig
+            {
+                Prefix = "FALLBACK",
+                Start = 50,
+                Digits = 4,
+                Increment = 1,
+                Prefixes = ["PA", "PB"],
+                Starts = [10, 200],
+            };
+
+            var lastResult = await ProductionSetOrchestrator.GenerateAsync(request, new ProductionFileMaterializer(), new HashComputer());
+
+            Assert.Equal(2, lastResult.TotalDocuments);
+            var firstDat = await File.ReadAllTextAsync(Path.Combine(output, "ROLL001", "DATA", "loadfile.dat"));
+            var secondDat = await File.ReadAllTextAsync(Path.Combine(output, "ROLL002", "DATA", "loadfile.dat"));
+            Assert.Contains("PA0010", firstDat, StringComparison.Ordinal);
+            Assert.Contains("PA0011", firstDat, StringComparison.Ordinal);
+            Assert.Contains("PB0200", secondDat, StringComparison.Ordinal);
+            Assert.Contains("PB0201", secondDat, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GenerateAsync_RollingBatesRestartWithFewerStartsThanRollingCount_FallsBackToBaseStartAndPrefix()
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"zipper_roll2_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(output);
+        try
+        {
+            var request = CreateRequest(2, "pdf", output);
+            request.Production = request.Production with
+            {
+                RollingCount = 2,
+                RollingBatesMode = Config.RollingBatesMode.Restart,
+                ProductionId = "ROLLFB001",
+            };
+            request.Bates = new BatesNumberConfig
+            {
+                Prefix = "BASE",
+                Start = 5,
+                Digits = 4,
+                Increment = 1,
+                Prefixes = ["ONLY1"],
+                Starts = [99],
+            };
+
+            var lastResult = await ProductionSetOrchestrator.GenerateAsync(request, new ProductionFileMaterializer(), new HashComputer());
+
+            Assert.Equal(2, lastResult.TotalDocuments);
+            var firstDat = await File.ReadAllTextAsync(Path.Combine(output, "ROLLFB001", "DATA", "loadfile.dat"));
+            var secondDat = await File.ReadAllTextAsync(Path.Combine(output, "ROLLFB002", "DATA", "loadfile.dat"));
+            Assert.Contains("ONLY10099", firstDat, StringComparison.Ordinal);
+            Assert.Contains("BASE0005", secondDat, StringComparison.Ordinal);
+            Assert.Contains("BASE0006", secondDat, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+        }
+    }
 }

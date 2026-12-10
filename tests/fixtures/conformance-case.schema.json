@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fixtureId", "caseKey", "caseRevision", "expectationRevision", "seed", "artifacts", "claims", "expectations", "budgets"],
+  "properties": {
+    "fixtureId": {"type": "string", "minLength": 68, "maxLength": 68, "pattern": "^cfc-[0-9a-f]{64}$"},
+    "caseKey": {"const": "smoke-text"},
+    "caseRevision": {"const": 1},
+    "expectationRevision": {"const": 1},
+    "seed": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+    "artifacts": {
+      "type": "array", "minItems": 1, "maxItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["path", "type", "sha256", "sizeBytes"],
+        "properties": {
+          "path": {"const": "sample.txt"}, "type": {"const": "text"},
+          "sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+          "sizeBytes": {"type": "integer", "minimum": 0, "maximum": 128}
+        }
+      }
+    },
+    "claims": {
+      "type": "array", "minItems": 1, "maxItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "category", "subject", "expected", "disposition"],
+        "properties": {
+          "id": {"const": "smoke-size"}, "category": {"const": "sizeBytes"},
+          "subject": {"const": "sample.txt"}, "expected": {"type": "integer", "minimum": 0, "maximum": 128},
+          "disposition": {"const": "checked"}
+        }
+      }
+    },
+    "expectations": {"const": ["smoke-size"]},
+    "budgets": {
+      "type": "object", "additionalProperties": false, "required": ["maxFiles", "maxBytes"],
+      "properties": {"maxFiles": {"const": 1}, "maxBytes": {"const": 128}}
+    }
+  }
+}

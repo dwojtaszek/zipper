@@ -1011,3 +1011,7 @@ REQ-245	unit	ArchiveTestSuiteGeneratorTests.GenerateAsync_Issue1553DifferentialC
 REQ-245	unit	ArchiveReferenceReaderTests.ReadOperations_Issue1553DifferentialCases_PinDotNetReaderOutcomes	Pinned .NET reference reader outcomes for #1553 Case Keys
 REQ-245	e2e	test-archive-test-suites.sh	Full catalog E2E generation and offline independent verification of 132 Case Keys
 REQ-245	e2e	test-archive-test-suites.bat	Windows full catalog E2E generation of 132 Case Keys
+REQ-248	unit	ConformanceSuiteTests.MixedWorkflow_RejectsBeforeWriting	Reject mixed standalone and generation workflows before writing
+REQ-249	unit	ConformanceSuiteTests.Smoke_ReplaysTheFrozenFixtureWithoutOverwriting	Replay the smoke Fixture ID and bytes
+REQ-250	e2e	conformance/test_verify_conformance.py	Strict schema and integrity tamper checks
+REQ-251	e2e	conformance/test_verify_conformance.py	Offline independent Fixture ID and claim verification

@@ -1087,3 +1087,10 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
   - `zip64-locator-offset-forgery` (`malformed`, `security` and `malformed` suites): forges the `ZIP64 EOCD Locator` 8-byte relative offset 16 bytes past the actual `ZIP64 EOCD` record (`CVE-2025-8291`).
   - `manifest-record-digest-mismatch` (`malformed` suite): bundles Stored text files with a `RECORD` manifest declaring an incorrect SHA-256 digest and byte size plus an unlisted member.
 - **REQ-245**: All REQ-243 and REQ-244 fixtures shall pin expected outcomes and failure stages across Reader Adapter Profiles, replay byte-identically at Seed 42, verify offline via `tests/archive-tests/verify-fixtures.py` with independent structural audits, and keep `extract` recorded as `not-run` for `malformed` and `policy-sensitive` fixtures.
+
+### FR-38: Multi-Domain E-Discovery Conformance Catalog
+
+- **REQ-248**: `--conformance-suite` selects a standalone Conformance Suite. Accept only `--conformance-cases`, `--seed` and `--output-path` alongside it; reject other flags before dispatch or publication.
+- **REQ-249**: Publish deterministic `cfc-<sha256>/` artifact directories with sibling `cfc-<sha256>.json` Expectation Files. Bind each identity to its Case Key, revisions, Seed and normalized artifact manifest digest.
+- **REQ-250**: Validate typed artifacts, claims, expectations and resource budgets using the strict draft-07 Conformance Fixture schema.
+- **REQ-251**: Independently verify Fixture IDs, artifact contents and claims offline using pinned Ajv. Keep Archive Test Fixture identities and schema unchanged (ADR-0009).

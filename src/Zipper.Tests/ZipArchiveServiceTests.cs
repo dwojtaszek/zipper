@@ -1170,6 +1170,70 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
             }
         }
     }
+
+    [Fact]
+    public async Task CreateArchiveAsync_EmptyLoadFileFormats_FallsBackToDatSidecar()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"zipper_emptyfmt_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var zipPath = Path.Combine(tempDir, "archive.zip");
+            var loadPath = Path.Combine(tempDir, "load.dat");
+            var request = new FileGenerationRequest
+            {
+                Output = new OutputConfig { FileCount = 1, FileType = "pdf", OutputPath = tempDir, IncludeLoadFile = false },
+                LoadFile = new LoadFileConfig { Formats = [] },
+            };
+
+            var channel = Channel.CreateUnbounded<FileData>();
+            await channel.Writer.WriteAsync(this.CreateZipTestFileData(1));
+            channel.Writer.Complete();
+
+            var actualLoadFile = await new ZipArchiveSink().CreateArchiveAsync(zipPath, "load.dat", loadPath, request, channel.Reader);
+
+            Assert.Equal(loadPath, actualLoadFile);
+            Assert.True(File.Exists(loadPath));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task CreateArchiveAsync_StreamingModeDrainCancellation_ThrowsOperationCanceledException()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"zipper_cancel_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var zipPath = Path.Combine(tempDir, "archive.zip");
+            var loadPath = Path.Combine(tempDir, "load.dat");
+            var request = new FileGenerationRequest
+            {
+                Output = new OutputConfig { FileCount = 1, FileType = "pdf", OutputPath = tempDir, IncludeLoadFile = false },
+                LoadFile = new LoadFileConfig { Formats = [LoadFileFormat.Dat] },
+            };
+
+            var channel = Channel.CreateUnbounded<FileData>();
+            using var cts = new CancellationTokenSource();
+            await cts.CancelAsync();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                new ZipArchiveSink().CreateArchiveAsync(zipPath, "load.dat", loadPath, request, channel.Reader, cancellationToken: cts.Token));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
 }
 
 
