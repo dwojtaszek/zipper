@@ -30,6 +30,10 @@ if errorlevel 1 exit /b 1
 findstr /L /C:"Metadata Columns: enabled (implied by EML)" "%TEST_OUTPUT_DIR%\explanation.txt" >nul || exit /b 1
 if exist "%TEST_OUTPUT_DIR%\explain" exit /b 1
 
+%BINARY% --conformance-suite smoke --output-path "%TEST_OUTPUT_DIR%\conformance"
+if errorlevel 1 exit /b 1
+if not exist "%TEST_OUTPUT_DIR%\conformance\cfc-*.json" exit /b 1
+
 set TESTS_PASSED=0
 set TESTS_TOTAL=8
 

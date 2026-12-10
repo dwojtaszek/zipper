@@ -1002,3 +1002,7 @@ REQ-242	unit	ProductionSetOrchestratorTests.GenerateAsync_EachRollingSet_ShouldV
 REQ-242	unit	ProductionSetOrchestratorTests.GenerateAsync_EachRollingSet_ShouldValidateLineEndingsBeforeZip	Both Rolling Production Sets enforce Line Ending validation before ZIP creation
 REQ-242	e2e	test-chaos-anomaly-coverage.sh	Native File scope in Standard and Rolling Production Set sidecars
 REQ-242	e2e	test-chaos-anomaly-coverage.bat	Windows Native File scope in Standard and Rolling Production Set sidecars
+REQ-248	unit	ConformanceSuiteTests.MixedWorkflow_RejectsBeforeWriting	Reject mixed standalone and generation workflows before writing
+REQ-249	unit	ConformanceSuiteTests.Smoke_ReplaysTheFrozenFixtureWithoutOverwriting	Replay the smoke Fixture ID and bytes
+REQ-250	e2e	conformance/test_verify_conformance.py	Strict schema and integrity tamper checks
+REQ-251	e2e	conformance/test_verify_conformance.py	Offline independent Fixture ID and claim verification

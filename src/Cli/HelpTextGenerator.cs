@@ -124,6 +124,10 @@ internal static class HelpTextGenerator
               --email-mime-realism <level> Alias for --mime-realism
               --with-mime-realism      Enable standard MIME realism
 
+            Conformance Options:
+              --conformance-suite smoke Publish deterministic Conformance Fixtures to a new --output-path.
+                                       Optional: --conformance-cases smoke-text and --seed <integer>.
+
             Archive Test Options:
               --archive-test-suite <s>  Generate Archive Test Fixture pairs for one suite:
                                        {string.Join(", ", ArchiveTestCatalog.SupportedSuites)}

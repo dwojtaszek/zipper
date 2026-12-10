@@ -14,6 +14,9 @@ public static class Program
 
         args ??= [];
 
+        if (ContainsFlag(args, "--conformance-suite", "--conformance-cases"))
+            return Conformance.ConformanceCliWorkflow.Run(args);
+
         if (ContainsFlag(args, "--explain-request") && ContainsFlag(args, Benchmark, "--zip-workload", ChaosList, "--compare-production-manifests", "--archive-test-suite", "--archive-test-cases", "--version"))
         {
             await Console.Error.WriteLineAsync("Error: --explain-request requires an ordinary generation request and cannot be combined with standalone commands.");

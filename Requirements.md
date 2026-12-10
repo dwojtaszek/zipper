@@ -1076,3 +1076,10 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
   - Each Rolling Production Set shall run structural validation exactly once, plus Line Ending validation and eligible sidecar verification before ZIP creation, using that set's effective request. Email and TIFF chaos shall retain normal Load File validation while verifying their sidecars. The Production Set Validation Report and Audit File contracts remain unchanged.
   - Sidecar verification runs only for Chaos runs, so a stale sidecar beside an output path reused by a non-Chaos or `adversarial-values` run cannot fail that run.
   - The `adversarial-values` **Chaos Scenario** and non-Chaos runs write no sidecar.
+
+### FR-38: Multi-Domain E-Discovery Conformance Catalog
+
+- **REQ-248**: `--conformance-suite` selects a standalone Conformance Suite. Accept only `--conformance-cases`, `--seed` and `--output-path` alongside it; reject other flags before dispatch or publication.
+- **REQ-249**: Publish deterministic `cfc-<sha256>/` artifact directories with sibling `cfc-<sha256>.json` Expectation Files. Bind each identity to its Case Key, revisions, Seed and normalized artifact manifest digest.
+- **REQ-250**: Validate typed artifacts, claims, expectations and resource budgets using the strict draft-07 Conformance Fixture schema.
+- **REQ-251**: Independently verify Fixture IDs, artifact contents and claims offline using pinned Ajv. Keep Archive Test Fixture identities and schema unchanged (ADR-0009).

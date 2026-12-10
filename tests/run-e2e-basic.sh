@@ -168,6 +168,9 @@ explanation=$("${BINARY[@]}" --type eml --count 1 --output-path "$TEST_OUTPUT_DI
 grep -Fq 'Metadata Columns: enabled (implied by EML)' <<< "$explanation"
 [[ ! -e "$TEST_OUTPUT_DIR/explain" ]]
 
+"${BINARY[@]}" --conformance-suite smoke --output-path "$TEST_OUTPUT_DIR/conformance"
+compgen -G "$TEST_OUTPUT_DIR/conformance/cfc-*.json" >/dev/null
+
 function run_test() {
     local test_name="$1"
     shift
