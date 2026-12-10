@@ -831,6 +831,23 @@ public class ArchiveFixtureMutationTests : WorkingDirectoryTestBase
     }
 
     [Fact]
+    public void Apply_StreamingLfhCdPayloadSplit_RejectsEmptyOrPartialZip64SentinelControls()
+    {
+        var empty = ArchiveFixtureBuilder.BuildControl("valid-empty", 42, CancellationToken.None);
+        Assert.Throws<InvalidOperationException>(
+            () => ArchiveFixtureMutator.Apply(ArchiveTestMutationKind.StreamingLfhCdPayloadSplit, empty));
+
+        // Flip only one EOCD sentinel field (thisDiskEntries = 0xFFFF) while the other three stay
+        // non-sentinel so the guard must reject any single sentinel rather than requiring all four.
+        var control = ArchiveFixtureBuilder.BuildControl("valid-stored", 42, CancellationToken.None);
+        var bytes = (byte[])control.ArchiveBytes.Clone();
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan((int)control.Layout.EocdOffset + 8, 2), 0xFFFF);
+        var singleSentinel = control with { ArchiveBytes = bytes };
+        Assert.Throws<InvalidOperationException>(
+            () => ArchiveFixtureMutator.Apply(ArchiveTestMutationKind.StreamingLfhCdPayloadSplit, singleSentinel));
+    }
+
+    [Fact]
     public void Apply_Zip64LocatorAmbiguity_PlacesFakeRecordsInsideCentralDirectoryComment()
     {
         var control = ArchiveFixtureBuilder.BuildControl("valid-signatures-in-comment", 42, CancellationToken.None);
