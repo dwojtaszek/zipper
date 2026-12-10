@@ -84,7 +84,7 @@ public class FieldNamingTests : IDisposable
 
         // Assert
         var content = Encoding.UTF8.GetString(stream.ToArray());
-        if (content.StartsWith('﻿'))
+        if (content.StartsWith('\uFEFF'))
         {
             content = content.Substring(1);
         }
@@ -119,7 +119,7 @@ public class FieldNamingTests : IDisposable
 
         // Assert
         var content = Encoding.UTF8.GetString(stream.ToArray());
-        if (content.StartsWith('﻿'))
+        if (content.StartsWith('\uFEFF'))
         {
             content = content.Substring(1);
         }

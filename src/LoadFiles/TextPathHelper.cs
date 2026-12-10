@@ -13,8 +13,6 @@ internal static class TextPathHelper
     {
         ArgumentNullException.ThrowIfNull(relativePath);
         var extension = Path.GetExtension(relativePath);
-        return extension.Length > 0
-            ? string.Concat(relativePath.AsSpan(0, relativePath.Length - extension.Length), ".txt")
-            : relativePath + ".txt";
+        return string.Concat(relativePath.AsSpan(0, relativePath.Length - extension.Length), ".txt");
     }
 }

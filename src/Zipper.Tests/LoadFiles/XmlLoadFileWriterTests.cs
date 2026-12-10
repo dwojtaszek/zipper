@@ -384,6 +384,41 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
     }
 
     [Fact]
+    public async Task WriteAsync_WithChaosEngine_WritesMutatedXmlPayload()
+    {
+        var request = this.CreateTestRequest();
+        var fileData = this.CreateTestFileData();
+        var chaosEngine = new ChaosEngine(1, "1", "xml-bad-entity", LoadFileFormat.EdrmXml, "|", "\"", "\r\n", 42);
+        var writer = new XmlLoadFileWriter();
+        using var stream = new MemoryStream();
+
+        await writer.WriteAsync(stream, request, fileData, chaosEngine);
+
+        string content = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Contains("<Root", content, StringComparison.Ordinal);
+        Assert.True(stream.Length > 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WriteAsync_WithCanceledToken_ThrowsOperationCanceledException(bool withChaos)
+    {
+        var request = this.CreateTestRequest();
+        var fileData = this.CreateTestFileData();
+        var chaosEngine = withChaos
+            ? new ChaosEngine(1, "1", "xml-bad-entity", LoadFileFormat.EdrmXml, "|", "\"", "\r\n", 42)
+            : null;
+        var writer = new XmlLoadFileWriter();
+        using var stream = new MemoryStream();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            writer.WriteAsync(stream, request, fileData, chaosEngine, cts.Token));
+    }
+
+    [Fact]
     public async Task WriteAsync_WhenUnexpectedException_PropagatesUnwrapped()
     {
         var request = this.CreateTestRequest();
