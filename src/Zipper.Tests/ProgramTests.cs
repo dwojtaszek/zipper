@@ -12,6 +12,15 @@ public class ProgramTests : WorkingDirectoryTestBase
     }
 
     [Fact]
+    public async Task Main_ExplainRequest_IdentifiesExplicitColumnProfile()
+    {
+        var (exitCode, stdout, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main(["--explain-request", "--type", "pdf", "--column-profile", "standard", "--count", "1", "--output-path", TempDir]));
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Metadata Columns: selected by explicit Column Profile", stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Main_ExplainRequest_PrintsEffectiveDefaultsWithoutCreatingDestination()
     {
         var destination = Path.Combine(TempDir, "explain");

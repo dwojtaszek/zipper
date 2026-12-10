@@ -5,15 +5,18 @@ namespace Zipper;
 
 public static class Program
 {
+    private const string Benchmark = "--benchmark";
+    private const string ChaosList = "--chaos-list";
+
     public static async Task<int> Main(string[] args)
     {
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
         args ??= [];
 
-        if (ContainsFlag(args, "--explain-request") && ContainsFlag(args, "--benchmark", "--zip-workload", "--chaos-list", "--compare-production-manifests", "--archive-test-suite", "--archive-test-cases", "--version"))
+        if (ContainsFlag(args, "--explain-request") && ContainsFlag(args, Benchmark, "--zip-workload", ChaosList, "--compare-production-manifests", "--archive-test-suite", "--archive-test-cases", "--version"))
         {
-            Console.Error.WriteLine("Error: --explain-request requires an ordinary generation request and cannot be combined with standalone commands.");
+            await Console.Error.WriteLineAsync("Error: --explain-request requires an ordinary generation request and cannot be combined with standalone commands.");
             return 1;
         }
 
@@ -28,7 +31,7 @@ public static class Program
             return 0;
         }
 
-        if (ContainsFlag(args, "--zip-workload") && ContainsFlag(args, "--benchmark", "--chaos-list"))
+        if (ContainsFlag(args, "--zip-workload") && ContainsFlag(args, Benchmark, ChaosList))
         {
             await Console.Error.WriteLineAsync("Error: --zip-workload must be a standalone command.");
             return 1;
@@ -44,13 +47,13 @@ public static class Program
         // --benchmark and --chaos-list short-circuit before parsing — detect their
         // combination with the Archive Test flags here, before either early exit wins.
         if (ContainsFlag(args, "--archive-test-suite", "--archive-test-cases")
-            && ContainsFlag(args, "--benchmark", "--chaos-list"))
+            && ContainsFlag(args, Benchmark, ChaosList))
         {
             Console.Error.WriteLine("Error: --archive-test-suite cannot be combined with --benchmark or --chaos-list.");
             return 1;
         }
 
-        if (args.Contains("--benchmark", StringComparer.OrdinalIgnoreCase))
+        if (args.Contains(Benchmark, StringComparer.OrdinalIgnoreCase))
         {
             try
             {
@@ -64,7 +67,7 @@ public static class Program
             }
         }
 
-        if (args.Contains("--chaos-list", StringComparer.OrdinalIgnoreCase))
+        if (args.Contains(ChaosList, StringComparer.OrdinalIgnoreCase))
         {
             ChaosScenarios.PrintScenarioList();
             return 0;
@@ -145,16 +148,7 @@ public static class Program
         IGenerationMode mode = SelectMode(request);
         if (modules.Output.ExplainRequest)
         {
-            var formats = request.Production.ProductionSet ? "dat,opt" : string.Join(",", request.LoadFile.Formats).ToLowerInvariant();
-            var formatOrigin = request.Production.ProductionSet ? "implied by Production Set" : modules.LoadFile.IsLoadFileFormatExplicit ? "explicit" : request.LoadFile.Formats.Count > 1 ? "implied by image type or cross-format Chaos" : "defaulted";
-            var metadata = request.Metadata.ShouldIncludeMetadataColumns(request.Output);
-            var metadataOrigin = request.Metadata.WithMetadata ? "explicit" : metadata ? "implied by EML" : "defaulted";
-            Console.WriteLine($"Generation Mode: {mode.GetType().Name} ({(request.LoadfileOnly || request.Production.ProductionSet ? "explicit" : "defaulted")})");
-            var typeOrigin = request.SourceRecords is not null ? "implied by source input" : modules.Output.FileType is not null || modules.Output.FileTypes is not null ? "explicit" : "defaulted";
-            Console.WriteLine($"File Type: {request.Output.FileTypeDisplay} ({typeOrigin})");
-            Console.WriteLine($"Load File formats: {formats} ({formatOrigin})");
-            Console.WriteLine($"Output encoding: {modules.Output.Encoding} ({(modules.Output.IsEncodingExplicit ? "explicit" : "defaulted")})");
-            Console.WriteLine($"Metadata Columns: {(metadata ? "enabled" : "disabled")} ({metadataOrigin})");
+            ExplainRequest(request, modules, mode);
             return 0;
         }
         return await GenerationRunner.RunAsync(mode, request, cancellationToken).ConfigureAwait(false);
@@ -162,6 +156,39 @@ public static class Program
 
     private static bool ContainsFlag(string[] args, params string[] flags) =>
         args.Any(arg => flags.Any(flag => string.Equals(arg, flag, StringComparison.OrdinalIgnoreCase)));
+
+    private static void ExplainRequest(FileGenerationRequest request, CliModuleSet modules, IGenerationMode mode)
+    {
+        const string supplied = "explicit";
+        const string fallback = "defaulted";
+        var typeOrigin = modules.Output.FileType is not null || modules.Output.FileTypes is not null ? supplied : fallback;
+        if (request.SourceRecords is not null)
+            typeOrigin = "implied by source input";
+        var formats = string.Join(",", request.LoadFile.Formats).ToLowerInvariant();
+        var formatOrigin = modules.LoadFile.IsLoadFileFormatExplicit ? supplied : fallback;
+        if (request.Production.ProductionSet)
+        {
+            formats = "dat,opt";
+            formatOrigin = "implied by Production Set";
+        }
+        else if (!modules.LoadFile.IsLoadFileFormatExplicit && request.LoadFile.Formats.Count > 1)
+            formatOrigin = "implied by image type or cross-format Chaos";
+
+        Console.WriteLine($"Generation Mode: {mode.GetType().Name} ({(request.LoadfileOnly || request.Production.ProductionSet ? supplied : fallback)})");
+        Console.WriteLine($"File Type: {request.Output.FileTypeDisplay} ({typeOrigin})");
+        Console.WriteLine($"Load File formats: {formats} ({formatOrigin})");
+        Console.WriteLine($"Output encoding: {modules.Output.Encoding} ({(modules.Output.IsEncodingExplicit ? supplied : fallback)})");
+        Console.WriteLine($"Metadata Columns: {ExplainMetadata(request)}");
+    }
+
+    private static string ExplainMetadata(FileGenerationRequest request)
+    {
+        if (request.Metadata.ColumnProfile is not null)
+            return "selected by explicit Column Profile";
+        if (request.Metadata.WithMetadata)
+            return "enabled (explicit)";
+        return request.Metadata.ShouldIncludeMetadataColumns(request.Output) ? "enabled (implied by EML)" : "disabled (defaulted)";
+    }
 
     /// <summary>
     /// Picks the appropriate generation mode based on flags on the request.
