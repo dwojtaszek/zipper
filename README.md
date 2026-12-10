@@ -301,6 +301,7 @@ All command-line flags recognized by Zipper:
 | `--hash-algorithms` | `md5` when `--hash-mode` is `actual` or `simulated` | `md5`, `sha1`, `sha256` | Comma-separated hash algorithms |
 | `--benchmark` | `false` | flag | Run performance benchmark suite and exit |
 | `--zip-workload` | — | standalone command | Generate a deterministic ZIP workload and exit |
+| `--explain-request` | off | generation flag | Validate and explain without writing files. Example: `zipper --type eml --count 1 --output-path out --explain-request`. Encoding describes the output setting; individual formats can override it. |
 | `--archive-test-suite` | none | `smoke`, `compatibility`, `malformed`, `security`, `encoding`, `directory-workload`, `all` | Publish an Archive Test Fixture suite (the `security` suite includes `name-sibling-prefix-traversal`; the `encoding` suite includes local/central codec divergence; closed flag set: requires `--output-path` pointing to a new directory; accepts only `--archive-test-suite`, `--archive-test-cases`, `--seed`, `--output-path`; see [Archive Test Suites](docs/archive-test-suites.md)) |
 | `--archive-test-cases` | none | comma-separated Case Keys | Filter the suite to the named cases (closed flag set; requires `--archive-test-suite`) |
 | `--version` | `false` | flag | Print full embedded version string and exit |

@@ -11,6 +11,12 @@ public static class Program
 
         args ??= [];
 
+        if (ContainsFlag(args, "--explain-request") && ContainsFlag(args, "--benchmark", "--zip-workload", "--chaos-list", "--compare-production-manifests", "--archive-test-suite", "--archive-test-cases", "--version"))
+        {
+            Console.Error.WriteLine("Error: --explain-request requires an ordinary generation request and cannot be combined with standalone commands.");
+            return 1;
+        }
+
         if (args.Length == 1 && string.Equals(args[0], "--version", StringComparison.OrdinalIgnoreCase))
         {
             var asm = System.Reflection.Assembly.GetEntryAssembly() ?? typeof(Program).Assembly;
@@ -137,6 +143,20 @@ public static class Program
         }
 
         IGenerationMode mode = SelectMode(request);
+        if (modules.Output.ExplainRequest)
+        {
+            var formats = request.Production.ProductionSet ? "dat,opt" : string.Join(",", request.LoadFile.Formats).ToLowerInvariant();
+            var formatOrigin = request.Production.ProductionSet ? "implied by Production Set" : modules.LoadFile.IsLoadFileFormatExplicit ? "explicit" : request.LoadFile.Formats.Count > 1 ? "implied by image type or cross-format Chaos" : "defaulted";
+            var metadata = request.Metadata.ShouldIncludeMetadataColumns(request.Output);
+            var metadataOrigin = request.Metadata.WithMetadata ? "explicit" : metadata ? "implied by EML" : "defaulted";
+            Console.WriteLine($"Generation Mode: {mode.GetType().Name} ({(request.LoadfileOnly || request.Production.ProductionSet ? "explicit" : "defaulted")})");
+            var typeOrigin = request.SourceRecords is not null ? "implied by source input" : modules.Output.FileType is not null || modules.Output.FileTypes is not null ? "explicit" : "defaulted";
+            Console.WriteLine($"File Type: {request.Output.FileTypeDisplay} ({typeOrigin})");
+            Console.WriteLine($"Load File formats: {formats} ({formatOrigin})");
+            Console.WriteLine($"Output encoding: {modules.Output.Encoding} ({(modules.Output.IsEncodingExplicit ? "explicit" : "defaulted")})");
+            Console.WriteLine($"Metadata Columns: {(metadata ? "enabled" : "disabled")} ({metadataOrigin})");
+            return 0;
+        }
         return await GenerationRunner.RunAsync(mode, request, cancellationToken).ConfigureAwait(false);
     }
 

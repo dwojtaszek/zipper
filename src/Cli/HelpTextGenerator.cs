@@ -21,6 +21,7 @@ internal static class HelpTextGenerator
               --output-path <path>     Output directory path
 
             Optional Arguments:
+              --explain-request        Print effective generation settings and their origins without generating files
               --types <list>           File Type Mix alternative to --type (e.g., "pdf:50,eml:30,tiff:20")
               --folders <number>       Number of folders (1-100, default: 1)
               --encoding <string>      Encoding: {EncodingHelper.SupportedNames} (default: UTF-8, OPT: ANSI when omitted)

@@ -12,6 +12,17 @@ public class ProgramTests : WorkingDirectoryTestBase
     }
 
     [Fact]
+    public async Task Main_ExplainRequest_PrintsEffectiveDefaultsWithoutCreatingDestination()
+    {
+        var destination = Path.Combine(TempDir, "explain");
+        var (exitCode, stdout, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main(["--explain-request", "--loadfile-only", "--count", "1", "--output-path", destination]));
+        Assert.Equal(0, exitCode);
+        Assert.Contains("File Type: pdf (defaulted)", stdout, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(destination));
+    }
+
+    [Fact]
     public async Task Main_WithUnknownHelpFlag_ReturnsErrorCode()
     {
         string[] args = { "--help" };

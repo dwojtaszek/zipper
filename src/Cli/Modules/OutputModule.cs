@@ -23,15 +23,20 @@ public sealed class OutputModule : CliModule
     {
         "--type", "--types", "--count", "--output-path", "--folders", "--with-text",
         "--distribution", "--encoding", "--target-zip-size", "--include-load-file",
-        "--compression",
+        "--compression", "--explain-request",
     };
 
-    public override bool TakesValue(string flag) => flag is not "--with-text" and not "--include-load-file";
+    public bool ExplainRequest { get; private set; }
+
+    public override bool TakesValue(string flag) => flag is not "--with-text" and not "--include-load-file" and not "--explain-request";
 
     public override bool TryApply(string flag, string? value)
     {
         switch (flag)
         {
+            case "--explain-request":
+                ExplainRequest = true;
+                return true;
             case "--type":
                 if (value is null)
                 {
