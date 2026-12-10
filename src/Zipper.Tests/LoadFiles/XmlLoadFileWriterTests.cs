@@ -705,6 +705,333 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
         Assert.NotEmpty(errors);
     }
 
+    [Fact]
+    public async Task WriteAsync_WithBatesOverridesAndSeed_EmitsExpectedDocIdsAndDeterministicMetadata()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { OutputPath = this.TempDir, FileCount = 3, FileType = "pdf", WithText = true },
+            LoadFile = new LoadFileConfig { Encoding = "UTF-8" },
+            Metadata = new MetadataConfig { WithMetadata = true, Seed = 42 },
+            Bates = new BatesNumberConfig { Prefix = "ABC", Start = 10, Digits = 4 },
+        };
+
+        var files = new List<FileData>
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderNumber = 1, FileName = "a.pdf", FilePathInZip = "f/a.pdf" },
+                DataLength = 10,
+                Hash = "h1",
+            },
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 2, FolderNumber = 1, FileName = "b.pdf", FilePathInZip = "f/b.pdf", BatesNumberOverride = "OVR0002" },
+                DataLength = 20,
+                Hash = "h2",
+            },
+        };
+
+        var writer = new XmlLoadFileWriter();
+        using var stream1 = new MemoryStream();
+        using var stream2 = new MemoryStream();
+        await writer.WriteAsync(stream1, request, files);
+        await writer.WriteAsync(stream2, request, files);
+
+        // Determinism with Seed = 42 (kills Random.Shared and DateTime.UtcNow fallback mutations)
+        Assert.Equal(stream1.ToArray(), stream2.ToArray());
+
+        stream1.Position = 0;
+        var doc = XDocument.Load(stream1);
+        var docs = doc.Root!.Element("Batch")!.Elements("Document").ToList();
+        Assert.Equal("ABC0010", docs[0].Attribute("DocID")?.Value);
+        Assert.Equal("OVR0002", docs[1].Attribute("DocID")?.Value);
+
+        var tags0 = docs[0].Element("Tags")!.Elements("Tag").ToDictionary(t => t.Attribute("TagName")!.Value, t => t.Attribute("TagValue")!.Value);
+        var tags1 = docs[1].Element("Tags")!.Elements("Tag").ToDictionary(t => t.Attribute("TagName")!.Value, t => t.Attribute("TagValue")!.Value);
+        Assert.Equal("ABC0010", tags0["BatesNumber"]);
+        Assert.Equal("OVR0002", tags1["BatesNumber"]);
+        Assert.NotEmpty(tags0["DateSent"]);
+        Assert.NotEmpty(tags0["Author"]);
+        Assert.Equal("10", tags0["FileSize"]);
+
+        // Non-EML extracted text uses PlaceholderFiles.ExtractedText hash & size
+        var textExt = docs[0].Element("Files")!.Elements("File").Single(f => f.Attribute("FileType")?.Value == "Text").Element("ExternalFile")!;
+        var expectedPdfTextHash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(PlaceholderFiles.ExtractedText)).ToLowerInvariant();
+        Assert.Equal(expectedPdfTextHash, textExt.Attribute("Hash")?.Value);
+        Assert.Equal(PlaceholderFiles.ExtractedText.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), textExt.Attribute("FileSize")?.Value);
+
+        // Without Bates, ControlNumberOverride wins over DOC{Index:D8}
+        var noBatesReq = new FileGenerationRequest
+        {
+            Output = request.Output,
+            LoadFile = request.LoadFile,
+            Metadata = request.Metadata,
+            Bates = null,
+        };
+        var overrideFiles = new List<FileData>
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderNumber = 1, FileName = "c.pdf", FilePathInZip = "f/c.pdf", ControlNumberOverride = "CTRL001" },
+                DataLength = 30,
+                Hash = "h3",
+            },
+        };
+        using var stream3 = new MemoryStream();
+        await writer.WriteAsync(stream3, noBatesReq, overrideFiles);
+        stream3.Position = 0;
+        var doc3 = XDocument.Load(stream3);
+        Assert.Equal("CTRL001", doc3.Root!.Element("Batch")!.Element("Document")!.Attribute("DocID")?.Value);
+    }
+
+    [Fact]
+    public async Task WriteAsync_WithFamiliesMetadataEmlAndProductionSet_WritesParentChildTagsAndPaths()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { OutputPath = this.TempDir, FileCount = 2, FileType = "eml", WithText = true },
+            LoadFile = new LoadFileConfig { Encoding = "UTF-8" },
+            Metadata = new MetadataConfig { WithMetadata = true, WithFamilies = true, Seed = 7 },
+            Bates = new BatesNumberConfig { Prefix = "PROD", Start = 1, Digits = 4 },
+            Production = new ProductionConfig { ProductionSet = true },
+        };
+
+        var files = new List<FileData>
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderNumber = 1, FolderName = "VOL001", FileName = "PROD0001.eml", FilePathInZip = "VOL001/NATIVES/001/PROD0001.eml" },
+                DataLength = 250,
+                Hash = "parenthash",
+                Attachment = ("report.pdf", new byte[] { 10, 20, 30 }),
+                AttachmentPayloads = [("report.pdf", new byte[] { 10, 20, 30 })],
+                AttachmentMetadata = [new FileAttachmentMetadata("report.pdf", 3)],
+            },
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 2, FolderNumber = 1, FolderName = "VOL001", FileName = "PROD0002.pdf", FilePathInZip = "VOL001/NATIVES/001/PROD0002.pdf", FileType = "pdf" },
+                DataLength = 120,
+                Hash = "pdfhash",
+                AttachmentPayloads = [("ignored.bin", new byte[] { 1 })],
+                AttachmentMetadata = [new FileAttachmentMetadata("ignored.bin", 1)],
+            },
+        };
+
+        var writer = new XmlLoadFileWriter();
+        using var stream = new MemoryStream();
+        await writer.WriteAsync(stream, request, files);
+
+        stream.Position = 0;
+        var doc = XDocument.Load(stream);
+        var docs = doc.Root!.Element("Batch")!.Elements("Document").ToList();
+        // Only the EML gets a child; the PDF override must NOT emit child attachments
+        Assert.Equal(3, docs.Count);
+
+        var parentDoc = docs[0];
+        var childDoc = docs[1];
+
+        // Parent EML text uses EmlExtractedText hash & size
+        var parentTextExt = parentDoc.Element("Files")!.Elements("File").Single(f => f.Attribute("FileType")?.Value == "Text").Element("ExternalFile")!;
+        var expectedEmlTextHash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(PlaceholderFiles.EmlExtractedText)).ToLowerInvariant();
+        Assert.Equal(expectedEmlTextHash, parentTextExt.Attribute("Hash")?.Value);
+        Assert.Equal(PlaceholderFiles.EmlExtractedText.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), parentTextExt.Attribute("FileSize")?.Value);
+
+        // Child ProductionSet native & text paths
+        var childNativeExt = childDoc.Element("Files")!.Elements("File").Single(f => f.Attribute("FileType")?.Value == "Native").Element("ExternalFile")!;
+        var childTextExt = childDoc.Element("Files")!.Elements("File").Single(f => f.Attribute("FileType")?.Value == "Text").Element("ExternalFile")!;
+        Assert.Equal("VOL001/NATIVES/001/PROD0001_A001.pdf", childNativeExt.Attribute("FilePath")?.Value);
+        Assert.Equal("VOL001/TEXT/001/PROD0001_A001.txt", childTextExt.Attribute("FilePath")?.Value);
+        Assert.NotEmpty(childNativeExt.Attribute("Hash")?.Value ?? string.Empty);
+
+        // Parent vs Child Metadata & EML tags
+        var parentTags = parentDoc.Element("Tags")!.Elements("Tag").ToDictionary(t => t.Attribute("TagName")!.Value, t => t.Attribute("TagValue")!.Value);
+        var childTags = childDoc.Element("Tags")!.Elements("Tag").ToDictionary(t => t.Attribute("TagName")!.Value, t => t.Attribute("TagValue")!.Value);
+        Assert.NotEmpty(parentTags["DateSent"]);
+        Assert.NotEmpty(parentTags["Author"]);
+        Assert.Equal("250", parentTags["FileSize"]);
+        Assert.NotEmpty(parentTags["To"]);
+        Assert.NotEmpty(parentTags["From"]);
+        Assert.NotEmpty(parentTags["SentDate"]);
+        Assert.NotEmpty(parentTags["Attachment"]);
+
+        Assert.Equal(string.Empty, childTags["DateSent"]);
+        Assert.Equal(string.Empty, childTags["Author"]);
+        Assert.Equal("3", childTags["FileSize"]);
+        Assert.Equal(string.Empty, childTags["To"]);
+        Assert.Equal(string.Empty, childTags["From"]);
+        Assert.Equal(string.Empty, childTags["CC"]);
+        Assert.Equal(string.Empty, childTags["Subject"]);
+        Assert.Equal(string.Empty, childTags["SentDate"]);
+        Assert.Equal(string.Empty, childTags["Attachment"]);
+        Assert.Equal("PROD0001_A001", childTags["BatesNumber"]);
+    }
+
+    [Fact]
+#pragma warning disable S4426
+#pragma warning disable CA5350
+    public async Task WriteAsync_WithFamiliesChildHashesActualAndSimulated_EmitsExpectedHashAttributes()
+    {
+        var payload = "child-bytes"u8.ToArray();
+        var expectedMd5 = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(payload)).ToLowerInvariant();
+        var expectedSha1 = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(payload)).ToLowerInvariant();
+        var expectedSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
+
+        var actualRequest = new FileGenerationRequest
+        {
+            Output = new OutputConfig { OutputPath = this.TempDir, FileCount = 1, FileType = "eml" },
+            LoadFile = new LoadFileConfig { Encoding = "UTF-8" },
+            Metadata = new MetadataConfig { WithFamilies = true, Seed = 99 },
+            Hash = new HashConfig
+            {
+                Mode = HashMode.Actual,
+                Algorithms = new HashSet<Config.HashAlgorithm> { Config.HashAlgorithm.MD5, Config.HashAlgorithm.SHA1, Config.HashAlgorithm.SHA256 },
+            },
+        };
+
+        var files = new List<FileData>
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderNumber = 1, FileName = "p.eml", FilePathInZip = "f/p.eml" },
+                DataLength = 50,
+                Hash = "p",
+                AttachmentPayloads = [("a.pdf", payload)],
+                AttachmentMetadata = [new FileAttachmentMetadata("a.pdf", payload.Length)],
+            },
+        };
+
+        var writer = new XmlLoadFileWriter();
+        using var actualStream = new MemoryStream();
+        await writer.WriteAsync(actualStream, actualRequest, files);
+        actualStream.Position = 0;
+        var actualChild = XDocument.Load(actualStream).Root!.Element("Batch")!.Elements("Document").ElementAt(1)
+            .Element("Files")!.Element("File")!.Element("ExternalFile")!;
+        Assert.Equal(expectedMd5, actualChild.Attribute("Hash")?.Value);
+        Assert.Equal(expectedSha1, actualChild.Attribute("Sha1Hash")?.Value);
+        Assert.Equal(expectedSha256, actualChild.Attribute("Sha256Hash")?.Value);
+
+        // Simulated SHA256-only (no MD5) falls back to first hash and produces distinct hashes per attachmentNumber
+        var simRequest = new FileGenerationRequest
+        {
+            Output = actualRequest.Output,
+            LoadFile = actualRequest.LoadFile,
+            Metadata = actualRequest.Metadata,
+            Hash = new HashConfig
+            {
+                Mode = HashMode.Simulated,
+                Algorithms = new HashSet<Config.HashAlgorithm> { Config.HashAlgorithm.SHA256 },
+            },
+        };
+        var twoAttachFiles = new List<FileData>
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderNumber = 1, FileName = "p.eml", FilePathInZip = "f/p.eml" },
+                DataLength = 50,
+                Hash = "p",
+                AttachmentPayloads = [("a1.pdf", payload), ("a2.pdf", payload)],
+                AttachmentMetadata = [new FileAttachmentMetadata("a1.pdf", payload.Length), new FileAttachmentMetadata("a2.pdf", payload.Length)],
+            },
+        };
+        using var simStream = new MemoryStream();
+        await writer.WriteAsync(simStream, simRequest, twoAttachFiles);
+        simStream.Position = 0;
+        var simDocs = XDocument.Load(simStream).Root!.Element("Batch")!.Elements("Document").ToList();
+        var simHash1 = simDocs[1].Element("Files")!.Element("File")!.Element("ExternalFile")!.Attribute("Hash")!.Value;
+        var simHash2 = simDocs[2].Element("Files")!.Element("File")!.Element("ExternalFile")!.Attribute("Hash")!.Value;
+        Assert.Equal(64, simHash1.Length);
+        Assert.Equal(simHash1, simDocs[1].Element("Files")!.Element("File")!.Element("ExternalFile")!.Attribute("Sha256Hash")!.Value);
+        Assert.NotEqual(simHash1, simHash2);
+    }
+#pragma warning restore CA5350
+#pragma warning restore S4426
+
+    [Fact]
+    public async Task WriteAsync_WithTiffPageCountAndFamilies_EmitsPageCountForTiffAndChildrenOnly()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                OutputPath = this.TempDir,
+                FileCount = 2,
+                FileType = "tiff",
+                FileTypePlan = new FileTypePlan([new FileTypeRatio { Type = "tiff", Weight = 50 }, new FileTypeRatio { Type = "eml", Weight = 50 }], 2),
+            },
+            LoadFile = new LoadFileConfig { Encoding = "UTF-8" },
+            Metadata = new MetadataConfig { WithFamilies = true, Seed = 5 },
+            Tiff = new TiffConfig { PageRange = (1, 5) },
+        };
+
+        var files = new List<FileData>
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderNumber = 1, FileName = "img.tif", FilePathInZip = "f/img.tif", FileType = "tiff" },
+                DataLength = 100,
+                Hash = "h1",
+                PageCount = 4,
+            },
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 2, FolderNumber = 1, FileName = "mail.eml", FilePathInZip = "f/mail.eml", FileType = "eml" },
+                DataLength = 100,
+                Hash = "h2",
+                PageCount = 1,
+                AttachmentPayloads = [("a.pdf", new byte[] { 1, 2 })],
+                AttachmentMetadata = [new FileAttachmentMetadata("a.pdf", 2)],
+            },
+        };
+
+        var writer = new XmlLoadFileWriter();
+        using var stream = new MemoryStream();
+        await writer.WriteAsync(stream, request, files);
+        stream.Position = 0;
+        var docs = XDocument.Load(stream).Root!.Element("Batch")!.Elements("Document").ToList();
+        var tiffTags = docs[0].Element("Tags")!.Elements("Tag").ToDictionary(t => t.Attribute("TagName")!.Value, t => t.Attribute("TagValue")!.Value);
+        var emlTags = docs[1].Element("Tags")!.Elements("Tag").ToDictionary(t => t.Attribute("TagName")!.Value, t => t.Attribute("TagValue")!.Value);
+        var childTags = docs[2].Element("Tags")!.Elements("Tag").ToDictionary(t => t.Attribute("TagName")!.Value, t => t.Attribute("TagValue")!.Value);
+
+        Assert.Equal("4", tiffTags["PageCount"]);
+        Assert.Equal(string.Empty, emlTags["PageCount"]);
+        Assert.Equal("1", childTags["PageCount"]);
+    }
+
+    [Fact]
+    public async Task WriteAsync_WithSpooledAttachmentMissingHash_ThrowsInvalidOperationException()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { OutputPath = this.TempDir, FileCount = 1, FileType = "eml" },
+            LoadFile = new LoadFileConfig { Encoding = "UTF-8" },
+            Metadata = new MetadataConfig { WithFamilies = true, Seed = 1 },
+            Hash = new HashConfig
+            {
+                Mode = HashMode.Actual,
+                Algorithms = new HashSet<Config.HashAlgorithm> { Config.HashAlgorithm.MD5 },
+            },
+        };
+
+        var files = new List<FileData>
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderNumber = 1, FileName = "mail.eml", FilePathInZip = "f/mail.eml" },
+                DataLength = 100,
+                Hash = "h",
+                AttachmentPayloads = [],
+                AttachmentMetadata = [new FileAttachmentMetadata("spooled.pdf", 42)],
+            },
+        };
+
+        var writer = new XmlLoadFileWriter();
+        using var stream = new MemoryStream();
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => writer.WriteAsync(stream, request, files));
+        Assert.Contains("spooled.pdf", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("MD5", ex.Message, StringComparison.Ordinal);
+    }
+
     private static readonly string Edrm12XsdSchema = @"<?xml version=""1.0"" encoding=""utf-8""?>
 <xs:schema xmlns:xs=""http://www.w3.org/2001/XMLSchema"" elementFormDefault=""qualified"">
   <xs:element name=""Root"">
