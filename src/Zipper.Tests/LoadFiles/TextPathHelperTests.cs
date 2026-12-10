@@ -18,7 +18,7 @@ public class TextPathHelperTests
     [InlineData("folder/noextension", "folder/noextension.txt")]
     [InlineData("folder.pdf/noextension", "folder.pdf/noextension.txt")]
     [InlineData("folder.pdf/doc1.eml", "folder.pdf/doc1.txt")]
-    public void GetTextPath_ReplacesTrailingExtensionOrAppendsTxt(string input, string expected)
+    public void GetTextPath_WithRelativeNativePath_ReplacesTrailingExtensionOrAppendsTxt(string input, string expected)
     {
         Assert.Equal(expected, TextPathHelper.GetTextPath(input));
     }
