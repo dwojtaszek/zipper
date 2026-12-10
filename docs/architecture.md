@@ -164,6 +164,7 @@ graph LR
     end
 
     Program --> Pipeline --> FGR
+    Program -->|"--conformance-suite (ADR-0009)"| CFC["ConformanceCliWorkflow: artifact directories + Expectation Files"]
     Program -->|"--compare-production-manifests"| PMC
     Program -->|"--archive-test-suite"| ATCW
     Program -->|"SelectMode(request)"| StdMode

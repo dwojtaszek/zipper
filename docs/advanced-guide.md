@@ -594,6 +594,8 @@ Written by `--compare-production-manifests` to `--comparison-output`. Records co
 
 ## 7. Argument Interactions Reference
 
+`--conformance-suite smoke` requires a new `--output-path`. Only `--seed` and `--conformance-cases` may accompany those flags; do not supply `--count` or other generation options.
+
 > [!IMPORTANT]
 > Some arguments have dependencies or conflicts. Review these rules when combining options.
 
@@ -647,4 +649,3 @@ Written by `--compare-production-manifests` to `--comparison-output`. Records co
 | `--archive-test-suite` | Exclusive workflow: may only combine with `--archive-test-cases`, `--output-path` (required, new directory), and `--seed` (non-negative integer, defaults to 42). Every other flag — including `--benchmark` and `--chaos-list` — is rejected, even at its default value. See [Archive Test Suites](archive-test-suites.md) and ADR-0008. |
 | `--compression` | Applies to every output Archive the run produces: Standard mode, `--include-load-file`, and `--production-zip`. Defaults to `deflate`. The setting itself is not gated on `--with-metadata`; whether the Compression Method **Metadata** column is included follows REQ-001 — always when the Archive contains an **Email**, and for every other **File Type** only with `--with-metadata`. With `--target-zip-size`, `--compression store` makes size pre-checks and padding use an uncompressed ratio of 1.0 instead of the default 50% (REQ-224). `deflate64` and `bzip2` are recognized but rejected as not yet supported (REQ-223); an unrecognized method fails validation listing the supported values. |
 | `--with-families` + non-dat format | Supported. Generates parent-child columns/relationships in CSV, Concordance, and EDRM-XML. |
-
