@@ -95,6 +95,9 @@ internal static class ArchiveFixtureMutator
             ArchiveTestMutationKind.UnicodePathNameDivergence => DivergeUnicodePathName(control, before),
             ArchiveTestMutationKind.StoredPayloadBitflip => FlipStoredPayloadByte(control, before),
             ArchiveTestMutationKind.DeflatePayloadBitflip => FlipDeflateStoredBlockByte(control, before),
+            ArchiveTestMutationKind.StreamingLfhCdPayloadSplit => InjectStreamingLfhCdPayloadSplit(control, before),
+            ArchiveTestMutationKind.StreamingLfhCdCorruptLocalShadow => InjectStreamingLfhCdCorruptLocalShadow(control, before),
+            ArchiveTestMutationKind.Zip64LocatorOffsetForgery => ForgeZip64LocatorOffset(control, before),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown Archive Test mutation kind."),
         };
     }
@@ -413,6 +416,31 @@ internal static class ArchiveFixtureMutator
         ], after =>
         {
             BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan((int)totalDisksOffset, 4), DeclaredDisks);
+        });
+    }
+
+    /// <summary>
+    /// Forges the Zip64 EOCD Locator relative offset (CVE-2025-8291, ticket #1553):
+    /// rewrites the 8-byte Zip64 EOCD offset field inside the locator to point 16 bytes
+    /// past the actual Zip64 EOCD record so readers that skip locator validation disagree
+    /// with strict readers.
+    /// </summary>
+    private static MutatedArchiveFixture ForgeZip64LocatorOffset(ArchiveFixtureArtifact control, byte[] before)
+    {
+        var code = ArchiveTestMutationKind.Zip64LocatorOffsetForgery.ToCaseKey();
+        var actualZip64EocdOffset = Zip64EocdOffset(control, code);
+        var locatorOffsetField = control.Layout.EocdOffset - 20 + 8;
+        var forgedOffset = checked((ulong)actualZip64EocdOffset + 16);
+
+        return Patch(ArchiveTestMutationKind.Zip64LocatorOffsetForgery, before,
+        [
+            new MutationSpec(
+                code, "zip64-locator", locatorOffsetField,
+                $"Forges the Zip64 EOCD Locator relative offset from {actualZip64EocdOffset} to {forgedOffset} so it disagrees with the actual Zip64 EOCD record.",
+                null, 8, 8, DeclaredValue: $"zip64-locator-offset={forgedOffset} actual-zip64-eocd-offset={actualZip64EocdOffset}"),
+        ], after =>
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(after.AsSpan((int)locatorOffsetField, 8), forgedOffset);
         });
     }
 
@@ -1679,6 +1707,135 @@ internal static class ArchiveFixtureMutator
     }
 
     /// <summary>
+    /// Prepends a valid Stored LFH + distinct valid-CRC payload for entry 0's logical
+    /// name at offset 0 and rebases the Central Directory and EOCD past it (ticket #1553,
+    /// CVE-2025-54368): LFH-first streaming parsers extract the shadow payload while
+    /// Central-Directory readers extract the authentic payload for the same name.
+    /// </summary>
+    private static MutatedArchiveFixture InjectStreamingLfhCdPayloadSplit(ArchiveFixtureArtifact control, byte[] before)
+    {
+        byte[] shadowPayload = "atc-streaming-lfh-shadow-payload-v1"u8.ToArray();
+        var crc = ArchiveFixtureBuilder.Crc32(shadowPayload);
+        var shadowSha = Convert.ToHexStringLower(SHA256.HashData(shadowPayload));
+        return PrependShadowLocalHeader(
+            ArchiveTestMutationKind.StreamingLfhCdPayloadSplit,
+            control,
+            before,
+            shadowPayload,
+            crc,
+            (uint)shadowPayload.Length,
+            (name, shadowLength, revisedCentralOffset) =>
+                $"Prepends a complete valid-CRC Stored LFH shadow for '{name}' at offset 0 and shifts all Central Directory and EOCD offsets by +{shadowLength} (CD at {revisedCentralOffset}); LFH-first streaming parsers and Central-Directory readers extract distinct payloads for the same logical name.",
+            (nameHex, shadowLength, revisedCentralOffset) =>
+                $"shadow-lfh-offset=0 shadow-name-hex={nameHex} shadow-payload-sha256={shadowSha} cd-local-header-offset={shadowLength} eocd-central-directory-offset={revisedCentralOffset}");
+    }
+
+    /// <summary>
+    /// Prepends a corrupt/truncated Stored LFH shadow for entry 0's logical name at
+    /// offset 0 and rebases the Central Directory and EOCD past it (ticket #1553): the
+    /// shadow declares 64 payload bytes and a mismatched CRC-32 while supplying only 16
+    /// bytes before the authentic CD-referenced LFH.
+    /// </summary>
+    private static MutatedArchiveFixture InjectStreamingLfhCdCorruptLocalShadow(ArchiveFixtureArtifact control, byte[] before)
+    {
+        const uint DeclaredSize = 64;
+        byte[] shadowPayload = "atc-corrupt-lfh!"u8.ToArray();
+        var corruptCrc = ArchiveFixtureBuilder.Crc32(shadowPayload) ^ 0xFFFFFFFFu;
+        return PrependShadowLocalHeader(
+            ArchiveTestMutationKind.StreamingLfhCdCorruptLocalShadow,
+            control,
+            before,
+            shadowPayload,
+            corruptCrc,
+            DeclaredSize,
+            (name, shadowLength, revisedCentralOffset) =>
+                $"Prepends a truncated, corrupt-CRC Stored LFH shadow for '{name}' (declares {DeclaredSize} bytes, provides {shadowPayload.Length}) at offset 0 and shifts all Central Directory and EOCD offsets by +{shadowLength} (CD at {revisedCentralOffset}); streaming parsers fail while CD-driven readers skip to the valid member.",
+            (nameHex, shadowLength, revisedCentralOffset) =>
+                $"shadow-lfh-offset=0 shadow-name-hex={nameHex} shadow-declared-size={DeclaredSize} shadow-actual-bytes={shadowPayload.Length} cd-local-header-offset={shadowLength} eocd-central-directory-offset={revisedCentralOffset}");
+    }
+
+    private static MutatedArchiveFixture PrependShadowLocalHeader(
+        ArchiveTestMutationKind kind,
+        ArchiveFixtureArtifact control,
+        byte[] before,
+        byte[] shadowPayload,
+        uint declaredCrc,
+        uint declaredSize,
+        Func<string, int, uint, string> buildExplanation,
+        Func<string, int, uint, string> buildDeclaredValue)
+    {
+        var code = kind.ToCaseKey();
+        if (control.Layout.Entries.Count == 0)
+        {
+            throw new InvalidOperationException($"{code} expects a control with at least one entry.");
+        }
+
+        var eocdOffset = control.Layout.EocdOffset;
+        var thisDiskEntries = BinaryPrimitives.ReadUInt16LittleEndian(before.AsSpan((int)eocdOffset + 8, 2));
+        var totalEntries = BinaryPrimitives.ReadUInt16LittleEndian(before.AsSpan((int)eocdOffset + 10, 2));
+        var centralSize = BinaryPrimitives.ReadUInt32LittleEndian(before.AsSpan((int)eocdOffset + 12, 4));
+        var centralOffset = BinaryPrimitives.ReadUInt32LittleEndian(before.AsSpan((int)eocdOffset + 16, 4));
+        if (thisDiskEntries == 0xFFFF || totalEntries == 0xFFFF || centralSize == 0xFFFFFFFF || centralOffset == 0xFFFFFFFF)
+        {
+            throw new InvalidOperationException($"{code} does not support Zip64 controls with sentinel EOCD fields.");
+        }
+
+        var target = control.Layout.Entries[0];
+        var shadowName = Convert.FromHexString(target.NameHex);
+        var shadowLength = checked(30 + shadowName.Length + shadowPayload.Length);
+
+        var shadow = new byte[shadowLength];
+        Span<byte> h = shadow;
+        BinaryPrimitives.WriteUInt32LittleEndian(h, ArchiveFixtureLayout.LocalHeaderSignature);
+        BinaryPrimitives.WriteUInt16LittleEndian(h.Slice(4), 20);
+        BinaryPrimitives.WriteUInt16LittleEndian(h.Slice(6), 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(h.Slice(8), 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(h.Slice(10), 0x0000);
+        BinaryPrimitives.WriteUInt16LittleEndian(h.Slice(12), 0x5821);
+        BinaryPrimitives.WriteUInt32LittleEndian(h.Slice(14), declaredCrc);
+        BinaryPrimitives.WriteUInt32LittleEndian(h.Slice(18), declaredSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(h.Slice(22), declaredSize);
+        BinaryPrimitives.WriteUInt16LittleEndian(h.Slice(26), checked((ushort)shadowName.Length));
+        BinaryPrimitives.WriteUInt16LittleEndian(h.Slice(28), 0);
+        shadowName.CopyTo(h.Slice(30));
+        shadowPayload.CopyTo(h.Slice(30 + shadowName.Length));
+
+        var after = new byte[checked(before.Length + shadowLength)];
+        shadow.CopyTo(after, 0);
+        before.CopyTo(after, shadowLength);
+
+        foreach (var entry in control.Layout.Entries)
+        {
+            var centralRelativeOffset = checked((int)entry.CentralDirectoryOffset + shadowLength + 42);
+            var relative = BinaryPrimitives.ReadUInt32LittleEndian(after.AsSpan(centralRelativeOffset, 4));
+            BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan(centralRelativeOffset, 4), checked(relative + (uint)shadowLength));
+        }
+
+        var newEocdOffset = checked((int)eocdOffset + shadowLength);
+        var revisedCentralOffset = checked(centralOffset + (uint)shadowLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(after.AsSpan(newEocdOffset + 16, 4), revisedCentralOffset);
+
+        var mutation = new ArchiveTestMutation(
+            Code: code,
+            Structure: "local-header",
+            OffsetBasis: "before-mutation",
+            Offset: 0,
+            Explanation: buildExplanation(target.Name, shadowLength, revisedCentralOffset),
+            Ordinal: target.Ordinal,
+            DeletedLength: 0,
+            InsertedLength: shadowLength,
+            BeforeSize: before.Length,
+            AfterSize: after.Length,
+            BeforeSha256: Hash(before),
+            AfterSha256: Hash(after),
+            BeforeHex: null,
+            AfterHex: Convert.ToHexStringLower(shadow),
+            DeclaredValue: buildDeclaredValue(target.NameHex, shadowLength, revisedCentralOffset));
+
+        return Finalize(kind, before, after, [mutation]);
+    }
+
+    /// <summary>
     /// Inserts the 64-byte non-Archive stub at offset 0 without rebasing any offset
     /// (ticket #873): every central relative-local-header offset and the EOCD offset
     /// still point at their pre-prefix positions, so declared local headers land in
@@ -2219,6 +2376,9 @@ internal enum ArchiveTestMutationKind
     MixedMethodsOneUnsupportedMember,
     StoredPayloadBitflip,
     DeflatePayloadBitflip,
+    StreamingLfhCdPayloadSplit,
+    StreamingLfhCdCorruptLocalShadow,
+    Zip64LocatorOffsetForgery,
 }
 
 internal static class ArchiveTestMutationKindExtensions
@@ -2286,6 +2446,9 @@ internal static class ArchiveTestMutationKindExtensions
         ArchiveTestMutationKind.MixedMethodsOneUnsupportedMember => "mixed-methods-one-unsupported-member",
         ArchiveTestMutationKind.StoredPayloadBitflip => "stored-payload-bitflip",
         ArchiveTestMutationKind.DeflatePayloadBitflip => "deflate-payload-bitflip",
+        ArchiveTestMutationKind.StreamingLfhCdPayloadSplit => "streaming-lfh-cd-payload-split",
+        ArchiveTestMutationKind.StreamingLfhCdCorruptLocalShadow => "streaming-lfh-cd-corrupt-local-shadow",
+        ArchiveTestMutationKind.Zip64LocatorOffsetForgery => "zip64-locator-offset-forgery",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown Archive Test mutation kind."),
     };
 }

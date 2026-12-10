@@ -417,6 +417,23 @@ public class ArchiveReferenceReaderTests : WorkingDirectoryTestBase
         Assert.Equal("integrity-passes", NormalizeIntegrityCheck(artifact.ArchiveBytes, testCase));
     }
 
+    [Theory]
+    [InlineData("streaming-lfh-cd-payload-split", "list-succeeds", "read-entry-content-matches", "integrity-passes")]
+    [InlineData("streaming-lfh-cd-corrupt-local-shadow", "list-succeeds", "read-entry-content-matches", "integrity-passes")]
+    [InlineData("lfh-data-descriptor-signature-spoof", "list-succeeds", "read-entry-content-matches", "integrity-passes")]
+    [InlineData("zip64-locator-offset-forgery", "list-fails", "read-entry-fails", "integrity-fails")]
+    public void ReadOperations_Issue1553DifferentialCases_PinDotNetReaderOutcomes(
+        string caseKey, string expectedList, string expectedRead, string expectedIntegrity)
+    {
+        var definition = ArchiveTestCatalog.GetCase(caseKey);
+        var artifact = ArchiveFixtureBuilder.Build(definition, 42, CancellationToken.None);
+        var testCase = ArchiveTestSuiteGenerator.BuildExpectationFile(artifact, definition, 42);
+
+        Assert.Equal(expectedList, NormalizeList(artifact.ArchiveBytes, testCase));
+        Assert.Equal(expectedRead, NormalizeReadEntry(artifact.ArchiveBytes, testCase));
+        Assert.Equal(expectedIntegrity, NormalizeIntegrityCheck(artifact.ArchiveBytes, testCase));
+    }
+
     [Fact]
     public void ReadOperations_UndeclaredTrailingData_PinsDotNetReaderOutcomes()
     {

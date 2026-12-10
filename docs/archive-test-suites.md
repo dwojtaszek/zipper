@@ -298,6 +298,8 @@ Published pairs are verified by `tests/archive-tests/verify-fixtures.py` (ticket
 
 The malformed Case Key `manifest-record-digest-mismatch` uses Seed 42 and a ZIP containing two Stored text files and a `RECORD` manifest. The verifier selects a parser for this Case Key, validates the ZIP entry structure and CRC-32 values, and independently confirms the incorrect digest, incorrect size, and unlisted member. The report records extraction as `not-run`.
 
+The #1553 streaming-vs-central-directory differential and malformed verification fixtures (`REQ-243`–`REQ-245`) add four Case Keys housed in both `malformed` and `security` suites: `streaming-lfh-cd-payload-split` (`policy-sensitive`: valid-CRC Stored LFH shadow for entry 0's name preceding the rebased authentic CD member), `lfh-data-descriptor-signature-spoof` (`policy-sensitive`: bit-3 Stored entry embedding a valid-CRC `0x08074b50` spoofed descriptor inside its payload before the real trailing descriptor), `streaming-lfh-cd-corrupt-local-shadow` (`malformed`: truncated, corrupt-CRC Stored LFH shadow for entry 0's name preceding the valid CD member), and `zip64-locator-offset-forgery` (`malformed`: `ZIP64 EOCD Locator` relative offset forged 16 bytes past the actual `ZIP64 EOCD`, `CVE-2025-8291`). The independent verifier audits each structure offline and keeps `extract` set to `not-run`.
+
 ### Verifier prerequisites (offline-first)
 
 Schema validation runs the Ajv CLI pinned in `tests/archive-tests/package.json` (`ajv-cli` 5.0.0, with `ajv` 8.20.0 transitively pinned by `package-lock.json` integrity hashes) via the local `node` runtime — never `npx`, never the network:

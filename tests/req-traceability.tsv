@@ -570,7 +570,7 @@ REQ-208	unit	ArchiveTestSuiteContractTests.ListSuite_Security_SiblingPrefixTrave
 REQ-208	unit	ArchiveFixtureBuilderTests.BuildControl_EncodingLocalCentralCodecDivergence_RewritesLocalNameWithCp932	New encoding Case Key carries same logical name as CP932 local and UTF-8 central bytes
 REQ-208	unit	ArchiveFixtureBuilderTests.BuildControl_NameSiblingPrefixTraversal_PreservesBothRawNames	Normalization-sensitive hostile-name Case Key preserves both raw names in both ZIP headers
 REQ-208	unit	ArchiveTestModuleTests.RunAsync_EncodingSuiteNoSelection_PublishesExpectedCaseKeys	Encoding suite publishes the local/central codec divergence Case Key
-REQ-208	e2e	test-archive-test-suites.sh	Encoding suite publishes four Archive Test Fixture pairs and the all suite contains 128 Case Keys
+REQ-208	e2e	test-archive-test-suites.sh	Encoding suite publishes four Archive Test Fixture pairs and the all suite contains 132 Case Keys
 REQ-208	unit	Deflate64LongMatchTests.Catalog_ContainsDeflate64LongMatchControl	Archive test catalog includes Deflate64 long match case key
 REQ-208	unit	ArchiveFixturePropertyTests.ArchiveTestModule_TryApplyAndTryBuild_ShouldAcceptAllCanonicalSuitesAndRejectUnknownSuites	Property: ArchiveTestModule parses CLI suite flags and resolves canonical suite names
 REQ-210	unit	ArchiveFixtureLayoutTests.Read_SingleStoredControl_CapturesExactOffsets	Layout reader parses local/central directory offsets for fixture ID computation
@@ -1002,6 +1002,15 @@ REQ-242	unit	ProductionSetOrchestratorTests.GenerateAsync_EachRollingSet_ShouldV
 REQ-242	unit	ProductionSetOrchestratorTests.GenerateAsync_EachRollingSet_ShouldValidateLineEndingsBeforeZip	Both Rolling Production Sets enforce Line Ending validation before ZIP creation
 REQ-242	e2e	test-chaos-anomaly-coverage.sh	Native File scope in Standard and Rolling Production Set sidecars
 REQ-242	e2e	test-chaos-anomaly-coverage.bat	Windows Native File scope in Standard and Rolling Production Set sidecars
+REQ-243	unit	ArchiveFixtureMutationTests.Apply_StreamingLfhCdPayloadSplit_PrependsValidShadowWithSameNameAndRebasesCd	Valid-CRC LFH shadow with same entry name precedes rebased authentic CD member
+REQ-243	unit	ArchiveTestSuiteGeneratorTests.GenerateAsync_DataDescriptorSpoofCase_EmbedsValidLookingSignatureInsideBit3Payload	Bit-3 Stored entry embeds valid-CRC 0x08074b50 spoofed descriptor inside payload
+REQ-244	unit	ArchiveFixtureMutationTests.Apply_StreamingLfhCdCorruptLocalShadow_PrependsTruncatedCorruptShadowAndRebasesCd	Truncated corrupt-CRC LFH shadow precedes valid CD-referenced member
+REQ-244	unit	ArchiveFixtureMutationTests.Apply_Zip64LocatorOffsetForgery_ForgesLocatorOffsetPastActualZip64Eocd	Zip64 EOCD Locator relative offset forged 16 bytes past actual Zip64 EOCD
+REQ-244	unit	ArchiveTestSuiteGeneratorTests.GenerateAsync_ManifestRecordCase_PublishesIncorrectRecordForPlainText	Manifest RECORD fixture declares incorrect SHA-256 and size plus unlisted member
+REQ-245	unit	ArchiveTestSuiteGeneratorTests.GenerateAsync_Issue1553DifferentialCases_ReplayByteIdenticallyAtSeed42	Seed 42 deterministic byte-identical replay for #1553 Case Keys
+REQ-245	unit	ArchiveReferenceReaderTests.ReadOperations_Issue1553DifferentialCases_PinDotNetReaderOutcomes	Pinned .NET reference reader outcomes for #1553 Case Keys
+REQ-245	e2e	test-archive-test-suites.sh	Full catalog E2E generation and offline independent verification of 132 Case Keys
+REQ-245	e2e	test-archive-test-suites.bat	Windows full catalog E2E generation of 132 Case Keys
 REQ-248	unit	ConformanceSuiteTests.MixedWorkflow_RejectsBeforeWriting	Reject mixed standalone and generation workflows before writing
 REQ-249	unit	ConformanceSuiteTests.Smoke_ReplaysTheFrozenFixtureWithoutOverwriting	Replay the smoke Fixture ID and bytes
 REQ-250	e2e	conformance/test_verify_conformance.py	Strict schema and integrity tamper checks

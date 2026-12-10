@@ -173,6 +173,10 @@ STRUCTURAL_INVARIANT_CHECKS = {
     "manifest-digest-mismatch": "manifest-record",
     "unlisted-member-present": "manifest-record",
     "spanning-declared-single-file": "mutations",
+    "streaming-and-cd-payloads-diverge": "streaming-lfh-cd-payload-split",
+    "corrupt-local-shadow-precedes-cd-member": "streaming-lfh-cd-corrupt-local-shadow",
+    "zip64-locator-offset-forged": "zip64-locator-offset-forgery",
+    "embedded-descriptor-signature-spoofed": "lfh-data-descriptor-signature-spoof",
 }
 # Policy/containment invariants ride the extract expectation of policy-sensitive
 # fixtures, which ordinary hosts never extract (extract stays not-run): nothing
@@ -2844,9 +2848,174 @@ def verify_producer_compatibility(case, zip_bytes):
     return verifier(check, case, zip_bytes)
 
 
+def _parse_shadow_lfh(check, zip_bytes):
+    import struct
+
+    if len(zip_bytes) < 30 or zip_bytes[0:4] != b"PK\x03\x04":
+        raise VerificationError(check, "offset 0 is not a local file header")
+    flags, method = struct.unpack_from("<HH", zip_bytes, 6)
+    crc, comp_size, uncomp_size = struct.unpack_from("<III", zip_bytes, 14)
+    name_len, extra_len = struct.unpack_from("<HH", zip_bytes, 26)
+    if flags != 0 or method != 0 or extra_len != 0:
+        raise VerificationError(check, "shadow LFH must be Stored (method 0) with flags=0 and extra_len=0")
+    if len(zip_bytes) < 30 + name_len:
+        raise VerificationError(check, "archive truncated inside shadow LFH name")
+    name_bytes = zip_bytes[30:30 + name_len]
+    return name_bytes, crc, comp_size, uncomp_size, 30 + name_len
+
+
+def _read_eocd_and_cd_entry0(check, zip_bytes):
+    import struct
+
+    if len(zip_bytes) < ZIP_EOCD_FIXED_SIZE:
+        raise VerificationError(check, "archive too small for EOCD")
+    eocd_offset = len(zip_bytes) - ZIP_EOCD_FIXED_SIZE
+    if zip_bytes[eocd_offset:eocd_offset + 4] != b"PK\x05\x06":
+        raise VerificationError(check, "length-anchored EOCD signature is missing")
+    cd_offset = struct.unpack_from("<I", zip_bytes, eocd_offset + 16)[0]
+    if cd_offset + 46 > eocd_offset or zip_bytes[cd_offset:cd_offset + 4] != b"PK\x01\x02":
+        raise VerificationError(check, "central directory entry 0 is missing at EOCD offset %d" % cd_offset)
+    cd_name_len = struct.unpack_from("<H", zip_bytes, cd_offset + 28)[0]
+    cd_local_offset = struct.unpack_from("<I", zip_bytes, cd_offset + 42)[0]
+    cd_name = zip_bytes[cd_offset + 46:cd_offset + 46 + cd_name_len]
+    return cd_offset, cd_local_offset, cd_name
+
+
+def verify_streaming_lfh_cd_payload_split(case, zip_bytes):
+    """Audit #1553 streaming-lfh-cd-payload-split: valid Stored LFH shadow at offset 0
+    for the same entry name as CD entry 0 with a distinct valid-CRC payload."""
+    import binascii
+
+    check = "streaming-lfh-cd-payload-split"
+    name_bytes, crc, comp_size, uncomp_size, payload_start = _parse_shadow_lfh(check, zip_bytes)
+    if comp_size != uncomp_size or payload_start + comp_size > len(zip_bytes):
+        raise VerificationError(check, "shadow LFH stored payload sizes are inconsistent or truncated")
+    shadow_payload = zip_bytes[payload_start:payload_start + comp_size]
+    if (binascii.crc32(shadow_payload) & 0xFFFFFFFF) != crc:
+        raise VerificationError(check, "shadow LFH CRC-32 does not match its payload")
+
+    shadow_end = payload_start + comp_size
+    cd_offset, cd_local_offset, cd_name = _read_eocd_and_cd_entry0(check, zip_bytes)
+    if name_bytes != cd_name:
+        raise VerificationError(check, "shadow LFH name %r does not match CD entry 0 name %r" % (name_bytes, cd_name))
+    if cd_local_offset != shadow_end:
+        raise VerificationError(check, "CD entry 0 local offset %d does not follow shadow end %d" % (cd_local_offset, shadow_end))
+    if zip_bytes[cd_local_offset:cd_local_offset + 4] != b"PK\x03\x04":
+        raise VerificationError(check, "authentic LFH signature missing at CD offset %d" % cd_local_offset)
+
+    shadow_sha = sha256_hex(shadow_payload)
+    entries = case.get("entries") or []
+    if not entries or entries[0].get("contentSha256") == shadow_sha:
+        raise VerificationError(check, "shadow payload SHA-256 must differ from CD entry 0 contentSha256")
+    return "shadow-sha256=%s cd-local-offset=%d cd-offset=%d" % (shadow_sha[:12], cd_local_offset, cd_offset)
+
+
+def verify_streaming_lfh_cd_corrupt_local_shadow(case, zip_bytes):
+    """Audit #1553 streaming-lfh-cd-corrupt-local-shadow: truncated, corrupt-CRC Stored
+    LFH shadow at offset 0 for CD entry 0's name preceding the authentic CD member."""
+    import binascii
+
+    check = "streaming-lfh-cd-corrupt-local-shadow"
+    name_bytes, crc, comp_size, uncomp_size, payload_start = _parse_shadow_lfh(check, zip_bytes)
+    cd_offset, cd_local_offset, cd_name = _read_eocd_and_cd_entry0(check, zip_bytes)
+    if name_bytes != cd_name:
+        raise VerificationError(check, "shadow LFH name %r does not match CD entry 0 name %r" % (name_bytes, cd_name))
+    if cd_local_offset <= payload_start:
+        raise VerificationError(check, "CD entry 0 local offset %d does not follow shadow payload start %d" % (cd_local_offset, payload_start))
+    if zip_bytes[cd_local_offset:cd_local_offset + 4] != b"PK\x03\x04":
+        raise VerificationError(check, "authentic LFH signature missing at CD offset %d" % cd_local_offset)
+    actual_bytes = cd_local_offset - payload_start
+    if comp_size != uncomp_size or comp_size <= actual_bytes:
+        raise VerificationError(check, "corrupt shadow must declare more payload bytes (%d) than precede the authentic LFH (%d)" % (comp_size, actual_bytes))
+    shadow_fragment = zip_bytes[payload_start:cd_local_offset]
+    if (binascii.crc32(shadow_fragment) & 0xFFFFFFFF) == crc:
+        raise VerificationError(check, "corrupt shadow CRC-32 must disagree with its truncated payload bytes")
+    return "declared-size=%d actual-bytes=%d cd-local-offset=%d cd-offset=%d" % (comp_size, actual_bytes, cd_local_offset, cd_offset)
+
+
+def verify_zip64_locator_offset_forgery(case, zip_bytes):
+    """Audit #1553 (CVE-2025-8291) zip64-locator-offset-forgery: ZIP64 EOCD Locator
+    relative offset forged 16 bytes past the actual ZIP64 EOCD record."""
+    import struct
+
+    check = "zip64-locator-offset-forgery"
+    min_size = ZIP_EOCD_FIXED_SIZE + ZIP64_LOCATOR_FIXED_SIZE + ZIP64_EOCD_FIXED_SIZE
+    if len(zip_bytes) < min_size:
+        raise VerificationError(check, "archive too small for EOCD, Zip64 locator, and Zip64 EOCD")
+    eocd_offset = len(zip_bytes) - ZIP_EOCD_FIXED_SIZE
+    if zip_bytes[eocd_offset:eocd_offset + 4] != b"PK\x05\x06":
+        raise VerificationError(check, "length-anchored EOCD signature is missing")
+    locator_offset = eocd_offset - ZIP64_LOCATOR_FIXED_SIZE
+    if zip_bytes[locator_offset:locator_offset + 4] != b"PK\x06\x07":
+        raise VerificationError(check, "Zip64 locator is not immediately before the EOCD")
+    actual_zip64_eocd_offset = locator_offset - ZIP64_EOCD_FIXED_SIZE
+    if zip_bytes[actual_zip64_eocd_offset:actual_zip64_eocd_offset + 4] != b"PK\x06\x06":
+        raise VerificationError(check, "actual Zip64 EOCD signature is missing before the locator")
+    forged_offset = struct.unpack_from("<Q", zip_bytes, locator_offset + 8)[0]
+    if forged_offset == actual_zip64_eocd_offset:
+        raise VerificationError(check, "Zip64 locator offset matches the actual Zip64 EOCD (not forged)")
+    if forged_offset != actual_zip64_eocd_offset + 16:
+        raise VerificationError(check, "Zip64 locator offset %d is not 16 bytes past actual Zip64 EOCD %d" % (forged_offset, actual_zip64_eocd_offset))
+    if forged_offset + 4 <= len(zip_bytes) and zip_bytes[forged_offset:forged_offset + 4] == b"PK\x06\x06":
+        raise VerificationError(check, "forged Zip64 locator offset unexpectedly lands on a Zip64 EOCD signature")
+    return "forged-offset=%d actual-zip64-eocd=%d" % (forged_offset, actual_zip64_eocd_offset)
+
+
+def _verify_spoofed_descriptor_payload(check, payload, real_descriptor):
+    import binascii
+    import struct
+
+    content_size = len(payload)
+    real_sig, real_crc, real_comp, real_uncomp = struct.unpack_from("<IIII", real_descriptor, 0)
+    if (real_sig, real_comp, real_uncomp) != (0x08074B50, content_size, content_size):
+        raise VerificationError(check, "real trailing data descriptor does not match full payload size")
+    if (binascii.crc32(payload) & 0xFFFFFFFF) != real_crc:
+        raise VerificationError(check, "real trailing data descriptor CRC-32 does not match full payload")
+
+    spoof_rel = payload.find(b"PK\x07\x08")
+    if spoof_rel <= 0 or spoof_rel + 16 >= content_size:
+        raise VerificationError(check, "payload must embed a 16-byte spoofed 0x08074b50 descriptor strictly inside the stream")
+    _, spoof_crc, spoof_comp, spoof_uncomp = struct.unpack_from("<IIII", payload, spoof_rel)
+    prefix = payload[:spoof_rel]
+    if (spoof_comp, spoof_uncomp) != (len(prefix), len(prefix)):
+        raise VerificationError(check, "spoofed descriptor sizes (%d, %d) must equal prefix length %d" % (spoof_comp, spoof_uncomp, len(prefix)))
+    if (binascii.crc32(prefix) & 0xFFFFFFFF) != spoof_crc:
+        raise VerificationError(check, "spoofed descriptor CRC-32 must match the payload prefix")
+    return spoof_rel, len(prefix)
+
+
+def verify_lfh_data_descriptor_signature_spoof(case, zip_bytes):
+    """Audit #1553 lfh-data-descriptor-signature-spoof: bit-3 Stored entry whose payload
+    embeds a valid-CRC spoofed 0x08074b50 data descriptor before the real trailing descriptor."""
+    import struct
+
+    check = "lfh-data-descriptor-signature-spoof"
+    if len(zip_bytes) < 30 or zip_bytes[0:4] != b"PK\x03\x04":
+        raise VerificationError(check, "offset 0 is not a local file header")
+    flags, method = struct.unpack_from("<HH", zip_bytes, 6)
+    lfh_fields = struct.unpack_from("<III", zip_bytes, 14)
+    name_len, extra_len = struct.unpack_from("<HH", zip_bytes, 26)
+    if (flags & 0x0008) == 0 or method != 0 or lfh_fields != (0, 0, 0):
+        raise VerificationError(check, "expected bit-3 Stored LFH with zeroed CRC and sizes")
+    entries = case.get("entries") or []
+    if len(entries) != 1 or entries[0].get("contentSize") is None:
+        raise VerificationError(check, "expected exactly one file entry with contentSize")
+    data_start = 30 + name_len + extra_len
+    data_end = data_start + entries[0]["contentSize"]
+    if data_end + 16 > len(zip_bytes):
+        raise VerificationError(check, "archive truncated before real trailing data descriptor")
+    spoof_rel, prefix_len = _verify_spoofed_descriptor_payload(
+        check, zip_bytes[data_start:data_end], zip_bytes[data_end:data_end + 16])
+    return "spoof-offset=%d prefix-len=%d real-descriptor=%d" % (data_start + spoof_rel, prefix_len, data_end)
+
+
 CASE_STRUCTURE_AUDITS = (
     (("manifest-record-digest-mismatch",), "manifest-record",
      lambda c, z: verify_manifest_record(c, z, parse_members=_parse_manifest_members)),
+    (("streaming-lfh-cd-payload-split",), "streaming-lfh-cd-payload-split", verify_streaming_lfh_cd_payload_split),
+    (("streaming-lfh-cd-corrupt-local-shadow",), "streaming-lfh-cd-corrupt-local-shadow", verify_streaming_lfh_cd_corrupt_local_shadow),
+    (("zip64-locator-offset-forgery",), "zip64-locator-offset-forgery", verify_zip64_locator_offset_forgery),
+    (("lfh-data-descriptor-signature-spoof",), "lfh-data-descriptor-signature-spoof", verify_lfh_data_descriptor_signature_spoof),
     (("extra-field-truncated",), "central-extra-length-overrun", verify_central_extra_length_overrun),
     (("zip64-eocd-offset-disagreement",), "zip64-eocd-offset-disagreement", verify_zip64_eocd_offset_disagreement),
     (("trailing-data-undeclared",), "undeclared-trailing-data", verify_undeclared_trailing_data),

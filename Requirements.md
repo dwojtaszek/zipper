@@ -1077,6 +1077,17 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
   - Sidecar verification runs only for Chaos runs, so a stale sidecar beside an output path reused by a non-Chaos or `adversarial-values` run cannot fail that run.
   - The `adversarial-values` **Chaos Scenario** and non-Chaos runs write no sidecar.
 
+## 29. Streaming-vs-Central-Directory Differential & Malformed Verification Fixtures
+
+- **REQ-243**: The Archive Test Catalog (`src/ArchiveTests/`) shall include `policy-sensitive` streaming-vs-central-directory differential Case Keys under the `malformed` and `security` suites:
+  - `streaming-lfh-cd-payload-split`: prepends a valid-CRC Stored Local File Header shadow for entry 0's logical name and rebases the Central Directory and EOCD past it so LFH-first streaming parsers and Central Directory parsers extract distinct content hashes from identical Archive bytes.
+  - `lfh-data-descriptor-signature-spoof`: constructs a bit-3 Stored entry whose payload embeds a valid-CRC spoofed `0x08074b50` data descriptor before the real trailing data descriptor.
+- **REQ-244**: The Archive Test Catalog shall include intentionally incorrect and malformed verification Case Keys that strict readers and verifiers must detect:
+  - `streaming-lfh-cd-corrupt-local-shadow` (`malformed`, `security` and `malformed` suites): prepends a truncated, corrupt-CRC Stored Local File Header shadow for entry 0's logical name before the valid Central Directory-referenced member.
+  - `zip64-locator-offset-forgery` (`malformed`, `security` and `malformed` suites): forges the `ZIP64 EOCD Locator` 8-byte relative offset 16 bytes past the actual `ZIP64 EOCD` record (`CVE-2025-8291`).
+  - `manifest-record-digest-mismatch` (`malformed` suite): bundles Stored text files with a `RECORD` manifest declaring an incorrect SHA-256 digest and byte size plus an unlisted member.
+- **REQ-245**: All REQ-243 and REQ-244 fixtures shall pin expected outcomes and failure stages across Reader Adapter Profiles, replay byte-identically at Seed 42, verify offline via `tests/archive-tests/verify-fixtures.py` with independent structural audits, and keep `extract` recorded as `not-run` for `malformed` and `policy-sensitive` fixtures.
+
 ### FR-38: Multi-Domain E-Discovery Conformance Catalog
 
 - **REQ-248**: `--conformance-suite` selects a standalone Conformance Suite. Accept only `--conformance-cases`, `--seed` and `--output-path` alongside it; reject other flags before dispatch or publication.
