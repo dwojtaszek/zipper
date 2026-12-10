@@ -28,14 +28,67 @@ class SmokeVerifierTests(unittest.TestCase):
                                       expected=len(sample), disposition='checked')], expectations=['smoke-size'])
         self.sidecar.write_text(json.dumps(self.case), encoding='utf-8')
 
-    def check(self, valid=False):
+    def check(self, valid=False, reason=None):
         result = subprocess.run([sys.executable, Path(__file__).with_name('verify-conformance.py'), self.root],
                                 capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0 if valid else 1, result.stderr)
         self.assertNotIn(b'Traceback', result.stderr)
+        if reason:
+            self.assertIn(reason.encode(), result.stderr)
 
     def test_known_answer(self):
         self.check(valid=True)
+
+    def test_nested_suite_inventory_and_claim_binding(self):
+        key = 'metamorphic-source-paths'
+        path = '東京/record.txt'
+        nested = self.folder / '東京'
+        nested.mkdir()
+        self.payload.rename(self.folder / path)
+        artifact = self.case['artifacts'][0]
+        artifact['path'] = path
+        self.case.update(caseKey=key, expectations=[key], budgets=dict(maxFiles=32, maxBytes=1048576),
+                         claims=[dict(id=key, subject=key, category='paradox', expected=True, disposition='checked')])
+        manifest = f"{path}\ttext\t{artifact['sizeBytes']}\t{artifact['sha256']}\n"
+        descriptor = f"{key}\n1\n1\n-42\n{hashlib.sha256(manifest.encode()).hexdigest()}\n"
+        fixture = 'cfc-' + hashlib.sha256(descriptor.encode()).hexdigest()
+        self.case['fixtureId'] = fixture
+        self.folder.rename(self.root / fixture)
+        self.sidecar.unlink()
+        self.sidecar = self.root / (fixture + '.json')
+        self.sidecar.write_text(json.dumps(self.case), encoding='utf-8')
+        self.check(reason='invalid suite claim')  # Unicode inventory and independent digest both passed.
+        self.case['claims'][0]['category'] = 'metamorphic'
+        self.sidecar.write_text(json.dumps(self.case), encoding='utf-8')
+        self.check(reason=f'{key} claim failed')  # Correct identity cannot vouch for unrelated bytes.
+        for unsafe in ['../record.txt', '/record.txt', 'C:/record.txt', r'a\record.txt', 'a//record.txt']:
+            with self.subTest(path=unsafe):
+                artifact['path'] = unsafe
+                self.sidecar.write_text(json.dumps(self.case), encoding='utf-8')
+                self.check(reason='unsafe artifact path')
+        artifact['path'] = path
+        self.sidecar.write_text(json.dumps(self.case), encoding='utf-8')
+        nested = self.root / fixture / '東京'
+        target = self.root.parent / 'external'
+        nested.rename(target)
+        try:
+            nested.symlink_to(target, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f'symlinks unavailable: {error}')
+        self.check(reason='expected payload directory')
+
+    def test_total_budget_is_shared_by_artifacts(self):
+        key = 'metamorphic-eol'
+        self.payload.unlink()
+        self.case.update(caseKey=key, expectations=[key], budgets=dict(maxFiles=32, maxBytes=1048576),
+                         claims=[dict(id=key, subject=key, category='metamorphic', expected=True, disposition='checked')],
+                         artifacts=[])
+        data = b'x' * 524289
+        for path in ['a.txt', 'b.txt']:
+            (self.folder / path).write_bytes(data)
+            self.case['artifacts'].append(dict(path=path, type='text', sizeBytes=len(data), sha256=hashlib.sha256(data).hexdigest()))
+        self.sidecar.write_text(json.dumps(self.case), encoding='utf-8')
+        self.check(reason='file exceeds budget')
 
     def test_manifest_and_claim_tampering(self):
         for parent, key, values in [

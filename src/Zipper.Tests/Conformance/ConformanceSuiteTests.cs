@@ -17,6 +17,27 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
     }
 
     [Theory]
+    [InlineData("metamorphic-bom,metamorphic-bom")]
+    [InlineData("smoke-text")]
+    public async Task InvalidCaseSelection_RejectsBeforeWriting(string selection)
+    {
+        Assert.Equal(1, await Program.Main(["--conformance-suite", "metamorphic", "--conformance-cases", selection, "--output-path", "invalid"]));
+        Assert.False(Directory.Exists("invalid"));
+    }
+
+    [Theory]
+    [InlineData("metamorphic", 6)]
+    [InlineData("paradox", 4)]
+    public async Task Suite_ReplaysAllCases(string suite, int count)
+    {
+        foreach (var output in new[] { "first", "second" })
+            Assert.Equal(0, await Program.Main(["--conformance-suite", suite, "--seed", "-7", "--output-path", output]));
+        Assert.Equal(count, Directory.GetFiles("first", "*.json").Length);
+        foreach (var file in Directory.EnumerateFiles("first", "*", SearchOption.AllDirectories))
+            Assert.Equal(await File.ReadAllBytesAsync(file), await File.ReadAllBytesAsync(Path.Combine("second", Path.GetRelativePath("first", file))));
+    }
+
+    [Theory]
     [InlineData("--benchmark")]
     [InlineData("--chaos-list")]
     [InlineData("--with-metadata")]

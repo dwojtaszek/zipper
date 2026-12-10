@@ -1083,3 +1083,5 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 - **REQ-249**: Publish deterministic `cfc-<sha256>/` artifact directories with sibling `cfc-<sha256>.json` Expectation Files. Bind each identity to its Case Key, revisions, Seed and normalized artifact manifest digest.
 - **REQ-250**: Validate typed artifacts, claims, expectations and resource budgets using the strict draft-07 Conformance Fixture schema.
 - **REQ-251**: Independently verify Fixture IDs, artifact contents and claims offline using pinned Ajv. Keep Archive Test Fixture identities and schema unchanged (ADR-0009).
+- **REQ-252**: The metamorphic suite publishes paired deliveries differing in BOM, line endings, compression, DAT versus EDRM-XML, volume layout, or Native File path layout. Verify identical logical documents and the intended wire difference.
+- **REQ-253**: The paradox suite publishes seeded conflicting timestamp, DST/Excel-1900, lossy ANSI OPT and Unicode normalization/bidirectional metadata probes. Verify the emitted evidence offline.

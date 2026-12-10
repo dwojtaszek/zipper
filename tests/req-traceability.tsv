@@ -1006,3 +1006,5 @@ REQ-248	unit	ConformanceSuiteTests.MixedWorkflow_RejectsBeforeWriting	Reject mix
 REQ-249	unit	ConformanceSuiteTests.Smoke_ReplaysTheFrozenFixtureWithoutOverwriting	Replay the smoke Fixture ID and bytes
 REQ-250	e2e	conformance/test_verify_conformance.py	Strict schema and integrity tamper checks
 REQ-251	e2e	conformance/test_verify_conformance.py	Offline independent Fixture ID and claim verification
+REQ-252	unit	ConformanceSuiteTests.Suite_ReplaysAllCases	Replay each wire-divergent pair
+REQ-253	unit	ConformanceSuiteTests.Suite_ReplaysAllCases	Replay every temporal and encoding probe

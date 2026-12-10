@@ -594,7 +594,7 @@ Written by `--compare-production-manifests` to `--comparison-output`. Records co
 
 ## 7. Argument Interactions Reference
 
-`--conformance-suite smoke` requires a new `--output-path`. Only `--seed` and `--conformance-cases` may accompany those flags; do not supply `--count` or other generation options.
+`--conformance-suite` accepts `smoke`, `metamorphic`, or `paradox` and requires a new `--output-path`. Only `--seed` and `--conformance-cases` may accompany those flags; do not supply `--count` or other generation options. Metamorphic pairs change one delivery representation while preserving the logical documents. Paradox cases preserve conflicting timestamps or encoding boundaries for inspection rather than correcting them.
 
 > [!IMPORTANT]
 > Some arguments have dependencies or conflicts. Review these rules when combining options.
