@@ -149,10 +149,10 @@ The [directory trees and name boundaries](docs/archive-test-suites.md#directory-
 
 Expectation Files can declare Adapter Checks for named Reader Adapter Profiles. The E2E matrix requires Python `zipfile` and the .NET reference reader, compares Info-ZIP `unzip` when available, runs declared optional checks, and prints per-fixture agreement or splits; missing optional readers and platform-inapplicable Archive Test Fixtures are reported as skips. See [Archive Test Suites](docs/archive-test-suites.md).
 
-Generate the `manifest-record-digest-mismatch` fixture to test a plain-text manifest with incorrect claims about its Archive members.
+Generate the `manifest-record-digest-mismatch` fixture to test a plain-text manifest with incorrect claims about its Archive members, or generate the streaming-vs-central-directory differential and Zip64 locator forgery fixtures (`REQ-243`–`REQ-245`):
 
 ```bash
-zipper --archive-test-suite malformed --archive-test-cases manifest-record-digest-mismatch --seed 42 --output-path ./manifest-verification
+zipper --archive-test-suite malformed --archive-test-cases manifest-record-digest-mismatch,streaming-lfh-cd-payload-split,streaming-lfh-cd-corrupt-local-shadow,zip64-locator-offset-forgery,lfh-data-descriptor-signature-spoof --seed 42 --output-path ./differential-verification
 ```
 
 To generate the malformed `stored-payload-bitflip` Archive Test Fixture on its own:

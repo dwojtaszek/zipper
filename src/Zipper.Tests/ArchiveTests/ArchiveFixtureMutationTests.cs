@@ -769,6 +769,68 @@ public class ArchiveFixtureMutationTests : WorkingDirectoryTestBase
     }
 
     [Fact]
+    public void Apply_Zip64LocatorOffsetForgery_ForgesLocatorOffsetPastActualZip64Eocd()
+    {
+        var control = ArchiveFixtureBuilder.BuildControl("valid-zip64-small", 42, CancellationToken.None);
+        var locatorOffset = control.Layout.EocdOffset - 20;
+        var actualZip64EocdOffset = BinaryPrimitives.ReadUInt64LittleEndian(control.ArchiveBytes.AsSpan((int)locatorOffset + 8, 8));
+
+        var mutated = ArchiveFixtureMutator.Apply(ArchiveTestMutationKind.Zip64LocatorOffsetForgery, control);
+
+        var mutation = Assert.Single(mutated.Mutations);
+        Assert.Equal("zip64-locator-offset-forgery", mutation.Code);
+        Assert.Equal("zip64-locator", mutation.Structure);
+        Assert.Equal(locatorOffset + 8, mutation.Offset);
+        Assert.Equal(actualZip64EocdOffset + 16, BinaryPrimitives.ReadUInt64LittleEndian(mutated.ArchiveBytes.AsSpan((int)mutation.Offset, 8)));
+        Assert.Contains($"actual-zip64-eocd-offset={actualZip64EocdOffset}", mutation.DeclaredValue, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Apply_StreamingLfhCdPayloadSplit_PrependsValidShadowWithSameNameAndRebasesCd()
+    {
+        var control = ArchiveFixtureBuilder.BuildControl("valid-stored", 42, CancellationToken.None);
+
+        var mutated = ArchiveFixtureMutator.Apply(ArchiveTestMutationKind.StreamingLfhCdPayloadSplit, control);
+
+        var mutation = Assert.Single(mutated.Mutations);
+        Assert.Equal("streaming-lfh-cd-payload-split", mutation.Code);
+        Assert.Equal("local-header", mutation.Structure);
+        Assert.Equal(0, mutation.Offset);
+        Assert.Equal(0x04034b50u, BinaryPrimitives.ReadUInt32LittleEndian(mutated.ArchiveBytes.AsSpan(0, 4)));
+        var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(mutated.ArchiveBytes.AsSpan(26, 2));
+        var payloadLength = BinaryPrimitives.ReadUInt32LittleEndian(mutated.ArchiveBytes.AsSpan(18, 4));
+        var shadowLength = checked(30 + nameLength + (int)payloadLength);
+        Assert.Equal(shadowLength, mutation.InsertedLength);
+        Assert.Equal(control.Layout.Entries[0].Name, System.Text.Encoding.UTF8.GetString(mutated.ArchiveBytes, 30, nameLength));
+        Assert.Equal(0x04034b50u, BinaryPrimitives.ReadUInt32LittleEndian(mutated.ArchiveBytes.AsSpan(shadowLength, 4)));
+        var shadowPayload = mutated.ArchiveBytes.AsSpan(30 + nameLength, (int)payloadLength);
+        Assert.Equal(ArchiveFixtureBuilder.Crc32(shadowPayload), BinaryPrimitives.ReadUInt32LittleEndian(mutated.ArchiveBytes.AsSpan(14, 4)));
+        Assert.NotEqual(control.Entries[0].ContentSha256, Convert.ToHexStringLower(SHA256.HashData(shadowPayload)));
+    }
+
+    [Fact]
+    public void Apply_StreamingLfhCdCorruptLocalShadow_PrependsTruncatedCorruptShadowAndRebasesCd()
+    {
+        var control = ArchiveFixtureBuilder.BuildControl("valid-stored", 42, CancellationToken.None);
+
+        var mutated = ArchiveFixtureMutator.Apply(ArchiveTestMutationKind.StreamingLfhCdCorruptLocalShadow, control);
+
+        var mutation = Assert.Single(mutated.Mutations);
+        Assert.Equal("streaming-lfh-cd-corrupt-local-shadow", mutation.Code);
+        Assert.Equal("local-header", mutation.Structure);
+        Assert.Equal(0, mutation.Offset);
+        var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(mutated.ArchiveBytes.AsSpan(26, 2));
+        var declaredSize = BinaryPrimitives.ReadUInt32LittleEndian(mutated.ArchiveBytes.AsSpan(18, 4));
+        Assert.Equal(64u, declaredSize);
+        var shadowLength = (int)mutation.InsertedLength!.Value;
+        var actualBytes = shadowLength - 30 - nameLength;
+        Assert.True(actualBytes < declaredSize);
+        Assert.Equal(0x04034b50u, BinaryPrimitives.ReadUInt32LittleEndian(mutated.ArchiveBytes.AsSpan(shadowLength, 4)));
+        var shadowFragment = mutated.ArchiveBytes.AsSpan(30 + nameLength, actualBytes);
+        Assert.NotEqual(ArchiveFixtureBuilder.Crc32(shadowFragment), BinaryPrimitives.ReadUInt32LittleEndian(mutated.ArchiveBytes.AsSpan(14, 4)));
+    }
+
+    [Fact]
     public void Apply_Zip64LocatorAmbiguity_PlacesFakeRecordsInsideCentralDirectoryComment()
     {
         var control = ArchiveFixtureBuilder.BuildControl("valid-signatures-in-comment", 42, CancellationToken.None);

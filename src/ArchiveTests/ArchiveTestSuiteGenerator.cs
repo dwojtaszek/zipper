@@ -367,6 +367,17 @@ internal static class ArchiveTestSuiteGenerator
             ];
         }
 
+        if (definition.CaseKey == ArchiveTestCatalog.DataDescriptorSpoofCaseKey)
+        {
+            return
+            [
+                Expectation(ListOperation, StrictProfile, [ListSucceeds, ListFails], [PayloadBytesUnchanged, "embedded-descriptor-signature-spoofed"], ["open", ListOperation]),
+                Expectation(ReadEntryOperation, StrictProfile, ["read-entry-content-matches", "read-entry-fails"], [PayloadBytesUnchanged, "embedded-descriptor-signature-spoofed"], ["open", ReadEntryOperation]),
+                Expectation(IntegrityCheckOperation, StrictProfile, [IntegrityPasses, "integrity-fails"], [PayloadBytesUnchanged, "embedded-descriptor-signature-spoofed"], ["open", ReadEntryOperation, IntegrityCheckOperation]),
+                Expectation(ExtractOperation, StrictProfile, ["extract-succeeds", "extract-fails"], [PayloadBytesUnchanged, "embedded-descriptor-signature-spoofed"], ["open", ReadEntryOperation, ExtractOperation]),
+            ];
+        }
+
         if (!definition.IsMutation)
         {
             // Policy-sensitive direct recipes (ticket #842): valid ZIP syntax whose
@@ -546,6 +557,33 @@ internal static class ArchiveTestSuiteGenerator
                 Expectation(ReadEntryOperation, StrictProfile, ["read-entry-content-matches", "read-entry-fails"], ["metadata-sources-disagree", "central-directory-is-findable"], ["open", ReadEntryOperation]),
                 Expectation(IntegrityCheckOperation, StrictProfile, ["integrity-passes", "integrity-fails", "integrity-unchecked"], ["metadata-sources-disagree", "central-directory-is-findable"], ["open", ReadEntryOperation, IntegrityCheckOperation]),
                 Expectation(ExtractOperation, StrictProfile, ["extract-succeeds", "extract-fails"], ["metadata-sources-disagree", "central-directory-is-findable"], ["open", ReadEntryOperation, ExtractOperation]),
+            ],
+            // Ticket #1553 (CVE-2025-8291): Zip64 EOCD Locator relative offset forged
+            // past the actual Zip64 EOCD record.
+            ArchiveTestMutationKind.Zip64LocatorOffsetForgery =>
+            [
+                Expectation(ListOperation, StrictProfile, [ListSucceeds, ListFails], [PayloadBytesUnchanged, "zip64-locator-offset-forged"], ["open", ListOperation]),
+                Expectation(ReadEntryOperation, StrictProfile, ["read-entry-content-matches", "read-entry-fails"], [PayloadBytesUnchanged, "zip64-locator-offset-forged"], ["open", ReadEntryOperation]),
+                Expectation(IntegrityCheckOperation, StrictProfile, [IntegrityPasses, "integrity-fails", "integrity-unchecked"], [PayloadBytesUnchanged, "zip64-locator-offset-forged"], ["open", ReadEntryOperation, IntegrityCheckOperation]),
+                Expectation(ExtractOperation, StrictProfile, ["extract-succeeds", "extract-fails"], [PayloadBytesUnchanged, "zip64-locator-offset-forged"], ["open", ReadEntryOperation, ExtractOperation]),
+            ],
+            // Ticket #1553 (CVE-2025-54368): valid-CRC LFH shadow with same logical name
+            // as CD entry 0 yields different extracted content between streaming and CD readers.
+            ArchiveTestMutationKind.StreamingLfhCdPayloadSplit =>
+            [
+                Expectation(ListOperation, StrictProfile, [ListSucceeds, ListFails], [PayloadBytesUnchanged, "streaming-and-cd-payloads-diverge"], ["open", ListOperation]),
+                Expectation(ReadEntryOperation, StrictProfile, ["read-entry-content-matches", "read-entry-fails"], [PayloadBytesUnchanged, "streaming-and-cd-payloads-diverge"], ["open", ReadEntryOperation]),
+                Expectation(IntegrityCheckOperation, StrictProfile, [IntegrityPasses, "integrity-fails"], [PayloadBytesUnchanged, "streaming-and-cd-payloads-diverge"], ["open", ReadEntryOperation, IntegrityCheckOperation]),
+                Expectation(ExtractOperation, StrictProfile, ["extract-succeeds", "extract-fails"], [PayloadBytesUnchanged, "streaming-and-cd-payloads-diverge"], ["open", ReadEntryOperation, ExtractOperation]),
+            ],
+            // Ticket #1553: truncated/corrupt LFH shadow for entry 0's name precedes the
+            // valid CD-referenced member.
+            ArchiveTestMutationKind.StreamingLfhCdCorruptLocalShadow =>
+            [
+                Expectation(ListOperation, StrictProfile, [ListSucceeds, ListFails], [PayloadBytesUnchanged, "corrupt-local-shadow-precedes-cd-member"], ["open", ListOperation]),
+                Expectation(ReadEntryOperation, StrictProfile, ["read-entry-content-matches", "read-entry-fails"], [PayloadBytesUnchanged, "corrupt-local-shadow-precedes-cd-member"], ["open", ReadEntryOperation]),
+                Expectation(IntegrityCheckOperation, StrictProfile, [IntegrityPasses, "integrity-fails"], [PayloadBytesUnchanged, "corrupt-local-shadow-precedes-cd-member"], ["open", ReadEntryOperation, IntegrityCheckOperation]),
+                Expectation(ExtractOperation, StrictProfile, ["extract-succeeds", "extract-fails"], [PayloadBytesUnchanged, "corrupt-local-shadow-precedes-cd-member"], ["open", ReadEntryOperation, ExtractOperation]),
             ],
             // Descriptor, extra-field, and encoding conflicts (ticket #934): one
             // metadata source disagrees while each structure looks plausible and

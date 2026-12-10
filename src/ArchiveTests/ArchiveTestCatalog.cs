@@ -196,6 +196,7 @@ internal static class ArchiveTestCatalog
     internal const string DirectoryWorkloadSuite = "directory-workload";
     internal const string NameLengthBoundariesCaseKey = "valid-name-length-boundaries";
     internal const string ManifestRecordCaseKey = "manifest-record-digest-mismatch";
+    internal const string DataDescriptorSpoofCaseKey = "lfh-data-descriptor-signature-spoof";
     internal const string AllSuites = "all";
 
     /// <summary>
@@ -589,6 +590,11 @@ internal static class ArchiveTestCatalog
             controlConstruction: ArchiveControlConstruction.Zip64HandBuiltWithRealEocdValues),
         ["zip64-locator-disk-mismatch"] = MutatedDefinition(
             ArchiveTestMutationKind.Zip64LocatorDiskMismatch, controlCaseKey: Zip64ControlCaseKey, adapterChecks: SevenZipPresence),
+        // Ticket #1553 (CVE-2025-8291): Zip64 EOCD Locator offset forged to disagree with the actual Zip64 EOCD record.
+        ["zip64-locator-offset-forgery"] = MutatedDefinition(
+            ArchiveTestMutationKind.Zip64LocatorOffsetForgery,
+            controlCaseKey: Zip64ControlCaseKey,
+            suites: [MalformedSuite, SecuritySuite]),
         // Descriptor, extra-field, and encoding conflict matrix (ticket #934):
         // one Case Key isolates one parser decision; each mutates declarations
         // or flags only over a tiny physical Archive.
@@ -678,6 +684,22 @@ internal static class ArchiveTestCatalog
             ArchiveTestMutationKind.OrphanLocalHeader,
             controlCaseKey: DeflateControlCaseKey,
             suites: [MalformedSuite, SecuritySuite]),
+        // Ticket #1553 (CVE-2025-54368 / GHSA-w97x-xxj5-gpjx): streaming LFH vs Central Directory
+        // parser differentials on the same logical entry name, plus bit-3 embedded descriptor spoof.
+        ["streaming-lfh-cd-payload-split"] = MutatedDefinition(
+            ArchiveTestMutationKind.StreamingLfhCdPayloadSplit,
+            controlCaseKey: StoredControlCaseKey,
+            classification: PolicySensitiveClassification,
+            suites: [MalformedSuite, SecuritySuite]),
+        ["streaming-lfh-cd-corrupt-local-shadow"] = MutatedDefinition(
+            ArchiveTestMutationKind.StreamingLfhCdCorruptLocalShadow,
+            controlCaseKey: StoredControlCaseKey,
+            suites: [MalformedSuite, SecuritySuite]),
+        [DataDescriptorSpoofCaseKey] = new(
+            DataDescriptorSpoofCaseKey, CaseRevision: 1, ExpectationRevision: 1, Classification: PolicySensitiveClassification,
+            Suites: [MalformedSuite, SecuritySuite],
+            Recipe: BuildSpoofedDescriptorRecipe(),
+            Construction: ArchiveControlConstruction.NonSeekableDescriptor),
         ["eocdr-ambiguity-comment"] = MutatedDefinition(
             ArchiveTestMutationKind.EocdAmbiguityComment,
             classification: PolicySensitiveClassification,
@@ -940,6 +962,24 @@ internal static class ArchiveTestCatalog
             new("document.txt", document.Length, "stored", IsDirectory: false, PayloadPrefix: document),
             new("notes.txt", notes.Length, "stored", IsDirectory: false, PayloadPrefix: notes),
             new("RECORD", record.Length, "stored", IsDirectory: false, PayloadPrefix: record),
+        ]);
+    }
+
+    private static ArchiveTestRecipe BuildSpoofedDescriptorRecipe()
+    {
+        var prefix = "atc-descriptor-prefix-payload-0123456789"u8.ToArray();
+        var suffix = "atc-descriptor-suffix-payload-0123456789"u8.ToArray();
+        var payload = new byte[prefix.Length + 16 + suffix.Length];
+        prefix.CopyTo(payload, 0);
+        var spoof = payload.AsSpan(prefix.Length, 16);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(spoof, 0x08074b50u);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(spoof.Slice(4), ArchiveFixtureBuilder.Crc32(prefix));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(spoof.Slice(8), (uint)prefix.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(spoof.Slice(12), (uint)prefix.Length);
+        suffix.CopyTo(payload, prefix.Length + 16);
+        return new(
+        [
+            new("d.txt", payload.Length, "stored", IsDirectory: false, PayloadPrefix: payload),
         ]);
     }
 

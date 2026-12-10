@@ -417,8 +417,12 @@ public class ArchiveStructureCaseTests : WorkingDirectoryTestBase
     {
         var malformed = ArchiveTestCatalog.ListSuite(ArchiveTestCatalog.MalformedSuite);
 
-        Assert.Equal(62, malformed.Count);
+        Assert.Equal(66, malformed.Count);
         Assert.Contains(malformed, c => c.CaseKey == ArchiveTestCatalog.ManifestRecordCaseKey);
+        Assert.Contains(malformed, c => c.CaseKey == "streaming-lfh-cd-payload-split");
+        Assert.Contains(malformed, c => c.CaseKey == "streaming-lfh-cd-corrupt-local-shadow");
+        Assert.Contains(malformed, c => c.CaseKey == "zip64-locator-offset-forgery");
+        Assert.Contains(malformed, c => c.CaseKey == ArchiveTestCatalog.DataDescriptorSpoofCaseKey);
         Assert.Contains(malformed, c => c.CaseKey == "unsupported-method");
         Assert.Contains(malformed, c => c.CaseKey == "unsupported-method-deflate64");
         Assert.Contains(malformed, c => c.CaseKey == "crc-both-mismatch-deflate");
@@ -1073,7 +1077,7 @@ public class ArchiveStructureCaseTests : WorkingDirectoryTestBase
     public async Task GenerateAsync_AllSuites_PublishesUniqueValidatedPairsForEachCase()
     {
         var all = ArchiveTestCatalog.ListSuite(ArchiveTestCatalog.AllSuites);
-        Assert.Equal(128, all.Count);
+        Assert.Equal(132, all.Count);
 
         var result = await ArchiveTestSuiteGenerator.GenerateAsync(
             ArchiveTestRequest.Create(all.Select(c => c.CaseKey).ToList(), 42, Path.Combine(TempDir, "all")),

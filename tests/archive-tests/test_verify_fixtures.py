@@ -3463,5 +3463,95 @@ class ProducerCompatibilityControlTests(TempDirTest):
                         self._assert_fails(case_key, zip_bytes, [{**entries[0], key: wrong_name}])
 
 
+class Issue1553DifferentialTests(unittest.TestCase):
+    """Positive and tamper checks for #1553 streaming/CD differential and Zip64 locator forgery audits."""
+
+    @staticmethod
+    def _build_shadow_archive(shadow_name, shadow_payload, declared_crc, declared_size):
+        base = make_zip([("a.txt", b"authentic-cd-payload-bytes")])
+        shadow_lfh = struct.pack(
+            "<IHHHHHIIIHH",
+            0x04034B50, 20, 0, 0, 0, 0x5821,
+            declared_crc, declared_size, declared_size, len(shadow_name), 0,
+        ) + shadow_name + shadow_payload
+        shift = len(shadow_lfh)
+        buf = bytearray(shadow_lfh + base)
+        eocd = len(buf) - 22
+        cd_offset = struct.unpack_from("<I", buf, eocd + 16)[0]
+        new_cd_offset = cd_offset + shift
+        struct.pack_into("<I", buf, eocd + 16, new_cd_offset)
+        rel = struct.unpack_from("<I", buf, new_cd_offset + 42)[0]
+        struct.pack_into("<I", buf, new_cd_offset + 42, rel + shift)
+        return bytes(buf), sha256_hex(b"authentic-cd-payload-bytes")
+
+    def test_streaming_lfh_cd_payload_split_passes_and_rejects_same_payload(self):
+        import binascii
+
+        shadow_payload = b"shadow-lfh-payload-bytes"
+        archive, cd_sha = self._build_shadow_archive(
+            b"a.txt", shadow_payload, binascii.crc32(shadow_payload) & 0xFFFFFFFF, len(shadow_payload))
+        case = {"caseKey": "streaming-lfh-cd-payload-split", "entries": [{"contentSha256": cd_sha}]}
+        detail = vf.verify_streaming_lfh_cd_payload_split(case, archive)
+        self.assertIn("shadow-sha256=", detail)
+
+        # Tamper: claim CD contentSha256 equals shadow payload hash.
+        bad_case = {"caseKey": "streaming-lfh-cd-payload-split", "entries": [{"contentSha256": sha256_hex(shadow_payload)}]}
+        with self.assertRaises(vf.VerificationError):
+            vf.verify_streaming_lfh_cd_payload_split(bad_case, archive)
+
+    def test_streaming_lfh_cd_corrupt_local_shadow_passes_and_rejects_valid_crc(self):
+        import binascii
+
+        fragment = b"atc-corrupt-lfh!"
+        bad_crc = (binascii.crc32(fragment) & 0xFFFFFFFF) ^ 0xFFFFFFFF
+        archive, _ = self._build_shadow_archive(b"a.txt", fragment, bad_crc, 64)
+        detail = vf.verify_streaming_lfh_cd_corrupt_local_shadow({"caseKey": "streaming-lfh-cd-corrupt-local-shadow"}, archive)
+        self.assertIn("declared-size=64", detail)
+
+        # Tamper: shadow declares exact actual size (no truncation).
+        non_truncated, _ = self._build_shadow_archive(b"a.txt", fragment, bad_crc, len(fragment))
+        with self.assertRaises(vf.VerificationError):
+            vf.verify_streaming_lfh_cd_corrupt_local_shadow({"caseKey": "streaming-lfh-cd-corrupt-local-shadow"}, non_truncated)
+
+    def test_zip64_locator_offset_forgery_passes_and_rejects_unforged_offset(self):
+        zip64_eocd = struct.pack("<IQHHIIQQQQ", 0x06064B50, 44, 45, 45, 0, 0, 1, 1, 0, 0)
+        actual_offset = 10
+        prefix = b"\x00" * actual_offset
+        forged_locator = struct.pack("<IIQI", 0x07064B50, 0, actual_offset + 16, 1)
+        eocd = struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0)
+        archive = prefix + zip64_eocd + forged_locator + eocd
+        detail = vf.verify_zip64_locator_offset_forgery({"caseKey": "zip64-locator-offset-forgery"}, archive)
+        self.assertIn("forged-offset=%d" % (actual_offset + 16), detail)
+
+        # Tamper: restore authentic Zip64 EOCD offset in locator.
+        honest_locator = struct.pack("<IIQI", 0x07064B50, 0, actual_offset, 1)
+        with self.assertRaises(vf.VerificationError):
+            vf.verify_zip64_locator_offset_forgery(
+                {"caseKey": "zip64-locator-offset-forgery"},
+                prefix + zip64_eocd + honest_locator + eocd)
+
+    def test_lfh_data_descriptor_signature_spoof_passes_and_rejects_missing_spoof(self):
+        import binascii
+
+        prefix = b"atc-prefix-bytes-0123456789"
+        suffix = b"atc-suffix-bytes-0123456789"
+        spoof = struct.pack("<IIII", 0x08074B50, binascii.crc32(prefix) & 0xFFFFFFFF, len(prefix), len(prefix))
+        payload = prefix + spoof + suffix
+        name = b"d.txt"
+        lfh = struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, 0x0008, 0, 0, 0x5821, 0, 0, 0, len(name), 0) + name
+        real_dd = struct.pack("<IIII", 0x08074B50, binascii.crc32(payload) & 0xFFFFFFFF, len(payload), len(payload))
+        archive = lfh + payload + real_dd
+        case = {"caseKey": "lfh-data-descriptor-signature-spoof", "entries": [{"contentSize": len(payload)}]}
+        detail = vf.verify_lfh_data_descriptor_signature_spoof(case, archive)
+        self.assertIn("prefix-len=%d" % len(prefix), detail)
+
+        # Tamper: corrupt spoofed descriptor CRC inside payload.
+        bad_spoof = struct.pack("<IIII", 0x08074B50, (binascii.crc32(prefix) & 0xFFFFFFFF) ^ 1, len(prefix), len(prefix))
+        bad_payload = prefix + bad_spoof + suffix
+        bad_dd = struct.pack("<IIII", 0x08074B50, binascii.crc32(bad_payload) & 0xFFFFFFFF, len(bad_payload), len(bad_payload))
+        with self.assertRaises(vf.VerificationError):
+            vf.verify_lfh_data_descriptor_signature_spoof(case, lfh + bad_payload + bad_dd)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

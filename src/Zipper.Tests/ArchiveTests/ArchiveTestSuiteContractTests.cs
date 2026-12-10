@@ -99,9 +99,18 @@ public class ArchiveTestSuiteContractTests
         "bzip2-high-ratio-bounded",
     ];
 
-    /// <summary>The malformed parser-differential cases (tickets #869, #870, #1280, and #1285) housed in security.</summary>
+    /// <summary>The parser-differential and locator-forgery cases (tickets #869, #870, #1280, #1285, and #1553) housed in security.</summary>
     private static readonly string[] ParserDifferentialSecurityCaseKeys =
-        ["orphan-local-header", "eocdr-ambiguity-comment", "zip64-locator-ambiguity", "trailing-data-undeclared"];
+    [
+        "orphan-local-header",
+        "eocdr-ambiguity-comment",
+        "zip64-locator-ambiguity",
+        "trailing-data-undeclared",
+        "streaming-lfh-cd-payload-split",
+        "streaming-lfh-cd-corrupt-local-shadow",
+        "zip64-locator-offset-forgery",
+        "lfh-data-descriptor-signature-spoof",
+    ];
 
     /// <summary>The hostile filename cases (tickets #876 and #1290) housed in security.</summary>
     private static readonly string[] HostileNameSecurityCaseKeys =
@@ -322,6 +331,8 @@ public class ArchiveTestSuiteContractTests
             .Append("zip64-extra-without-sentinels")
             .Append("zip64-eocd-offset-disagreement")
             .Append("trailing-data-undeclared")
+            .Append("streaming-lfh-cd-payload-split")
+            .Append("lfh-data-descriptor-signature-spoof")
             .Order(StringComparer.Ordinal);
         Assert.Equal(expected, malformed);
     }
@@ -371,8 +382,9 @@ public class ArchiveTestSuiteContractTests
         // +1 for #1289 the DEFLATE-control CRC mismatch, +1 for #1290 the
         // normalization-sensitive hostile-name corpus, +2 for #1465 producer
         // compatibility controls, +2 for #1467 opaque nested controls, +4 for #1466
-        // directory and name controls, and the manifest RECORD case): any non-opt-in case
-        // dropped from the catalog or unlisted from every suite fails here.
-        Assert.Equal(128, AllKeys().Count);
+        // directory and name controls, the manifest RECORD case, and +4 for #1553
+        // streaming-vs-CD differential and Zip64 locator forgery cases): any non-opt-in
+        // case dropped from the catalog or unlisted from every suite fails here.
+        Assert.Equal(132, AllKeys().Count);
     }
 }

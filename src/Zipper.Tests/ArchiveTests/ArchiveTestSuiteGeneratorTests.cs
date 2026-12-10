@@ -46,6 +46,53 @@ public class ArchiveTestSuiteGeneratorTests : WorkingDirectoryTestBase
     }
 
     [Theory]
+    [InlineData("streaming-lfh-cd-payload-split", "policy-sensitive")]
+    [InlineData("streaming-lfh-cd-corrupt-local-shadow", "malformed")]
+    [InlineData("zip64-locator-offset-forgery", "malformed")]
+    [InlineData("lfh-data-descriptor-signature-spoof", "policy-sensitive")]
+    public async Task GenerateAsync_Issue1553DifferentialCases_ReplayByteIdenticallyAtSeed42(
+        string caseKey, string expectedClassification)
+    {
+        var first = await GenerateAsync(ArchiveTestRequest.Create([caseKey], 42, Path.Combine(TempDir, caseKey + "-1")));
+        var second = await GenerateAsync(ArchiveTestRequest.Create([caseKey], 42, Path.Combine(TempDir, caseKey + "-2")));
+
+        var id1 = Assert.Single(first.FixtureIds);
+        var id2 = Assert.Single(second.FixtureIds);
+        Assert.Equal(id1, id2);
+        Assert.Equal(
+            await File.ReadAllBytesAsync(Path.Combine(first.PublishedDirectory, id1 + ".zip")),
+            await File.ReadAllBytesAsync(Path.Combine(second.PublishedDirectory, id2 + ".zip")));
+        Assert.Equal(
+            await File.ReadAllBytesAsync(Path.Combine(first.PublishedDirectory, id1 + ".json")),
+            await File.ReadAllBytesAsync(Path.Combine(second.PublishedDirectory, id2 + ".json")));
+
+        using var json = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(first.PublishedDirectory, id1 + ".json")));
+        Assert.Equal(expectedClassification, json.RootElement.GetProperty("classification").GetString());
+    }
+
+    [Fact]
+    public async Task GenerateAsync_DataDescriptorSpoofCase_EmbedsValidLookingSignatureInsideBit3Payload()
+    {
+        var result = await GenerateAsync(ArchiveTestRequest.Create(
+            [ArchiveTestCatalog.DataDescriptorSpoofCaseKey], 42, Path.Combine(TempDir, "dd-spoof")));
+        var zipPath = Path.Combine(result.PublishedDirectory, Assert.Single(result.FixtureIds) + ".zip");
+        var bytes = await File.ReadAllBytesAsync(zipPath);
+
+        Assert.Equal(0x0008, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(6, 2)) & 0x0008);
+        using var archive = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read);
+        var entry = Assert.Single(archive.Entries);
+        using var ms = new MemoryStream();
+        await entry.Open().CopyToAsync(ms);
+        var payload = ms.ToArray();
+        var spoofIndex = payload.AsSpan().IndexOf(new byte[] { 0x50, 0x4b, 0x07, 0x08 });
+        Assert.True(spoofIndex > 0 && spoofIndex + 16 < payload.Length);
+        var prefix = payload.AsSpan(0, spoofIndex);
+        Assert.Equal(ArchiveFixtureBuilder.Crc32(prefix), BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(spoofIndex + 4, 4)));
+        Assert.Equal((uint)prefix.Length, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(spoofIndex + 8, 4)));
+        Assert.Equal((uint)prefix.Length, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(spoofIndex + 12, 4)));
+    }
+
+    [Theory]
     [InlineData("valid-max-eocd-comment", 65535, 1)]
     [InlineData("valid-directory-attributes", 0, 2)]
     public async Task GenerateAsync_PublishesProducerCompatibilityControls(string caseKey, int commentLength, int count)
