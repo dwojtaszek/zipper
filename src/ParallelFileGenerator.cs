@@ -353,14 +353,14 @@ public class ParallelFileGenerator
                     {
                         File.Delete(file);
                     }
-#pragma warning disable CA1031
-#pragma warning disable RCS1075
-                    catch (Exception)
+                    catch (IOException ex)
                     {
-                        // Best-effort cleanup; do not mask the original generation exception.
+                        System.Diagnostics.Debug.WriteLine($"Best-effort cleanup failed for {file}: {ex.Message}");
                     }
-#pragma warning restore RCS1075
-#pragma warning restore CA1031
+                    catch (UnauthorizedAccessException ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Best-effort cleanup failed for {file}: {ex.Message}");
+                    }
                 }
             }
 
@@ -423,14 +423,14 @@ public class ParallelFileGenerator
                 }
             }
         }
-#pragma warning disable CA1031
-#pragma warning disable RCS1075
-        catch (Exception)
+        catch (IOException ex)
         {
-            // Best-effort check
+            System.Diagnostics.Debug.WriteLine($"Best-effort output-file probe failed: {ex.Message}");
         }
-#pragma warning restore RCS1075
-#pragma warning restore CA1031
+        catch (UnauthorizedAccessException ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Best-effort output-file probe failed: {ex.Message}");
+        }
 
         return false;
     }

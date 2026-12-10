@@ -187,14 +187,14 @@ internal static class ProductionSetOrchestrator
                         {
                             await materializer.DeleteFileAsync(zipToDelete, CancellationToken.None).ConfigureAwait(false);
                         }
-#pragma warning disable CA1031
-#pragma warning disable RCS1075
-                        catch (Exception)
+                        catch (IOException cleanupEx)
                         {
-                            // Suppress cleanup exceptions to preserve original error
+                            System.Diagnostics.Debug.WriteLine($"Best-effort ZIP cleanup failed for {zipToDelete}: {cleanupEx.Message}");
                         }
-#pragma warning restore RCS1075
-#pragma warning restore CA1031
+                        catch (UnauthorizedAccessException cleanupEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Best-effort ZIP cleanup failed for {zipToDelete}: {cleanupEx.Message}");
+                        }
                     }
 
                     foreach (var dirToDelete in createdDirectories)
@@ -203,14 +203,14 @@ internal static class ProductionSetOrchestrator
                         {
                             await materializer.DeleteDirectoryAsync(dirToDelete, CancellationToken.None).ConfigureAwait(false);
                         }
-#pragma warning disable CA1031
-#pragma warning disable RCS1075
-                        catch (Exception)
+                        catch (IOException cleanupEx)
                         {
-                            // Suppress cleanup exceptions to preserve original error
+                            System.Diagnostics.Debug.WriteLine($"Best-effort directory cleanup failed for {dirToDelete}: {cleanupEx.Message}");
                         }
-#pragma warning restore RCS1075
-#pragma warning restore CA1031
+                        catch (UnauthorizedAccessException cleanupEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Best-effort directory cleanup failed for {dirToDelete}: {cleanupEx.Message}");
+                        }
                     }
                 }
 
