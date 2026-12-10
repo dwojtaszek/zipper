@@ -1096,3 +1096,5 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 - **REQ-251**: Independently verify Fixture IDs, artifact contents and claims offline using pinned Ajv. Keep Archive Test Fixture identities and schema unchanged (ADR-0009).
 - **REQ-252**: The metamorphic suite publishes paired deliveries differing in BOM, line endings, compression, DAT versus EDRM-XML, volume layout, or Native File path layout. Verify identical logical documents and the intended wire difference.
 - **REQ-253**: The paradox suite publishes seeded conflicting timestamp, DST/Excel-1900, lossy ANSI OPT and Unicode normalization/bidirectional metadata probes. Verify the emitted evidence offline.
+- **REQ-266**: The containers suite publishes four bounded Document Families: plain depth four, mixed Office depth six, partial Password Bank, and a corrupt encrypted child alongside a readable sibling.
+- **REQ-267**: Verify DAT family ranges and immediate parents against the containers, retry synthetic passwords offline, and reconcile each exception and the post-retry document count.

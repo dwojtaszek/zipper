@@ -5,7 +5,7 @@
   "required": ["fixtureId", "caseKey", "caseRevision", "expectationRevision", "seed", "artifacts", "claims", "expectations", "budgets"],
   "properties": {
     "fixtureId": {"type": "string", "minLength": 68, "maxLength": 68, "pattern": "^cfc-[0-9a-f]{64}$"},
-    "caseKey": {"enum": ["smoke-text", "metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths", "paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi"]},
+    "caseKey": {"enum": ["smoke-text", "metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths", "paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi", "containers-depth4-plain", "containers-depth6-mixed-office", "containers-password-bank-partial", "containers-corrupt-sibling-isolation"]},
     "caseRevision": {"const": 1},
     "expectationRevision": {"const": 1},
     "seed": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
@@ -46,7 +46,19 @@
     "expectations": {"const": ["smoke-size"]}, "budgets": {"const": {"maxFiles": 1, "maxBytes": 128}}
   }},
   "else": {"properties": {
-    "claims": {"type": "array", "items": {"type": "object", "properties": {"category": {"enum": ["metamorphic", "paradox"]}, "expected": {"const": true}}}},
     "budgets": {"const": {"maxFiles": 32, "maxBytes": 1048576}}
-  }}
+  },
+    "if": {"properties": {"caseKey": {"type": "string", "pattern": "^containers-"}}},
+    "then": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {
+      "category": {"const": "containers"}, "expected": {
+        "type": "object", "additionalProperties": false, "required": ["maxDepth", "postRetryDocumentCount", "exceptions"],
+        "properties": {
+          "maxDepth": {"type": "integer", "minimum": 1, "maximum": 6},
+          "postRetryDocumentCount": {"type": "integer", "minimum": 1, "maximum": 32},
+          "exceptions": {"type": "object", "maxProperties": 5, "additionalProperties": {"enum": ["resolved", "wrong-case", "omitted", "corrupt"]}}
+        }
+      }
+    }}}}},
+    "else": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {"category": {"enum": ["metamorphic", "paradox"]}, "expected": {"const": true}}}}}}
+  }
 }

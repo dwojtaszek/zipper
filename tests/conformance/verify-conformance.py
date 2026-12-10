@@ -107,10 +107,14 @@ def verify_case(root, fixture):
         require(len(files['sample.txt']) == claim['expected'], 'false smoke-size claim')
     else:
         require(case['expectations'] == [key] and claim['id'] == claim['subject'] == key
-                and claim['category'] == key.split('-')[0] and claim['expected'] is True, 'invalid suite claim')
+                and claim['category'] == key.split('-')[0], 'invalid suite claim')
         from suite_claims import verify_claim
         try:
-            verify_claim(key, seed, files)
+            if key.startswith('containers-'):
+                from container_claims import verify_container
+                verify_container(key, seed, files, claim['expected'])
+            else:
+                verify_claim(key, seed, files)
         except Exception as error:  # ZIP, CSV, date, and XML parsers raise different errors for malformed inputs.
             raise ValueError(f'{key} claim failed: {error}') from error
 
@@ -120,7 +124,7 @@ def verify(root):
     folders, sidecars = set(), set()
     with os.scandir(root) as entries:
         for entry in entries:
-            require(len(folders) + len(sidecars) < 22, 'too many fixtures')
+            require(len(folders) + len(sidecars) < 30, 'too many fixtures')
             match = FIXTURE.fullmatch(entry.name)
             require(match, 'unexpected output entry')
             (sidecars if match[2] else folders).add(match[1])
