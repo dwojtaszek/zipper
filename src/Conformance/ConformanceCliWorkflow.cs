@@ -8,23 +8,30 @@ namespace Zipper.Conformance;
 internal static class ConformanceCliWorkflow
 {
     private const string CaseKey = "smoke-text";
+    private static readonly Dictionary<string, string[]> Suites = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["smoke"] = [CaseKey],
+        ["metamorphic"] = ["metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths"],
+        ["paradox"] = ["paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi"],
+    };
 
     internal static int Run(string[] args)
     {
         try
         {
             var options = Parse(args);
-            if (!options.TryGetValue("--conformance-suite", out var suite) || !suite.Equals("smoke", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Expected --conformance-suite smoke.");
-            if (options.TryGetValue("--conformance-cases", out var cases) && cases.Trim() != CaseKey)
-                throw new ArgumentException($"The smoke suite contains one Case Key: {CaseKey}.");
+            if (!options.TryGetValue("--conformance-suite", out var suite) || !Suites.TryGetValue(suite, out var members))
+                throw new ArgumentException("Expected a Conformance Suite: smoke, metamorphic or paradox.");
+            var keys = options.TryGetValue("--conformance-cases", out var cases) ? cases.Split(',', StringSplitOptions.TrimEntries) : members;
+            if (keys.Except(members, StringComparer.Ordinal).Any() || keys.Distinct(StringComparer.Ordinal).Count() != keys.Length)
+                throw new ArgumentException("Expected distinct Case Keys belonging to the selected Conformance Suite.");
             int seed = 42;
             if (options.TryGetValue("--seed", out var raw) && !int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out seed))
                 throw new ArgumentException("Expected an integer for --seed.");
             var destination = PathValidator.ResolveSecurePath(options.GetValueOrDefault("--output-path"), Directory.GetCurrentDirectory());
             if (destination is null || destination.Exists || File.Exists(destination.FullName))
                 throw new ArgumentException("Expected a new directory under the working directory for --output-path.");
-            Publish(destination, seed);
+            Publish(destination, seed, keys);
             return 0;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
@@ -47,34 +54,56 @@ internal static class ConformanceCliWorkflow
         return options;
     }
 
-    private static void Publish(DirectoryInfo destination, int seed)
+    private static void PublishCase(DirectoryInfo staging, int seed, string key)
     {
-        const string name = "sample.txt";
-        const string claimId = "smoke-size";
-        var payload = Encoding.UTF8.GetBytes(FormattableString.Invariant($"Conformance smoke seed: {seed}\n"));
-        var sha256 = Convert.ToHexStringLower(SHA256.HashData(payload));
-        var manifestDigest = Digest(FormattableString.Invariant($"{name}\ttext\t{payload.Length}\t{sha256}\n"));
-        var fixtureId = "cfc-" + Digest(FormattableString.Invariant($"{CaseKey}\n1\n1\n{seed}\n{manifestDigest}\n"));
+        var smoke = key == CaseKey;
+        var files = key switch
+        {
+            CaseKey => new Dictionary<string, byte[]> { ["sample.txt"] = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"Conformance smoke seed: {seed}\n")) },
+            _ when key.StartsWith("metamorphic-", StringComparison.Ordinal) => MetamorphicCases.Build(key, seed),
+            _ => ParadoxCases.Build(key, seed),
+        };
+        var artifacts = files.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new
+        {
+            path = f.Key,
+            type = Path.GetExtension(f.Key) == ".txt" ? "text" : Path.GetExtension(f.Key)[1..],
+            sha256 = Convert.ToHexStringLower(SHA256.HashData(f.Value)),
+            sizeBytes = f.Value.Length,
+        }).ToArray();
+        var manifestDigest = Digest(string.Concat(artifacts.Select(a => string.Create(CultureInfo.InvariantCulture, $"{a.path}\t{a.type}\t{a.sizeBytes}\t{a.sha256}\n"))));
+        var fixtureId = "cfc-" + Digest(string.Create(CultureInfo.InvariantCulture, $"{key}\n1\n1\n{seed}\n{manifestDigest}\n"));
+        var claimId = smoke ? "smoke-size" : key;
         var json = JsonSerializer.Serialize(new
         {
             fixtureId,
-            caseKey = CaseKey,
+            caseKey = key,
             caseRevision = 1,
             expectationRevision = 1,
             seed,
-            artifacts = new[] { new { path = name, type = "text", sha256, sizeBytes = payload.Length } },
-            claims = new[] { new { id = claimId, category = "sizeBytes", subject = name, expected = payload.Length, disposition = "checked" } },
+            artifacts,
+            claims = new[] { new { id = claimId, category = smoke ? "sizeBytes" : key.Split('-')[0], subject = smoke ? "sample.txt" : key, expected = smoke ? (object)files["sample.txt"].Length : true, disposition = "checked" } },
             expectations = new[] { claimId },
-            budgets = new { maxFiles = 1, maxBytes = 128 },
+            budgets = new { maxFiles = smoke ? 1 : 32, maxBytes = smoke ? 128 : 1048576 },
         });
+        var directory = staging.CreateSubdirectory(fixtureId);
+        foreach (var (relative, bytes) in files)
+        {
+            var path = Path.Combine(directory.FullName, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, bytes);
+        }
+        File.WriteAllText(Path.Combine(staging.FullName, fixtureId + ".json"), json + "\n");
+    }
+
+    private static void Publish(DirectoryInfo destination, int seed, string[] keys)
+    {
         var parent = destination.Parent!;
         parent.Create();
         var staging = parent.CreateSubdirectory($"cfc-staging-{Guid.NewGuid():N}");
         try
         {
-            var directory = staging.CreateSubdirectory(fixtureId);
-            File.WriteAllBytes(Path.Combine(directory.FullName, name), payload);
-            File.WriteAllText(Path.Combine(staging.FullName, fixtureId + ".json"), json + "\n");
+            foreach (var key in keys.Order(StringComparer.Ordinal))
+                PublishCase(staging, seed, key);
             Directory.Move(staging.FullName, destination.FullName);
         }
         finally
