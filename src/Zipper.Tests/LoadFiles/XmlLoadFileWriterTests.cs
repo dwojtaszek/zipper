@@ -150,11 +150,13 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
         Assert.Contains("</Root>", content, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task WriteAsync_WithMetadata_WritesCompressionMethodTag()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WriteAsync_WithMetadataFlag_TogglesCompressionMethodTag(bool withMetadata)
     {
         var request = this.CreateTestRequest();
-        request.Metadata = request.Metadata with { WithMetadata = true };
+        request.Metadata = request.Metadata with { WithMetadata = withMetadata };
         var fileData = this.CreateTestFileData(1);
         var writer = LoadFileWriterFactory.CreateWriter(LoadFileFormat.EdrmXml);
         using var stream = new MemoryStream();
@@ -163,23 +165,14 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
         stream.Position = 0;
         var content = await new StreamReader(stream).ReadToEndAsync();
 
-        Assert.Contains("<Tag TagName=\"CompressionMethod\" TagValue=\"Deflate\" />", content, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task WriteAsync_WithoutMetadata_OmitsCompressionMethodTag()
-    {
-        var request = this.CreateTestRequest();
-        request.Metadata = request.Metadata with { WithMetadata = false };
-        var fileData = this.CreateTestFileData(1);
-        var writer = LoadFileWriterFactory.CreateWriter(LoadFileFormat.EdrmXml);
-        using var stream = new MemoryStream();
-        await writer.WriteAsync(stream, request, fileData);
-
-        stream.Position = 0;
-        var content = await new StreamReader(stream).ReadToEndAsync();
-
-        Assert.DoesNotContain("CompressionMethod", content, StringComparison.Ordinal);
+        if (withMetadata)
+        {
+            Assert.Contains("<Tag TagName=\"CompressionMethod\" TagValue=\"Deflate\" />", content, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.DoesNotContain("CompressionMethod", content, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -296,60 +289,10 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
         var request = this.CreateTestRequest();
         var fileData = this.CreateTestFileData();
         var writer = new XmlLoadFileWriter();
-        using var stream = new CancelingStream();
+        using var stream = new ThrowingStream(new OperationCanceledException());
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             writer.WriteAsync(stream, request, fileData));
-    }
-
-    private class CancelingStream : Stream
-    {
-        public override bool CanRead => false;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => true;
-
-        public override long Length => 0;
-
-        public override long Position
-        {
-            get => 0;
-            set { }
-        }
-
-        public override void Flush()
-        {
-        }
-
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            return 0;
-        }
-
-        public override long Seek(long offset, SeekOrigin origin)
-        {
-            return 0;
-        }
-
-        public override void SetLength(long value)
-        {
-        }
-
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            throw new OperationCanceledException();
-        }
-
-        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-        {
-            throw new OperationCanceledException();
-        }
-
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            throw new OperationCanceledException();
-        }
     }
 
     [Fact]
