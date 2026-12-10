@@ -74,14 +74,14 @@ internal static class LoadFileOnlyGenerator
                     {
                         File.Delete(file);
                     }
-#pragma warning disable CA1031
-#pragma warning disable RCS1075
-                    catch (Exception)
+                    catch (IOException ex)
                     {
-                        // Best effort cleanup
+                        System.Diagnostics.Debug.WriteLine($"Best-effort cleanup failed for {file}: {ex.Message}");
                     }
-#pragma warning restore RCS1075
-#pragma warning restore CA1031
+                    catch (UnauthorizedAccessException ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Best-effort cleanup failed for {file}: {ex.Message}");
+                    }
                 }
             }
 

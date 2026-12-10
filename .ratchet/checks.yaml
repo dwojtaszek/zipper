@@ -42,12 +42,36 @@ checks:
     from: { source: Directory.Build.props, quote: "<AnalysisModeSecurity>All</AnalysisModeSecurity>" }
     level: enforce
     scope: { paths: ["src/**/*.cs"] }
-    check: { line: { pattern: "(?m)^\\s*(?:#pragma\\s+warning\\s+disable\\s*(?:$|//|/\\*|.*\\bZIP00[1-4]\\b)|\\[SuppressMessage\\()" } }
+    check: { line: { pattern: "(?m)^\\s*(?:#pragma\\s+warning\\s+disable\\s*(?:$|//|/\\*|.*\\b(?:ZIP\\d{3}|FGR_FLAT_ACCESS)\\b)|\\[SuppressMessage\\()" } }
     message: "{{file}}:{{line}} suppresses a Zipper analyzer or uses a blanket/attribute warning suppression."
     fix: "Fix the underlying analyzer diagnostic at {{file}}:{{line}} instead of suppressing it."
     tests:
-      invalid: ["#pragma warning disable", "#pragma warning disable // temporary", "#pragma warning disable ZIP002", "[SuppressMessage(\"Design\", \"CA1031\")]"]
+      invalid: ["#pragma warning disable", "#pragma warning disable // temporary", "#pragma warning disable ZIP002", "#pragma warning disable FGR_FLAT_ACCESS", "[SuppressMessage(\"Design\", \"CA1031\")]"]
       valid:   ["#pragma warning disable S2245 // Pseudo-randomness is safe for mock metadata", "// [SuppressMessage(\"x\", \"y\")]"]
+
+  - id: no-broad-catch-pragma-in-prod
+    kind: artifact
+    from: { source: src/LoadFileOnlyGenerator.cs, quote: "Best-effort cleanup failed" }
+    level: enforce
+    scope: { paths: ["src/**/*.cs"], exclude: ["src/Zipper.Tests/**", "src/LoadFiles/LoadFileEmitter.cs", "src/ZipArchiveSink.cs"] }
+    check: { line: { pattern: "(?m)^\\s*#pragma\\s+warning\\s+disable\\s+(?:CA1031|RCS1075)\\b" } }
+    message: "{{file}}:{{line}} suppresses CA1031 or RCS1075 in production code (broad/empty catch)."
+    fix: "Catch specific expected exception types (e.g. IOException, UnauthorizedAccessException) and log diagnostics instead of suppressing CA1031/RCS1075."
+    tests:
+      invalid: ["#pragma warning disable CA1031", "#pragma warning disable RCS1075 // empty catch"]
+      valid:   ["#pragma warning disable S2245 // synthetic data", "// #pragma warning disable CA1031"]
+
+  - id: no-unbounded-channel-in-prod
+    kind: artifact
+    from: { source: src/ParallelFileGenerator.cs, quote: "Channel.CreateBounded" }
+    level: enforce
+    scope: { paths: ["src/**/*.cs"], exclude: ["src/Zipper.Tests/**"] }
+    check: { line: { pattern: "\\bChannel\\.CreateUnbounded\\b" } }
+    message: "{{file}}:{{line}} allocates an unbounded Channel in production code (backpressure/OOM risk)."
+    fix: "Use Channel.CreateBounded with an explicit BoundedChannelOptions capacity and SingleReader/SingleWriter flags."
+    tests:
+      invalid: ["var ch = Channel.CreateUnbounded<FileData>();", "System.Threading.Channels.Channel.CreateUnbounded<int>();"]
+      valid:   ["var ch = Channel.CreateBounded<FileData>(options);", "// Channel.CreateUnbounded is only for tests"]
 
   - id: no-treat-warnings-as-errors-off
     kind: artifact
