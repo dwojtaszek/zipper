@@ -366,7 +366,8 @@ internal static class LoadFileEmitter
                 cancellationToken.ThrowIfCancellationRequested();
 
                 int avail = activeMaxBytes - bytePos - eolByteLen;
-                if (avail > 0 && serializer.TryRenderRecordUtf8(record, activeBuf.AsSpan(bytePos, avail), out int written))
+                int written = 0;
+                if (avail > 0 && serializer.TryRenderRecordUtf8(record, activeBuf.AsSpan(bytePos, avail), out written))
                 {
                     bytePos += written;
                     eolBytes.AsSpan().CopyTo(activeBuf.AsSpan(bytePos));
@@ -532,7 +533,8 @@ internal static class LoadFileEmitter
             cancellationToken.ThrowIfCancellationRequested();
 
             int avail = charBuf.Length - charPos - eolSpan.Length;
-            if (avail > 0 && serializer.TryRenderRecordTo(record, charBuf.AsSpan(charPos, avail), out int written))
+            int written = 0;
+            if (avail > 0 && serializer.TryRenderRecordTo(record, charBuf.AsSpan(charPos, avail), out written))
             {
                 charPos += written;
                 eolSpan.CopyTo(charBuf.AsSpan(charPos));

@@ -492,14 +492,16 @@ public sealed class ChaosExpectationValidator
 
         foreach (var anomaly in anomalies)
         {
-            if (!TryParseLineNumber(anomaly.LineNumber, out long logicalLine)
+            long logicalLine = 0;
+            if (!TryParseLineNumber(anomaly.LineNumber, out logicalLine)
                 || ChaosExpectationOracle.RecordSplittingTypes.Contains(anomaly.ErrorType))
             {
                 continue;
             }
 
             long anomalyLine = PhysicalLine(logicalLine);
-            if (anomalyLine <= dataStartIndex || !anomalyFieldCounts.TryGetValue(anomalyLine, out int fieldCount))
+            int fieldCount = 0;
+            if (anomalyLine <= dataStartIndex || !anomalyFieldCounts.TryGetValue(anomalyLine, out fieldCount))
             {
                 continue;
             }

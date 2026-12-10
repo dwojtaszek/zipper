@@ -21,6 +21,7 @@ Read the section selected by [AGENTS.md](../AGENTS.md). Shared Git policy govern
 - Always root cause bugs. Never fix just the symptom. Never implement a workaround.
 - If you cannot find the root cause, stop and compile what you've learned.
 - **Property-Based Testing (`FsCheck.Xunit`):** When adding or modifying serializers/parsers, path/metadata sanitizers, Bates/distribution/volume planners, Chaos Engine appliers, or Production Manifest Comparison logic, add or update `[Property]` tests in `src/Zipper.Tests/Properties/` following [docs/property-based-testing.md](../docs/property-based-testing.md). Verify real production seams (never copy-paste production logic into test helpers), draw seed ranges in the arbitraries with `Gen.Choose` (fall back to `Math.Abs((long)seed)` only for raw `int` seeds) to avoid `int.MinValue` overflow during shrinking, and keep each property's 100 cases under 500 ms.
+- **Shared test helpers:** Reuse `TempDirectoryTestBase` (per-test isolated temp directories), `ConsoleOutputCapture.RunWithCapturedOutput` (serialized stdout/stderr capture), and the helpers under `src/Zipper.Tests/TestHelpers/` (`DelimitedTestParser`, `ZipAssert`) before writing new test scaffolding.
 - **Catalog growth:** When proposing or adding a Chaos Engine Anomaly Type or an Archive Test Case Key, follow [Catalog governance](../docs/archive-test-suites.md#catalog-governance): cite a documented real-world failure in the issue, and turn every fixed real-world parse/import defect into a pinned Case Key or Anomaly Type with a minimized regression seed and a test.
 
 **See also:** [docs/property-based-testing.md](../docs/property-based-testing.md), `.claude/skills/test-driven-development/SKILL.md`, `.claude/skills/testing-anti-patterns/SKILL.md`, `.claude/skills/systematic-debugging/SKILL.md`, `.claude/skills/root-cause-tracing/SKILL.md`
@@ -65,11 +66,13 @@ Do not silently skip blocked work or switch to adjacent tasks. A stuck report is
 
 ## Commands
 
-Prefer `./dev.sh` (`./dev.sh --help` for flags, `dev.bat` on Windows); it builds Release once and selects only diff-affected gates (`check`, `test`, `e2e`, `mutation`, `lint`, `sonar`, `all`).
+Prefer `./dev.sh` (`./dev.sh --help` for flags, `dev.bat` on Windows); it builds Release once and selects only diff-affected gates (`check`, `test`, `e2e`, `mutation`, `stryker`, `formal`, `lint`, `sonar`, `all`).
 
 Non-discoverable gate conventions:
 - **Git hook reuse:** `dotnet build` syncs `.github/hooks/*` automatically. `pre-commit` validates staged formatting + Release unit tests (reusing the `dev.sh` Release build; short-circuiting on docs-only, runner-only, and CI-script-only commits); `pre-push` reuses fresh `pre-commit.ok` markers, skips baseline re-runs in `run-mutation-smoke.sh`, and skips E2E smoke when no CLI/E2E files changed. Never forge markers.
-- **Mutation cache:** `tests/run-mutation-smoke.sh` caches killed/compile-error mutants under `.git/zipper-hooks/mutation-cache/` (bypass with `--no-cache` or `MUTATION_SMOKE_CACHE=0`).
+- **Mutation cache & targeted Stryker:** `tests/run-mutation-smoke.sh` caches killed/compile-error mutants under `.git/zipper-hooks/mutation-cache/` (bypass with `--no-cache` or `MUTATION_SMOKE_CACHE=0`). For targeted Stryker 5.2.0 runs on a single source file, run `./dev.sh stryker <src-relative-file> [test-filter]` (it generates the JSON config and runs from `src/` with `--skip-version-check`).
+- **Formal model checks:** Run `./dev.sh formal` (or `specs/formal/run-formal-checks.sh`) directly without probing for local Java/TLC; the script uses `npx --yes everystate@0.4.5` automatically.
+- **Ratchet rules:** Validate `.ratchet/checks.yaml` fixtures with `ratchet test`, check staged changes with `ratchet check --staged`, or scan the full repository with `ratchet check`.
 - **Python multi-suite logs:** Wrap `.zipper-runner/tests`, `tests/ci`, or `tools/typesafe-audit/tests` with `.github/scripts/run-check.py --log <path> -- ...` so output stays bounded.
 - **Coverage gate:** `ci.yml` enforces ≥80% aggregate line, ≥85% aggregate branch, and ≥50% per-file line coverage (≥20 lines) via `.github/actions/coverage-gate/check-per-file-coverage.py`.
 - **Static & architecture gates:** `dotnet build` enforces `.editorconfig`, `BannedSymbols.txt` (`RS0030`), `BannedSyntaxes.txt` (`MA0240`), and custom Roslyn analyzers (`ZIP001`–`ZIP004`, `FGR_FLAT_ACCESS`) as build errors. Run focused architecture and config contract checks while iterating with `./dev.sh test --filter "FullyQualifiedName~ArchitectureTests|FullyQualifiedName~EditorConfigTests|FullyQualifiedName~BuildPropsTests"`.

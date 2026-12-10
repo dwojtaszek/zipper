@@ -30,6 +30,7 @@ Commands:
   test        Build Release once and run unit + property tests (--all includes analyzers)
   e2e         Run E2E smoke suite (--full runs full tests/run-tests.sh suite)
   mutation    Run Roslyn incremental mutation smoke (tests/run-mutation-smoke.sh)
+  stryker     Run targeted Stryker mutation test (./dev.sh stryker <src-relative-file> [test-filter])
   formal      Run TLA+ formal model checks (specs/formal/run-formal-checks.sh)
   lint        Run dotnet format verification, shell/Python lint, and E2E script parity validation
   sonar       Query SonarCloud quality gate and open issues for a PR (./dev.sh sonar <PR>)
@@ -48,7 +49,7 @@ EOF
 
 if [[ $# -gt 0 ]]; then
     case "$1" in
-        check|test|e2e|mutation|formal|lint|sonar|hooks|all|help|-h|--help)
+        check|test|e2e|mutation|stryker|formal|lint|sonar|hooks|all|help|-h|--help)
             COMMAND="$1"
             shift
             ;;
@@ -490,6 +491,45 @@ case "$COMMAND" in
         ;;
     mutation)
         run_step "Run incremental mutation smoke" bash tests/run-mutation-smoke.sh ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+        ;;
+    stryker)
+        if [[ ${#EXTRA_ARGS[@]} -lt 1 ]]; then
+            echo "Error: stryker requires a src-relative file path (e.g. ./dev.sh stryker PathValidator.cs 'FullyQualifiedName~PathValidatorTests')" >&2
+            exit 1
+        fi
+        stryker_target="${EXTRA_ARGS[0]#src/}"
+        stryker_filter="${EXTRA_ARGS[1]:-}"
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            stryker_dry="dotnet stryker --mutate '$stryker_target'"
+            if [[ -n "$stryker_filter" ]]; then
+                stryker_dry+=" --test-case-filter '$stryker_filter'"
+            fi
+            echo "[dry-run] Run Stryker mutation test -> $stryker_dry"
+        else
+            check_dotnet_sdk
+            stryker_cfg=$(mktemp "${TMPDIR:-/tmp}/zipper-stryker.XXXXXX.json")
+            python3 - "$stryker_cfg" "$stryker_target" "$stryker_filter" <<'PY'
+import json, sys
+cfg_path, target, test_filter = sys.argv[1], sys.argv[2], sys.argv[3]
+data = {
+    "stryker-config": {
+        "project": "Zipper.csproj",
+        "test-projects": ["Zipper.Tests/Zipper.Tests.csproj"],
+        "mutate": [target],
+        "concurrency": 6,
+        "reporters": ["progress", "cleartext"],
+    }
+}
+if test_filter:
+    data["stryker-config"]["test-case-filter"] = test_filter
+with open(cfg_path, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2)
+PY
+            stryker_rc=0
+            (cd "$REPO_ROOT/src" && dotnet stryker --config-file "$stryker_cfg" --skip-version-check) || stryker_rc=$?
+            rm -f "$stryker_cfg"
+            exit "$stryker_rc"
+        fi
         ;;
     formal)
         run_step "Run formal model checks (everystate)" bash specs/formal/run-formal-checks.sh

@@ -117,14 +117,17 @@ public sealed class PostGenerationValidator
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
-            if (document.RootElement.TryGetProperty("chaosMode", out var chaos)
-                && chaos.TryGetProperty("injectedAnomalies", out var anomalies))
+            System.Text.Json.JsonElement chaos = default;
+            System.Text.Json.JsonElement anomalies = default;
+            if (document.RootElement.TryGetProperty("chaosMode", out chaos)
+                && chaos.TryGetProperty("injectedAnomalies", out anomalies))
             {
                 foreach (var anomaly in anomalies.EnumerateArray())
                 {
+                    long line = 0;
                     if (anomaly.GetProperty("file").GetString() != "loadfile.opt"
                         || !long.TryParse(anomaly.GetProperty("lineNumber").GetString(),
-                            System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long line))
+                            System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out line))
                         continue;
                     var type = anomaly.GetProperty("errorType").GetString();
                     if (type == "desync-path")
