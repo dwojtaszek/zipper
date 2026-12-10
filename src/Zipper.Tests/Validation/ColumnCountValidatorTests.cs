@@ -158,7 +158,7 @@ public class ColumnCountValidatorTests
     [Fact]
     public void ColumnCountValidator_CountDatColumns_QuoteTogglesOnXfe()
     {
-        Assert.Equal(3, ColumnCountValidator.CountDatColumns("aþbþcdþf".AsSpan(), '\x1e'));
+        Assert.Equal(3, ColumnCountValidator.CountDatColumns("aþbþc\u001ed\u001eþf".AsSpan(), '\x1e'));
     }
 
     [Fact]

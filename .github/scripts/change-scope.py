@@ -8,12 +8,12 @@ import sys
 
 DOCS = re.compile(r'^(docs/|CHANGELOG(\.md)?$|.*\.(md|markdown)$)')
 HOOK_CI = re.compile(
-    r'^(\.github/(workflows|scripts|actions)/|tools/|tests/(ci|perf)/'
+    r'^(\.github/(workflows|scripts|actions)/|\.ratchet/|tools/|tests/(ci|perf)/'
     r'|tests/wait-for-reviews\.sh$'
     r'|tests/test-(unified-workflow|typesafe-audit|ci-build-props|artifact-handling|perf-measure)\.(sh|bat)$'
     r'|tests/validate-.*\.(sh|bat)$|dev\.(sh|bat)$|\.pi-lens\.json$|ruff\.toml$)'
 )
-CI_SCRIPT_PREFIXES = ('.zipper-runner/', 'tests/ci/')
+CI_SCRIPT_PREFIXES = ('.zipper-runner/', 'tests/ci/', '.ratchet/')
 CI_SCRIPT_FILES = frozenset({
     '.github/scripts/change-scope.py',
     '.github/scripts/check-complexity.py',

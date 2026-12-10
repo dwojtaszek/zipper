@@ -27,24 +27,17 @@ internal sealed class XmlLoadFileWriter : ILoadFileWriter
         {
             // EDRM-XML is a document tree, so structural anomalies are applied to the rendered
             // document string inside this carve-out writer instead of the line-based emitter.
-            var buffered = new MemoryStream();
+            await using var buffered = new MemoryStream();
+            await WriteDocumentAsync(buffered, request, processedFiles, cancellationToken).ConfigureAwait(false);
+            string xml = Encoding.UTF8.GetString(buffered.GetBuffer(), 0, checked((int)buffered.Length));
+            string chaosXml = chaosEngine.ApplyXmlChaos(xml);
             try
             {
-                await WriteDocumentAsync(buffered, request, processedFiles, cancellationToken).ConfigureAwait(false);
-                string xml = Encoding.UTF8.GetString(buffered.GetBuffer(), 0, checked((int)buffered.Length));
-                string chaosXml = chaosEngine.ApplyXmlChaos(xml);
-                try
-                {
-                    await stream.WriteAsync(Encoding.UTF8.GetBytes(chaosXml), cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is IOException or InvalidOperationException)
-                {
-                    throw new InvalidOperationException($"Failed to write XML load file: {ex.Message}", ex);
-                }
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(chaosXml), cancellationToken).ConfigureAwait(false);
             }
-            finally
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
-                await buffered.DisposeAsync().ConfigureAwait(false);
+                throw new InvalidOperationException($"Failed to write XML load file: {ex.Message}", ex);
             }
 
             return;

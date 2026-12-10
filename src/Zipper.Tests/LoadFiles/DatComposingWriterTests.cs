@@ -1438,7 +1438,7 @@ public class DatComposingWriterTests : TempDirectoryTestBase
         using var stream = new MemoryStream();
         var writer = new DatComposingWriter(Zipper.LoadFiles.WriterMode.ProductionSet);
         await writer.WriteAsync(stream, request, files);
-        var expected = "﻿þDOCIDþ\x14þBATES_NUMBERþ\x14þVOLUMEþ\x14þNATIVE_PATHþ\x14þTEXT_PATHþ\x14þIMAGE_PATHþ\x14þCUSTODIANþ\x14þDATE_CREATEDþ\x14þFILE_SIZEþ\x14þFILE_TYPEþ\r\n" +
+        var expected = "\uFEFFþDOCIDþ\x14þBATES_NUMBERþ\x14þVOLUMEþ\x14þNATIVE_PATHþ\x14þTEXT_PATHþ\x14þIMAGE_PATHþ\x14þCUSTODIANþ\x14þDATE_CREATEDþ\x14þFILE_SIZEþ\x14þFILE_TYPEþ\r\n" +
             "þTEST000001þ\x14þTEST000001þ\x14þ001þ\x14þNATIVES\\001\\normal.pdfþ\x14þTEXT\\001\\normal.txtþ\x14þIMAGES\\001\\normal.tifþ\x14þCustodian 2þ\x14þ2024-02-19þ\x14þ7þ\x14þPDFþ\r\n" +
             "þTEST000002þ\x14þTEST000002þ\x14þ001þ\x14þNATIVES\\001\\report.eml.emlþ\x14þTEXT\\001\\report.eml.txtþ\x14þIMAGES\\001\\report.eml.tifþ\x14þCustodian 8þ\x14þ2023-07-20þ\x14þ7þ\x14þEMLþ\r\n" +
             "þTEST000003þ\x14þTEST000003þ\x14þ001þ\x14þNATIVES\\001\\scan.tifþ\x14þTEXT\\001\\scan.txtþ\x14þIMAGES\\001\\scan.tifþ\x14þCustodian 3þ\x14þ2024-12-16þ\x14þ7þ\x14þTIFþ\r\n";
