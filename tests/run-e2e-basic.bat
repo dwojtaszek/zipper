@@ -25,6 +25,11 @@ REM --- Setup ---
 if exist "%TEST_OUTPUT_DIR%" rmdir /s /q "%TEST_OUTPUT_DIR%"
 mkdir "%TEST_OUTPUT_DIR%"
 
+%BINARY% --type eml --count 1 --output-path "%TEST_OUTPUT_DIR%\explain" --explain-request > "%TEST_OUTPUT_DIR%\explanation.txt"
+if errorlevel 1 exit /b 1
+findstr /L /C:"Metadata Columns: enabled (implied by EML)" "%TEST_OUTPUT_DIR%\explanation.txt" >nul || exit /b 1
+if exist "%TEST_OUTPUT_DIR%\explain" exit /b 1
+
 set TESTS_PASSED=0
 set TESTS_TOTAL=8
 

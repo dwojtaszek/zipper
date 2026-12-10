@@ -164,6 +164,10 @@ print_info "Using binary: ${BINARY[*]}"
 rm -rf "$TEST_OUTPUT_DIR"
 mkdir -p "$TEST_OUTPUT_DIR"
 
+explanation=$("${BINARY[@]}" --type eml --count 1 --output-path "$TEST_OUTPUT_DIR/explain" --explain-request)
+grep -Fq 'Metadata Columns: enabled (implied by EML)' <<< "$explanation"
+[[ ! -e "$TEST_OUTPUT_DIR/explain" ]]
+
 function run_test() {
     local test_name="$1"
     shift

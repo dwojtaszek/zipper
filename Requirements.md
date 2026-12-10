@@ -148,6 +148,7 @@ The application operates in three distinct generation modes:
 - `--output-path <directory>`: (Required for generation and `--archive-test-suite`; unused by `--compare-production-manifests`, `--benchmark`, `--zip-workload`, `--chaos-list`, and `--version`) The directory where the output Archive and Load File will be saved.
 - `--folders <number>`: (Optional) The number of Folders to distribute Native Files into. Defaults to 1. Must be between 1 and 100.
 - `--encoding <UTF-8|UTF-16|ANSI>`: (Optional) The text encoding for the Load File. Defaults to UTF-8. `ANSI` corresponds to the Windows-1252 code page.
+- `--explain-request`: Validate an ordinary Generation Request and print its Generation Mode, File Type or File Type Mix, Load File formats, output encoding, and Metadata Columns setting with their origins. Exit before generating files. Do not print source paths or Source Metadata.
 - `--distribution <proportional|gaussian|exponential>`: (Optional) The distribution pattern for Native Files across Folders. Defaults to `proportional`.
 - `--with-metadata`: (Optional) Generates a Load File with additional metadata columns (Custodian, Date Sent, Author, File Size, Compression Method). Compression Method is additionally Email-intrinsic and appears for Email records without this flag; see REQ-001 for the per-format exclusions.
 - `--with-text`: (Optional) Generates a corresponding extracted text file for each document and adds the path to the Load File.
