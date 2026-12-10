@@ -42,6 +42,84 @@ public class PostGenerationValidatorTests : TempDirectoryTestBase
         }
     }
 
+    [Fact]
+    public void Validate_NullContext_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new PostGenerationValidator().Validate(null!));
+    }
+
+    [Fact]
+    public void Validate_OptRequestedButMissing_ReportsMissingEvidenceFinding()
+    {
+        var missingOpt = Path.Combine(this.TempDir, "missing.opt");
+        var result = new PostGenerationValidator().Validate(new ValidationContext
+        {
+            Request = new FileGenerationRequest
+            {
+                LoadFile = new LoadFileConfig { Formats = [LoadFileFormat.Opt] },
+            },
+            LoadFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["opt"] = missingOpt,
+                ["edrmxml"] = Path.Combine(this.TempDir, "ignored.xml"),
+            },
+        });
+
+        Assert.Equal(CheckDisposition.MissingEvidence, result.Checks[PostGenerationValidator.OptCheck]);
+        Assert.Contains(result.Findings, f => f.Severity == ValidationSeverity.Error
+            && f.Category == "PathExistence"
+            && f.Message == "OPT load file does not exist."
+            && f.FilePath == missingOpt);
+    }
+
+    [Fact]
+    public void Validate_OnlyExtraCrossFormatLoadFilesWithOptInFormats_ReportsOptInapplicable()
+    {
+        var edrmPath = Path.Combine(this.TempDir, "sample.xml");
+        File.WriteAllText(edrmPath, "<not-validated-by-runner/>");
+
+        var result = new PostGenerationValidator().Validate(new ValidationContext
+        {
+            Request = new FileGenerationRequest
+            {
+                LoadFile = new LoadFileConfig { Formats = [LoadFileFormat.Opt] },
+            },
+            OnlyExtraCrossFormatLoadFiles = true,
+            LoadFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["edrmxml"] = edrmPath,
+            },
+        });
+
+        Assert.Equal(CheckDisposition.Inapplicable, result.Checks[PostGenerationValidator.OptCheck]);
+        Assert.False(result.HasErrors);
+    }
+
+    [Fact]
+    public void Validate_ChaosModeProductionSet_FiltersAuditedOptImagePathAndKeepsNonAuditedErrors()
+    {
+        var prodDir = Path.Combine(this.TempDir, "prod-chaos");
+        var dataDir = Path.Combine(prodDir, "DATA");
+        Directory.CreateDirectory(dataDir);
+        File.WriteAllText(Path.Combine(prodDir, "_manifest.json"), "{ invalid-json");
+        File.WriteAllText(Path.Combine(dataDir, "loadfile.opt"), "DOC001,VOL001,IMAGES/001/missing.tif,Y,,,1\r\n");
+        File.WriteAllText(Path.Combine(dataDir, "loadfile.opt_properties.json"), "{\"chaosMode\":{\"injectedAnomalies\":[{\"file\":\"loadfile.opt\",\"lineNumber\":\"1\",\"errorType\":\"desync-path\"}]}}");
+
+        var result = new PostGenerationValidator().Validate(new ValidationContext
+        {
+            ProductionSetPath = prodDir,
+            IsChaosMode = true,
+            Request = new FileGenerationRequest(),
+        });
+
+        Assert.True(result.HasErrors);
+        Assert.Contains(result.Findings, f => f.Category is "ManifestSyntax" or "PathExistence" or "InvalidValue");
+        Assert.DoesNotContain(result.Findings, f => f.Category == "PathExistence"
+            && f.FilePath == "DATA/loadfile.opt"
+            && f.LineNumber == 1
+            && f.Message.StartsWith("Referenced image file", StringComparison.Ordinal));
+    }
+
     // ---- ValidationFinding tests ----
 
     [Fact]
