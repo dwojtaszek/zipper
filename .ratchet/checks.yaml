@@ -39,7 +39,7 @@ checks:
   # ── .NET / C# analyzer & security guardrails (beyond Roslyn) ───────────────
   - id: no-analyzer-suppression-bypass
     kind: artifact
-    from: { source: "zipper:analyzers", quote: "Enforce Zipper custom analyzers (ZIP001-ZIP004) and disallow blanket warning suppressions." }
+    from: { source: Directory.Build.props, quote: "<AnalysisModeSecurity>All</AnalysisModeSecurity>" }
     level: enforce
     scope: { paths: ["src/**/*.cs"] }
     check: { line: { pattern: "(?m)^\\s*(?:#pragma\\s+warning\\s+disable\\s*(?:$|//|/\\*|.*\\bZIP00[1-4]\\b)|\\[SuppressMessage\\()" } }
@@ -51,7 +51,7 @@ checks:
 
   - id: no-treat-warnings-as-errors-off
     kind: artifact
-    from: { source: "zipper:analyzers", quote: "Keep TreatWarningsAsErrors enabled across all projects." }
+    from: { source: Directory.Build.props, quote: "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>" }
     level: enforce
     scope: { paths: ["**/*.csproj", "**/Directory.Build.props"] }
     check: { line: { pattern: "<TreatWarningsAsErrors>\\s*false\\s*</TreatWarningsAsErrors>" } }
@@ -63,7 +63,7 @@ checks:
 
   - id: no-zip-slip-extract-in-prod
     kind: artifact
-    from: { source: "zipper:security", quote: "Never extract archives directly in production code without path containment validation." }
+    from: { source: src/PathValidator.cs, quote: "Provides secure path validation to prevent directory traversal attacks." }
     level: enforce
     scope: { paths: ["src/**/*.cs"], exclude: ["src/Zipper.Tests/**"] }
     check: { line: { pattern: "\\b(?:ZipFile\\.ExtractToDirectory|\\.ExtractToFile)\\s*\\(" } }
@@ -76,7 +76,7 @@ checks:
   # ── Supply chain & CI hardening ─────────────────────────────────────────────
   - id: no-unpinned-github-actions
     kind: artifact
-    from: { source: "zipper:ci", quote: "Pin every GitHub Action to a 40-character commit SHA." }
+    from: { source: CI.md, quote: "all third-party actions are pinned to full commit SHAs." }
     level: enforce
     scope: { paths: [".github/workflows/*.yml", ".github/workflows/*.yaml"] }
     check: { line: { pattern: "^\\s*-?\\s*uses:\\s*[\"']?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*@(?:[0-9a-fA-F]{0,39}[^0-9a-fA-F\\s\"'#]|[0-9a-fA-F]{1,39}(?:[\"']|\\s|#|$)|[0-9a-fA-F]{41,})" } }
@@ -88,7 +88,7 @@ checks:
 
   - id: no-curl-pipe-shell
     kind: artifact
-    from: { source: "zipper:ci", quote: "Verify downloaded artifacts with SHA-256 instead of piping curl/wget into a shell (SonarCloud S8482)." }
+    from: { source: .github/workflows/ratchet.yml, quote: "sha256sum -c -" }
     level: enforce
     scope: { paths: [".github/workflows/*.yml", ".github/workflows/*.yaml", "**/*.sh"] }
     check: { line: { pattern: "\\b(?:curl|wget)\\b[^|\\n]*\\|\\s*(?:ba)?sh\\b" } }
