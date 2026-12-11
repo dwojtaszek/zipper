@@ -29,7 +29,7 @@ The application operates in three distinct generation modes:
 
 ### FR_E-003: Archive Creation
 - **REQ_E-013**: The application must output a single Archive.
-- **REQ_E-014**: The compression level must be equivalent to the standard "best compression" (DEFLATE).
+- **REQ_E-014**: The default ZIP compression method shall be DEFLATE (method 8). For a single entry named `repeat.txt` containing exactly 65,536 ASCII `A` bytes, the complete Archive shall be strictly smaller in bytes than an otherwise identical Archive written with Store (method 0). Both entries shall decompress to the original bytes. No particular DEFLATE compression level is required.
 - **REQ_E-015**: The system must support Archives exceeding 4GB and 65,535 Native Files (Zip64).
 
 ### FR_E-004: Load File Generation

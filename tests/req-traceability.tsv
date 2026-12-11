@@ -21,6 +21,7 @@ REQ_E-011	unit	PlaceholderFilesTests.GetContent_Pdf_StartsWithPdfMagicBytes	Mini
 REQ_E-012	unit	PlaceholderFilesTests.GetContent_Pdf_ReturnsNonEmptyBytes	Internal placeholder content without template files
 REQ_E-013	unit	ZipArchiveServiceTests.CreateArchiveAsync_WithBasicFiles_CreatesValidArchive	Single archive output
 REQ_E-014	unit	OutputModuleTests.TryBuild_Compression_Omitted_DefaultsToDeflate	Default DEFLATE compression
+REQ_E-014	unit	ZipArchiveServiceTests.CreateArchiveAsync_DefaultDeflateBeatsStoreForRepetitiveText	Compare complete Archive sizes and verify lossless round trips
 REQ_E-015	e2e	test-zip64-boundary.sh	Zip64 boundary support for >4GB and >65535 files
 REQ_E-016	unit	ZipArchiveServiceTests.CreateArchiveAsync_WithBasicFiles_CreatesValidArchive	Single DAT load file generation
 REQ_E-016	unit	LoadFileEmitterTests.NoChaos_WithHeader_WritesHeaderThenRecords	LoadFileEmitter header and record emission

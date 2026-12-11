@@ -201,6 +201,8 @@ zipper --archive-test-suite security --archive-test-cases name-sibling-prefix-tr
 ```
 
 #### 9. Choose the Archive compression method
+The default Deflate method must beat Store on the repetitive text fixture in [REQ_E-014](Requirements.md#fr_e-003-archive-creation). The compression level can vary. ZIP compresses each entry independently, so duplicate files alone do not guarantee a smaller Archive.
+
 `--compression` sets the ZIP compression method for every Archive the run produces (Standard mode, `--include-load-file`, and `--production-zip`) and defaults to `deflate`:
 ```bash
 zipper --type pdf --count 1000 --output-path ./stored_archive --compression store
