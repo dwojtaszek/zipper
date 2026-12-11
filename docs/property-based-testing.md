@@ -204,4 +204,4 @@ Write assertions that verify exact output values and boundary conditions so Stry
    dotnet build zipper.sln -c Release && dotnet format --verify-no-changes src/
    ```
 3. **Check execution time**: Every individual `[Property]` method should complete its 100 cases in **< 500 ms** (`ci.yml` flags slow tests exceeding `0.5s`).
-4. **Check CI gate compatibility**: Ensure the class resides in namespace `Zipper.Tests.Properties` and carries `[Trait("Category", "Property")]` so `.github/workflows/ci.yml` counts it in the `Property-based test gate & summary (Linux)` step.
+4. **Check CI gate compatibility**: Ensure the class resides in namespace `Zipper.Tests.Properties` and carries `[Trait("Category", "Property")]` for local filtering. The Linux gate matches reflected `[Property]` method names to JUnit results and requires at least 40 distinct passes, no failures and no missing results. Ordinary facts and theories in the same class do not count.

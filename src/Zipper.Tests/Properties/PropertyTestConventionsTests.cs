@@ -45,13 +45,20 @@ public sealed class PropertyTestConventionsTests
     public void PropertyTestClasses_ShouldBeSealedWithRequiredTraitAndPropertiesAttributes()
     {
         var violations = new List<string>();
-        var propertyClasses = typeof(PropertyTestConventionsTests).Assembly
+        var properties = typeof(PropertyTestConventionsTests).Assembly
             .GetTypes()
-            .Where(t => string.Equals(t.Namespace, typeof(PropertyTestConventionsTests).Namespace, StringComparison.Ordinal)
-                && t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)
-                    .Any(m => m.GetCustomAttribute<PropertyAttribute>() is not null));
+            .Where(t => string.Equals(t.Namespace, typeof(PropertyTestConventionsTests).Namespace, StringComparison.Ordinal))
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+            .Where(m => m.GetCustomAttribute<PropertyAttribute>() is not null)
+            .ToArray();
 
-        foreach (var type in propertyClasses)
+        // JUnit inherits the class trait on ordinary facts and theories too.
+        if (Environment.GetEnvironmentVariable("ZIPPER_PROPERTY_METHODS") is { Length: > 0 } path)
+        {
+            File.WriteAllLines(path, properties.Select(m => $"{m.ReflectedType!.FullName}.{m.Name}"));
+        }
+
+        foreach (var type in properties.Select(m => m.ReflectedType!).Distinct())
         {
             if (!type.IsSealed)
             {
