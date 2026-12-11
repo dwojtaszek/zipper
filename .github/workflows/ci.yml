@@ -155,6 +155,11 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.source_sha || github.sha }}
 
+      # Use the same interpreter on both platforms so timings are comparable.
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.14.10'
+
       - name: Initialize missing Git identity for CI fixtures
         shell: bash
         run: |
@@ -175,7 +180,7 @@ jobs:
       # already runs with -e -o pipefail, so a failing child fails the step.
       - name: Run zipper-runner unit tests
         shell: bash
-        run: python3 -m unittest discover -s .zipper-runner/tests 2>&1 | tee zipper-runner-tests.log
+        run: python3 -m unittest discover -s .zipper-runner/tests --durations 0 2>&1 | tee zipper-runner-tests.log
 
       - name: Run release recovery and executable override regressions
         shell: bash
