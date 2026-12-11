@@ -594,7 +594,7 @@ Written by `--compare-production-manifests` to `--comparison-output`. Records co
 
 ## 7. Argument Interactions Reference
 
-`--conformance-suite` accepts `smoke`, `metamorphic`, `paradox`, `containers`, or `cloud` and requires a new `--output-path`. Only `--seed` and `--conformance-cases` may accompany those flags; do not supply `--count` or other generation options. Metamorphic pairs change one delivery representation while preserving the logical documents. Paradox cases preserve conflicting timestamps or encoding boundaries for inspection rather than correcting them. Container cases pair nested Document Families with DAT rows and a synthetic Password Bank. Their offline verifier requires 7-Zip.
+`--conformance-suite` accepts `smoke`, `metamorphic`, `paradox`, `containers`, `rsmf`, or `cloud` and requires a new `--output-path`. Only `--seed` and `--conformance-cases` may accompany those flags; do not supply `--count` or other generation options. Metamorphic pairs change one delivery representation while preserving the logical documents. Paradox cases preserve conflicting timestamps or encoding boundaries for inspection rather than correcting them. Container cases pair nested Document Families with DAT rows and a synthetic Password Bank. Their offline verifier requires 7-Zip.
 
 > [!IMPORTANT]
 > Some arguments have dependencies or conflicts. Review these rules when combining options.

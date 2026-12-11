@@ -29,6 +29,7 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
     [InlineData("metamorphic", 6)]
     [InlineData("paradox", 4)]
     [InlineData("containers", 4)]
+    [InlineData("rsmf", 7)]
     [InlineData("cloud", 9)]
     public async Task Suite_ReplaysAllCases(string suite, int count)
     {
@@ -40,7 +41,7 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
             using var manifest = System.Text.Json.JsonDocument.Parse(await File.ReadAllBytesAsync(path));
             var root = manifest.RootElement;
             var expected = root.GetProperty("claims")[0].GetProperty("expected");
-            if (suite is not ("containers" or "cloud"))
+            if (suite is not ("containers" or "rsmf" or "cloud"))
                 Assert.True(expected.GetBoolean());
             else if (suite == "cloud")
             {
@@ -50,6 +51,13 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
                 Assert.Equal(caseKey == "cloud-valid-html-v1-v2-drift", !string.IsNullOrEmpty(expected.GetProperty("v1Sha256").GetString()));
                 Assert.True(expected.GetProperty("extractedLinks").GetInt32() >= 0);
                 Assert.True(expected.GetProperty("droppedLinks").GetInt32() >= 0);
+            }
+            else if (suite == "rsmf")
+            {
+                var caseKey = root.GetProperty("caseKey").GetString()!;
+                var isValid = caseKey.StartsWith("rsmf-valid-", StringComparison.Ordinal);
+                Assert.Equal(isValid, expected.GetProperty("valid").GetBoolean());
+                Assert.True(expected.GetProperty("eventCount").GetInt32() >= 1);
             }
             else if (root.GetProperty("caseKey").GetString() == "containers-password-bank-partial")
             {

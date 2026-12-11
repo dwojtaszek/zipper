@@ -113,6 +113,9 @@ def verify_case(root, fixture):
             if key.startswith('containers-'):
                 from container_claims import verify_container
                 verify_container(key, seed, files, claim['expected'])
+            elif key.startswith('rsmf-'):
+                from rsmf_claims import verify_rsmf
+                verify_rsmf(key, seed, files, claim['expected'])
             elif key.startswith('cloud-'):
                 from cloud_claims import verify_cloud
                 verify_cloud(key, seed, files, claim['expected'])
