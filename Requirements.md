@@ -1097,4 +1097,6 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 - **REQ-252**: The metamorphic suite publishes paired deliveries differing in BOM, line endings, compression, DAT versus EDRM-XML, volume layout, or Native File path layout. Verify identical logical documents and the intended wire difference.
 - **REQ-253**: The paradox suite publishes seeded conflicting timestamp, DST/Excel-1900, lossy ANSI OPT and Unicode normalization/bidirectional metadata probes. Verify the emitted evidence offline.
 - **REQ-266**: The containers suite publishes four bounded Document Families: plain depth four, mixed Office depth six, partial Password Bank, and a corrupt encrypted child alongside a readable sibling.
+- **REQ-246**: Opt-in `--chaos-cluster <mode>` (`uniform`, `tail:<1-100>`, `custodian:<n>`, `volume:<n>`) concentrates Chaos Engine anomalies into the selected slice while keeping `uniform` byte-identical to default Floyd sampling.
+- **REQ-247**: Opt-in `--thread-realism forks` (with `--with-threading`) emits accumulated quoted reply bodies, guaranteed multi-leaf inclusive forks, and deterministic Exchange X.500 custodian aliases.
 - **REQ-267**: Verify DAT family ranges and immediate parents against the containers, retry synthetic passwords offline, and reconcile each exception and the post-retry document count.

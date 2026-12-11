@@ -75,6 +75,7 @@ internal static class HelpTextGenerator
                                        DAT record anomalies are opt-in; full-chaos enables all types for the selected format
                                        OPT opt-encoding is opt-in; full-chaos enables it
               --chaos-scenario <name>  Predefined scenario; conflicts with --chaos-types; adversarial-values emits valid DAT values
+              --chaos-cluster <mode>   Cluster anomalies: uniform (default), tail:<1-100>, custodian:<n>, or volume:<n> (--production-set)
               --chaos-list             List available chaos scenarios and exit
 
             Production Set Options:
@@ -120,6 +121,7 @@ internal static class HelpTextGenerator
               --with-families          Generate parent-child document relationships
               --with-threading         Add RFC 5322 Message-ID, In-Reply-To, and References headers plus thread metadata Columns
               --with-email-threading   Alias for --with-threading
+              --thread-realism <mode>  Email threading realism: default or forks (requires --with-threading)
               --mime-realism <level>   Enable MIME realism emission modes (standard, full, or comma-separated tokens)
               --email-mime-realism <level> Alias for --mime-realism
               --with-mime-realism      Enable standard MIME realism

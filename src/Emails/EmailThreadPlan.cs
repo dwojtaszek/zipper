@@ -59,6 +59,7 @@ internal sealed class EmailThreadPlan
     private readonly IReadOnlyList<SourceInput.SourceRecord>? cachedSourceRecords;
     private readonly Config.FileTypePlan? cachedFileTypePlan;
     private readonly long seedVal;
+    private readonly bool forkRealism;
     private readonly BatesSequence? batesSequence;
     private readonly long emailCount;
     private readonly long firstEmailFileIndex = 1;
@@ -76,6 +77,7 @@ internal sealed class EmailThreadPlan
         this.cachedSourceRecords = request.SourceRecords;
         this.cachedFileTypePlan = request.Output.FileTypePlan;
         this.seedVal = request.Metadata.Seed ?? 42L;
+        this.forkRealism = string.Equals(request.Metadata.ThreadRealism, "forks", StringComparison.OrdinalIgnoreCase);
         this.batesSequence = request.Bates != null ? BatesSequence.FromConfig(request.Bates) : null;
         this.referenceDate = request.Metadata.Seed.HasValue
             ? new DateTime(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc)
@@ -189,7 +191,8 @@ internal sealed class EmailThreadPlan
             && this.cachedFileCount == candidate.Output.FileCount
             && Equals(this.cachedBates, candidate.Bates)
             && ReferenceEquals(this.cachedSourceRecords, candidate.SourceRecords)
-            && ReferenceEquals(this.cachedFileTypePlan, candidate.Output.FileTypePlan);
+            && ReferenceEquals(this.cachedFileTypePlan, candidate.Output.FileTypePlan)
+            && this.forkRealism == string.Equals(candidate.Metadata.ThreadRealism, "forks", StringComparison.OrdinalIgnoreCase);
 
     public EmailThreadNode GetNode(long index)
     {
@@ -280,7 +283,9 @@ internal sealed class EmailThreadPlan
             {
                 long currentIndex = this.GetFileIndex(threadStartOrdinal + m);
 
-                int parentOffset = m == 1 ? 0 : (random.Next(100) < 75 ? (m - 1) : random.Next(0, m));
+                int parentOffset = this.forkRealism && m == 2
+                    ? 0
+                    : (m == 1 ? 0 : (random.Next(100) < 75 ? (m - 1) : random.Next(0, m)));
                 var parent = threadNodes[parentOffset];
 
                 bool isForward = random.Next(100) < 15;
@@ -289,6 +294,11 @@ internal sealed class EmailThreadPlan
 
                 string subject = isForward ? $"FW: {rootSubject}" : $"Re: {rootSubject}";
                 string body = isForward ? BuildForwardBody(parent, random) : BuildReplyBody(parent, random);
+                if (this.forkRealism && !isForward)
+                {
+                    string quoted = parent.Body.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n> ", StringComparison.Ordinal);
+                    body = $"{body}\r\n\r\nOn {parent.SentDate:R}, /O=CORP/OU=EXCHANGE/CN=USER{parent.SenderIndex} wrote:\r\n> {quoted}";
+                }
                 DateTime sentDate = threadNodes[^1].SentDate.AddMinutes(random.Next(15, 1440));
 
                 string childMsgId = FormatMessageId(currentIndex, threadId, senderIdx);

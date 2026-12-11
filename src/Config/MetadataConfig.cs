@@ -22,6 +22,8 @@ public sealed record MetadataConfig
 
     public bool WithThreading { get; init; }
 
+    public string? ThreadRealism { get; init; }
+
     public string? MimeRealism { get; init; }
 
     public Emails.MimeRealismOptions GetMimeRealismOptions() => Emails.MimeRealismOptions.Parse(this.MimeRealism);

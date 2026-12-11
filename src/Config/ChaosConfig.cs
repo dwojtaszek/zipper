@@ -9,4 +9,6 @@ public sealed record ChaosConfig
     public string? ChaosTypes { get; init; }
 
     public string? ChaosScenario { get; init; }
+
+    public string? ChaosCluster { get; init; }
 }

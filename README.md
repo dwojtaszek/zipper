@@ -268,6 +268,7 @@ All command-line flags recognized by Zipper:
 | `--empty-percentage` | `15` | `0` to `100` | Percentage of empty values for optional fields |
 | `--custodian-count` | `10` | `1` to `1000` | Number of custodians in data pool |
 | `--with-families` | `false` | flag | Generate one child record for each emitted Email Attachment |
+| `--thread-realism` | `default` | `default`, `forks` | Fork-inclusive Email Threading with accumulated quoted bodies, multi-leaf inclusive forks, and Exchange X.500 aliases (requires `--with-threading`) |
 | `--with-threading` | `false` | flag | Generate RFC 5322 Message-ID, In-Reply-To, and References Email thread chains with thread metadata Columns (alias `--with-email-threading`) |
 | `--mime-realism` | none | `standard`, `full`, or comma-separated tokens (`encoded-words`, `header-folding`, `quoted-printable`, `base64-body`, `multipart-alternative`, `multi-attachment`, `nested-rfc822`, `non-rfc`) | Configure MIME realism emission modes on generated EML emails (alias `--email-mime-realism`). Use the no-value flag `--with-mime-realism` to select `standard`. |
 | `--loadfile-only` | `false` | flag | Standalone Load File generation (no Archive) |
@@ -280,6 +281,7 @@ All command-line flags recognized by Zipper:
 | `--chaos-mode` | `false` | flag | Enable Chaos Engine anomaly injection or `adversarial-values` generation (requires `--loadfile-only`, a cross-format scenario with `--production-set`, or `eml` / `tiff` generation, including in a File Type mix) |
 | `--chaos-amount` | `1%` | exact count `N` or percentage `N%` | Chaos target count/percentage |
 | `--chaos-types` | format defaults | comma-separated list | Filter anomaly types for the selected format/artifact: DAT (`mixed-delimiters`, `quotes`, `columns`, `eol`, `encoding`, `path-pointer`, `field-length`, `date-format`, `null-byte`, `trailing-empties`), OPT (`opt-boundary`, `opt-columns`, `opt-pagecount`, `opt-path`, `opt-batesnumber`, `opt-encoding`), CSV (`csv-quote-escape`, `csv-embedded-newline`, `csv-bom`), Concordance (`concordance-delimiter`, `concordance-quote-escape`), EDRM-XML (`xml-unclosed-tag`, `xml-bad-entity`, `xml-encoding-lie`), Email (`mime-boundary`, `encoded-word`, `header-fold`, `rf822-depth`), or TIFF (`tiff-dimension-lie`, `tiff-truncated-ifd`, `tiff-tag-count-lie`, `tiff-strip-offset`); an EML/TIFF mix may combine Email and TIFF types, and each native handler keeps only its own family; the new DAT types are opt-in and `full-chaos` enables all types for the selected format |
+| `--chaos-cluster` | `uniform` | `uniform`, `tail:<1-100>`, `custodian:<n>`, `volume:<n>` | Cluster Chaos anomalies into the tail slice, a single Custodian, or a single Volume (requires `--chaos-mode`; `volume:<n>` requires `--production-set`) |
 | `--chaos-scenario` | none | scenario name | Predefined chaos scenario (DAT `adversarial-values` emits valid edge-case values, not anomalies; `cross-format-desync` and `broken-families` coordinate DAT↔OPT consistency anomalies) |
 | `--chaos-list` | `false` | flag | Print available chaos scenarios and exit |
 | `--production-set` | `false` | flag | Structured Production Set output |

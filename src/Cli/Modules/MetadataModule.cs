@@ -11,6 +11,7 @@ public sealed class MetadataModule : CliModule
     private bool _withCollectionMetadata;
     private bool _withFamilies;
     private bool _withThreading;
+    private string? _threadRealism;
     private string? _mimeRealism;
     private string? _columnProfile;
     private int? _seed;
@@ -21,7 +22,7 @@ public sealed class MetadataModule : CliModule
 
     public override IReadOnlyCollection<string> OwnedFlags { get; } = new[]
     {
-        "--with-metadata", "--with-collection-metadata", "--with-families", "--with-threading", "--with-email-threading",
+        "--with-metadata", "--with-collection-metadata", "--with-families", "--with-threading", "--with-email-threading", "--thread-realism",
         "--mime-realism", "--email-mime-realism", "--with-mime-realism",
         "--column-profile", "--seed", "--date-format", "--empty-percentage", "--custodian-count",
         "--attachment-rate",
@@ -38,6 +39,20 @@ public sealed class MetadataModule : CliModule
             case "--with-families": _withFamilies = true; return true;
             case "--with-threading":
             case "--with-email-threading": _withThreading = true; return true;
+            case "--thread-realism":
+                if (value is null)
+                {
+                    Console.Error.WriteLine("Error: --thread-realism requires a value ('default' or 'forks').");
+                    return false;
+                }
+                if (!string.Equals(value, "default", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(value, "forks", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.Error.WriteLine($"Error: Invalid value for --thread-realism: '{value}'. Expected 'default' or 'forks'.");
+                    return false;
+                }
+                _threadRealism = value.ToLowerInvariant();
+                return true;
             case "--mime-realism":
             case "--email-mime-realism":
                 if (value is null)
@@ -128,6 +143,13 @@ public sealed class MetadataModule : CliModule
             Console.Error.WriteLine("Warning: --with-families is only meaningful when --type eml (or eml participates in --types) and --attachment-rate > 0 are specified.");
         }
 
+        if (_threadRealism is not null && !_withThreading)
+        {
+            Console.Error.WriteLine("Error: --thread-realism requires --with-threading.");
+            config = default!;
+            return false;
+        }
+
         if (_withThreading && !includesEml)
         {
             Console.Error.WriteLine("Warning: --with-threading is only meaningful when --type eml (or eml participates in --types) is specified.");
@@ -197,6 +219,7 @@ public sealed class MetadataModule : CliModule
             WithFamilies = _withFamilies,
             WithCollectionMetadata = _withCollectionMetadata,
             WithThreading = _withThreading,
+            ThreadRealism = _threadRealism,
             MimeRealism = _mimeRealism,
         };
         return true;
