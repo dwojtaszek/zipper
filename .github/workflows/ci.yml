@@ -427,6 +427,18 @@ jobs:
           BUILD_VERSION: ${{ inputs.version }}
         run: ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" bash ./tests/run-tests.sh
 
+      - name: Verify Conformance Suites (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          output=$(mktemp -d ./conformance.XXXXXXXX)
+          trap 'rm -rf "$output"' EXIT
+          for suite in smoke metamorphic paradox containers; do
+            echo "Verifying $suite"
+            src/bin/Release/net10.0/Zipper --conformance-suite "$suite" --output-path "$output/$suite"
+            python3 tests/conformance/verify-conformance.py "$output/$suite"
+          done
+
       - name: Run full E2E suite (Windows)
         if: runner.os == 'Windows' && inputs.e2e_scope != 'linux-only'
         shell: cmd
