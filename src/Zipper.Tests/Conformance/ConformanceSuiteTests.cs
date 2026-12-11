@@ -29,6 +29,7 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
     [InlineData("metamorphic", 6)]
     [InlineData("paradox", 4)]
     [InlineData("containers", 4)]
+    [InlineData("cloud", 9)]
     public async Task Suite_ReplaysAllCases(string suite, int count)
     {
         foreach (var output in new[] { "first", "second" })
@@ -39,8 +40,17 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
             using var manifest = System.Text.Json.JsonDocument.Parse(await File.ReadAllBytesAsync(path));
             var root = manifest.RootElement;
             var expected = root.GetProperty("claims")[0].GetProperty("expected");
-            if (suite != "containers")
+            if (suite is not ("containers" or "cloud"))
                 Assert.True(expected.GetBoolean());
+            else if (suite == "cloud")
+            {
+                var caseKey = root.GetProperty("caseKey").GetString()!;
+                var eml = await File.ReadAllTextAsync(Path.Combine("first", Path.GetFileNameWithoutExtension(path), "message.eml"));
+                Assert.Equal(caseKey != "cloud-plaintext-dropped", eml.Contains("text/html", StringComparison.OrdinalIgnoreCase));
+                Assert.Equal(caseKey == "cloud-valid-html-v1-v2-drift", !string.IsNullOrEmpty(expected.GetProperty("v1Sha256").GetString()));
+                Assert.True(expected.GetProperty("extractedLinks").GetInt32() >= 0);
+                Assert.True(expected.GetProperty("droppedLinks").GetInt32() >= 0);
+            }
             else if (root.GetProperty("caseKey").GetString() == "containers-password-bank-partial")
             {
                 // Seed -7 starts at slot 4: slots 4, 0, 1 resolve, 2 is lowercase, 3 absent.
