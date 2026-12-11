@@ -46,7 +46,7 @@ class RsmfClaimsTests(unittest.TestCase):
         }
 
     def test_valid_manifest_passes(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'edits': [{'timestamp': '2024-01-01T09:10:00Z'}, {'timestamp': '2024-01-01T09:05:00Z'}]}])
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'edits': [{'participant': 'P1', 'timestamp': '2024-01-01T09:10:00Z'}, {'participant': 'P1', 'timestamp': '2024-01-01T09:05:00Z'}]}])
         verify_rsmf('rsmf-valid-slack', 42, _make_rsmf(manifest), {'valid': True, 'eventCount': 1, 'defect': 'none'})
 
     def test_dangling_attachment_detected(self):

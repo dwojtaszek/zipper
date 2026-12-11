@@ -49,6 +49,9 @@ def _detect_defects(manifest, zip_names):
             if att_id not in zip_names:
                 defects.append('dangling-attachment')
         edits = event.get('edits', [])
+        for edit in edits:
+            if edit.get('participant') not in participant_ids:
+                defects.append('missing-participant')
         timestamps = [e['timestamp'] for e in edits]
         if timestamps != sorted(timestamps, reverse=True):
             defects.append('unsorted-edits')

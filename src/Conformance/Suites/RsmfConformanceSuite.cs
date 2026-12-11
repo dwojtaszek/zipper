@@ -85,8 +85,8 @@ internal static class RsmfConformanceSuite
     private static (string Platform, string Defect, object[] Events, List<(string Name, byte[] Bytes)> ZipExtras) BuildCaseSpec(string key, int seed)
     {
         var mediaPayload = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"media-payload-{seed}\n"));
-        var newestEdit = new { timestamp = "2024-01-01T09:10:00Z", body = "Updated message text" };
-        var olderEdit = new { timestamp = "2024-01-01T09:05:00Z", body = "Initial message text" };
+        var newestEdit = new { participant = "P1", timestamp = "2024-01-01T09:10:00Z", body = "Updated message text" };
+        var olderEdit = new { participant = "P1", timestamp = "2024-01-01T09:05:00Z", body = "Initial message text" };
 
         return key switch
         {
