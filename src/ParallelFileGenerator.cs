@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.IO.Compression;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
@@ -193,7 +192,7 @@ public class ParallelFileGenerator
 
             try
             {
-                CompressionLevel? precompressLevel = this.archiveSink is ZipArchiveSink
+                ZipEntryCompression? precompressLevel = this.archiveSink is ZipArchiveSink
                     ? ZipArchiveSink.ResolveEffectiveCompressionLevel(request)
                     : null;
                 Dictionary<string, (byte[] SourceContent, PrecompressedZipPayload Payload)>? staticPayloads = null;
@@ -677,7 +676,7 @@ public class ParallelFileGenerator
         PipelineFaultTracker FaultTracker,
         ChaosEngine? EmailChaosEngine = null,
         ChaosEngine? TiffChaosEngine = null,
-        CompressionLevel? PrecompressLevel = null,
+        ZipEntryCompression? PrecompressLevel = null,
         IReadOnlyDictionary<string, (byte[] SourceContent, PrecompressedZipPayload Payload)>? StaticPayloads = null,
         SyntheticWorkCursor? SyntheticCursor = null);
 
@@ -688,7 +687,7 @@ public class ParallelFileGenerator
         IFileGenerator fileGenerator,
         ChaosEngine? emailChaosEngine = null,
         ChaosEngine? tiffChaosEngine = null,
-        CompressionLevel? precompressLevel = null,
+        ZipEntryCompression? precompressLevel = null,
         (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStaticPayload = null)
     {
         var generated = fileGenerator.Generate(workItem, request);

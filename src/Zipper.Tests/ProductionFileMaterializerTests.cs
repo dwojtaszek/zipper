@@ -122,6 +122,7 @@ public class ProductionFileMaterializerTests
     [Theory]
     [InlineData(Config.ZipCompressionMethod.Deflate)]
     [InlineData(Config.ZipCompressionMethod.Store)]
+    [InlineData(Config.ZipCompressionMethod.BZip2)]
     public async Task CreateZipAsync_EdiscoveryProductionSet_MatchesStreamingHashAndIndependentReader(Config.ZipCompressionMethod method)
     {
         var root = Path.Combine(Path.GetTempPath(), "ZipProdEdiscovery_" + Guid.NewGuid().ToString("N"));
@@ -170,7 +171,6 @@ public class ProductionFileMaterializerTests
 
     [Theory]
     [InlineData(Config.ZipCompressionMethod.Deflate64)]
-    [InlineData(Config.ZipCompressionMethod.BZip2)]
     [InlineData((Config.ZipCompressionMethod)999)]
     public async Task CreateZipAsync_WithUnsupportedCompressionMethod_ThrowsArgumentOutOfRangeException(
         Config.ZipCompressionMethod method)

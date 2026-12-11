@@ -166,7 +166,7 @@ The application operates in three distinct generation modes:
 - `--realistic-tiff`: (Optional) Alias for `--with-tiff-realism`.
 - `--tiff-compression <group4|uncompressed>`: (Optional) Compression scheme for realistic TIFFs (REQ-238). Defaults to `group4`, or `uncompressed` under `--tiff-realism uncompressed`.
 - `--tiff-byte-order <ii|mm>`: (Optional) Byte order of realistic TIFFs (REQ-241): `ii` (little-endian) or `mm` (big-endian). Defaults to `ii`. Requires realism.
-- `--compression <store|deflate|deflate64|bzip2>`: (Optional) The compression method for output Archives. Defaults to `deflate`. `store` writes uncompressed entries; `deflate64` and `bzip2` are recognized but not yet supported.
+- `--compression <store|deflate|bzip2>`: (Optional) The compression method for output Archives. Defaults to `deflate`. `store` writes uncompressed entries. `bzip2` writes method 12 entries. `deflate64` is recognized but unsupported.
 - `--archive-test-suite <smoke|compatibility|malformed|security|encoding|directory-workload|all>`: (Optional) Predefined Archive Test Fixture suite to generate. Requires `--output-path` pointing to a non-existent directory. Accepts only `--archive-test-suite`, `--archive-test-cases`, `--seed`, `--output-path`; all other generation flags rejected.
 - `--archive-test-cases <key,key,...>`: (Optional) Comma-separated list of Archive Test Case keys to filter fixture generation.
 
@@ -985,11 +985,11 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 
 ### FR-030: Archive Compression Method (`--compression`)
 
-- **REQ-220**: A new optional command-line argument `--compression <method>` shall be introduced to control the ZIP compression method used for all output Archives (Standard mode, `--include-load-file`, and `--production-zip`). Accepted method names shall be case-insensitive: `store` (method 0, no compression), `deflate` (method 8, standard DEFLATE, default), `deflate64` (method 9), and `bzip2` (method 12).
+- **REQ-220**: A new optional command-line argument `--compression <method>` shall be introduced to control the ZIP compression method used for all output Archives (Standard mode, `--include-load-file`, and `--production-zip`). Accepted method names shall be case-insensitive: `store` (method 0, no compression), `deflate` (method 8, standard DEFLATE, default), and `bzip2` (method 12). With `--compression bzip2`, every file entry, including embedded Load Files and empty files, shall use method 12 and require ZIP version 4.6 for extraction.
 - **REQ-221**: When `--compression` is omitted, the compression method shall default to `deflate` (REQ_E-014).
 - **REQ-222**: When `--compression store` is specified, all entries added to the output Archive shall be written with compression method 0 (Store).
-- **REQ-223**: Specifying an unrecognized compression method shall fail validation with a non-zero exit code reporting the invalid method and listing supported values (`store, deflate, deflate64, bzip2`). Specifying `deflate64` or `bzip2` prior to codec support shall report that the method is not yet supported.
-- **REQ-224**: When `--target-zip-size` is combined with `--compression store`, size pre-checks and padding calculations shall use an uncompressed ratio (1.0) rather than the default 50% compression ratio.
+- **REQ-223**: Specifying an unrecognized compression method shall fail validation with a non-zero exit code reporting the invalid method and listing supported values (`store, deflate, bzip2`). Specifying `deflate64` shall report that the method is not yet supported.
+- **REQ-224**: When `--target-zip-size` is combined with `--compression store`, size pre-checks and padding calculations shall use an uncompressed ratio (1.0) rather than the default 50% compression ratio. With `--compression bzip2`, the estimate shall use 40%.
 
 ## 24. Email Threading Generation
 

@@ -80,8 +80,28 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
         try
         {
             await using (var zipStream = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true))
-            await using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false))
+            await using (var archive = method == Config.ZipCompressionMethod.BZip2 ? null : new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false))
+            await using (var bzip = archive is null ? new FastZipWriter(zipStream, leaveOpen: true) : null)
             {
+                async ValueTask<Stream> OpenEntryAsync(string path, FileInfo? file)
+                {
+                    if (bzip is not null)
+                    {
+                        return bzip.OpenEntryStream(path, level);
+                    }
+
+                    var entry = file is null ? archive!.CreateEntry(path) : archive!.CreateEntry(path, level.Level);
+                    if (file is not null)
+                    {
+                        // Match ZipFile.CreateFromDirectory's local timestamps on non-UTC hosts.
+#pragma warning disable RS0030
+                        entry.LastWriteTime = new DateTimeOffset(file.LastWriteTime);
+#pragma warning restore RS0030
+                    }
+
+                    return await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 bool hasEntries = false;
                 foreach (var item in sourceInfo.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
                 {
@@ -91,13 +111,7 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
                     var relativePath = Path.GetRelativePath(basePath, item.FullName).Replace('\\', '/');
                     if (item is FileInfo fileInfo)
                     {
-                        var entry = archive.CreateEntry(relativePath, level);
-                        // Match ZipFile.CreateFromDirectory, which stored the local file time;
-                        // using UTC here would change entry bytes on non-UTC hosts.
-#pragma warning disable RS0030
-                        entry.LastWriteTime = new DateTimeOffset(fileInfo.LastWriteTime);
-#pragma warning restore RS0030
-                        await using var entryStream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+                        await using var entryStream = await OpenEntryAsync(relativePath, fileInfo).ConfigureAwait(false);
                         await using var fileStream = new FileStream(fileInfo.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, PerformanceConstants.DefaultBufferSize, useAsync: true);
                         await fileStream.CopyToAsync(entryStream, cancellationToken).ConfigureAwait(false);
                     }
@@ -105,7 +119,7 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
                     {
                         if (!subDir.EnumerateFileSystemInfos().Any())
                         {
-                            archive.CreateEntry(relativePath + "/");
+                            await using var directory = await OpenEntryAsync(relativePath + "/", null).ConfigureAwait(false);
                         }
                     }
                 }
@@ -113,7 +127,7 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
                 if (!hasEntries)
                 {
                     var relativePath = Path.GetRelativePath(basePath, fullSource).Replace('\\', '/');
-                    archive.CreateEntry(relativePath + "/");
+                    await using var directory = await OpenEntryAsync(relativePath + "/", null).ConfigureAwait(false);
                 }
             }
         }

@@ -207,7 +207,7 @@ The default Deflate method must beat Store on the repetitive text fixture in [RE
 ```bash
 zipper --type pdf --count 1000 --output-path ./stored_archive --compression store
 ```
-`store` writes entries uncompressed and, with `--target-zip-size`, switches size pre-checks and padding to an uncompressed ratio of 1.0. `deflate64` and `bzip2` are recognized but not yet supported and are rejected. See [Archive Compression](docs/advanced-guide.md#archive-compression).
+`store` writes entries uncompressed and, with `--target-zip-size`, switches size pre-checks and padding to an uncompressed ratio of 1.0. `bzip2` uses ZIP method 12 and requires a compatible reader such as 7-Zip. `deflate64` is recognized but rejected. See [Archive Compression](docs/advanced-guide.md#archive-compression).
 
 ---
 
@@ -247,7 +247,7 @@ All command-line flags recognized by Zipper:
 | `--attachment-rate` | `0` | `0` to `100` | Percentage of Emails containing attachments |
 | `--target-zip-size` | none | e.g. `500MB`, `10GB` | Target padded Archive size |
 | `--include-load-file` | `false` | flag | Include Load File inside ZIP Archive |
-| `--compression` | `deflate` | `store`, `deflate` (`deflate64`, `bzip2` planned — currently rejected) | ZIP compression method for output Archives (Standard mode, `--include-load-file`, `--production-zip`) |
+| `--compression` | `deflate` | `store`, `deflate`, `bzip2` (`deflate64` planned — currently rejected) | ZIP compression method for output Archives (Standard mode, `--include-load-file`, `--production-zip`) |
 | `--load-file-format` | `dat` | `dat`, `opt`, `csv`, `edrm-xml`, `xml`, `concordance` | Single Load File format |
 | `--load-file-formats` | none | comma-separated list (e.g. `dat,opt,csv`) | Multiple simultaneous Load File formats. In Standard Mode, selecting DAT and Concordance together gives Concordance the suffix `.concordance.dat`. |
 | `--loadfile-format` | `dat` | `dat`, `opt`, `csv`, `edrm-xml`, `xml`, `concordance` | Alias for `--load-file-format` in Loadfile-Only mode |

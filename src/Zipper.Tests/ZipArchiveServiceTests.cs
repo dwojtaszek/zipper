@@ -133,6 +133,7 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
     [Theory]
     [InlineData(ZipCompressionMethod.Store, 0)]
     [InlineData(ZipCompressionMethod.Deflate, 8)]
+    [InlineData(ZipCompressionMethod.BZip2, 12)]
     public async Task CreateArchiveAsync_WithCompressionMethod_ProducesExpectedMethodEntries(
         ZipCompressionMethod method, int expectedMethodCode)
     {
@@ -187,7 +188,6 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
 
     [Theory]
     [InlineData(ZipCompressionMethod.Deflate64)]
-    [InlineData(ZipCompressionMethod.BZip2)]
     [InlineData((ZipCompressionMethod)999)]
     public async Task CreateArchiveAsync_WithUnsupportedCompressionMethod_ThrowsArgumentOutOfRangeException(
         ZipCompressionMethod method)
@@ -223,7 +223,7 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
         var ex = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
             () => new ZipArchiveSink().CreateArchiveAsync(zipPath, "load.dat", loadPath, request, channel.Reader));
         Assert.Contains($"Unsupported compression method ", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Supported values: store, deflate.", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Supported values: store, deflate, bzip2.", ex.Message, StringComparison.Ordinal);
 
         // Clean up
         File.Delete(zipPath);

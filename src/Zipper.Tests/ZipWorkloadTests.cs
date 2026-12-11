@@ -363,7 +363,7 @@ public class ZipWorkloadTests : TempDirectoryTestBase
         Assert.Equal("pdf", defaults.FileType);
 
         var (_, stderr) = ConsoleOutputCapture.RunWithCapturedOutput(HelpTextGenerator.Show);
-        Assert.Contains("--compression <method>   ZIP compression method: store, deflate (default: deflate", stderr, StringComparison.Ordinal);
+        Assert.Contains("--compression <method>   ZIP compression method: store, deflate, bzip2 (default: deflate", stderr, StringComparison.Ordinal);
         Assert.Contains("--zip-workload", stderr, StringComparison.Ordinal);
     }
 }
