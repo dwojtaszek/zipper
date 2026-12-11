@@ -170,7 +170,7 @@ grep -Fq 'Metadata Columns: enabled (implied by EML)' <<< "$explanation"
 
 "${BINARY[@]}" --conformance-suite smoke --output-path "$TEST_OUTPUT_DIR/conformance"
 compgen -G "$TEST_OUTPUT_DIR/conformance/cfc-*.json" >/dev/null
-for suite in metamorphic paradox containers; do
+for suite in metamorphic paradox containers rsmf; do
     "${BINARY[@]}" --conformance-suite "$suite" --output-path "$TEST_OUTPUT_DIR/$suite"
 done
 

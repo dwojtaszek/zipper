@@ -29,6 +29,7 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
     [InlineData("metamorphic", 6)]
     [InlineData("paradox", 4)]
     [InlineData("containers", 4)]
+    [InlineData("rsmf", 7)]
     public async Task Suite_ReplaysAllCases(string suite, int count)
     {
         foreach (var output in new[] { "first", "second" })
@@ -39,8 +40,15 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
             using var manifest = System.Text.Json.JsonDocument.Parse(await File.ReadAllBytesAsync(path));
             var root = manifest.RootElement;
             var expected = root.GetProperty("claims")[0].GetProperty("expected");
-            if (suite != "containers")
+            if (suite is not ("containers" or "rsmf"))
                 Assert.True(expected.GetBoolean());
+            else if (suite == "rsmf")
+            {
+                var caseKey = root.GetProperty("caseKey").GetString()!;
+                var isValid = caseKey.StartsWith("rsmf-valid-", StringComparison.Ordinal);
+                Assert.Equal(isValid, expected.GetProperty("valid").GetBoolean());
+                Assert.True(expected.GetProperty("eventCount").GetInt32() >= 1);
+            }
             else if (root.GetProperty("caseKey").GetString() == "containers-password-bank-partial")
             {
                 // Seed -7 starts at slot 4: slots 4, 0, 1 resolve, 2 is lowercase, 3 absent.
