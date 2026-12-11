@@ -28,6 +28,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Emails\email-templates.json" />
     <EmbeddedResource Include="Profiles\BuiltIns\*.json" />
+    <EmbeddedResource Include="Conformance/Suites/*.aes" LogicalName="containers/%(Filename).aes" />
   </ItemGroup>
 
   <ItemGroup>

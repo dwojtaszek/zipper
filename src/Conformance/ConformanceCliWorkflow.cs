@@ -11,6 +11,7 @@ internal static class ConformanceCliWorkflow
     private static readonly Dictionary<string, string[]> Suites = new(StringComparer.OrdinalIgnoreCase)
     {
         ["smoke"] = [CaseKey],
+        ["containers"] = RecursiveContainerConformanceSuite.Keys,
         ["metamorphic"] = ["metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths"],
         ["paradox"] = ["paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi"],
     };
@@ -21,7 +22,7 @@ internal static class ConformanceCliWorkflow
         {
             var options = Parse(args);
             if (!options.TryGetValue("--conformance-suite", out var suite) || !Suites.TryGetValue(suite, out var members))
-                throw new ArgumentException("Expected a Conformance Suite: smoke, metamorphic or paradox.");
+                throw new ArgumentException("Expected a Conformance Suite: smoke, metamorphic, paradox or containers.");
             var keys = options.TryGetValue("--conformance-cases", out var cases) ? cases.Split(',', StringSplitOptions.TrimEntries) : members;
             if (keys.Except(members, StringComparer.Ordinal).Any() || keys.Distinct(StringComparer.Ordinal).Count() != keys.Length)
                 throw new ArgumentException("Expected distinct Case Keys belonging to the selected Conformance Suite.");
@@ -57,10 +58,12 @@ internal static class ConformanceCliWorkflow
     private static void PublishCase(DirectoryInfo staging, int seed, string key)
     {
         var smoke = key == CaseKey;
+        object expected = true;
         var files = key switch
         {
             CaseKey => new Dictionary<string, byte[]> { ["sample.txt"] = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"Conformance smoke seed: {seed}\n")) },
             _ when key.StartsWith("metamorphic-", StringComparison.Ordinal) => MetamorphicCases.Build(key, seed),
+            _ when key.StartsWith("containers-", StringComparison.Ordinal) => RecursiveContainerConformanceSuite.Build(key, seed, out expected),
             _ => ParadoxCases.Build(key, seed),
         };
         var artifacts = files.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new
@@ -81,7 +84,7 @@ internal static class ConformanceCliWorkflow
             expectationRevision = 1,
             seed,
             artifacts,
-            claims = new[] { new { id = claimId, category = smoke ? "sizeBytes" : key.Split('-')[0], subject = smoke ? "sample.txt" : key, expected = smoke ? (object)files["sample.txt"].Length : true, disposition = "checked" } },
+            claims = new[] { new { id = claimId, category = smoke ? "sizeBytes" : key.Split('-')[0], subject = smoke ? "sample.txt" : key, expected = smoke ? files["sample.txt"].Length : expected, disposition = "checked" } },
             expectations = new[] { claimId },
             budgets = new { maxFiles = smoke ? 1 : 32, maxBytes = smoke ? 128 : 1048576 },
         });

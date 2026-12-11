@@ -28,11 +28,29 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
     [Theory]
     [InlineData("metamorphic", 6)]
     [InlineData("paradox", 4)]
+    [InlineData("containers", 4)]
     public async Task Suite_ReplaysAllCases(string suite, int count)
     {
         foreach (var output in new[] { "first", "second" })
             Assert.Equal(0, await Program.Main(["--conformance-suite", suite, "--seed", "-7", "--output-path", output]));
         Assert.Equal(count, Directory.GetFiles("first", "*.json").Length);
+        foreach (var path in Directory.GetFiles("first", "*.json"))
+        {
+            using var manifest = System.Text.Json.JsonDocument.Parse(await File.ReadAllBytesAsync(path));
+            var root = manifest.RootElement;
+            var expected = root.GetProperty("claims")[0].GetProperty("expected");
+            if (suite != "containers")
+                Assert.True(expected.GetBoolean());
+            else if (root.GetProperty("caseKey").GetString() == "containers-password-bank-partial")
+            {
+                // Seed -7 starts at slot 4: slots 4, 0, 1 resolve, 2 is lowercase, 3 absent.
+                var bank = Path.Combine("first", Path.GetFileNameWithoutExtension(path), "passwords.txt");
+                Assert.Equal(new[] { "Fixture-Bank-4", "Fixture-Bank-0", "Fixture-Bank-1", "fixture-bank-2" }, await File.ReadAllLinesAsync(bank));
+                var exceptions = expected.GetProperty("exceptions");
+                Assert.Equal("wrong-case", exceptions.GetProperty("root.zip!/bank-2.zip").GetString());
+                Assert.Equal("omitted", exceptions.GetProperty("root.zip!/bank-3.zip").GetString());
+            }
+        }
         foreach (var file in Directory.EnumerateFiles("first", "*", SearchOption.AllDirectories))
             Assert.Equal(await File.ReadAllBytesAsync(file), await File.ReadAllBytesAsync(Path.Combine("second", Path.GetRelativePath("first", file))));
     }
@@ -45,5 +63,16 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
     {
         Assert.Equal(1, await Program.Main([flag, "--conformance-suite", "smoke", "--output-path", "mixed"]));
         Assert.False(Directory.Exists("mixed"));
+    }
+
+    [Fact]
+    public void RecursiveContainerBudget_EnforcesDepthAndRecordLimits()
+    {
+        var leaf = new Zipper.Conformance.RecursiveContainerConformanceSuite.Node("leaf.txt", []);
+        var rows = new List<(string path, string id, string parent)>();
+        Assert.Throws<InvalidDataException>(() => Zipper.Conformance.RecursiveContainerConformanceSuite.Visit(leaf, "leaf.txt", "", 7, rows));
+        Assert.Equal(6, Zipper.Conformance.RecursiveContainerConformanceSuite.Visit(leaf, "leaf.txt", "", 6, rows));
+        var full = Enumerable.Range(0, 32).Select(i => ($"p{i}", $"DOC{i + 1:D4}", "")).ToList();
+        Assert.Throws<InvalidDataException>(() => Zipper.Conformance.RecursiveContainerConformanceSuite.Visit(leaf, "leaf.txt", "", 1, full));
     }
 }

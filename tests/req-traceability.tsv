@@ -1017,3 +1017,5 @@ REQ-250	e2e	conformance/test_verify_conformance.py	Strict schema and integrity t
 REQ-251	e2e	conformance/test_verify_conformance.py	Offline independent Fixture ID and claim verification
 REQ-252	unit	ConformanceSuiteTests.Suite_ReplaysAllCases	Replay each wire-divergent pair
 REQ-253	unit	ConformanceSuiteTests.Suite_ReplaysAllCases	Replay every temporal and encoding probe
+REQ-266	e2e	conformance/test_container_claims.py	Expand four bounded container cases
+REQ-267	e2e	conformance/test_container_claims.py	Reconcile Password Bank outcomes and DAT families
