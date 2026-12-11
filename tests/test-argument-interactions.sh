@@ -303,7 +303,7 @@ assert_dat_contains "--with-metadata includes Compression Method column" "Compre
 assert_dat_contains "--with-metadata defaults Compression Method to Deflate" "Deflate" \
     --type pdf --count 5 --with-metadata
 
-zipper --type pdf --count 3 --with-text --with-metadata --include-load-file --compression BzIp2 --output-path "$TEMP_DIR/bzip2"
+zipper --types pdf:1,tiff:1,eml:1,jpg:1,docx:1,xlsx:1 --count 6 --seed 42 --with-text --with-metadata --include-load-file --compression BzIp2 --output-path "$TEMP_DIR/bzip2"
 python3 tests/verify-bzip2.py "$TEMP_DIR/bzip2"
 
 assert_dat_contains "--with-metadata --compression store writes Store value" "Store" \
