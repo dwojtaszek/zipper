@@ -64,4 +64,15 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
         Assert.Equal(1, await Program.Main([flag, "--conformance-suite", "smoke", "--output-path", "mixed"]));
         Assert.False(Directory.Exists("mixed"));
     }
+
+    [Fact]
+    public void RecursiveContainerBudget_EnforcesDepthAndRecordLimits()
+    {
+        var leaf = new Zipper.Conformance.RecursiveContainerConformanceSuite.Node("leaf.txt", []);
+        var rows = new List<(string path, string id, string parent)>();
+        Assert.Throws<InvalidDataException>(() => Zipper.Conformance.RecursiveContainerConformanceSuite.Visit(leaf, "leaf.txt", "", 7, rows));
+        Assert.Equal(6, Zipper.Conformance.RecursiveContainerConformanceSuite.Visit(leaf, "leaf.txt", "", 6, rows));
+        var full = Enumerable.Range(0, 32).Select(i => ($"p{i}", $"DOC{i + 1:D4}", "")).ToList();
+        Assert.Throws<InvalidDataException>(() => Zipper.Conformance.RecursiveContainerConformanceSuite.Visit(leaf, "leaf.txt", "", 1, full));
+    }
 }
