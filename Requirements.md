@@ -1103,6 +1103,11 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 - **REQ-265**: Package each cloud fixture with EMLs, `CLOUD_OBJECTS/`, and companion DAT family rows, verifying extracted vs dropped links, v1/v2 SHA-256 drift, and custodian vs storage-owner claims offline via `verify-conformance.py`.
 - **REQ-246**: Opt-in `--chaos-cluster <mode>` (`uniform`, `tail:<1-100>`, `custodian:<n>`, `volume:<n>`) concentrates Chaos Engine anomalies into the selected slice while keeping `uniform` byte-identical to default Floyd sampling.
 - **REQ-247**: Opt-in `--thread-realism forks` (with `--with-threading`) emits accumulated quoted reply bodies, guaranteed multi-leaf inclusive forks, and deterministic Exchange X.500 custodian aliases.
+- **REQ-257**: Ship declarative ESI protocol contracts (`sec-2026`, `doj-atr`, and `--esi-protocol-file <path>`) defining folder caps, filename regexes, DAT BOM rules, and 7-Zip archive reader targets.
+- **REQ-258**: Apply protocol defaults (such as `VolumeSize = 2000` for `sec-2026`) when `--esi-protocol` is used with `--production-set` and reject conflicting explicit CLI flags.
+- **REQ-259**: Provide standalone pre-dispatch `--audit-production <dir> [--esi-protocol <id>]` emitting the unified `ProductionSetValidationReport` v2 schema and exiting nonzero on errors.
+- **REQ-260**: Validate ZIP delivery readability with `7z` under `sec-2026` when available, recording `skipped-tool-unavailable` disposition when `7z` is absent.
+- **REQ-261**: Preserve existing Production Set defaults (`VolumeSize = 5000`) and Validation Report v2 JSON byte-for-byte when `--esi-protocol` is omitted.
 - **REQ-267**: Verify DAT family ranges and immediate parents against the containers, retry synthetic passwords offline, and reconcile each exception and the post-retry document count.
 - **REQ-268**: The genai suite publishes four deterministic GenAI conformance Case Keys (`genai-copilot-citation-family`, `genai-chatgpt-enterprise-connectors`, `genai-loop-raw-vs-html`, `genai-privilege-spillage-purge-10-cap`) reusing `StructuredEventEmlBuilder`.
 - **REQ-269**: Link AI prompts/responses to grounding files via `AI_ITEM_CLASS`, `AI_PROMPT_ID`, `AI_CITED_DOCIDS`, and `AI_APP_NAME` metadata, verifying item classes, citation integrity, and >10-item per-mailbox spillage claims offline via `verify-conformance.py`.

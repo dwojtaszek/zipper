@@ -1027,6 +1027,11 @@ REQ-264	e2e	conformance/test_cloud_claims.py	Verify nine Purview cloud-pointer c
 REQ-265	e2e	conformance/test_cloud_claims.py	Verify cloud link counts, v1/v2 drift, and custodian claims
 REQ-246	unit	ChaosClusterAndForkThreadingTests.ChaosSampler_TailCluster_ConcentratesTargetsInTailSlice	Cluster Chaos targets into tail/custodian/volume slices
 REQ-247	unit	ChaosClusterAndForkThreadingTests.EmailThreadPlan_ForkRealism_EmitsQuotedBodiesAndMultipleInclusiveLeaves	Emit quoted fork bodies and multi-leaf inclusive threads
+REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolProfile_ResolvesBuiltInAndRejectsUnknown	Resolve sec-2026 and doj-atr protocol contracts
+REQ-258	unit	EsiProtocolAndAuditTests.ProductionModule_AppliesSec2026DefaultVolumeSizeAndRejectsConflict	Apply sec-2026 VolumeSize default and reject conflicts
+REQ-259	unit	EsiProtocolAndAuditTests.AuditProductionCliWorkflow_ReturnsZeroOnCompliantAndOneOnFailure	Audit external Production Set via --audit-production
+REQ-260	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_PassesCompliantProductionDirectory	Record 7-Zip archive verification disposition
+REQ-261	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_FlagsFolderCapSpaceFilenameAndMissingBom	Flag folder cap, filename policy, and missing DAT BOM
 REQ-266	e2e	conformance/test_container_claims.py	Expand four bounded container cases
 REQ-267	e2e	conformance/test_container_claims.py	Reconcile Password Bank outcomes and DAT families
 REQ-268	e2e	conformance/test_genai_claims.py	Verify four GenAI conformance cases

@@ -22,12 +22,15 @@ public sealed class ProductionModule : CliModule
     private bool _redactedProduction;
     private string? _withheldNativePolicy;
     private string? _sourcePathMode;
+    private string? _esiProtocol;
+    private string? _esiProtocolFile;
 
     public override IReadOnlyCollection<string> OwnedFlags { get; } = new[]
     {
         "--production-set", "--production-zip", "--volume-size", "--supplemental-production",
         "--prior-manifest", "--supplemental-gap-policy", "--production-id", "--rolling-count",
         "--rolling-bates-mode", "--redacted-production", "--withheld-native-policy", "--source-path-mode",
+        "--esi-protocol", "--esi-protocol-file",
     };
 
     public override bool TakesValue(string flag) => flag is not "--production-set" and not "--production-zip" and not "--supplemental-production" and not "--redacted-production";
@@ -115,6 +118,22 @@ public sealed class ProductionModule : CliModule
                     return false;
                 }
                 _sourcePathMode = value;
+                return true;
+            case "--esi-protocol":
+                if (value is null)
+                {
+                    Console.Error.WriteLine("Error: --esi-protocol requires a value.");
+                    return false;
+                }
+                _esiProtocol = value;
+                return true;
+            case "--esi-protocol-file":
+                if (value is null)
+                {
+                    Console.Error.WriteLine("Error: --esi-protocol-file requires a value.");
+                    return false;
+                }
+                _esiProtocolFile = value;
                 return true;
             default:
                 Console.Error.WriteLine($"Error: Unknown argument or unconsumed value '{flag}'");
@@ -265,11 +284,37 @@ public sealed class ProductionModule : CliModule
             }
         }
 
+        Zipper.Protocols.EsiProtocolProfile? resolvedProtocol = null;
+        if (!string.IsNullOrWhiteSpace(_esiProtocol) || !string.IsNullOrWhiteSpace(_esiProtocolFile))
+        {
+            if (!_productionSet)
+            {
+                Console.Error.WriteLine("Error: --esi-protocol requires --production-set.");
+                config = default!;
+                return false;
+            }
+
+            if (!Zipper.Protocols.EsiProtocolProfile.TryResolve(_esiProtocol, _esiProtocolFile, out resolvedProtocol, out var protoErr))
+            {
+                Console.Error.WriteLine($"Error: {protoErr}");
+                config = default!;
+                return false;
+            }
+
+            if (_volumeSize.HasValue && _volumeSize.Value > resolvedProtocol!.MaxFilesPerFolder)
+            {
+                Console.Error.WriteLine($"Error: --volume-size {_volumeSize.Value} exceeds {resolvedProtocol.Id} folder cap of {resolvedProtocol.MaxFilesPerFolder}.");
+                config = default!;
+                return false;
+            }
+        }
+
         config = new ProductionConfig
         {
             ProductionSet = _productionSet,
             ProductionZip = _productionZip,
-            VolumeSize = _volumeSize ?? 5000,
+            VolumeSize = _volumeSize ?? resolvedProtocol?.MaxFilesPerFolder ?? 5000,
+            EsiProtocol = resolvedProtocol?.Id,
             SupplementalProduction = _supplementalProduction,
             PriorManifests = !string.IsNullOrEmpty(_priorManifests)
                 ? _priorManifests.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
