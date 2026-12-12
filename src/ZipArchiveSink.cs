@@ -402,25 +402,26 @@ internal class ZipArchiveSink : IArchiveSink
         return ValueTask.CompletedTask;
     }
 
-    internal static CompressionLevel ResolveEffectiveCompressionLevel(FileGenerationRequest request)
+    internal static ZipEntryCompression ResolveEffectiveCompressionLevel(FileGenerationRequest request)
     {
         var resolvedLevel = ResolveCompressionLevel(request.Output.CompressionMethod);
-        return resolvedLevel == CompressionLevel.Optimal && !request.Output.TargetZipSize.HasValue
+        return resolvedLevel.Method == Config.ZipCompressionMethod.Deflate && !request.Output.TargetZipSize.HasValue
             ? CompressionLevel.Fastest
             : resolvedLevel;
     }
 
-    internal static CompressionLevel ResolveCompressionLevel(Config.ZipCompressionMethod method) => method switch
+    internal static ZipEntryCompression ResolveCompressionLevel(Config.ZipCompressionMethod method) => method switch
     {
         Config.ZipCompressionMethod.Store => CompressionLevel.NoCompression,
         Config.ZipCompressionMethod.Deflate => CompressionLevel.Optimal,
+        Config.ZipCompressionMethod.BZip2 => new ZipEntryCompression(method),
         // No wildcard fallback: an unsupported method is a programming error (a new codec or a
         // value the CLI failed to reject), not a silent downgrade to the wrong compression.
         // REQ-223: fail loudly with the supported values instead of silently writing Optimal.
         _ => throw new ArgumentOutOfRangeException(
             nameof(method),
             method,
-            $"Unsupported compression method '{method}'. Supported values: store, deflate."),
+            $"Unsupported compression method '{method}'. Supported values: store, deflate, bzip2."),
     };
 
     private sealed class ZipProcessingContext(
@@ -432,7 +433,7 @@ internal class ZipArchiveSink : IArchiveSink
         DiskBackedFileDataList? processedFiles,
         BlockingCollection<FileData>? loadFileQueue,
         Action<FileData>? onItemCommitted,
-        CompressionLevel compressionLevel)
+        ZipEntryCompression compressionLevel)
     {
         public FastZipWriter Archive { get; } = archive;
         public FileGenerationRequest Request { get; } = request;
@@ -442,7 +443,7 @@ internal class ZipArchiveSink : IArchiveSink
         public DiskBackedFileDataList? ProcessedFiles { get; } = processedFiles;
         public BlockingCollection<FileData>? LoadFileQueue { get; } = loadFileQueue;
         public Action<FileData>? OnItemCommitted { get; } = onItemCommitted;
-        public CompressionLevel CompressionLevel { get; } = compressionLevel;
+        public ZipEntryCompression CompressionLevel { get; } = compressionLevel;
     }
 
     private sealed class StreamingFileDataList(BlockingCollection<FileData> queue) : IReadOnlyList<FileData>
@@ -465,7 +466,7 @@ internal class ZipArchiveSink : IArchiveSink
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 
-    private static void WriteFileToArchive(FastZipWriter archive, FileData fileData, HashSet<string> usedEntryPaths, CompressionLevel compressionLevel)
+    private static void WriteFileToArchive(FastZipWriter archive, FileData fileData, HashSet<string> usedEntryPaths, ZipEntryCompression compressionLevel)
     {
         var entryPath = TrackEntryPath(fileData.WorkItem.FilePathInZip, usedEntryPaths);
         if (fileData.PrecompressedEntry.HasValue)
@@ -488,7 +489,7 @@ internal class ZipArchiveSink : IArchiveSink
         int attachmentNumber,
         bool isDuplicate,
         HashSet<string> usedEntryPaths,
-        CompressionLevel compressionLevel)
+        ZipEntryCompression compressionLevel)
     {
         var rawEntryPath = FamilyPlan.GetAttachmentPath(fileData.WorkItem, attachment.filename, attachmentNumber, isDuplicate);
         var entryPath = TrackEntryPath(rawEntryPath, usedEntryPaths);
@@ -537,7 +538,7 @@ internal class ZipArchiveSink : IArchiveSink
         archive.WritePrecompressedEntry(entryPath, in textPayload);
     }
 
-    private static Stream OpenTrackedEntryStream(FastZipWriter archive, string rawPath, HashSet<string> usedEntryPaths, CompressionLevel compressionLevel)
+    private static Stream OpenTrackedEntryStream(FastZipWriter archive, string rawPath, HashSet<string> usedEntryPaths, ZipEntryCompression compressionLevel)
     {
         var entryPath = TrackEntryPath(rawPath, usedEntryPaths);
         return archive.OpenEntryStream(entryPath, compressionLevel);

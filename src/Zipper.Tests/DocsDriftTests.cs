@@ -86,7 +86,7 @@ public class DocsDriftTests
     }
 
     [Fact]
-    public void README_CompressionRow_MarksDeflate64Bzip2AsNotYetSupported()
+    public void README_CompressionRow_MarksDeflate64AsNotYetSupported()
     {
         var readmePath = Path.Combine(RepoRoot, "README.md");
         var lines = File.ReadAllLines(readmePath);
@@ -100,10 +100,10 @@ public class DocsDriftTests
         Assert.NotNull(compressionLine);
         var line = compressionLine;
         Assert.True(line.IndexOf("deflate64", StringComparison.OrdinalIgnoreCase) >= 0, $"Expected 'deflate64' mentioned in README compression line: {line}");
-        Assert.True(line.IndexOf("bzip2", StringComparison.OrdinalIgnoreCase) >= 0, $"Expected 'bzip2' mentioned in README compression line: {line}");
+        Assert.Contains("`store`, `deflate`, `bzip2` (`deflate64` planned", line, StringComparison.Ordinal);
         Assert.True(line.IndexOf("planned", StringComparison.OrdinalIgnoreCase) >= 0
             || line.IndexOf("not yet supported", StringComparison.OrdinalIgnoreCase) >= 0,
-            $"Expected deflate64/bzip2 marked planned/unsupported in README compression line: {line}");
+            $"Expected deflate64 marked planned/unsupported in README compression line: {line}");
     }
 
     [Fact]

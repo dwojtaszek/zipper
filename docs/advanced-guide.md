@@ -265,9 +265,9 @@ zipper --type pdf --count 5000 --output-path ./litigation_data --column-profile 
 | `store` | Supported | Method 0, no compression. Pairs with `--target-zip-size`: size pre-checks and padding use an uncompressed ratio of 1.0 rather than the default 50% (REQ-224). |
 | `deflate` | Supported (default) | Method 8, standard DEFLATE. |
 | `deflate64` | Not yet supported | Recognized, then rejected as lacking codec support (REQ-223). |
-| `bzip2` | Not yet supported | Recognized, then rejected as lacking codec support (REQ-223). |
+| `bzip2` | Supported | ZIP method 12. Use a reader with BZip2 support such as 7-Zip. |
 
-Method names are matched case-insensitively. An unrecognized method fails validation with a non-zero exit code reporting the invalid value and listing the four recognized names (`store, deflate, deflate64, bzip2`), two of which are not yet supported.
+Method names are matched case-insensitively. An unrecognized method fails validation with a non-zero exit code reporting the invalid value and listing the supported names (`store, deflate, bzip2`).
 
 ```bash
 # Uncompressed Archive — Native Files are stored, not deflated
@@ -647,5 +647,5 @@ Written by `--compare-production-manifests` to `--comparison-output`. Records co
 | `--compare-production-manifests` | Requires `--comparison-mode` and `--comparison-output`. Bypasses normal file generation and validation (REQ-179): other registered generation/Production arguments are consumed but their values are never parsed or validated — invalid values (e.g. `--count not-a-number`) neither fail the run nor have any effect. Unknown flags still fail, and the three comparison flags remain strictly validated. |
 | `--comparison-mode`, `--comparison-output` | Require `--compare-production-manifests` |
 | `--archive-test-suite` | Exclusive workflow: may only combine with `--archive-test-cases`, `--output-path` (required, new directory), and `--seed` (non-negative integer, defaults to 42). Every other flag — including `--benchmark` and `--chaos-list` — is rejected, even at its default value. See [Archive Test Suites](archive-test-suites.md) and ADR-0008. |
-| `--compression` | Applies to every output Archive the run produces: Standard mode, `--include-load-file`, and `--production-zip`. Defaults to `deflate`. The setting itself is not gated on `--with-metadata`; whether the Compression Method **Metadata** column is included follows REQ-001 — always when the Archive contains an **Email**, and for every other **File Type** only with `--with-metadata`. With `--target-zip-size`, `--compression store` makes size pre-checks and padding use an uncompressed ratio of 1.0 instead of the default 50% (REQ-224). `deflate64` and `bzip2` are recognized but rejected as not yet supported (REQ-223); an unrecognized method fails validation listing the supported values. |
+| `--compression` | Applies to every output Archive the run produces: Standard mode, `--include-load-file`, and `--production-zip`. Defaults to `deflate`. The setting itself is not gated on `--with-metadata`; whether the Compression Method **Metadata** column is included follows REQ-001 — always when the Archive contains an **Email**, and for every other **File Type** only with `--with-metadata`. With `--target-zip-size`, `--compression store` makes size pre-checks and padding use an uncompressed ratio of 1.0 instead of the default 50% (REQ-224). `deflate64` is recognized but rejected as not yet supported (REQ-223); an unrecognized method fails validation listing the supported values. |
 | `--with-families` + non-dat format | Supported. Generates parent-child columns/relationships in CSV, Concordance, and EDRM-XML. |

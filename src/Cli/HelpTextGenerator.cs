@@ -32,7 +32,7 @@ internal static class HelpTextGenerator
               --attachment-rate <n>    EML attachment percentage (0-100, default: 0)
               --target-zip-size <size> Target ZIP size (e.g., 500MB, 10GB)
               --include-load-file      Include load file in ZIP archive
-              --compression <method>   ZIP compression method: store, deflate (default: deflate; deflate64, bzip2 not yet supported)
+              --compression <method>   ZIP compression method: store, deflate, bzip2 (default: deflate; deflate64 not yet supported)
 
             Source-Driven Generation Options:
               --input-csv <path>       Drive records from a Source CSV (FilePath and FileType columns required;

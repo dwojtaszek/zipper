@@ -121,7 +121,11 @@ internal sealed class StandardMode : IGenerationMode
         var directory = Directory.CreateTempSubdirectory("zipper-validation-");
         try
         {
-            using var archive = System.IO.Compression.ZipFile.OpenRead(context.ArchiveFilePath!);
+            // System.IO.Compression can list method 12 entries but cannot open them.
+            using var bzip = context.Request.Output.CompressionMethod == Config.ZipCompressionMethod.BZip2
+                ? new ICSharpCode.SharpZipLib.Zip.ZipFile(context.ArchiveFilePath!)
+                : null;
+            using var archive = bzip is null ? System.IO.Compression.ZipFile.OpenRead(context.ArchiveFilePath!) : null;
             var paths = new Dictionary<string, string>();
             foreach (var (format, target) in context.LoadFiles)
             {
@@ -134,10 +138,11 @@ internal sealed class StandardMode : IGenerationMode
                     fileName + "_chaos_expectations.json", baseName + "_chaos_expectations.json"];
                 foreach (var name in names)
                 {
-                    var entry = archive.GetEntry(name);
-                    if (entry is null)
+                    using var input = bzip?.GetEntry(name) is { } entry
+                        ? bzip.GetInputStream(entry)
+                        : archive?.GetEntry(name)?.Open();
+                    if (input is null)
                         continue;
-                    using var input = entry.Open();
                     using var output = File.Create(Path.Combine(directory.FullName, name));
                     input.CopyTo(output);
                 }

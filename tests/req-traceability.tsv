@@ -21,6 +21,7 @@ REQ_E-011	unit	PlaceholderFilesTests.GetContent_Pdf_StartsWithPdfMagicBytes	Mini
 REQ_E-012	unit	PlaceholderFilesTests.GetContent_Pdf_ReturnsNonEmptyBytes	Internal placeholder content without template files
 REQ_E-013	unit	ZipArchiveServiceTests.CreateArchiveAsync_WithBasicFiles_CreatesValidArchive	Single archive output
 REQ_E-014	unit	OutputModuleTests.TryBuild_Compression_Omitted_DefaultsToDeflate	Default DEFLATE compression
+REQ_E-014	unit	ZipArchiveServiceTests.CreateArchiveAsync_DefaultDeflateBeatsStoreForRepetitiveText	Compare complete Archive sizes and verify lossless round trips
 REQ_E-015	e2e	test-zip64-boundary.sh	Zip64 boundary support for >4GB and >65535 files
 REQ_E-016	unit	ZipArchiveServiceTests.CreateArchiveAsync_WithBasicFiles_CreatesValidArchive	Single DAT load file generation
 REQ_E-016	unit	LoadFileEmitterTests.NoChaos_WithHeader_WritesHeaderThenRecords	LoadFileEmitter header and record emission
@@ -533,10 +534,13 @@ REQ-218	unit	ArchiveFixtureMutationTests.Apply_Zip64EocdOffsetDisagreement_Rewri
 REQ-218	unit	ArchiveFixtureMutationTests.Build_ExtraFieldTruncated_ChangesOnlyCentralExtraLengthPastEndOfArchive	Only the central-header extra-field length changes to 0x0400; following headers and payload bytes remain unchanged
 REQ-218	unit	ArchiveFixtureMutationTests.Build_CrcBothMismatchDeflate_FlipsOnlyBothHeaderCrcWords	DEFLATE control mutation changes only both CRC-32 header bytes and records their before-mutation offsets
 REQ-219	unit	ParallelFileGeneratorTests.GenerateFilesAsync_SequentialSameSecondCalls_AllocateDistinctBasenamesAndPreserveFirstArchive	Collision-resistant basenames, exclusive file creation, upfront Production Set collision rejection, and owned-artifact cleanup on fault/cancellation
-REQ-220	unit	OutputModuleTests.TryBuild_Compression_ValidMethods_Succeeds	--compression flag parsing and case-insensitive mapping for store, deflate, deflate64, bzip2
+REQ-220	unit	OutputModuleTests.TryBuild_Compression_ValidMethods_Succeeds	--compression flag parsing and case-insensitive mapping for store, deflate, bzip2
+REQ-220	unit	ProductionFileMaterializerTests.CreateZipAsync_EdiscoveryProductionSet_MatchesStreamingHashAndIndependentReader	Verify Production Set Archive entries against on-disk files
+REQ-220	e2e	test-argument-interactions.sh	Read method 12 entries including the embedded Load File with Python
 REQ-221	unit	OutputModuleTests.TryBuild_Compression_Omitted_DefaultsToDeflate	Default compression method is deflate when --compression is omitted
 REQ-222	unit	ZipArchiveServiceTests.CreateArchiveAsync_WithCompressionMethod_ProducesExpectedMethodEntries	Archive entries created with configured compression method (Store=0, Deflate=8)
 REQ-223	unit	OutputModuleTests.TryBuild_Compression_InvalidValue_Fails	Unrecognized and unsupported compression methods rejected with descriptive error
+REQ-224	unit	ParallelFileGeneratorTests.CalculatePaddingPerFile_WithBZip2_UsesFortyPercentEstimate	BZip2 size pre-check and padding
 REQ-224	unit	ParallelFileGeneratorTests.CalculatePaddingPerFile_WithStoreMethod_AccountsForNoCompressionRatio	Target zip size padding and size estimation use uncompressed ratio (1.0) with store compression
 REQ-225	unit	ProductionManifestWriterTests.WriteAsync_EmitsDerivedAzureMetadataBlock	Generator emits derived metadata block with normalized Azure-safe values (lossy derivatives; tab + 0x20-0x7E; CR/LF to space; other disallowed characters to underscore)
 REQ-225	unit	ProductionManifestWriterTests.WriteAsync_WithControlCharacterValues_NormalizesToAzureSafeSet	C0 and DEL values normalize to underscore while tab is preserved
@@ -632,7 +636,7 @@ REQ-231	unit	ArchiveFixtureBuilderTests.BuildControl_NameSiblingPrefixTraversal_
 REQ-231	unit	ArchiveReferenceReaderTests.ReadOperations_NameSiblingPrefixTraversal_PreservesNamesAndPayloads	Reference reader observes the declared names and content without extracting the hostile Archive
 REQ-231	e2e	archive-tests/test_verify_fixtures.py	Independent verifier confirms sidecar name bytes match both Archive headers
 REQ-220	unit	ArchiveTestCodecTests.WireCode_KnownPayloadCodec_MapsHeaderVersionAndName	Archive compression method wire code mappings (store, deflate, deflate64, bzip2)
-REQ-223	unit	HelpTextGeneratorTests.Show_MarksDeflate64Bzip2AsNotYetSupported	Help text documents unsupported compression methods (deflate64, bzip2)
+REQ-223	unit	HelpTextGeneratorTests.Show_MarksDeflate64AsNotYetSupported	Help text documents supported methods and rejects deflate64
 REQ-148	unit	ColumnCountValidatorTests.ColumnCountValidator_ValidatesDatColumns	Post-generation validation DAT load file column count verification
 REQ-148	unit	LineEndingValidatorTests.LineEndingValidator_DetectsInconsistentEol	Post-generation validation detects inconsistent line endings in DAT files
 REQ-148	unit	ValidationReportFindingTests.Error_WithLine_InitializesAllPropertiesAndEnforcesErrorSeverity	Validation report findings severity and structured line error recording

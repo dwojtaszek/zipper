@@ -8,6 +8,45 @@ namespace Zipper.Tests;
 
 public sealed class FastZipWriterTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BZip2_FinalBlockWriteFailure_AbortsArchive(bool useAsync)
+    {
+        using var output = new FailingOutput();
+        using var writer = new FastZipWriter(output, leaveOpen: true);
+        var entry = writer.OpenEntryStream("entry", new ZipEntryCompression(Config.ZipCompressionMethod.BZip2));
+        entry.WriteByte(42);
+        output.FailNextWrite = true;
+        if (useAsync)
+        {
+            await Assert.ThrowsAsync<IOException>(() => entry.DisposeAsync().AsTask());
+        }
+        else
+        {
+            Assert.Throws<IOException>(() => entry.Dispose());
+        }
+
+        Assert.False(output.FailNextWrite);
+        Assert.Throws<InvalidOperationException>(() => writer.OpenEntryStream("next", CompressionLevel.Fastest));
+    }
+
+    private sealed class FailingOutput : MemoryStream
+    {
+        public bool FailNextWrite { get; set; }
+
+        public override void WriteByte(byte value)
+        {
+            if (this.FailNextWrite)
+            {
+                this.FailNextWrite = false;
+                throw new IOException("Final block write failed.");
+            }
+
+            base.WriteByte(value);
+        }
+    }
+
     [Fact]
     public void WriteRawEntry_StoreAndDeflateAndUtf8Name_RoundTrips()
     {
