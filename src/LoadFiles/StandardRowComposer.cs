@@ -70,7 +70,12 @@ internal abstract class StandardRowComposer : ILoadFileComposer
             // In a File Type mix, Email values are drawn only for Email records (blank elsewhere).
             var meta = includeMeta ? SyntheticRowValues.Metadata(wi, fileData, random, now) : default;
             var eml = includeEml && recordIsEml ? SyntheticRowValues.Eml(wi, fileData, random, now) : default;
-            var colMeta = includeCollectionMeta ? SyntheticRowValues.CollectionMetadata(wi, random, now) : default;
+#pragma warning disable S2245
+            var colRandom = this.request.Metadata.Seed.HasValue
+                ? new Random(unchecked((int)(this.request.Metadata.Seed.Value + wi.Index)))
+                : Random.Shared;
+#pragma warning restore S2245
+            var colMeta = includeCollectionMeta ? SyntheticRowValues.CollectionMetadata(wi, colRandom, now) : default;
 
             var isInclusive = fileData.Email?.IsInclusive ?? threadNode?.IsInclusive;
             var attachments = this.request.Metadata.WithFamilies && recordIsEml
