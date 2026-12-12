@@ -5,7 +5,7 @@
   "required": ["fixtureId", "caseKey", "caseRevision", "expectationRevision", "seed", "artifacts", "claims", "expectations", "budgets"],
   "properties": {
     "fixtureId": {"type": "string", "minLength": 68, "maxLength": 68, "pattern": "^cfc-[0-9a-f]{64}$"},
-    "caseKey": {"enum": ["smoke-text", "metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths", "paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi", "containers-depth4-plain", "containers-depth6-mixed-office", "containers-password-bank-partial", "containers-corrupt-sibling-isolation"]},
+    "caseKey": {"enum": ["smoke-text", "metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths", "paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi", "containers-depth4-plain", "containers-depth6-mixed-office", "containers-password-bank-partial", "containers-corrupt-sibling-isolation", "rsmf-valid-slack", "rsmf-valid-teams-24h-slice", "rsmf-valid-sms-attachments", "rsmf-dangling-attachment", "rsmf-orphan-zip-entry", "rsmf-unsorted-edits", "rsmf-missing-participant", "cloud-valid-html-v1-v2-drift", "cloud-plaintext-dropped", "cloud-links-50-vs-51", "cloud-url-2048-vs-2049", "cloud-body-100k-cutoff", "cloud-safelinks-vs-malformed", "cloud-quoted-reply-drop", "cloud-stale-404-403-moved", "cloud-three-party-custodian"]},
     "caseRevision": {"const": 1},
     "expectationRevision": {"const": 1},
     "seed": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
@@ -59,6 +59,37 @@
         }
       }
     }}}}},
-    "else": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {"category": {"enum": ["metamorphic", "paradox"]}, "expected": {"const": true}}}}}}
+    "else": {
+      "if": {"properties": {"caseKey": {"type": "string", "pattern": "^rsmf-"}}},
+      "then": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {
+        "category": {"const": "rsmf"}, "expected": {
+          "type": "object", "additionalProperties": false, "required": ["valid", "eventCount", "defect"],
+          "properties": {
+            "valid": {"type": "boolean"},
+            "eventCount": {"type": "integer", "minimum": 1, "maximum": 32},
+            "defect": {"enum": ["none", "dangling-attachment", "orphan-zip-entry", "unsorted-edits", "missing-participant"]}
+          }
+        }
+      }}}}},
+      "else": {
+        "if": {"properties": {"caseKey": {"type": "string", "pattern": "^cloud-"}}},
+        "then": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {
+          "category": {"const": "cloud"}, "expected": {
+            "type": "object", "additionalProperties": false,
+            "required": ["extractedLinks", "droppedLinks", "reason", "v1Sha256", "v2Sha256", "messageCustodian", "storageOwner"],
+            "properties": {
+              "extractedLinks": {"type": "integer", "minimum": 0, "maximum": 50},
+              "droppedLinks": {"type": "integer", "minimum": 0, "maximum": 10},
+              "reason": {"type": "string", "minLength": 1},
+              "v1Sha256": {"type": "string"},
+              "v2Sha256": {"type": "string"},
+              "messageCustodian": {"type": "string", "minLength": 1},
+              "storageOwner": {"type": "string", "minLength": 1}
+            }
+          }
+        }}}}},
+        "else": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {"category": {"enum": ["metamorphic", "paradox"]}, "expected": {"const": true}}}}}}
+      }
+    }
   }
 }

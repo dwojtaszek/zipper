@@ -33,7 +33,7 @@ if exist "%TEST_OUTPUT_DIR%\explain" exit /b 1
 %BINARY% --conformance-suite smoke --output-path "%TEST_OUTPUT_DIR%\conformance"
 if errorlevel 1 exit /b 1
 if not exist "%TEST_OUTPUT_DIR%\conformance\cfc-*.json" exit /b 1
-for %%S in (metamorphic paradox containers) do (
+for %%S in (metamorphic paradox containers rsmf cloud) do (
     %BINARY% --conformance-suite %%S --output-path "%TEST_OUTPUT_DIR%\%%S"
     if errorlevel 1 exit /b 1
 )
