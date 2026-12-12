@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using ICSharpCode.SharpZipLib.BZip2;
@@ -885,7 +886,35 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             set => throw new NotSupportedException();
         }
 
-        public override void Flush() => inner.Flush();
+        // SharpZipLib's BZip2OutputStream suppresses final block write and flush errors in Dispose.
+        public ExceptionDispatchInfo? FinalizationFailure { get; private set; }
+
+        public override void Flush()
+        {
+            try
+            {
+                inner.Flush();
+            }
+            catch (Exception ex)
+            {
+                this.FinalizationFailure = ExceptionDispatchInfo.Capture(ex);
+                throw;
+            }
+        }
+
+        public override void WriteByte(byte value)
+        {
+            try
+            {
+                inner.WriteByte(value);
+                this.BytesWritten++;
+            }
+            catch (Exception ex)
+            {
+                this.FinalizationFailure = ExceptionDispatchInfo.Capture(ex);
+                throw;
+            }
+        }
 
         public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
 
@@ -1065,6 +1094,22 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             this.uncompressedSize += count;
         }
 
+        private bool NeedsEmptyDeflateBlock => this.method == 8 && this.countingStream.BytesWritten == 0;
+
+        private void CompleteEntry()
+        {
+            this.countingStream.FinalizationFailure?.Throw();
+            this.owner.CompleteStreamingEntry(
+                this.nameBytes,
+                this.flags,
+                this.method,
+                ~this.crc,
+                this.countingStream.BytesWritten,
+                this.uncompressedSize,
+                this.localHeaderOffset,
+                this.canPatchHeader);
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (!this.closed && disposing)
@@ -1081,21 +1126,13 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                         if (this.method != 0)
                         {
                             this.targetStream.Dispose();
-                            if (this.method == 8 && this.countingStream.BytesWritten == 0)
+                            if (this.NeedsEmptyDeflateBlock)
                             {
                                 this.countingStream.Write(new byte[] { 0x03, 0x00 });
                             }
                         }
 
-                        this.owner.CompleteStreamingEntry(
-                            this.nameBytes,
-                            this.flags,
-                            this.method,
-                            ~this.crc,
-                            this.countingStream.BytesWritten,
-                            this.uncompressedSize,
-                            this.localHeaderOffset,
-                            this.canPatchHeader);
+                        this.CompleteEntry();
                     }
                     catch
                     {
@@ -1125,21 +1162,13 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                         if (this.method != 0)
                         {
                             await this.targetStream.DisposeAsync().ConfigureAwait(false);
-                            if (this.method == 8 && this.countingStream.BytesWritten == 0)
+                            if (this.NeedsEmptyDeflateBlock)
                             {
                                 await this.countingStream.WriteAsync(new byte[] { 0x03, 0x00 }).ConfigureAwait(false);
                             }
                         }
 
-                        this.owner.CompleteStreamingEntry(
-                            this.nameBytes,
-                            this.flags,
-                            this.method,
-                            ~this.crc,
-                            this.countingStream.BytesWritten,
-                            this.uncompressedSize,
-                            this.localHeaderOffset,
-                            this.canPatchHeader);
+                        this.CompleteEntry();
                     }
                     catch
                     {

@@ -363,16 +363,21 @@ jobs:
               methods = set(f.read().splitlines())
           tree = ET.parse(xml_path)
           suites = defaultdict(lambda: [0, 0, 0.0, 0])
-          for t in tree.iter('testcase'):
+          def outcome(t):
+              if t.find('failure') is not None or t.find('error') is not None:
+                  return 'failed'
+              return 'skipped' if t.find('skipped') is not None else 'passed'
+          # Prefer failures, then passes, then skips when the logger repeats a method.
+          for t in sorted(tree.iter('testcase'), key=lambda t: ('failed', 'passed', 'skipped').index(outcome(t))):
               cls = t.get('classname', '')
               method = cls + '.' + t.get('name', '')
               if method in methods:
                   methods.remove(method)
                   short = cls.split('.')[-1]
                   suites[short][0] += 1
-                  if t.find('failure') is not None or t.find('error') is not None:
+                  if outcome(t) == 'failed':
                       suites[short][1] += 1
-                  elif t.find('skipped') is not None:
+                  elif outcome(t) == 'skipped':
                       suites[short][3] += 1
                   suites[short][2] += float(t.get('time', 0))
           if methods:
@@ -444,7 +449,7 @@ jobs:
         run: |
           output=$(mktemp -d ./conformance.XXXXXXXX)
           trap 'rm -rf "$output"' EXIT
-          for suite in smoke metamorphic paradox containers; do
+          for suite in smoke metamorphic paradox containers rsmf cloud; do
             echo "Verifying $suite"
             src/bin/Release/net10.0/Zipper --conformance-suite "$suite" --output-path "$output/$suite"
             python3 tests/conformance/verify-conformance.py "$output/$suite"

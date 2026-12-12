@@ -19,16 +19,21 @@ class PropertyGateTests(unittest.TestCase):
             methods.write_text("".join(f"{suite}.P{i}\n" for i in range(41)), encoding="utf-8")
             results = Path(tmp, "TestResults", "test-results.xml")
             results.parent.mkdir()
-            for passed, last, expected in [(39, "<skipped/>", 1), (40, "<skipped/>", 0), (40, "<failure/>", 1)]:
+            for passed, last, duplicate, expected in [
+                (39, "<skipped/>", "", 1),
+                (40, "<skipped/>", "", 0),
+                (40, "<failure/>", "", 1),
+                (41, "", "<failure/>", 1),
+            ]:
                 with self.subTest(passed=passed, last=last):
                     cases = "".join(f'<testcase classname="{suite}" name="P{i}"/>' for i in range(passed))
                     for i in range(passed, 41):
                         cases += f'<testcase classname="{suite}" name="P{i}">{last}</testcase>'
-                    cases += f'<testcase classname="{suite}" name="Fact"/><testcase classname="{suite}" name="P0"/>'
+                    cases += f'<testcase classname="{suite}" name="Fact"/><testcase classname="{suite}" name="P0">{duplicate}</testcase>'
                     results.write_text(f"<testsuite>{cases}</testsuite>", encoding="utf-8")
                     result = subprocess.run(
                         ["bash", "-c", script], cwd=tmp, capture_output=True, text=True,
                         env=dict(os.environ, ZIPPER_PROPERTY_METHODS=str(methods), GITHUB_STEP_SUMMARY=""),
                     )
                     self.assertEqual(result.returncode, expected, result.stderr)
-                    self.assertIn(f"{passed}/41 passing properties", result.stdout)
+                    self.assertIn(f"{passed - bool(duplicate)}/41 passing properties", result.stdout)
