@@ -1123,7 +1123,7 @@ class IssueSelectionAndBabysitPromptTests(unittest.TestCase):
             {"number": 9, "labels": ["testing", "P2"], "body": "Depends on #10"},
             {"number": 10, "labels": [{"name": "P1"}], "body": "Depends on #7"},
         ]
-        self.assertEqual([], runner._roadmap_warnings(issues))
+        self.assertEqual(runner._roadmap_warnings(issues), [])
         issues[0]["body"] = "| 1 | P2 | #9 | B |\n| 2 | P1 | #10 | A |"
         self.assertIn("out of order", str(runner._roadmap_warnings(issues)))
         issues[0]["body"] = "| 1 | P1 | #10 | A |\n| 2 | P2 | #9 | B |"

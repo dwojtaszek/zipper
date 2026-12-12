@@ -48,7 +48,7 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
             return
         steps = yaml.safe_load(self.workflow_text)["jobs"]["docs-only"]["steps"]
         checks = [step for step in steps if step.get("run") == command]
-        self.assertEqual(len(checks), 1)
+        self.assertEqual(1, len(checks))
         self.assertNotIn("if", checks[0])
         self.assertNotIn("continue-on-error", checks[0])
 

@@ -6792,7 +6792,7 @@ def _roadmap_warnings(issues: list[dict]) -> list[str]:
     if len(issues) >= 500:
         return ["issue snapshot may be truncated, skipping rank comparison"]
     table = (tracker.get("body") or "").split("###", 1)[0]
-    rows = re.findall(r"^\| *([0-9]{1,9}) *\| *(P[0-3]) *\| *#([0-9]{1,12}) *\|", table, re.M)
+    rows = re.findall(r"^\| *(\d{1,9}) *\| *(P[0-3]) *\| *#(\d{1,12}) *\|", table, re.M | re.ASCII)
     if not rows:
         return ["global queue table missing or unreadable"]
 
