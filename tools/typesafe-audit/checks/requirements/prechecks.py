@@ -2,7 +2,7 @@
 """Deterministic prechecks for the requirements audit (#956).
 
 Runs before any TypeSafe request. These are exact, non-semantic defects:
-immutable REQ IDs, orphan references, and missing traceability rows.
+immutable REQ and FR IDs, orphan references, and missing traceability rows.
 Glossary term lookup is deterministic too: non-canonical term *detection* is
 TypeSafe's judgment (question 3), but glossary existence is checked here.
 """
@@ -15,13 +15,12 @@ from pathlib import Path
 
 REQ_ID_PATTERN = re.compile(r"REQ(?:_E)?-\d+", re.IGNORECASE)
 REQ_DEFINITION_PATTERN = re.compile(r"\*\*(REQ(?:_E)?-\d+)\*\*\s*:", re.IGNORECASE)
+FR_DEFINITION_PATTERN = re.compile(r"^#{1,6}[ \t]+(FR(?:_E)?-\d+)\s*:", re.MULTILINE)
 
 
-def _run_git(args: list[str], repo_root: Path) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(repo_root), *args], capture_output=True, text=True, check=False
-    )
-    return result.stdout if result.returncode == 0 else ""
+def defined_ids(text: str) -> set[str]:
+    return {match[1].upper() for pattern in (REQ_DEFINITION_PATTERN, FR_DEFINITION_PATTERN)
+            for match in pattern.finditer(text)}
 
 
 def load_requirements(repo_root: Path) -> dict[str, tuple[int, str]]:
@@ -70,20 +69,20 @@ def load_traced_requirements(repo_root: Path) -> set[str]:
 
 
 def check_immutable_ids(repo_root: Path, base: str, head: str = "HEAD") -> list[dict]:
-    """A REQ ID present in base must still exist with content in head (no renumbering)."""
-    findings: list[dict] = []
-    base_text = _run_git(["show", f"{base}:Requirements.md"], repo_root)
-    base_ids = {m.group(1).upper() for m in REQ_DEFINITION_PATTERN.finditer(base_text)}
-    head_requirements = load_requirements(repo_root)
-    for req_id in sorted(base_ids):
-        if req_id.upper() not in head_requirements:
-            findings.append({
-                "check": "immutable-req-id",
-                "severity": "defect",
-                "source": "Requirements.md",
-                "req_id": req_id.upper(),
-                "message": f"Requirement {req_id.upper()} existed at {base} but is gone or renumbered at {head}. REQ IDs are immutable (AGENTS.md Critical Rule 2).",
-            })
+    """Compare base definitions with the checkout, excluding prose references."""
+    base_text = subprocess.check_output(
+        ["git", "-C", str(repo_root), "show", f"{base}:Requirements.md"], text=True
+    )
+    current = (repo_root / "Requirements.md").read_text(encoding="utf-8")
+    findings = []
+    for req_id in sorted(defined_ids(base_text) - defined_ids(current)):
+        findings.append({
+            "check": "immutable-req-id",
+            "severity": "defect",
+            "source": "Requirements.md",
+            "req_id": req_id,
+            "message": f"Requirement {req_id} existed at {base} but is gone or renumbered at {head}. Requirement IDs are immutable (AGENTS.md Critical Rule 2).",
+        })
     return findings
 
 
@@ -131,3 +130,16 @@ def run_all_prechecks(repo_root: Path, base: str, sections: list[dict], head: st
     findings.extend(check_orphan_references(repo_root, sections))
     findings.extend(check_traceability(repo_root, sections))
     return findings
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) != 2:
+        sys.exit("Usage: prechecks.py BASE")
+    try:
+        removed = check_immutable_ids(Path.cwd(), sys.argv[1])
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Cannot verify requirement IDs: {error}")
+    for finding in removed:
+        print(finding["message"], file=sys.stderr)
+    sys.exit(bool(removed))

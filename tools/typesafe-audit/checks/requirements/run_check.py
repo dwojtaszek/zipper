@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -241,10 +242,14 @@ def main(argv: list[str] | None = None) -> int:
             base = args.base
 
     # Deterministic prechecks run first and never call the API.
-    precheck_findings = (
-        prechecks.run_all_prechecks(Path.cwd(), base or "HEAD", sections, args.head)
-        if not corpus_mode else []
-    )
+    try:
+        precheck_findings = (
+            prechecks.run_all_prechecks(Path.cwd(), base or "HEAD", sections, args.head)
+            if not corpus_mode else []
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"requirements-audit: cannot compare requirements: {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
 
     batch_size = policy["full_mode_batch_size"] if args.full else (len(sections) or 1)
     results: list[dict] = []
@@ -262,6 +267,17 @@ def main(argv: list[str] | None = None) -> int:
         "needs_human_review": any(r["status"] == "needs-human-review" for r in results),
     }
 
+    write_report(args, report)
+
+    defects = [r for r in results if r["status"] == "finding"] + precheck_findings
+    print(
+        f"requirements-audit: {len(results)} judgment(s), {len(defects)} finding(s) "
+        f"(advisory only), {sum(1 for r in results if r['status'] == 'needs-human-review')} needs-human-review."
+    )
+    return EXIT_OK
+
+
+def write_report(args: argparse.Namespace, report: dict) -> None:
     args.json_out.parent.mkdir(parents=True, exist_ok=True)
     args.json_out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     markdown = render_markdown(report)
@@ -270,13 +286,6 @@ def main(argv: list[str] | None = None) -> int:
         # GitHub Actions job summary (append; no PR comments in this slice).
         with open(args.summary_out, "a", encoding="utf-8") as fh:
             fh.write(markdown)
-
-    defects = [r for r in results if r["status"] == "finding"] + precheck_findings
-    print(
-        f"requirements-audit: {len(results)} judgment(s), {len(defects)} finding(s) "
-        f"(advisory only), {sum(1 for r in results if r['status'] == 'needs-human-review')} needs-human-review."
-    )
-    return EXIT_OK
 
 
 def render_markdown(report: dict) -> str:

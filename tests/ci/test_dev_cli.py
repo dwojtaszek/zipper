@@ -164,6 +164,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("Validate E2E .sh/.bat parity", res.stdout)
+        self.assertIn("bash tests/validate-e2e-parity.sh --strict", res.stdout)
         self.assertIn("Run DocsDriftTests", res.stdout)
         self.assertIn("Run modified E2E script (tests/test-bates-numbering.sh)", res.stdout)
 

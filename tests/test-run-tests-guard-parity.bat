@@ -14,7 +14,9 @@ setlocal enabledelayedexpansion
 set "REPO_ROOT=%~dp0.."
 set "VALIDATOR=%REPO_ROOT%\tests\validate-e2e-parity.sh"
 set "RUNNER_BAT=%REPO_ROOT%\tests\run-tests.bat"
-set "SANDBOX=%TEMP%\zipper-guard-parity-%RANDOM%%RANDOM%"
+set "OWNED_FIXTURE="
+set "FIXTURE=%TEMP%\zipper-guard-parity-%RANDOM%%RANDOM%"
+set "SANDBOX=%FIXTURE%\tests"
 
 set PASSED=0
 set FAILED=0
@@ -31,7 +33,9 @@ if not exist "%RUNNER_BAT%" (
 )
 call :pass "validator and runner are present"
 
-if not exist "%SANDBOX%" mkdir "%SANDBOX%"
+mkdir "%FIXTURE%" || exit /b 1
+mkdir "%SANDBOX%" || exit /b 1
+set "OWNED_FIXTURE=1"
 
 REM --- The committed runner must be clean: every child call guarded ---
 
@@ -52,9 +56,10 @@ call :pass "validator reports the guard check in its summary line"
 
 REM --- Negative 1: a child call that loses its guard must be caught ---
 
-copy /y "%VALIDATOR%" "%SANDBOX%\validate-e2e-parity.sh" >nul
-copy /y "%RUNNER_BAT%" "%SANDBOX%\run-tests.bat" >nul
-copy /y "%REPO_ROOT%\tests\run-tests.sh" "%SANDBOX%\run-tests.sh" >nul
+mkdir "%FIXTURE%\.github\actions\coverage-gate"
+copy /y "%REPO_ROOT%\tests\*.sh" "%SANDBOX%\" >nul
+copy /y "%REPO_ROOT%\tests\*.bat" "%SANDBOX%\" >nul
+copy /y "%REPO_ROOT%\.github\actions\coverage-gate\test-coverage-gate.sh" "%FIXTURE%\.github\actions\coverage-gate\" >nul
 
 powershell -NoProfile -Command "$p='%SANDBOX%\run-tests.bat'; $s=[IO.File]::ReadAllText($p); $old=\"call .\tests\test-multipage-tiff.bat`r`nif errorlevel 1 (`r`n    echo [ ERROR ] Multipage TIFF tests failed.`r`n    exit /b 1`r`n)`r`n\"; $new=\"call .\tests\test-multipage-tiff.bat`r`n\"; if (-not $s.Contains($old)) { Write-Error 'guard block not found'; exit 1 }; [IO.File]::WriteAllText($p, $s.Replace($old, $new))"
 if errorlevel 1 (
@@ -250,9 +255,8 @@ if errorlevel 1 (
     call :pass "validator reports terminating subroutine between :main and :end_of_tests"
 )
 
-call :cleanup
-
 :summary
+if defined OWNED_FIXTURE call :cleanup
 set /a TOTAL=PASSED+FAILED
 echo.
 if "%FAILED%"=="0" (
@@ -263,10 +267,7 @@ echo [ ERROR ] E2E validator guard-parity tests: %FAILED%/%TOTAL% FAILED
 exit /b 1
 
 :cleanup
-if exist "%SANDBOX%" rd /s /q "%SANDBOX%"
-for %%F in (clean unguarded noexit errlevel echofake oneline nogotomain nomainlabel misplacedmain terminatingsub) do (
-    if exist "%SANDBOX%.%%F.out" del /q "%SANDBOX%.%%F.out"
-)
+if exist "%FIXTURE%" rd /s /q "%FIXTURE%"
 goto :eof
 
 :pass

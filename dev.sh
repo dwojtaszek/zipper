@@ -367,7 +367,7 @@ run_check() {
     fi
 
     if [[ "$need_parity" -eq 1 ]]; then
-        run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh
+        run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh --strict
         run_step "Validate build properties contract" bash tests/test-ci-build-props.sh
     fi
 
@@ -536,7 +536,7 @@ PY
         ;;
     lint)
         run_step "Verify code formatting" dotnet format --verify-no-changes zipper.sln
-        run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh
+        run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh --strict
         if command -v ruff >/dev/null 2>&1; then
             run_step "Run Python lint (ruff)" ruff check
         else
@@ -559,7 +559,7 @@ PY
         run_step "Sync local Git hooks" bash setup-hook.sh
         ;;
     all)
-        run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh
+        run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh --strict
         run_step "Validate build properties contract" bash tests/test-ci-build-props.sh
         run_step "Run CI workflow contract tests" python3 -m unittest discover -s tests/ci -p "test_*.py"
         run_step "Run zipper-runner tests" python3 -m unittest discover -s .zipper-runner/tests -p "test_*.py"

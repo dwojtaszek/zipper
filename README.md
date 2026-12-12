@@ -406,6 +406,7 @@ We welcome contributions! Please see our [Contributing Guide](docs/contributing.
 ## Documentation Index
 
 - [Contributing Guide](docs/contributing.md) — Build, test, and developer workflow (Windows, macOS, Linux)
+- [Repository checks](docs/repository-checks.md) — Automated rules and decisions that need review
 - [Agent Workflow](docs/agent-workflow.md) — Testing, runtime commands, stuck protocol, and project structure
 - [Issue Workflow](docs/issue-workflow.md) — Per-issue PR flow, release notes, and review gates
 - [Issue Selection & Triage](docs/issue-selection.md) — Queue ranking, wave prioritization, and blocker checks

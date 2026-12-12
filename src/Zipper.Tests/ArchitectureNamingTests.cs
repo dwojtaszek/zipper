@@ -22,6 +22,29 @@ public class ArchitectureNamingTests
     }.ToFrozenSet(StringComparer.Ordinal);
 
     [Fact]
+    public void TestClasses_WithDeclaredTests_ShouldUseTestSuiteSuffix()
+    {
+        var violations = new List<string>();
+        foreach (var type in typeof(ArchitectureNamingTests).Assembly.GetTypes())
+        {
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            var hasProperties = methods.Any(method => method.IsDefined(typeof(PropertyAttribute)));
+            if (!hasProperties && !methods.Any(method => method.IsDefined(typeof(FactAttribute))))
+            {
+                continue;
+            }
+
+            var suffix = hasProperties ? "PropertyTests" : "Tests";
+            if (!type.Name.EndsWith(suffix, StringComparison.Ordinal) || type.Name.Length == suffix.Length)
+            {
+                violations.Add($"{type.FullName} must end with '{suffix}' after a subject name.");
+            }
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
     public void PropertyTests_MethodNames_ShouldFollowMethodScenarioShouldExpectedConvention()
     {
         var testAssembly = typeof(ArchitectureNamingTests).Assembly;

@@ -16,7 +16,7 @@ Test classes and methods follow the pattern:
 - **Class:** `{Subject}Tests` (e.g., `BatesSequenceTests`, `ChaosEngineTests`) or `{Domain}PropertyTests` in `src/Zipper.Tests/Properties/`
 - **Method:** `{Method}_{Scenario}_{Expected}` (e.g., `Generate_WithCustomPrefix_ShouldIncludePrefix`)
 
-This convention is enforced by code review and the existing test corpus. All new unit and `[Property]` tests must follow it (see [docs/property-based-testing.md](../docs/property-based-testing.md)).
+[ArchitectureNamingTests](../src/Zipper.Tests/ArchitectureNamingTests.cs) enforces class suffixes and the property method `_Should` convention with its legacy exceptions. Review whether the method names accurately describe the scenario and outcome. All new unit and `[Property]` tests must follow it (see [docs/property-based-testing.md](../docs/property-based-testing.md)).
 
 ## Stateful & Concurrent Changes (Stately + Everystate)
 
