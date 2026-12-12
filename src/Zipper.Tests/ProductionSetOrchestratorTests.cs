@@ -654,6 +654,7 @@ public class ProductionSetOrchestratorTests
                     var partialBytes = new byte[] { 0x50, 0x4B, 0x03, 0x04, 0x01, 0x02 };
                     await File.WriteAllBytesAsync(zipPath, partialBytes, ct);
                     Assert.True(File.Exists(zipPath));
+                    File.Delete(zipPath);
                     throw new IOException("Simulated disk fault while writing production zip");
                 },
             };

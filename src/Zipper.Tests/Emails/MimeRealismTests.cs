@@ -694,7 +694,7 @@ public class MimeRealismTests
             channel.Writer.Complete();
 
             var sink = new ZipArchiveSink();
-            await sink.CreateArchiveAsync(tempZip, "test.dat", tempDat, request, channel.Reader);
+            await sink.CreateArchiveAsync(tempZip, Path.GetFileName(tempDat), tempDat, request, channel.Reader);
 
             using var archive = System.IO.Compression.ZipFile.OpenRead(tempZip);
             var entryNames = archive.Entries.Select(e => e.FullName).ToList();
@@ -761,7 +761,7 @@ public class MimeRealismTests
             channel.Writer.Complete();
 
             var sink = new ZipArchiveSink();
-            await sink.CreateArchiveAsync(tempZip, "test.dat", tempDat, request, channel.Reader);
+            await sink.CreateArchiveAsync(tempZip, Path.GetFileName(tempDat), tempDat, request, channel.Reader);
 
             using var archive = System.IO.Compression.ZipFile.OpenRead(tempZip);
             var entryNames = archive.Entries.Select(e => e.FullName).ToList();
