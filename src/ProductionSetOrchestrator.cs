@@ -833,9 +833,9 @@ internal static class ProductionSetOrchestrator
             throw new InvalidOperationException($"Production zip already exists: '{zipPath}'");
         }
 
-        createdZips.Add(zipPath);
         Console.Write("  Creating ZIP archive...");
         await materializer.CreateZipAsync(productionPath, zipPath, request.Output.CompressionMethod, cancellationToken).ConfigureAwait(false);
+        createdZips.Add(zipPath);
         Console.WriteLine(" done.");
         return zipPath;
     }

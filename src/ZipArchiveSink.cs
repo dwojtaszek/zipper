@@ -98,7 +98,7 @@ internal class ZipArchiveSink : IArchiveSink
                     : target =>
                     {
                         var fullPath = Path.Combine(baseFilePath, target);
-                        var stream = new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: false);
+                        var stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: false);
                         lock (createdSidecars)
                         {
                             createdSidecars.Add(fullPath);

@@ -112,7 +112,8 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
             channel.Writer.Complete();
 
             var request = new FileGenerationRequest { Output = config };
-            await new ZipArchiveSink().CreateArchiveAsync(path, "load.dat", this.GetTempFilePath(), request, channel.Reader);
+            var loadPath = this.GetTempFilePath();
+            await new ZipArchiveSink().CreateArchiveAsync(path, Path.GetFileName(loadPath), loadPath, request, channel.Reader);
 
             using var archive = new ICSharpCode.SharpZipLib.Zip.ZipFile(path);
             var entry = Assert.Single(archive.Cast<ICSharpCode.SharpZipLib.Zip.ZipEntry>());
@@ -1192,7 +1193,7 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
             var auditTarget = Path.Combine(tempDir, "load.dat_properties.json");
             Directory.CreateDirectory(auditTarget);
 
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            await Assert.ThrowsAnyAsync<Exception>(() =>
                 new ZipArchiveSink().CreateArchiveAsync(zipPath, "load.dat", loadPath, request, channel.Reader));
 
             Assert.False(File.Exists(datSidecar), "DAT sidecar must be cleaned up on failure.");

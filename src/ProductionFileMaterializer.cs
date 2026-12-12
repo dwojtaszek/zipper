@@ -100,12 +100,14 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
         var parent = sourceInfo.Parent;
         var basePath = parent?.FullName ?? fullSource;
 
+        bool zipOwned = false;
         try
         {
             await using (var zipStream = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, PerformanceConstants.DefaultBufferSize, useAsync: true))
-            await using (var archive = method == Config.ZipCompressionMethod.BZip2 ? null : new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false))
-            await using (var bzip = archive is null ? new FastZipWriter(zipStream, leaveOpen: true) : null)
             {
+                zipOwned = true;
+                await using var archive = method == Config.ZipCompressionMethod.BZip2 ? null : new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false);
+                await using var bzip = archive is null ? new FastZipWriter(zipStream, leaveOpen: true) : null;
                 bool hasEntries = false;
                 foreach (var item in sourceInfo.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
                 {
@@ -134,16 +136,19 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
         }
         catch
         {
-            try
+            if (zipOwned)
             {
-                if (File.Exists(zipPath))
+                try
                 {
-                    File.Delete(zipPath);
+                    if (File.Exists(zipPath))
+                    {
+                        File.Delete(zipPath);
+                    }
                 }
-            }
-            catch
-            {
-                // Preserve original exception
+                catch
+                {
+                    // Preserve original exception
+                }
             }
 
             throw;
