@@ -355,7 +355,12 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
     }
 
     private static ushort VersionNeeded(ushort method, bool zip64)
-        => method == 12 ? (ushort)46 : zip64 ? (ushort)45 : (ushort)20;
+        => (method, zip64) switch
+        {
+            ((ushort)ZipCompressionMethod.BZip2, _) => 46,
+            (_, true) => 45,
+            _ => 20,
+        };
 
     public void WritePrecompressedEntry(string entryName, in PrecompressedZipPayload payload)
     {
