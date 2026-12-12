@@ -116,6 +116,9 @@ def verify_case(root, fixture):
             elif key.startswith('rsmf-'):
                 from rsmf_claims import verify_rsmf
                 verify_rsmf(key, seed, files, claim['expected'])
+            elif key.startswith('cloud-'):
+                from cloud_claims import verify_cloud
+                verify_cloud(key, seed, files, claim['expected'])
             else:
                 verify_claim(key, seed, files)
         except Exception as error:  # ZIP, CSV, date, and XML parsers raise different errors for malformed inputs.
