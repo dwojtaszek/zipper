@@ -94,4 +94,14 @@ public sealed class BisectTests
         Assert.False(await BisectCliWorkflow.VerifyConsistentAsync(() => Task.FromResult(++calls == 1)));
         Assert.True(await BisectCliWorkflow.VerifyConsistentAsync(() => Task.FromResult(true)));
     }
+
+    [Fact]
+    public async Task BisectCliWorkflow_RunAsync_ReducesFailingPredicateAndRejectsBadArgs()
+    {
+        string failCmd = OperatingSystem.IsWindows() ? "exit /b 1" : "exit 1";
+        string passCmd = OperatingSystem.IsWindows() ? "exit /b 0" : "exit 0";
+        Assert.Equal(0, await BisectCliWorkflow.RunAsync(["--bisect-cmd", failCmd, "--count", "2", "--type", "pdf", "--folders", "1", "--bisect-max-steps", "8", "--bisect-timeout", "10"]));
+        Assert.Equal(1, await BisectCliWorkflow.RunAsync(["--bisect-cmd", passCmd, "--count", "2", "--type", "pdf", "--folders", "1"]));
+        Assert.Equal(1, await BisectCliWorkflow.RunAsync(["--bisect-cmd"]));
+    }
 }

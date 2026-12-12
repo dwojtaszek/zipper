@@ -177,7 +177,7 @@ internal static class BisectCliWorkflow
 
     internal static async Task<bool> RunProbeAsync(IReadOnlyList<string> generationArgs, string command, int timeoutSeconds)
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"zipper-bisect-{Guid.NewGuid():N}");
+        string tempDir = Path.Combine(Directory.GetCurrentDirectory(), $".zipper-bisect-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
         {
