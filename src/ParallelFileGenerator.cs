@@ -1033,7 +1033,8 @@ internal record FileData
 internal readonly record struct FileAttachmentMetadata(
     string FileName,
     int Length,
-    IReadOnlyDictionary<Config.HashAlgorithm, string>? Hashes = null)
+    IReadOnlyDictionary<Config.HashAlgorithm, string>? Hashes = null,
+    string? VolumeName = null)
 {
     public static FileAttachmentMetadata[] FromPayloads(
         IReadOnlyList<(string filename, byte[] content)> attachmentPayloads,

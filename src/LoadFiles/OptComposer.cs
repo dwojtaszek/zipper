@@ -192,10 +192,11 @@ internal sealed class OptComposer : ILoadFileComposer
                 for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
                 {
                     string childBates = FamilyPlan.GetChildId(baseBatesNumber, attachmentIndex + 1);
+                    string childVolume = attachments[attachmentIndex].VolumeName ?? volume;
                     string childImagePath = isProductionSet
-                        ? Path.Combine("IMAGES", volume, $"{childBates}.tif").Replace('/', '\\')
+                        ? Path.Combine("IMAGES", childVolume, $"{childBates}.tif").Replace('/', '\\')
                         : $"IMAGES\\{childBates}.tif";
-                    yield return MakeRecord(childBates, volume, childImagePath, "Y", "1");
+                    yield return MakeRecord(childBates, childVolume, childImagePath, "Y", "1");
                 }
             }
         }

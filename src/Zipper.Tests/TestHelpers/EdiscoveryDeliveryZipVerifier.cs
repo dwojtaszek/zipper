@@ -292,18 +292,26 @@ internal static class EdiscoveryDeliveryZipVerifier
 
         // Parent rows must split across volumes by the requested VolumeSize; attachment rows are excluded.
         // ProductionSetPlanner assigns volume by parent document index (i / VolumeSize + 1);
-        // family attachments accompany their parent into that parent's volume.
+        // Volumes are allocated by materialized Native File count (REQ-116): parent volumes are
+        // monotonically non-decreasing, and when no family children exist they match i / VolumeSize + 1.
+        int lastParentVolume = 1;
         for (int i = 0; i < (int)request.Output.FileCount; i++)
         {
             var expectedDocId = request.Bates is not null
                 ? BatesSequence.FromConfig(request.Bates).Format(i).ToString()
                 : $"DOC{i + 1:D8}";
-            var expectedVolume = $"VOL{(i / request.Production.VolumeSize) + 1:D3}";
             Assert.True(
                 parentNativePathsByDocId.TryGetValue(expectedDocId, out var nativePath),
                 $"Missing expected parent DOCID '{expectedDocId}' in DAT.");
             var actualVolume = nativePath.Split('/')[^2];
-            Assert.Equal(expectedVolume, actualVolume);
+            int actualVolumeNum = int.Parse(actualVolume.AsSpan(3), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(actualVolumeNum >= lastParentVolume, $"Volume order regressed for '{expectedDocId}': {actualVolume} after VOL{lastParentVolume:D3}.");
+            lastParentVolume = actualVolumeNum;
+            if (familyChildren.Count == 0)
+            {
+                var expectedVolume = $"VOL{(i / request.Production.VolumeSize) + 1:D3}";
+                Assert.Equal(expectedVolume, actualVolume);
+            }
         }
 
         long totalDocuments = datLines.Count - 1;

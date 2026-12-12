@@ -285,9 +285,10 @@ internal static class ProductionSetOrchestrator
         ChaosEngine? emailChaosEngine = ChaosEngineBuilder.BuildForProductionEmail(request, plans);
         ChaosEngine? tiffChaosEngine = ChaosEngineBuilder.BuildForProductionTiff(request, plans);
 
-        // Generate files using the plan
-        var fileDataList = await GenerateVolumeFilesAsync(
-            productionPath, request, plans, materializer, hashComputer, cancellationToken, emailChaosEngine, tiffChaosEngine).ConfigureAwait(false);
+        // Generate files using the plan, enforcing Volume Size across materialized parent + attachment Native Files
+        var (fileDataList, actualVolumeCount) = await GenerateVolumeFilesAsync(
+            productionPath, request, plans, volumeCount, materializer, hashComputer, cancellationToken, emailChaosEngine, tiffChaosEngine).ConfigureAwait(false);
+        volumeCount = actualVolumeCount;
 
         // Write DAT + OPT load files and their audits through the shared orchestrator
         var nativeAnomalies = emailChaosEngine is null && tiffChaosEngine is null
@@ -359,18 +360,10 @@ internal static class ProductionSetOrchestrator
             await materializer.CreateDirectoryAsync(redactedTextDir, cancellationToken).ConfigureAwait(false);
         }
 
-        // Pre-create volume subdirectories
+        // Pre-create initial volume subdirectories
         for (int v = 1; v <= volumeCount; v++)
         {
-            var volName = $"VOL{v:D3}";
-            await materializer.CreateDirectoryAsync(Path.Combine(nativesDir, volName), cancellationToken).ConfigureAwait(false);
-            await materializer.CreateDirectoryAsync(Path.Combine(textDir, volName), cancellationToken).ConfigureAwait(false);
-            await materializer.CreateDirectoryAsync(Path.Combine(imagesDir, volName), cancellationToken).ConfigureAwait(false);
-            if (isRedacted && redactedImagesDir is not null && redactedTextDir is not null)
-            {
-                await materializer.CreateDirectoryAsync(Path.Combine(redactedImagesDir, volName), cancellationToken).ConfigureAwait(false);
-                await materializer.CreateDirectoryAsync(Path.Combine(redactedTextDir, volName), cancellationToken).ConfigureAwait(false);
-            }
+            await CreateVolumeDirectoriesAsync(productionPath, isRedacted, v, materializer, cancellationToken).ConfigureAwait(false);
         }
 
         // Source-Driven Generation with preserve/originals path modes nests Native Files in
@@ -384,10 +377,77 @@ internal static class ProductionSetOrchestrator
         }
     }
 
-    private static async Task<List<FileData>> GenerateVolumeFilesAsync(
+    private static async Task CreateVolumeDirectoriesAsync(
+        string productionPath,
+        bool isRedacted,
+        int volumeIndex,
+        IFileMaterializer materializer,
+        CancellationToken cancellationToken)
+    {
+        var volName = $"VOL{volumeIndex:D3}";
+        await materializer.CreateDirectoryAsync(Path.Combine(productionPath, "NATIVES", volName), cancellationToken).ConfigureAwait(false);
+        await materializer.CreateDirectoryAsync(Path.Combine(productionPath, "TEXT", volName), cancellationToken).ConfigureAwait(false);
+        await materializer.CreateDirectoryAsync(Path.Combine(productionPath, "IMAGES", volName), cancellationToken).ConfigureAwait(false);
+        if (isRedacted)
+        {
+            await materializer.CreateDirectoryAsync(Path.Combine(productionPath, "REDACTED", "IMAGES", volName), cancellationToken).ConfigureAwait(false);
+            await materializer.CreateDirectoryAsync(Path.Combine(productionPath, "REDACTED", "TEXT", volName), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    internal sealed class VolumeAllocator
+    {
+        private readonly int _volumeSize;
+
+        public VolumeAllocator(int volumeSize)
+        {
+            _volumeSize = volumeSize;
+            CurrentVolumeIndex = 1;
+            CurrentVolumeCount = 0;
+        }
+
+        public int CurrentVolumeIndex { get; private set; }
+
+        public int CurrentVolumeCount { get; private set; }
+
+        public (int ParentVolumeIndex, int[] ChildVolumeIndices) AllocateFamily(int materializedChildCount)
+        {
+            int familySize = 1 + materializedChildCount;
+            if (CurrentVolumeCount > 0 && CurrentVolumeCount + familySize > _volumeSize)
+            {
+                CurrentVolumeIndex++;
+                CurrentVolumeCount = 0;
+            }
+
+            int parentVol = CurrentVolumeIndex;
+            CurrentVolumeCount++;
+            if (materializedChildCount == 0)
+            {
+                return (parentVol, Array.Empty<int>());
+            }
+
+            var childVols = new int[materializedChildCount];
+            for (int c = 0; c < materializedChildCount; c++)
+            {
+                if (CurrentVolumeCount >= _volumeSize)
+                {
+                    CurrentVolumeIndex++;
+                    CurrentVolumeCount = 0;
+                }
+
+                childVols[c] = CurrentVolumeIndex;
+                CurrentVolumeCount++;
+            }
+
+            return (parentVol, childVols);
+        }
+    }
+
+    private static async Task<(List<FileData> FileDataList, int VolumeCount)> GenerateVolumeFilesAsync(
         string productionPath,
         FileGenerationRequest request,
         IReadOnlyList<ProductionNativeFilePlan> plans,
+        int precreatedVolumeCount,
         IFileMaterializer materializer,
         IHashComputer hashComputer,
         CancellationToken cancellationToken,
@@ -402,16 +462,20 @@ internal static class ProductionSetOrchestrator
 #pragma warning restore S2245
 
         var fileDataList = new List<FileData>(plans.Count);
+        var allocator = new VolumeAllocator(request.Production.VolumeSize);
+        int maxCreatedVolume = precreatedVolumeCount;
 
         for (int i = 0; i < plans.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var plan = plans[i];
-            var fileData = await GenerateDocumentFilesAsync(
+            var (fileData, newMaxCreatedVolume) = await GenerateDocumentFilesAsync(
                 productionPath,
                 request,
                 plan,
+                allocator,
+                maxCreatedVolume,
                 fileGenerators,
                 encoding,
                 random,
@@ -420,6 +484,7 @@ internal static class ProductionSetOrchestrator
                 cancellationToken,
                 emailChaosEngine,
                 tiffChaosEngine).ConfigureAwait(false);
+            maxCreatedVolume = newMaxCreatedVolume;
 
             materializer.AddFileData(fileData);
             fileDataList.Add(fileData);
@@ -432,13 +497,15 @@ internal static class ProductionSetOrchestrator
         }
 
         Console.WriteLine();
-        return fileDataList;
+        return (fileDataList, Math.Max(precreatedVolumeCount, allocator.CurrentVolumeIndex));
     }
 
-    private static async Task<FileData> GenerateDocumentFilesAsync(
+    private static async Task<(FileData FileData, int MaxCreatedVolume)> GenerateDocumentFilesAsync(
         string productionPath,
         FileGenerationRequest request,
         ProductionNativeFilePlan plan,
+        VolumeAllocator allocator,
+        int maxCreatedVolume,
         IReadOnlyDictionary<string, IFileGenerator> fileGenerators,
         Encoding encoding,
         Random random,
@@ -471,7 +538,47 @@ internal static class ProductionSetOrchestrator
         }
         var nativeContent = generated.Content;
         var attachments = generated.GetAttachments();
+        bool materializeChildren = request.Metadata.WithFamilies && string.Equals(plan.FileType, "eml", StringComparison.Ordinal);
+        var (parentVolumeIndex, childVolumeIndices) = allocator.AllocateFamily(materializeChildren ? attachments.Count : 0);
+
+        int highestNeededVolume = childVolumeIndices.Length > 0 ? childVolumeIndices[^1] : parentVolumeIndex;
+        while (maxCreatedVolume < highestNeededVolume)
+        {
+            maxCreatedVolume++;
+            await CreateVolumeDirectoriesAsync(productionPath, request.Production.RedactedProduction, maxCreatedVolume, materializer, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (parentVolumeIndex != plan.VolumeIndex)
+        {
+            var newVolName = $"VOL{parentVolumeIndex:D3}";
+            var sourceRecord = request.SourceRecords?[(int)plan.Index];
+            bool isRedacted = request.Production.RedactedProduction;
+            plan = new ProductionNativeFilePlan
+            {
+                Index = plan.Index,
+                VolumeIndex = parentVolumeIndex,
+                VolumeName = newVolName,
+                BatesNumber = plan.BatesNumber,
+                FileType = plan.FileType,
+                NativeRelPath = ProductionSetPlanner.BuildNativeRelPath(request.Production.SourcePathMode, newVolName, plan.BatesNumber, plan.FileType, sourceRecord),
+                TextRelPath = Path.Combine("TEXT", newVolName, $"{plan.BatesNumber}.txt"),
+                ImageRelPath = Path.Combine("IMAGES", newVolName, $"{plan.BatesNumber}.tif"),
+                RedactedImageRelPath = isRedacted ? Path.Combine("REDACTED", "IMAGES", newVolName, $"{plan.BatesNumber}.tif") : null,
+                RedactedTextRelPath = isRedacted ? Path.Combine("REDACTED", "TEXT", newVolName, $"{plan.BatesNumber}.txt") : null,
+            };
+            workItem.FolderNumber = parentVolumeIndex;
+            workItem.FolderName = newVolName;
+            workItem.FilePathInZip = plan.NativeRelPath;
+        }
+
         var attachmentMetadata = FileAttachmentMetadata.FromPayloads(attachments, request, workItem);
+        if (materializeChildren && childVolumeIndices.Length == attachmentMetadata.Length)
+        {
+            for (int c = 0; c < attachmentMetadata.Length; c++)
+            {
+                attachmentMetadata[c] = attachmentMetadata[c] with { VolumeName = $"VOL{childVolumeIndices[c]:D3}" };
+            }
+        }
 
         await materializer.WriteBytesAsync(Path.Combine(productionPath, plan.NativeRelPath), nativeContent, cancellationToken).ConfigureAwait(false);
 
@@ -526,14 +633,16 @@ internal static class ProductionSetOrchestrator
             RedactionReason = redactionReason,
         };
 
-        if (request.Metadata.WithFamilies && string.Equals(plan.FileType, "eml", StringComparison.Ordinal))
+        if (materializeChildren)
         {
             for (int attachmentIndex = 0; attachmentIndex < attachments.Count; attachmentIndex++)
             {
+                var childVolName = $"VOL{childVolumeIndices[attachmentIndex]:D3}";
                 await WriteChildAttachmentFilesAsync(
                     productionPath,
                     request,
                     plan,
+                    childVolName,
                     attachments[attachmentIndex],
                     attachmentIndex + 1,
                     encoding,
@@ -542,7 +651,7 @@ internal static class ProductionSetOrchestrator
             }
         }
 
-        return fileData;
+        return (fileData, maxCreatedVolume);
     }
 
     private static async Task WriteTiffImagesAsync(
@@ -641,6 +750,7 @@ internal static class ProductionSetOrchestrator
         string productionPath,
         FileGenerationRequest request,
         ProductionNativeFilePlan plan,
+        string childVolumeName,
         (string filename, byte[] content) attach,
         int attachmentNumber,
         Encoding encoding,
@@ -650,9 +760,9 @@ internal static class ProductionSetOrchestrator
         var childBates = LoadFiles.FamilyPlan.GetChildId(plan.BatesNumber, attachmentNumber);
         var childExt = Path.GetExtension(attach.filename) ?? string.Empty;
 
-        var childNativeRelPath = Path.Combine("NATIVES", plan.VolumeName, $"{childBates}{childExt}");
-        var childTextRelPath = Path.Combine("TEXT", plan.VolumeName, $"{childBates}.txt");
-        var childImageRelPath = Path.Combine("IMAGES", plan.VolumeName, $"{childBates}.tif");
+        var childNativeRelPath = Path.Combine("NATIVES", childVolumeName, $"{childBates}{childExt}");
+        var childTextRelPath = Path.Combine("TEXT", childVolumeName, $"{childBates}.txt");
+        var childImageRelPath = Path.Combine("IMAGES", childVolumeName, $"{childBates}.tif");
 
         await materializer.WriteChildAttachmentAsync(Path.Combine(productionPath, childNativeRelPath), attach, cancellationToken).ConfigureAwait(false);
 
@@ -665,13 +775,13 @@ internal static class ProductionSetOrchestrator
         // Write redacted child files when redacted mode is on
         if (request.Production.RedactedProduction)
         {
-            var childRedactedImageRelPath = Path.Combine("REDACTED", "IMAGES", plan.VolumeName, $"{childBates}.tif");
+            var childRedactedImageRelPath = Path.Combine("REDACTED", "IMAGES", childVolumeName, $"{childBates}.tif");
             byte[] childRedactedContent = TiffMultiPageGenerator.GeneratePage(childBates, 1, 1, request.Tiff);
             await materializer.WriteBytesAsync(Path.Combine(productionPath, childRedactedImageRelPath), childRedactedContent, cancellationToken).ConfigureAwait(false);
 
             if (request.Output.WithText)
             {
-                var childRedactedTextRelPath = Path.Combine("REDACTED", "TEXT", plan.VolumeName, $"{childBates}.txt");
+                var childRedactedTextRelPath = Path.Combine("REDACTED", "TEXT", childVolumeName, $"{childBates}.txt");
                 var childRedactedText = $"Redacted text for attachment {childBates}.";
                 await materializer.WriteTextAsync(Path.Combine(productionPath, childRedactedTextRelPath), childRedactedText, encoding, cancellationToken).ConfigureAwait(false);
             }

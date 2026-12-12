@@ -86,15 +86,16 @@ internal sealed class DatProductionComposer
                         Hashes = attach.Hashes,
                     };
                     var childExt = Path.GetExtension(FamilyPlan.SanitizeAttachmentFilename(attach.FileName));
-                    var childNativePath = Path.Combine("NATIVES", fileData.WorkItem.FolderName, $"{attachmentId}{childExt}").Replace('/', '\\');
-                    var childTextPath = Path.Combine("TEXT", fileData.WorkItem.FolderName, $"{attachmentId}.txt").Replace('/', '\\');
-                    var childImagePath = Path.Combine("IMAGES", fileData.WorkItem.FolderName, $"{attachmentId}.tif").Replace('/', '\\');
+                    var childVolume = attachments[attachmentIndex].VolumeName ?? fileData.WorkItem.FolderName;
+                    var childNativePath = Path.Combine("NATIVES", childVolume, $"{attachmentId}{childExt}").Replace('/', '\\');
+                    var childTextPath = Path.Combine("TEXT", childVolume, $"{attachmentId}.txt").Replace('/', '\\');
+                    var childImagePath = Path.Combine("IMAGES", childVolume, $"{attachmentId}.tif").Replace('/', '\\');
 
                     var childRedactedImageRelPath = this.request.Production.RedactedProduction
-                        ? Path.Combine("REDACTED", "IMAGES", fileData.WorkItem.FolderName, $"{attachmentId}.tif").Replace('/', '\\')
+                        ? Path.Combine("REDACTED", "IMAGES", childVolume, $"{attachmentId}.tif").Replace('/', '\\')
                         : null;
                     var childRedactedTextRelPath = this.request.Production.RedactedProduction && this.request.Output.WithText
-                        ? Path.Combine("REDACTED", "TEXT", fileData.WorkItem.FolderName, $"{attachmentId}.txt").Replace('/', '\\')
+                        ? Path.Combine("REDACTED", "TEXT", childVolume, $"{attachmentId}.txt").Replace('/', '\\')
                         : null;
 
                     yield return DatComposerShared.MakeRecord(
@@ -103,6 +104,7 @@ internal sealed class DatProductionComposer
                         this.ProductionRowValues(childFileData, new DatRowContext
                         {
                             IdOverride = attachmentId,
+                            VolumeOverride = childVolume,
                             NativePathOverride = childNativePath,
                             TextPathOverride = childTextPath,
                             ImagePathOverride = childImagePath,
@@ -153,7 +155,7 @@ internal sealed class DatProductionComposer
         {
             batesNumber,
             batesNumber,
-            wi.FolderName,
+            ctx.VolumeOverride ?? wi.FolderName,
             nativePath,
             textPath,
             imagesPath,
