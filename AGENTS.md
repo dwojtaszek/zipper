@@ -22,7 +22,7 @@ Lower-numbered principles take precedence. Critical rules below remain ordered b
 
 - Task workflow & checks (`./dev.sh` / `run-check.py`): [workflow selection](docs/agent-workflow.md#workflow-selection).
 - Product behavior, domain terms, CLI usage: [Requirements.md](Requirements.md), [UBIQUITOUS_LANGUAGE.md](UBIQUITOUS_LANGUAGE.md), [README.md](README.md).
-- Implementation or test changes: [testing and debugging](docs/agent-workflow.md#testing--debugging), [property-based tests](docs/property-based-testing.md).
+- Implementation or test changes: [choosing a test layer](docs/contributing.md#choosing-a-test-layer), [E2E admission rule](docs/contributing.md#e2e-admission-rule), [testing and debugging](docs/agent-workflow.md#testing--debugging), [property-based tests](docs/property-based-testing.md).
 - Issues, PRs, release notes, review gates: [per-issue workflow](docs/issue-workflow.md), [issue selection](docs/issue-selection.md).
 - Diff reviews: [review standards](docs/agent-review-standards.md), [deliberate project patterns](docs/code-review-guidelines.md).
 - CI/hooks & external checks: [pipeline map](docs/cicd.md), [CI.md](CI.md).

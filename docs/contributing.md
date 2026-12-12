@@ -32,9 +32,47 @@ Run directly with arguments using `dotnet run`:
 dotnet run --project src/Zipper.csproj -- --type pdf --count 100 --output-path ./output
 ```
 
+## Choosing a test layer
+
+Start with a specific defect and choose the least expensive test that can reliably expose it. **A complete application workflow can run inside the test process.** Calling `Program.Main` exercises dispatch and resolved configuration. Launching Zipper separately also exercises the operating system's handling of arguments, streams, signals and process exit.
+
+Classify each assertion by what it proves. A single run can supply artifacts to several layers. For example, a golden comparison checks compatibility while an independent reader checks whether a consumer can open the same ZIP.
+
+| Layer | Responsibility | Zipper example |
+|---|---|---|
+| Unit | Individual rules, parsing, calculations and configuration | [CrossCuttingRulesTests](../src/Zipper.Tests/Cli/CrossCuttingRulesTests.cs) checks when a missing count is invalid. |
+| Property-based | Invariants over many inputs, including seeds, ranges, escaping and anomaly selection | [BatesAndDistributionPropertyTests](../src/Zipper.Tests/Properties/BatesAndDistributionPropertyTests.cs) checks repeatability and bounds across generated inputs. |
+| Component | Collaboration within one subsystem | [LoadFileEmitterTests](../src/Zipper.Tests/LoadFiles/LoadFileEmitterTests.cs) exercises the Load File output path. |
+| Integration | Real interactions between subsystems | [ActualHashIntegrationTests](../src/Zipper.Tests/ActualHashIntegrationTests.cs) recomputes hashes from final archive entries and Native Files. |
+| In-process application | Complete application dispatch and resolved configuration | [ConformanceSuiteTests](../src/Zipper.Tests/Conformance/ConformanceSuiteTests.cs) calls `Program.Main` and checks replay and rejection before writing. |
+| Contract | External formats and schemas for Load Files, manifests and Validation Reports | [Load File validator](../tests/validate_load_file_format.py) checks serialized fields against the format contract. |
+| Golden | Historical output compatibility | [Seeded scenarios](../tests/goldens/scenarios.tsv) compare deterministic output bytes with approved baselines. |
+| Independent verifier | Delivered content and relationships checked without the producer's logic | [Conformance verifier](../tests/conformance/verify-conformance.py) checks fixture identity, inventory and claims from delivered bytes. |
+| Interoperability | Compatibility with external consumers | [BZIP2 verification](../tests/verify-bzip2.py) reads delivered entries through Python's ZIP reader. |
+| Process E2E | Executable startup, arguments, diagnostics, signals and environment | [Load File Only cancellation](../tests/run-e2e-loadfile.sh) sends a signal to a running process and checks exit status and cleanup. |
+| Published artifact acceptance | Integrity and native execution of the shipped package | [Published artifact checks](../tests/published_artifact.py) inspect the actual bundle and run the candidate executable. |
+| Performance and stress | Throughput, memory, disk use and capacity limits | [Performance measurements](../tests/perf/measure.sh) and [stress workloads](../tests/stress/run-stress-tests.sh) exercise operational limits. |
+| Mutation | Whether tests detect deliberate implementation or artifact defects | [Verifier tests](../tests/conformance/test_verify_conformance.py) alter fixtures and require rejection. |
+
+### E2E admission rule
+
+Name the defect and the observable result that would reveal it. Stop at the first sufficient check for each assertion.
+
+1. **Can one rule or invariant expose it?** Use a unit test or a property over generated inputs.
+2. **Does it need collaborating code?** Use a component test within one subsystem or integration across subsystems. A real temporary directory alone does not require a separate process.
+3. **Does it need application dispatch?** Call `Program.Main` in process. Check the return value, diagnostics and filesystem effects.
+4. **Does it need interpretation of delivered bytes?** Use a contract, golden comparison, independent verifier or external reader. Reuse an existing fixture or generated artifact whenever possible.
+5. **What defect could still escape without a separate process?** Keep a process E2E test for that boundary. If the defect depends on packaging, run the published candidate. Give the test a concrete observable result such as the OS exit status.
+
+For example, [CancellationTests](../src/Zipper.Tests/CancellationTests.cs) can prove that cancellation during generation cleans up partial output. A token supplied by the test bypasses signal delivery. Keep a subprocess check for a real interrupt reaching the running executable and producing exit 130.
+
+For a missing interaction row in a Load File, remove the row from a local verifier fixture and require a relationship error. If the fixture also carries a digest, update it so a checksum failure cannot mask the missing relationship. Run the same verifier on existing generated output without launching Zipper again.
+
+Before adding another invocation, check the existing assertion and where CI runs it. Preserve independent checks that catch different defects. Choose PR, nightly or weekly execution based on cost after choosing the layer.
+
 ## Running Tests
 
-Zipper has unit tests, analyzer tests, and end-to-end (E2E) smoke tests.
+The .NET test project includes unit, component, integration and in-process application tests. The E2E runners also invoke artifact validators and test harness checks.
 
 ### Unit, Property-Based & Analyzer Tests
 

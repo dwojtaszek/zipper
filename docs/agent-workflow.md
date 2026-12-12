@@ -16,6 +16,7 @@ Read the section selected by [AGENTS.md](../AGENTS.md). Shared Git policy govern
 - "I can't verify this works without running the E2E suite. I'll run it before marking complete."
 
 ### Testing & Debugging
+- Follow the [test layer responsibilities](contributing.md#choosing-a-test-layer) and [E2E admission rule](contributing.md#e2e-admission-rule). Before adding a CLI invocation, name the defect that would escape an in-process `Program.Main` test or a verifier reading existing output.
 - NEVER test just mocked behavior. Tests must verify real outcomes.
 - Fix failures caused by the change. Report unrelated failures separately, with evidence and their effect on validation; expand scope only with user authorization. If an unrelated failure blocks a required gate, report the gate as blocked rather than bypassing it or claiming success.
 - Always root cause bugs. Never fix just the symptom. Never implement a workaround.
