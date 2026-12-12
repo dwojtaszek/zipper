@@ -63,18 +63,20 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
         ZipArchive? archive, FastZipWriter? bzip, ZipEntryCompression level,
         string path, FileInfo? file, CancellationToken cancellationToken)
     {
+        // ZIP timestamps store local wall time, including on non-UTC hosts.
+#pragma warning disable RS0030
+        var lastWriteTime = file?.LastWriteTime;
+#pragma warning restore RS0030
         if (bzip is not null)
         {
-            return bzip.OpenEntryStream(path, level);
+            return bzip.OpenEntryStream(path, level, lastWriteTime);
         }
 
-        var entry = file is null ? archive!.CreateEntry(path) : archive!.CreateEntry(path, level.Level);
-        if (file is not null)
+        ArgumentNullException.ThrowIfNull(archive);
+        var entry = file is null ? archive.CreateEntry(path) : archive.CreateEntry(path, level.Level);
+        if (lastWriteTime.HasValue)
         {
-            // Match ZipFile.CreateFromDirectory's local timestamps on non-UTC hosts.
-#pragma warning disable RS0030
-            entry.LastWriteTime = new DateTimeOffset(file.LastWriteTime);
-#pragma warning restore RS0030
+            entry.LastWriteTime = new DateTimeOffset(lastWriteTime.Value);
         }
 
         return await entry.OpenAsync(cancellationToken).ConfigureAwait(false);

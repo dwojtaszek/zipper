@@ -333,8 +333,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
 
     private readonly Stream output;
     private readonly bool leaveOpen;
-    private readonly ushort dosTime;
-    private readonly ushort dosDate;
+    private readonly (ushort Time, ushort Date) defaultTimestamp;
+    private (ushort Time, ushort Date) streamingTimestamp;
     private readonly MemoryStream centralDirectory;
     private byte[] writeBuffer;
     private int writeBufferPos;
@@ -351,7 +351,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         this.writtenBytes = this.output.CanSeek ? this.output.Position : 0;
         this.writeBuffer = ArrayPool<byte>.Shared.Rent(WriteBufferSize);
         this.centralDirectory = new MemoryStream(64 * 1024);
-        (this.dosTime, this.dosDate) = EncodeDosDateTime(DateTime.UtcNow);
+        this.defaultTimestamp = EncodeDosDateTime(DateTime.UtcNow);
     }
 
     private static ushort VersionNeeded(ushort method, bool zip64)
@@ -418,8 +418,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[4..6], versionNeeded);
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[6..8], flags);
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[8..10], payload.Method);
-            BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.dosTime);
-            BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.dosDate);
+            BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.defaultTimestamp.Time);
+            BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.defaultTimestamp.Date);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[14..18], payload.Crc32);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[18..22], needsZip64Sizes ? uint.MaxValue : (uint)compressedSize);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[22..26], needsZip64Sizes ? uint.MaxValue : (uint)uncompressedSize);
@@ -481,7 +481,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         }
     }
 
-    public Stream OpenEntryStream(string entryName, ZipEntryCompression level)
+    public Stream OpenEntryStream(string entryName, ZipEntryCompression level, DateTime? lastWriteTime = null)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);
         if (this.hasOpenEntryStream)
@@ -521,6 +521,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         long localHeaderOffset = this.writtenBytes;
         ushort flags = (ushort)((IsAscii(entryName) ? 0 : Utf8Flag) | (canPatchHeader ? 0 : DataDescriptorFlag));
         ushort method = (ushort)level.Method;
+        this.streamingTimestamp = lastWriteTime.HasValue ? EncodeDosDateTime(lastWriteTime.Value) : this.defaultTimestamp;
 
         // Declare ZIP64 size sentinels and extra field upfront so seekable patching and sequential readers agree on 64-bit sizes.
         Span<byte> lfh = stackalloc byte[30];
@@ -528,8 +529,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(lfh[4..6], VersionNeeded(method, zip64: true));
         BinaryPrimitives.WriteUInt16LittleEndian(lfh[6..8], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(lfh[8..10], method);
-        BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.dosTime);
-        BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.dosDate);
+        BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.streamingTimestamp.Time);
+        BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.streamingTimestamp.Date);
         BinaryPrimitives.WriteUInt32LittleEndian(lfh[14..18], 0);
         BinaryPrimitives.WriteUInt32LittleEndian(lfh[18..22], uint.MaxValue);
         BinaryPrimitives.WriteUInt32LittleEndian(lfh[22..26], uint.MaxValue);
@@ -626,6 +627,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         }
     }
 
+    private (ushort Time, ushort Date) CurrentTimestamp => this.hasOpenEntryStream ? this.streamingTimestamp : this.defaultTimestamp;
+
     private void AppendCentralDirectoryEntry(
         ReadOnlySpan<byte> nameBytes,
         ushort flags,
@@ -651,8 +654,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(cd[6..8], versionNeeded);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[8..10], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[10..12], method);
-        BinaryPrimitives.WriteUInt16LittleEndian(cd[12..14], this.dosTime);
-        BinaryPrimitives.WriteUInt16LittleEndian(cd[14..16], this.dosDate);
+        BinaryPrimitives.WriteUInt16LittleEndian(cd[12..14], this.CurrentTimestamp.Time);
+        BinaryPrimitives.WriteUInt16LittleEndian(cd[14..16], this.CurrentTimestamp.Date);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[16..20], crc32);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[20..24], z64Comp ? uint.MaxValue : (uint)compressedSize);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[24..28], z64Uncomp ? uint.MaxValue : (uint)uncompressedSize);
@@ -869,11 +872,11 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
 
     private static bool IsAscii(string s) => Ascii.IsValid(s);
 
-    private static (ushort Time, ushort Date) EncodeDosDateTime(DateTime utc)
+    private static (ushort Time, ushort Date) EncodeDosDateTime(DateTime value)
     {
-        int year = Math.Clamp(utc.Year, 1980, 2107) - 1980;
-        ushort date = (ushort)((year << 9) | (utc.Month << 5) | utc.Day);
-        ushort time = (ushort)((utc.Hour << 11) | (utc.Minute << 5) | (utc.Second >> 1));
+        int year = Math.Clamp(value.Year, 1980, 2107) - 1980;
+        ushort date = (ushort)((year << 9) | (value.Month << 5) | value.Day);
+        ushort time = (ushort)((value.Hour << 11) | (value.Minute << 5) | (value.Second >> 1));
         return (time, date);
     }
 

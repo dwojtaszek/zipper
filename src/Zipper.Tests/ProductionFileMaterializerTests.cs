@@ -151,11 +151,21 @@ public class ProductionFileMaterializerTests
             await File.WriteAllTextAsync(Path.Combine(prodDir, "TEXT", "VOL002", "PROD0002.txt"), "TXT2");
             await File.WriteAllTextAsync(Path.Combine(prodDir, "TEXT", "VOL001", "EMPTY.txt"), string.Empty);
 
+            var timestamp = new DateTime(2024, 5, 5, 12, 34, 56, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(Path.Combine(prodDir, "_manifest.json"), timestamp);
+            File.SetLastWriteTimeUtc(Path.Combine(prodDir, "DATA", "loadfile.dat"), timestamp.AddDays(1));
+
             await new ProductionFileMaterializer().CreateZipAsync(
                 prodDir,
                 zipPath,
                 method,
                 CancellationToken.None);
+
+            using (var zip = ZipFile.OpenRead(zipPath))
+            {
+                Assert.Equal(timestamp.ToLocalTime(), Assert.IsType<ZipArchiveEntry>(zip.GetEntry("PRODUCTION_001/_manifest.json")).LastWriteTime.DateTime);
+                Assert.Equal(timestamp.AddDays(1).ToLocalTime(), Assert.IsType<ZipArchiveEntry>(zip.GetEntry("PRODUCTION_001/DATA/loadfile.dat")).LastWriteTime.DateTime);
+            }
 
             // Reuses ZipAssert independent reader and streaming integrity assertions
             TestHelpers.ZipAssert.AssertProductionZipMatchesDisk(zipPath, prodDir, method);
