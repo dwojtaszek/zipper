@@ -220,6 +220,9 @@ internal static class BisectCliWorkflow
             return false;
         }
 
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
         if (!process.WaitForExit(timeoutSeconds * 1000))
         {
             try

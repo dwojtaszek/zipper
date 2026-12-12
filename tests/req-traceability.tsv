@@ -1026,3 +1026,5 @@ REQ-255	unit	BisectTests.DdminReducer_ShrinksSinglePlantedFailureIn1000ItemsTo1M
 REQ-256	unit	BisectTests.BisectCliWorkflow_ExecuteTargetCommand_PassesEnvVarAndHandlesExitCodes	Pass ZIPPER_BISECT_PATH and handle exit codes
 REQ-266	e2e	conformance/test_container_claims.py	Expand four bounded container cases
 REQ-267	e2e	conformance/test_container_claims.py	Reconcile Password Bank outcomes and DAT families
+REQ-268	e2e	conformance/test_genai_claims.py	Verify four GenAI conformance cases
+REQ-269	e2e	conformance/test_genai_claims.py	Verify AI item classes, citations, and >10-item spillage claims

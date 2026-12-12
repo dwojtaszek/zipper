@@ -5,7 +5,7 @@
   "required": ["fixtureId", "caseKey", "caseRevision", "expectationRevision", "seed", "artifacts", "claims", "expectations", "budgets"],
   "properties": {
     "fixtureId": {"type": "string", "minLength": 68, "maxLength": 68, "pattern": "^cfc-[0-9a-f]{64}$"},
-    "caseKey": {"enum": ["smoke-text", "metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths", "paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi", "containers-depth4-plain", "containers-depth6-mixed-office", "containers-password-bank-partial", "containers-corrupt-sibling-isolation", "rsmf-valid-slack", "rsmf-valid-teams-24h-slice", "rsmf-valid-sms-attachments", "rsmf-dangling-attachment", "rsmf-orphan-zip-entry", "rsmf-unsorted-edits", "rsmf-missing-participant", "cloud-valid-html-v1-v2-drift", "cloud-plaintext-dropped", "cloud-links-50-vs-51", "cloud-url-2048-vs-2049", "cloud-body-100k-cutoff", "cloud-safelinks-vs-malformed", "cloud-quoted-reply-drop", "cloud-stale-404-403-moved", "cloud-three-party-custodian"]},
+    "caseKey": {"enum": ["smoke-text", "metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths", "paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi", "containers-depth4-plain", "containers-depth6-mixed-office", "containers-password-bank-partial", "containers-corrupt-sibling-isolation", "rsmf-valid-slack", "rsmf-valid-teams-24h-slice", "rsmf-valid-sms-attachments", "rsmf-dangling-attachment", "rsmf-orphan-zip-entry", "rsmf-unsorted-edits", "rsmf-missing-participant", "cloud-valid-html-v1-v2-drift", "cloud-plaintext-dropped", "cloud-links-50-vs-51", "cloud-url-2048-vs-2049", "cloud-body-100k-cutoff", "cloud-safelinks-vs-malformed", "cloud-quoted-reply-drop", "cloud-stale-404-403-moved", "cloud-three-party-custodian", "genai-copilot-citation-family", "genai-chatgpt-enterprise-connectors", "genai-loop-raw-vs-html", "genai-privilege-spillage-purge-10-cap"]},
     "caseRevision": {"const": 1},
     "expectationRevision": {"const": 1},
     "seed": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
@@ -88,7 +88,22 @@
             }
           }
         }}}}},
-        "else": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {"category": {"enum": ["metamorphic", "paradox"]}, "expected": {"const": true}}}}}}
+        "else": {
+          "if": {"properties": {"caseKey": {"type": "string", "pattern": "^genai-"}}},
+          "then": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {
+            "category": {"const": "genai"}, "expected": {
+              "type": "object", "additionalProperties": false,
+              "required": ["itemClass", "citedDocIds", "spilledCount", "exceedsPurgeCap"],
+              "properties": {
+                "itemClass": {"type": "string", "minLength": 1},
+                "citedDocIds": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                "spilledCount": {"type": "integer", "minimum": 0, "maximum": 32},
+                "exceedsPurgeCap": {"type": "boolean"}
+              }
+            }
+          }}}}},
+          "else": {"properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {"category": {"enum": ["metamorphic", "paradox"]}, "expected": {"const": true}}}}}}
+        }
       }
     }
   }

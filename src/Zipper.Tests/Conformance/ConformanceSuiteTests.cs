@@ -31,6 +31,7 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
     [InlineData("containers", 4)]
     [InlineData("rsmf", 7)]
     [InlineData("cloud", 9)]
+    [InlineData("genai", 4)]
     public async Task Suite_ReplaysAllCases(string suite, int count)
     {
         foreach (var output in new[] { "first", "second" })
@@ -41,7 +42,7 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
             using var manifest = System.Text.Json.JsonDocument.Parse(await File.ReadAllBytesAsync(path));
             var root = manifest.RootElement;
             var expected = root.GetProperty("claims")[0].GetProperty("expected");
-            if (suite is not ("containers" or "rsmf" or "cloud"))
+            if (suite is not ("containers" or "rsmf" or "cloud" or "genai"))
                 Assert.True(expected.GetBoolean());
             else if (suite == "cloud")
             {
@@ -51,6 +52,20 @@ public sealed class ConformanceSuiteTests : WorkingDirectoryTestBase
                 Assert.Equal(caseKey == "cloud-valid-html-v1-v2-drift", !string.IsNullOrEmpty(expected.GetProperty("v1Sha256").GetString()));
                 Assert.True(expected.GetProperty("extractedLinks").GetInt32() >= 0);
                 Assert.True(expected.GetProperty("droppedLinks").GetInt32() >= 0);
+            }
+            else if (suite == "genai")
+            {
+                var caseKey = root.GetProperty("caseKey").GetString()!;
+                var dir = Path.Combine("first", Path.GetFileNameWithoutExtension(path));
+                Assert.False(string.IsNullOrEmpty(expected.GetProperty("itemClass").GetString()));
+                Assert.Equal(caseKey == "genai-privilege-spillage-purge-10-cap", expected.GetProperty("exceedsPurgeCap").GetBoolean());
+                Assert.Equal(caseKey == "genai-privilege-spillage-purge-10-cap", File.Exists(Path.Combine(dir, "GROUNDING", "privileged_memo.txt")));
+                int expectedEmls = caseKey == "genai-privilege-spillage-purge-10-cap" ? 12 : (caseKey == "genai-chatgpt-enterprise-connectors" ? 2 : 1);
+                Assert.Equal(expectedEmls, Directory.GetFiles(dir, "interaction_*.eml").Length);
+                if (caseKey == "genai-chatgpt-enterprise-connectors")
+                {
+                    Assert.Contains("CloudAIApp.SaaS.ChatGPT", await File.ReadAllTextAsync(Path.Combine(dir, "interaction_02.eml")), StringComparison.Ordinal);
+                }
             }
             else if (suite == "rsmf")
             {
