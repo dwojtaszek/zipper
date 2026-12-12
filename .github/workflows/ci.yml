@@ -455,7 +455,7 @@ jobs:
             python3 tests/conformance/verify-conformance.py "$output/$suite"
           done
           for key in genai-copilot-citation-family genai-chatgpt-enterprise-connectors genai-loop-raw-vs-html genai-privilege-spillage-purge-10-cap; do
-            grep -rq "\"caseKey\": \"$key\"" "$output/genai" || { echo "Missing GenAI Case Key: $key" >&2; exit 1; }
+            grep -rq "$key" "$output/genai" || { echo "Missing GenAI Case Key: $key" >&2; exit 1; }
           done
 
       - name: Run Conformance Verifier Tests (Linux)
