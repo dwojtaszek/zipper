@@ -98,7 +98,9 @@ internal static class EsiProtocolValidator
             return;
         }
 
-        var datFiles = Directory.EnumerateFiles(root, "*.dat", SearchOption.AllDirectories).ToList();
+        var datFiles = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".dat", StringComparison.OrdinalIgnoreCase))
+            .ToList();
         if (datFiles.Count == 0)
         {
             report.Checks["dat-bom"] = "skipped-no-dat";
@@ -129,7 +131,9 @@ internal static class EsiProtocolValidator
             return;
         }
 
-        var zips = Directory.EnumerateFiles(root, "*.zip", SearchOption.TopDirectoryOnly).ToList();
+        var zips = Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+            .Where(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            .ToList();
         if (zips.Count == 0)
         {
             report.Checks["archive-7zip"] = "skipped-no-zip";
@@ -163,7 +167,22 @@ internal static class EsiProtocolValidator
                     return;
                 }
 
-                proc.WaitForExit(15_000);
+                if (!proc.WaitForExit(15_000))
+                {
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Process exited between WaitForExit and Kill.
+                    }
+
+                    AddError(report, "ESI_7ZIP_TIMEOUT", $"7-Zip timed out verifying archive '{Path.GetFileName(zip)}'.");
+                    report.Checks["archive-7zip"] = "failed";
+                    return;
+                }
+
                 if (proc.ExitCode != 0)
                 {
                     AddError(report, "ESI_7ZIP_VERIFY", $"7-Zip failed to verify archive '{Path.GetFileName(zip)}'.");
