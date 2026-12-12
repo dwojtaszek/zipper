@@ -136,11 +136,18 @@ internal static class EsiProtocolValidator
             return;
         }
 
+        string? sevenZipPath = Resolve7ZipPath();
+        if (sevenZipPath is null)
+        {
+            report.Checks["archive-7zip"] = "skipped-tool-unavailable";
+            return;
+        }
+
         foreach (var zip in zips)
         {
             try
             {
-                var psi = new ProcessStartInfo("7z")
+                var psi = new ProcessStartInfo(sevenZipPath)
                 {
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -172,6 +179,23 @@ internal static class EsiProtocolValidator
         }
 
         report.Checks["archive-7zip"] = "checked";
+    }
+
+    private static string? Resolve7ZipPath()
+    {
+        string[] candidates = OperatingSystem.IsWindows()
+            ? ["C:Program Files\a-Zip\az.exe", "C:Program Files (x86)\a-Zip\az.exe"]
+            : ["/usr/bin/7z", "/usr/local/bin/7z", "/opt/homebrew/bin/7z"];
+
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 
     private static void AddError(ProductionSetValidationReport report, string code, string message)
