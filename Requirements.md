@@ -29,7 +29,7 @@ The application operates in three distinct generation modes:
 
 ### FR_E-003: Archive Creation
 - **REQ_E-013**: The application must output a single Archive.
-- **REQ_E-014**: The compression level must be equivalent to the standard "best compression" (DEFLATE).
+- **REQ_E-014**: The default ZIP compression method shall be DEFLATE (method 8). For a single entry named `repeat.txt` containing exactly 65,536 ASCII `A` bytes, the complete Archive shall be strictly smaller in bytes than an otherwise identical Archive written with Store (method 0). Both entries shall decompress to the original bytes. No particular DEFLATE compression level is required.
 - **REQ_E-015**: The system must support Archives exceeding 4GB and 65,535 Native Files (Zip64).
 
 ### FR_E-004: Load File Generation
@@ -166,7 +166,7 @@ The application operates in three distinct generation modes:
 - `--realistic-tiff`: (Optional) Alias for `--with-tiff-realism`.
 - `--tiff-compression <group4|uncompressed>`: (Optional) Compression scheme for realistic TIFFs (REQ-238). Defaults to `group4`, or `uncompressed` under `--tiff-realism uncompressed`.
 - `--tiff-byte-order <ii|mm>`: (Optional) Byte order of realistic TIFFs (REQ-241): `ii` (little-endian) or `mm` (big-endian). Defaults to `ii`. Requires realism.
-- `--compression <store|deflate|deflate64|bzip2>`: (Optional) The compression method for output Archives. Defaults to `deflate`. `store` writes uncompressed entries; `deflate64` and `bzip2` are recognized but not yet supported.
+- `--compression <store|deflate|bzip2>`: (Optional) The compression method for output Archives. Defaults to `deflate`. `store` writes uncompressed entries. `bzip2` writes method 12 entries. `deflate64` is recognized but unsupported.
 - `--archive-test-suite <smoke|compatibility|malformed|security|encoding|directory-workload|all>`: (Optional) Predefined Archive Test Fixture suite to generate. Requires `--output-path` pointing to a non-existent directory. Accepts only `--archive-test-suite`, `--archive-test-cases`, `--seed`, `--output-path`; all other generation flags rejected.
 - `--archive-test-cases <key,key,...>`: (Optional) Comma-separated list of Archive Test Case keys to filter fixture generation.
 
@@ -985,11 +985,11 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 
 ### FR-030: Archive Compression Method (`--compression`)
 
-- **REQ-220**: A new optional command-line argument `--compression <method>` shall be introduced to control the ZIP compression method used for all output Archives (Standard mode, `--include-load-file`, and `--production-zip`). Accepted method names shall be case-insensitive: `store` (method 0, no compression), `deflate` (method 8, standard DEFLATE, default), `deflate64` (method 9), and `bzip2` (method 12).
+- **REQ-220**: A new optional command-line argument `--compression <method>` shall be introduced to control the ZIP compression method used for all output Archives (Standard mode, `--include-load-file`, and `--production-zip`). Accepted method names shall be case-insensitive: `store` (method 0, no compression), `deflate` (method 8, standard DEFLATE, default), and `bzip2` (method 12). With `--compression bzip2`, every file entry, including embedded Load Files and empty files, shall use method 12 and require ZIP version 4.6 for extraction.
 - **REQ-221**: When `--compression` is omitted, the compression method shall default to `deflate` (REQ_E-014).
 - **REQ-222**: When `--compression store` is specified, all entries added to the output Archive shall be written with compression method 0 (Store).
-- **REQ-223**: Specifying an unrecognized compression method shall fail validation with a non-zero exit code reporting the invalid method and listing supported values (`store, deflate, deflate64, bzip2`). Specifying `deflate64` or `bzip2` prior to codec support shall report that the method is not yet supported.
-- **REQ-224**: When `--target-zip-size` is combined with `--compression store`, size pre-checks and padding calculations shall use an uncompressed ratio (1.0) rather than the default 50% compression ratio.
+- **REQ-223**: Specifying an unrecognized compression method shall fail validation with a non-zero exit code reporting the invalid method and listing supported values (`store, deflate, bzip2`). Specifying `deflate64` shall report that the method is not yet supported.
+- **REQ-224**: When `--target-zip-size` is combined with `--compression store`, size pre-checks and padding calculations shall use an uncompressed ratio (1.0) rather than the default 50% compression ratio. With `--compression bzip2`, the estimate shall use 40%.
 
 ## 24. Email Threading Generation
 
@@ -1101,9 +1101,16 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 - **REQ-263**: The rsmf suite publishes four structural Chaos fixtures (`rsmf-dangling-attachment`, `rsmf-orphan-zip-entry`, `rsmf-unsorted-edits`, `rsmf-missing-participant`) with expected defect claims verified offline by `verify-conformance.py`.
 - **REQ-264**: The cloud suite publishes nine Purview-calibrated cloud-pointer attachment Case Keys (`cloud-valid-html-v1-v2-drift`, `cloud-plaintext-dropped`, `cloud-links-50-vs-51`, `cloud-url-2048-vs-2049`, `cloud-body-100k-cutoff`, `cloud-safelinks-vs-malformed`, `cloud-quoted-reply-drop`, `cloud-stale-404-403-moved`, `cloud-three-party-custodian`).
 - **REQ-265**: Package each cloud fixture with EMLs, `CLOUD_OBJECTS/`, and companion DAT family rows, verifying extracted vs dropped links, v1/v2 SHA-256 drift, and custodian vs storage-owner claims offline via `verify-conformance.py`.
+- **REQ-246**: Opt-in `--chaos-cluster <mode>` (`uniform`, `tail:<1-100>`, `custodian:<n>`, `volume:<n>`) concentrates Chaos Engine anomalies into the selected slice while keeping `uniform` byte-identical to default Floyd sampling.
+- **REQ-247**: Opt-in `--thread-realism forks` (with `--with-threading`) emits accumulated quoted reply bodies, guaranteed multi-leaf inclusive forks, and deterministic Exchange X.500 custodian aliases.
 - **REQ-254**: Pre-dispatch CLI short-circuit `--bisect-cmd <cmd>` (with `--bisect-timeout` and `--bisect-max-steps`) executes the target command against candidate subsets in isolated temp directories.
 - **REQ-255**: Implement `ddmin` reduction over deterministic record slices followed by optional flag stripping (`--with-text`, `--with-metadata`, `--with-families`) until 1-minimal.
 - **REQ-256**: Confirm initial failure, verify the minimal reproducer twice to detect flaky predicates, enforce per-probe timeouts and temp cleanup, and pass candidate paths via `ZIPPER_BISECT_PATH`.
+- **REQ-257**: Ship declarative ESI protocol contracts (`sec-2026`, `doj-atr`, and `--esi-protocol-file <path>`) defining folder caps, filename regexes, DAT BOM rules, and 7-Zip archive reader targets.
+- **REQ-258**: Apply protocol defaults (such as `VolumeSize = 2000` for `sec-2026`) when `--esi-protocol` is used with `--production-set` and reject conflicting explicit CLI flags.
+- **REQ-259**: Provide standalone pre-dispatch `--audit-production <dir> [--esi-protocol <id>]` emitting the unified `ProductionSetValidationReport` v2 schema and exiting nonzero on errors.
+- **REQ-260**: Validate ZIP delivery readability with `7z` under `sec-2026` when available, recording `skipped-tool-unavailable` disposition when `7z` is absent.
+- **REQ-261**: Preserve existing Production Set defaults (`VolumeSize = 5000`) and Validation Report v2 JSON byte-for-byte when `--esi-protocol` is omitted.
 - **REQ-267**: Verify DAT family ranges and immediate parents against the containers, retry synthetic passwords offline, and reconcile each exception and the post-retry document count.
 - **REQ-268**: The genai suite publishes four deterministic GenAI conformance Case Keys (`genai-copilot-citation-family`, `genai-chatgpt-enterprise-connectors`, `genai-loop-raw-vs-html`, `genai-privilege-spillage-purge-10-cap`) reusing `StructuredEventEmlBuilder`.
 - **REQ-269**: Link AI prompts/responses to grounding files via `AI_ITEM_CLASS`, `AI_PROMPT_ID`, `AI_CITED_DOCIDS`, and `AI_APP_NAME` metadata, verifying item classes, citation integrity, and >10-item per-mailbox spillage claims offline via `verify-conformance.py`.

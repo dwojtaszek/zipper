@@ -24,6 +24,24 @@ public sealed class ArchiveFixturePropertyTests
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ArchiveTestCase> ExpectationCaseCache = new(StringComparer.Ordinal);
 
     [Property]
+    public void CompressWithRandomPadding_BZip2_ShouldRoundTripContentAndPadding(byte[] content, byte[] padding)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(padding);
+        var payload = PrecompressedZipPayload.CompressWithRandomPadding(
+            content, padding, new ZipEntryCompression(Config.ZipCompressionMethod.BZip2));
+        using var owner = payload.Owner;
+        Assert.Equal(12, payload.Method);
+        Assert.Equal(content.Length + padding.Length, payload.UncompressedLength);
+        using var compressed = new MemoryStream(payload.CompressedData.ToArray());
+        using var reader = new ICSharpCode.SharpZipLib.BZip2.BZip2InputStream(compressed);
+        using var restored = new MemoryStream();
+        reader.CopyTo(restored);
+        Assert.Equal(content.Concat(padding), restored.ToArray());
+        Assert.Equal(FastCrc32.Compute(restored.ToArray()), payload.Crc32);
+    }
+
+    [Property]
     public void ArchiveFixtureLayout_LocateStructures_ShouldPreserveHeaderAndCentralDirectoryOffsets(ArchiveFixturePropertyInput input)
     {
         var recipeEntries = new List<ArchiveTestRecipeEntry>(input.Entries.Length);

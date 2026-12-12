@@ -2,9 +2,28 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Text;
+using ICSharpCode.SharpZipLib.BZip2;
+using Zipper.Config;
 
 namespace Zipper;
+
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct ZipEntryCompression(ZipCompressionMethod Method, CompressionLevel Level = CompressionLevel.Optimal)
+{
+    public static implicit operator ZipEntryCompression(CompressionLevel level)
+        => new(level == CompressionLevel.NoCompression ? ZipCompressionMethod.Store : ZipCompressionMethod.Deflate, level);
+
+    public Stream Open(Stream output) => this.Method switch
+    {
+        ZipCompressionMethod.Deflate => new DeflateStream(output, this.Level, leaveOpen: true),
+        // Use the smallest 100 KB block to bound memory per concurrent compressor.
+        ZipCompressionMethod.BZip2 => new BZip2OutputStream(output, 1) { IsStreamOwner = false },
+        _ => throw new InvalidOperationException($"Unexpected stream compression method {this.Method}."),
+    };
+}
 
 /// <summary>
 /// Slicing-by-8 IEEE 802.3 CRC32 (polynomial 0xEDB88320) using pure managed spans.
@@ -96,19 +115,20 @@ internal readonly record struct PrecompressedZipPayload(
     IMemoryOwner<byte>? Owner = null)
 {
     private const int MaxCachedStaticBytes = 256 * 1024;
+    private static readonly ConditionalWeakTable<byte[], BoxedPayload> BZip2Cache = new();
     private static readonly ConditionalWeakTable<byte[], BoxedPayload> StoreCache = new();
     private static readonly ConditionalWeakTable<byte[], BoxedPayload> FastestCache = new();
     private static readonly ConditionalWeakTable<byte[], BoxedPayload> OptimalCache = new();
     private static readonly ConditionalWeakTable<byte[], BoxedPayload> SmallestSizeCache = new();
 
     [ThreadStatic]
-    private static MemoryStream? threadDeflateBuffer;
+    private static MemoryStream? threadCompressionBuffer;
 
-    public static PrecompressedZipPayload GetOrCompressStatic(byte[] raw, CompressionLevel level)
+    public static PrecompressedZipPayload GetOrCompressStatic(byte[] raw, ZipEntryCompression level)
     {
         if (raw.Length <= MaxCachedStaticBytes)
         {
-            var cache = level switch
+            var cache = level.Method == ZipCompressionMethod.BZip2 ? BZip2Cache : level.Level switch
             {
                 CompressionLevel.NoCompression => StoreCache,
                 CompressionLevel.Fastest => FastestCache,
@@ -133,28 +153,33 @@ internal readonly record struct PrecompressedZipPayload(
         return CompressOwned(raw, level, poolResult: true);
     }
 
-    public static PrecompressedZipPayload Compress(ReadOnlySpan<byte> raw, CompressionLevel level)
+    public static PrecompressedZipPayload Compress(ReadOnlySpan<byte> raw, ZipEntryCompression level)
         => CompressOwned(raw, level, poolResult: true);
 
     /// <summary>
-    /// Compresses a file whose trailing bytes are incompressible random padding: compresses
+    /// For DEFLATE, compresses
     /// <paramref name="content"/> with <see cref="DeflateStream"/> and appends <paramref name="randomPadding"/>
     /// directly as RFC 1951 stored DEFLATE blocks (BTYPE=00), avoiding wasted hash-chain work on random data.
     /// </summary>
     public static PrecompressedZipPayload CompressWithRandomPadding(
         ReadOnlySpan<byte> content,
         ReadOnlySpan<byte> randomPadding,
-        CompressionLevel level)
+        ZipEntryCompression level)
     {
         if (randomPadding.IsEmpty)
         {
             return CompressOwned(content, level, poolResult: true);
         }
 
+        if (level.Method == ZipCompressionMethod.BZip2)
+        {
+            return CompressOwned(content, level, poolResult: true, randomPadding);
+        }
+
         int totalUncompressed = content.Length + randomPadding.Length;
         uint crc = ~FastCrc32.Update(FastCrc32.Update(0xFFFFFFFFu, content), randomPadding);
 
-        if (level == CompressionLevel.NoCompression)
+        if (level.Method == ZipCompressionMethod.Store)
         {
             var storeOwner = MemoryPool<byte>.Shared.Rent(totalUncompressed);
             var storeSpan = storeOwner.Memory.Span;
@@ -167,11 +192,11 @@ internal readonly record struct PrecompressedZipPayload(
         byte[]? prefixBuf = null;
         if (!content.IsEmpty)
         {
-            var ms = threadDeflateBuffer;
+            var ms = threadCompressionBuffer;
             if (ms is null)
             {
                 ms = new MemoryStream(Math.Max(256, Math.Min(content.Length, 65536)));
-                threadDeflateBuffer = ms;
+                threadCompressionBuffer = ms;
             }
             else
             {
@@ -179,7 +204,7 @@ internal readonly record struct PrecompressedZipPayload(
                 ms.Position = 0;
             }
 
-            using (var deflate = new DeflateStream(ms, level, leaveOpen: true))
+            using (var deflate = new DeflateStream(ms, level.Level, leaveOpen: true))
             {
                 deflate.Write(content);
                 deflate.Flush(); // Z_SYNC_FLUSH: ends compressed block with BFINAL=0 and aligns to byte boundary.
@@ -190,7 +215,7 @@ internal readonly record struct PrecompressedZipPayload(
             prefixBuf = ms.GetBuffer();
             if (ms.Capacity > 1024 * 1024)
             {
-                threadDeflateBuffer = null;
+                threadCompressionBuffer = null;
             }
         }
 
@@ -223,11 +248,12 @@ internal readonly record struct PrecompressedZipPayload(
         return new PrecompressedZipPayload(owner.Memory[..destPos], crc, totalUncompressed, Method: 8, Owner: owner);
     }
 
-    private static PrecompressedZipPayload CompressOwned(ReadOnlySpan<byte> raw, CompressionLevel level, bool poolResult)
+    private static PrecompressedZipPayload CompressOwned(ReadOnlySpan<byte> raw, ZipEntryCompression level, bool poolResult, ReadOnlySpan<byte> padding = default)
     {
-        uint crc = FastCrc32.Compute(raw);
+        uint crc = ~FastCrc32.Update(FastCrc32.Update(0xFFFFFFFFu, raw), padding);
+        int length = raw.Length + padding.Length;
 
-        if (level == CompressionLevel.NoCompression || raw.Length == 0)
+        if (level.Method == ZipCompressionMethod.Store || (raw.IsEmpty && level.Method == ZipCompressionMethod.Deflate))
         {
             if (!poolResult)
             {
@@ -244,11 +270,11 @@ internal readonly record struct PrecompressedZipPayload(
             return new PrecompressedZipPayload(owner.Memory[..raw.Length], crc, raw.Length, Method: 0, Owner: owner);
         }
 
-        var ms = threadDeflateBuffer;
+        var ms = threadCompressionBuffer;
         if (ms is null)
         {
             ms = new MemoryStream(Math.Max(256, Math.Min(raw.Length, 65536)));
-            threadDeflateBuffer = ms;
+            threadCompressionBuffer = ms;
         }
         else
         {
@@ -256,27 +282,31 @@ internal readonly record struct PrecompressedZipPayload(
             ms.Position = 0;
         }
 
-        using (var deflate = new DeflateStream(ms, level, leaveOpen: true))
+        using (var compressor = level.Open(ms))
         {
-            deflate.Write(raw);
+            compressor.Write(raw);
+            if (!padding.IsEmpty)
+            {
+                compressor.Write(padding);
+            }
         }
 
         int compressedLen = (int)ms.Length;
         byte[] internalBuf = ms.GetBuffer();
         if (ms.Capacity > 1024 * 1024)
         {
-            threadDeflateBuffer = null;
+            threadCompressionBuffer = null;
         }
 
         if (!poolResult || compressedLen == 0)
         {
             var copy = compressedLen == 0 ? Array.Empty<byte>() : internalBuf.AsSpan(0, compressedLen).ToArray();
-            return new PrecompressedZipPayload(copy, crc, raw.Length, Method: 8);
+            return new PrecompressedZipPayload(copy, crc, length, Method: (ushort)level.Method);
         }
 
         var rented = MemoryPool<byte>.Shared.Rent(compressedLen);
         internalBuf.AsSpan(0, compressedLen).CopyTo(rented.Memory.Span);
-        return new PrecompressedZipPayload(rented.Memory[..compressedLen], crc, raw.Length, Method: 8, Owner: rented);
+        return new PrecompressedZipPayload(rented.Memory[..compressedLen], crc, length, Method: (ushort)level.Method, Owner: rented);
     }
 
     private sealed class BoxedPayload(PrecompressedZipPayload value)
@@ -303,8 +333,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
 
     private readonly Stream output;
     private readonly bool leaveOpen;
-    private readonly ushort dosTime;
-    private readonly ushort dosDate;
+    private readonly (ushort Time, ushort Date) defaultTimestamp;
+    private (ushort Time, ushort Date) streamingTimestamp;
     private readonly MemoryStream centralDirectory;
     private byte[] writeBuffer;
     private int writeBufferPos;
@@ -321,8 +351,16 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         this.writtenBytes = this.output.CanSeek ? this.output.Position : 0;
         this.writeBuffer = ArrayPool<byte>.Shared.Rent(WriteBufferSize);
         this.centralDirectory = new MemoryStream(64 * 1024);
-        (this.dosTime, this.dosDate) = EncodeDosDateTime(DateTime.UtcNow);
+        this.defaultTimestamp = EncodeDosDateTime(DateTime.UtcNow);
     }
+
+    private static ushort VersionNeeded(ushort method, bool zip64)
+        => (method, zip64) switch
+        {
+            ((ushort)ZipCompressionMethod.BZip2, _) => 46,
+            (_, true) => 45,
+            _ => 20,
+        };
 
     public void WritePrecompressedEntry(string entryName, in PrecompressedZipPayload payload)
     {
@@ -373,15 +411,15 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
 
             bool needsZip64Sizes = compressedSize >= uint.MaxValue || uncompressedSize >= uint.MaxValue;
             bool needsZip64Offset = localHeaderOffset >= uint.MaxValue;
-            ushort versionNeeded = (needsZip64Sizes || needsZip64Offset) ? (ushort)45 : (ushort)20;
+            ushort versionNeeded = VersionNeeded(payload.Method, needsZip64Sizes || needsZip64Offset);
 
             Span<byte> lfh = stackalloc byte[30 + 20];
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[0..4], LocalFileHeaderSignature);
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[4..6], versionNeeded);
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[6..8], flags);
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[8..10], payload.Method);
-            BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.dosTime);
-            BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.dosDate);
+            BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.defaultTimestamp.Time);
+            BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.defaultTimestamp.Date);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[14..18], payload.Crc32);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[18..22], needsZip64Sizes ? uint.MaxValue : (uint)compressedSize);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[22..26], needsZip64Sizes ? uint.MaxValue : (uint)uncompressedSize);
@@ -430,7 +468,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         }
     }
 
-    public void WriteRawEntry(string entryName, ReadOnlySpan<byte> rawData, CompressionLevel level)
+    public void WriteRawEntry(string entryName, ReadOnlySpan<byte> rawData, ZipEntryCompression level)
     {
         var payload = PrecompressedZipPayload.Compress(rawData, level);
         try
@@ -443,7 +481,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         }
     }
 
-    public Stream OpenEntryStream(string entryName, CompressionLevel level)
+    public Stream OpenEntryStream(string entryName, ZipEntryCompression level, DateTime? lastWriteTime = null)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);
         if (this.hasOpenEntryStream)
@@ -467,13 +505,13 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             throw new ArgumentException("Encoded ZIP entry name exceeds the 65535-byte limit.", nameof(entryName));
         }
 
-        if (!Enum.IsDefined(level))
+        if (!Enum.IsDefined(level.Level))
         {
             throw new ArgumentOutOfRangeException(nameof(level), level, "Unsupported compression level.");
         }
 
         bool canPatchHeader = this.output.CanSeek;
-        if (!canPatchHeader && level == CompressionLevel.NoCompression)
+        if (!canPatchHeader && level.Method == ZipCompressionMethod.Store)
         {
             throw new NotSupportedException("Stored (uncompressed) streaming entries require a seekable output stream.");
         }
@@ -482,16 +520,17 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
 
         long localHeaderOffset = this.writtenBytes;
         ushort flags = (ushort)((IsAscii(entryName) ? 0 : Utf8Flag) | (canPatchHeader ? 0 : DataDescriptorFlag));
-        ushort method = level == CompressionLevel.NoCompression ? (ushort)0 : (ushort)8;
+        ushort method = (ushort)level.Method;
+        this.streamingTimestamp = lastWriteTime.HasValue ? EncodeDosDateTime(lastWriteTime.Value) : this.defaultTimestamp;
 
         // Declare ZIP64 size sentinels and extra field upfront so seekable patching and sequential readers agree on 64-bit sizes.
         Span<byte> lfh = stackalloc byte[30];
         BinaryPrimitives.WriteUInt32LittleEndian(lfh[0..4], LocalFileHeaderSignature);
-        BinaryPrimitives.WriteUInt16LittleEndian(lfh[4..6], 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(lfh[4..6], VersionNeeded(method, zip64: true));
         BinaryPrimitives.WriteUInt16LittleEndian(lfh[6..8], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(lfh[8..10], method);
-        BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.dosTime);
-        BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.dosDate);
+        BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.streamingTimestamp.Time);
+        BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.streamingTimestamp.Date);
         BinaryPrimitives.WriteUInt32LittleEndian(lfh[14..18], 0);
         BinaryPrimitives.WriteUInt32LittleEndian(lfh[18..22], uint.MaxValue);
         BinaryPrimitives.WriteUInt32LittleEndian(lfh[22..26], uint.MaxValue);
@@ -588,6 +627,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         }
     }
 
+    private (ushort Time, ushort Date) CurrentTimestamp => this.hasOpenEntryStream ? this.streamingTimestamp : this.defaultTimestamp;
+
     private void AppendCentralDirectoryEntry(
         ReadOnlySpan<byte> nameBytes,
         ushort flags,
@@ -605,7 +646,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
 
         int extraDataLen = (z64Uncomp ? 8 : 0) + (z64Comp ? 8 : 0) + (z64Offset ? 8 : 0);
         int extraTotalLen = needsZip64 ? 4 + extraDataLen : 0;
-        ushort versionNeeded = needsZip64 ? (ushort)45 : (ushort)20;
+        ushort versionNeeded = VersionNeeded(method, needsZip64);
 
         Span<byte> cd = stackalloc byte[46 + 28];
         BinaryPrimitives.WriteUInt32LittleEndian(cd[0..4], CentralDirHeaderSignature);
@@ -613,8 +654,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(cd[6..8], versionNeeded);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[8..10], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[10..12], method);
-        BinaryPrimitives.WriteUInt16LittleEndian(cd[12..14], this.dosTime);
-        BinaryPrimitives.WriteUInt16LittleEndian(cd[14..16], this.dosDate);
+        BinaryPrimitives.WriteUInt16LittleEndian(cd[12..14], this.CurrentTimestamp.Time);
+        BinaryPrimitives.WriteUInt16LittleEndian(cd[14..16], this.CurrentTimestamp.Date);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[16..20], crc32);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[20..24], z64Comp ? uint.MaxValue : (uint)compressedSize);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[24..28], z64Uncomp ? uint.MaxValue : (uint)uncompressedSize);
@@ -831,11 +872,11 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
 
     private static bool IsAscii(string s) => Ascii.IsValid(s);
 
-    private static (ushort Time, ushort Date) EncodeDosDateTime(DateTime utc)
+    private static (ushort Time, ushort Date) EncodeDosDateTime(DateTime value)
     {
-        int year = Math.Clamp(utc.Year, 1980, 2107) - 1980;
-        ushort date = (ushort)((year << 9) | (utc.Month << 5) | utc.Day);
-        ushort time = (ushort)((utc.Hour << 11) | (utc.Minute << 5) | (utc.Second >> 1));
+        int year = Math.Clamp(value.Year, 1980, 2107) - 1980;
+        ushort date = (ushort)((year << 9) | (value.Month << 5) | value.Day);
+        ushort time = (ushort)((value.Hour << 11) | (value.Minute << 5) | (value.Second >> 1));
         return (time, date);
     }
 
@@ -853,7 +894,35 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             set => throw new NotSupportedException();
         }
 
-        public override void Flush() => inner.Flush();
+        // SharpZipLib's BZip2OutputStream suppresses final block write and flush errors in Dispose.
+        public ExceptionDispatchInfo? FinalizationFailure { get; private set; }
+
+        public override void Flush()
+        {
+            try
+            {
+                inner.Flush();
+            }
+            catch (Exception ex)
+            {
+                this.FinalizationFailure = ExceptionDispatchInfo.Capture(ex);
+                throw;
+            }
+        }
+
+        public override void WriteByte(byte value)
+        {
+            try
+            {
+                inner.WriteByte(value);
+                this.BytesWritten++;
+            }
+            catch (Exception ex)
+            {
+                this.FinalizationFailure = ExceptionDispatchInfo.Capture(ex);
+                throw;
+            }
+        }
 
         public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
 
@@ -907,7 +976,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             byte[] nameBytes,
             ushort flags,
             ushort method,
-            CompressionLevel level,
+            ZipEntryCompression level,
             long localHeaderOffset,
             bool canPatchHeader)
         {
@@ -918,9 +987,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             this.localHeaderOffset = localHeaderOffset;
             this.canPatchHeader = canPatchHeader;
             this.countingStream = new CountingStream(owner.output);
-            this.targetStream = method == 8
-                ? new DeflateStream(this.countingStream, level, leaveOpen: true)
-                : this.countingStream;
+            this.targetStream = method == 0 ? this.countingStream : level.Open(this.countingStream);
         }
 
         public override bool CanRead => false;
@@ -1035,6 +1102,22 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             this.uncompressedSize += count;
         }
 
+        private bool NeedsEmptyDeflateBlock => this.method == 8 && this.countingStream.BytesWritten == 0;
+
+        private void CompleteEntry()
+        {
+            this.countingStream.FinalizationFailure?.Throw();
+            this.owner.CompleteStreamingEntry(
+                this.nameBytes,
+                this.flags,
+                this.method,
+                ~this.crc,
+                this.countingStream.BytesWritten,
+                this.uncompressedSize,
+                this.localHeaderOffset,
+                this.canPatchHeader);
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (!this.closed && disposing)
@@ -1048,24 +1131,16 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                 {
                     try
                     {
-                        if (this.method == 8)
+                        if (this.method != 0)
                         {
                             this.targetStream.Dispose();
-                            if (this.countingStream.BytesWritten == 0)
+                            if (this.NeedsEmptyDeflateBlock)
                             {
                                 this.countingStream.Write(new byte[] { 0x03, 0x00 });
                             }
                         }
 
-                        this.owner.CompleteStreamingEntry(
-                            this.nameBytes,
-                            this.flags,
-                            this.method,
-                            ~this.crc,
-                            this.countingStream.BytesWritten,
-                            this.uncompressedSize,
-                            this.localHeaderOffset,
-                            this.canPatchHeader);
+                        this.CompleteEntry();
                     }
                     catch
                     {
@@ -1092,24 +1167,16 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                 {
                     try
                     {
-                        if (this.method == 8)
+                        if (this.method != 0)
                         {
                             await this.targetStream.DisposeAsync().ConfigureAwait(false);
-                            if (this.countingStream.BytesWritten == 0)
+                            if (this.NeedsEmptyDeflateBlock)
                             {
                                 await this.countingStream.WriteAsync(new byte[] { 0x03, 0x00 }).ConfigureAwait(false);
                             }
                         }
 
-                        this.owner.CompleteStreamingEntry(
-                            this.nameBytes,
-                            this.flags,
-                            this.method,
-                            ~this.crc,
-                            this.countingStream.BytesWritten,
-                            this.uncompressedSize,
-                            this.localHeaderOffset,
-                            this.canPatchHeader);
+                        this.CompleteEntry();
                     }
                     catch
                     {

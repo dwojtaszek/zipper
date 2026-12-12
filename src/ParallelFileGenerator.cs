@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.IO.Compression;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
@@ -193,7 +192,7 @@ public class ParallelFileGenerator
 
             try
             {
-                CompressionLevel? precompressLevel = this.archiveSink is ZipArchiveSink
+                ZipEntryCompression? precompressLevel = this.archiveSink is ZipArchiveSink
                     ? ZipArchiveSink.ResolveEffectiveCompressionLevel(request)
                     : null;
                 Dictionary<string, (byte[] SourceContent, PrecompressedZipPayload Payload)>? staticPayloads = null;
@@ -677,7 +676,7 @@ public class ParallelFileGenerator
         PipelineFaultTracker FaultTracker,
         ChaosEngine? EmailChaosEngine = null,
         ChaosEngine? TiffChaosEngine = null,
-        CompressionLevel? PrecompressLevel = null,
+        ZipEntryCompression? PrecompressLevel = null,
         IReadOnlyDictionary<string, (byte[] SourceContent, PrecompressedZipPayload Payload)>? StaticPayloads = null,
         SyntheticWorkCursor? SyntheticCursor = null);
 
@@ -688,7 +687,7 @@ public class ParallelFileGenerator
         IFileGenerator fileGenerator,
         ChaosEngine? emailChaosEngine = null,
         ChaosEngine? tiffChaosEngine = null,
-        CompressionLevel? precompressLevel = null,
+        ZipEntryCompression? precompressLevel = null,
         (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStaticPayload = null)
     {
         var generated = fileGenerator.Generate(workItem, request);
@@ -709,142 +708,35 @@ public class ParallelFileGenerator
         var pageCount = generated.PageCount;
         var email = generated.Email;
 
-        var effectivePadding = paddingPerFile;
-
-        // Cap the total size to the maximum allowed byte array size (2GB - 56 bytes) to prevent OutOfMemoryException
-        const int maxByteArraySize = 2147483591;
-        if (fileContent.Length + effectivePadding > maxByteArraySize)
-        {
-            effectivePadding = maxByteArraySize - fileContent.Length;
-        }
-
-        var totalSize = fileContent.Length + effectivePadding;
-
-        var rentSize = (int)Math.Min(totalSize, PerformanceConstants.MaxPoolSize);
-        var memoryOwner = effectivePadding > 0 && totalSize > 0 && totalSize <= PerformanceConstants.MaxPoolSize
-            ? MemoryPool<byte>.Shared.Rent(rentSize)
+        // Keep the entry below the runtime byte array limit even for very large size requests.
+        int padding = (int)Math.Min(paddingPerFile, 2147483591 - fileContent.Length);
+        int totalSize = fileContent.Length + padding;
+        var memoryOwner = padding > 0 && totalSize <= PerformanceConstants.MaxPoolSize
+            ? MemoryPool<byte>.Shared.Rent(totalSize)
             : null;
 
-        if (memoryOwner is null)
+        try
         {
-            // Unpadded content already is the whole Archive entry, so reuse the generated buffer instead of
-            // holding a second copy of a large file. The buffer is aliased, so generators must return a fresh array.
-            var data = effectivePadding == 0 ? fileContent : new byte[(int)totalSize];
-
-            if (effectivePadding > 0)
+            // Unpadded entries can reuse the generator's array, including cached placeholders.
+            Memory<byte> data = fileContent;
+            if (padding > 0)
             {
-                Buffer.BlockCopy(fileContent, 0, data, 0, fileContent.Length);
-
-                if (request.Metadata.Seed.HasValue)
-                {
-                    var fileSeed = unchecked((int)(request.Metadata.Seed.Value + workItem.Index));
-                    var rng = new DeterministicPaddingRng(fileSeed);
-                    var paddingSpan = data.AsSpan(fileContent.Length, (int)effectivePadding);
-                    rng.Fill(paddingSpan);
-                }
-                else
-                {
-                    var padding = new byte[Math.Min(effectivePadding, 1024 * 1024)];
-                    RandomNumberGenerator.Fill(padding);
-
-                    int offset = fileContent.Length;
-                    long remaining = effectivePadding;
-                    while (remaining > 0)
-                    {
-                        int toCopy = (int)Math.Min(remaining, padding.Length);
-                        Buffer.BlockCopy(padding, 0, data, offset, toCopy);
-                        offset += toCopy;
-                        remaining -= toCopy;
-                    }
-                }
+                data = memoryOwner is null ? new byte[totalSize] : memoryOwner.Memory[..totalSize];
+                fileContent.CopyTo(data.Span);
+                FillPadding(data.Span[fileContent.Length..], request.Metadata.Seed, workItem.Index, memoryOwner is null);
             }
 
-            var hashes = HashComputer.ComputeHashes(data, request.Hash, workItem, request);
-            var hash = hashes is not null && hashes.TryGetValue(Config.HashAlgorithm.MD5, out var md5Hash)
-                ? md5Hash
-                : string.Empty;
-
-            PrecompressedZipPayload? precompressed = null;
-            if (precompressLevel.HasValue)
-            {
-                bool isStaticPayload = effectivePadding == 0
-                    && fileGenerator.IsPlaceholderBased
-                    && emailChaosEngine is null
-                    && tiffChaosEngine is null;
-                if (isStaticPayload)
-                {
-                    precompressed = (cachedStaticPayload.HasValue && ReferenceEquals(data, cachedStaticPayload.Value.SourceContent))
-                        ? cachedStaticPayload.Value.Payload
-                        : PrecompressedZipPayload.GetOrCompressStatic(data, precompressLevel.Value);
-                }
-                else if (effectivePadding > 0)
-                {
-                    precompressed = PrecompressedZipPayload.CompressWithRandomPadding(
-                        data.AsSpan(0, fileContent.Length),
-                        data.AsSpan(fileContent.Length, (int)effectivePadding),
-                        precompressLevel.Value);
-                }
-                else
-                {
-                    precompressed = PrecompressedZipPayload.Compress(data, precompressLevel.Value);
-                }
-            }
+            var hashes = HashComputer.ComputeHashes(data.Span, request.Hash, workItem, request);
+            var isStaticPayload = fileGenerator.IsPlaceholderBased && emailChaosEngine is null && tiffChaosEngine is null;
+            var precompressed = precompressLevel.HasValue
+                ? Precompress(data.Span, fileContent, precompressLevel.Value, isStaticPayload, cachedStaticPayload)
+                : (PrecompressedZipPayload?)null;
 
             return new FileData
             {
                 WorkItem = workItem,
                 Data = data,
-                DataLength = (int)totalSize,
-                PrecompressedEntry = precompressed,
-                Attachment = attachment,
-                AttachmentPayloads = attachmentPayloads,
-                AttachmentMetadata = attachmentMetadata,
-                PageCount = pageCount,
-                Email = email,
-                Hash = hash,
-                Hashes = hashes,
-            };
-        }
-
-        try
-        {
-            fileContent.CopyTo(memoryOwner.Memory.Span);
-
-            if (effectivePadding > 0)
-            {
-                var paddingSpan = memoryOwner.Memory.Span.Slice(fileContent.Length, (int)effectivePadding);
-                if (request.Metadata.Seed.HasValue)
-                {
-                    var fileSeed = unchecked((int)(request.Metadata.Seed.Value + workItem.Index));
-                    var rng = new DeterministicPaddingRng(fileSeed);
-                    rng.Fill(paddingSpan);
-                }
-                else
-                {
-                    RandomNumberGenerator.Fill(paddingSpan);
-                }
-            }
-
-            var finalMemory = memoryOwner.Memory[..(int)totalSize];
-            var hashes = HashComputer.ComputeHashes(finalMemory.Span, request.Hash, workItem, request);
-            var finalHash = hashes is not null && hashes.TryGetValue(Config.HashAlgorithm.MD5, out var md5Hash)
-                ? md5Hash
-                : string.Empty;
-
-            PrecompressedZipPayload? precompressed = precompressLevel.HasValue
-                ? (effectivePadding > 0
-                    ? PrecompressedZipPayload.CompressWithRandomPadding(
-                        finalMemory.Span.Slice(0, fileContent.Length),
-                        finalMemory.Span.Slice(fileContent.Length, (int)effectivePadding),
-                        precompressLevel.Value)
-                    : PrecompressedZipPayload.Compress(finalMemory.Span, precompressLevel.Value))
-                : null;
-
-            return new FileData
-            {
-                WorkItem = workItem,
-                Data = finalMemory,
-                DataLength = (int)totalSize,
+                DataLength = totalSize,
                 MemoryOwner = memoryOwner,
                 PrecompressedEntry = precompressed,
                 Attachment = attachment,
@@ -852,15 +744,60 @@ public class ParallelFileGenerator
                 AttachmentMetadata = attachmentMetadata,
                 PageCount = pageCount,
                 Email = email,
-                Hash = finalHash,
+                Hash = hashes is not null && hashes.TryGetValue(Config.HashAlgorithm.MD5, out var md5Hash)
+                    ? md5Hash
+                    : string.Empty,
                 Hashes = hashes,
             };
         }
         catch
         {
-            memoryOwner.Dispose();
+            memoryOwner?.Dispose();
             throw;
         }
+    }
+
+    private static void FillPadding(Span<byte> padding, int? seed, long index, bool unpooled)
+    {
+        if (seed.HasValue)
+        {
+            var rng = new DeterministicPaddingRng(unchecked((int)(seed.Value + index)));
+            rng.Fill(padding);
+            return;
+        }
+
+        // Preserve the repeating random block used for oversized unpooled entries.
+        var block = unpooled ? padding[..Math.Min(padding.Length, 1024 * 1024)] : padding;
+        RandomNumberGenerator.Fill(block);
+        padding = padding[block.Length..];
+        while (!padding.IsEmpty)
+        {
+            int length = Math.Min(block.Length, padding.Length);
+            block[..length].CopyTo(padding);
+            padding = padding[length..];
+        }
+    }
+
+    private static PrecompressedZipPayload Precompress(
+        ReadOnlySpan<byte> data,
+        byte[] content,
+        ZipEntryCompression level,
+        bool isStaticPayload,
+        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStaticPayload)
+    {
+        if (data.Length > content.Length)
+        {
+            return PrecompressedZipPayload.CompressWithRandomPadding(content, data[content.Length..], level);
+        }
+
+        if (!isStaticPayload)
+        {
+            return PrecompressedZipPayload.Compress(content, level);
+        }
+
+        return cachedStaticPayload.HasValue && ReferenceEquals(content, cachedStaticPayload.Value.SourceContent)
+            ? cachedStaticPayload.Value.Payload
+            : PrecompressedZipPayload.GetOrCompressStatic(content, level);
     }
 
     internal long CalculatePaddingPerFile(long targetSize, int baseSize, long fileCount, bool withText, ZipCompressionMethod compressionMethod = ZipCompressionMethod.Deflate)

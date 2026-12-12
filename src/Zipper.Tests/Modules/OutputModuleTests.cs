@@ -467,22 +467,23 @@ public class OutputModuleTests
         {
             Assert.False(TryBuild(new[] { "--type", "pdf", "--count", "10", "--output-path", Directory.GetCurrentDirectory(), "--compression", "invalid" }, out _));
         });
-        Assert.Contains("Error: Invalid compression method 'invalid'. Supported values are store, deflate, deflate64, bzip2.", error, StringComparison.Ordinal);
+        Assert.Contains("Error: Invalid compression method 'invalid'. Supported values are store, deflate, bzip2.", error, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("deflate64")]
-    [InlineData("bzip2")]
     public void TryBuild_Compression_UnsupportedMethods_Fails(string method)
     {
         var error = CaptureError(() =>
         {
             Assert.False(TryBuild(new[] { "--type", "pdf", "--count", "10", "--output-path", Directory.GetCurrentDirectory(), "--compression", method }, out _));
         });
-        Assert.Contains($"Error: Compression method '{method}' is not yet supported. Supported values: store, deflate.", error, StringComparison.Ordinal);
+        Assert.Contains($"Error: Compression method '{method}' is not yet supported. Supported values: store, deflate, bzip2.", error, StringComparison.Ordinal);
     }
 
     [Theory]
+    [InlineData("bzip2", ZipCompressionMethod.BZip2)]
+    [InlineData("BzIp2", ZipCompressionMethod.BZip2)]
     [InlineData("store", ZipCompressionMethod.Store)]
     [InlineData("deflate", ZipCompressionMethod.Deflate)]
     public void TryBuild_Compression_ValidMethods_Succeeds(string method, ZipCompressionMethod expected)

@@ -71,7 +71,8 @@ internal class ChaosEngine
         int? seed = null,
         IReadOnlyCollection<string>? dateColumnNames = null,
         IReadOnlySet<string>? sourceFilePaths = null,
-        IReadOnlySet<int>? dateColumnIndexes = null)
+        IReadOnlySet<int>? dateColumnIndexes = null,
+        string? chaosCluster = null)
     {
         this.format = format;
         this.totalLines = totalLines;
@@ -94,7 +95,7 @@ internal class ChaosEngine
         this.noDatRecords = this.hasDatRecordOnlyTypes && totalLines == 1;
         ChaosSampler.ValidateTotalLines(totalLines);
         long targetableLines = GetTargetableLines(totalLines, this.onlyOptEncoding, this.onlyCsvBom, this.hasDatRecordOnlyTypes);
-        this.sampler = new ChaosSampler(targetableLines, chaosAmount, random);
+        this.sampler = new ChaosSampler(targetableLines, chaosAmount, random, chaosCluster);
 
         // If quote-delim is "none", disable quote-dropping chaos types
         if (string.IsNullOrEmpty(quoteDelimiter))
@@ -160,7 +161,8 @@ internal class ChaosEngine
         IReadOnlyList<string> workItemTypes,
         int? seed,
         IReadOnlyList<long>? itemIndexes,
-        BatesSequence? batesSequence)
+        BatesSequence? batesSequence,
+        string? chaosCluster = null)
     {
         this.format = LoadFileFormat.Dat;
         this.totalLines = totalItems;
@@ -180,7 +182,7 @@ internal class ChaosEngine
         var sampledTypes = this.enabledTypes.OrderBy(type => type, StringComparer.Ordinal).ToArray();
         this.enabledTypeList = sampledTypes;
 
-        this.sampler = new ChaosSampler(totalItems, chaosAmount, random);
+        this.sampler = new ChaosSampler(totalItems, chaosAmount, random, chaosCluster);
         long[] sampledOrdinals = sampledTypes.Length == 0 ? [] : this.sampler.TargetLines.Order().ToArray();
 
         // Ordinals are ascending, so audit slots follow work item order. Types rotate over the sampled items.

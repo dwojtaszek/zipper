@@ -44,6 +44,8 @@ public sealed record ProductionConfig
     public string WithheldNativePolicy { get; init; } = "keep-native";
 
     public SourcePathMode SourcePathMode { get; init; } = SourcePathMode.Bates;
+
+    public string? EsiProtocol { get; init; }
 }
 
 

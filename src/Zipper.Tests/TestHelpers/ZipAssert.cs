@@ -135,14 +135,14 @@ public static class ZipAssert
         // require Store (method 0), even for empty files and directory entries. For Deflate,
         // the .NET writer stores empty entries with method 0, so empty entries may be Stored while
         // non-empty members must be Deflated.
-        int expectedMethodCode = expectedMethod == ZipCompressionMethod.Store ? 0 : 8;
+        int expectedMethodCode = (int)expectedMethod;
         using (var sharpZip = new ICSharpCode.SharpZipLib.Zip.ZipFile(zipPath))
         {
             foreach (ICSharpCode.SharpZipLib.Zip.ZipEntry entry in sharpZip)
             {
-                if (expectedMethod == ZipCompressionMethod.Store)
+                if (expectedMethod != ZipCompressionMethod.Deflate)
                 {
-                    Assert.Equal(0, (int)entry.CompressionMethod);
+                    Assert.Equal(expectedMethodCode, (int)entry.CompressionMethod);
                 }
                 else if (!entry.IsDirectory)
                 {

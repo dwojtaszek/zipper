@@ -43,8 +43,10 @@ public class ParallelFileGeneratorTests
         }
     }
 
-    [Fact]
-    public async Task GenerateFilesAsync_WithTargetZipSize_PadsFilesToReachTargetSize()
+    [Theory]
+    [InlineData(ZipCompressionMethod.Deflate)]
+    [InlineData(ZipCompressionMethod.BZip2)]
+    public async Task GenerateFilesAsync_WithTargetZipSize_PadsFilesToReachTargetSize(ZipCompressionMethod method)
     {
         var tempDir = Path.GetTempPath();
         var outputPath = Path.Combine(tempDir, Guid.NewGuid().ToString());
@@ -65,6 +67,7 @@ public class ParallelFileGeneratorTests
                     Folders = 2,
                     Concurrency = 2,
                     TargetZipSize = targetSize,
+                    CompressionMethod = method,
                 },
             });
 
@@ -515,6 +518,15 @@ public class ParallelFileGeneratorTests
         var ex = Assert.Throws<InvalidOperationException>(() =>
             generator.CalculatePaddingPerFile(targetSize, baseSize, fileCount, withText));
         Assert.Contains("target ZIP size", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CalculatePaddingPerFile_WithBZip2_UsesFortyPercentEstimate()
+    {
+        var generator = new ParallelFileGenerator();
+        Assert.Equal(1600, generator.CalculatePaddingPerFile(20_000, 1000, 10, false, ZipCompressionMethod.BZip2));
+        Assert.Throws<InvalidOperationException>(() =>
+            generator.CalculatePaddingPerFile(3_999, 1000, 10, false, ZipCompressionMethod.BZip2));
     }
 
     [Fact]

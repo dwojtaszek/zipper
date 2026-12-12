@@ -4,6 +4,10 @@ namespace Zipper.Validation;
 
 public class ProductionSetValidationReport
 {
+    [JsonPropertyName("protocolId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProtocolId { get; set; }
+
     [JsonPropertyName("status")]
     public string Status { get; set; } = "passed";
 

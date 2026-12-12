@@ -56,8 +56,9 @@ public sealed class ChaosModule : CliModule
     private string? _amount;
     private string? _types;
     private string? _scenario;
+    private string? _cluster;
 
-    public override IReadOnlyCollection<string> OwnedFlags { get; } = new[] { "--chaos-mode", "--chaos-amount", "--chaos-types", "--chaos-scenario" };
+    public override IReadOnlyCollection<string> OwnedFlags { get; } = new[] { "--chaos-mode", "--chaos-amount", "--chaos-types", "--chaos-scenario", "--chaos-cluster" };
 
     public override bool TakesValue(string flag) => flag != "--chaos-mode";
 
@@ -69,6 +70,7 @@ public sealed class ChaosModule : CliModule
             case "--chaos-amount": _amount = value; return true;
             case "--chaos-types": _types = value; return true;
             case "--chaos-scenario": _scenario = value; return true;
+            case "--chaos-cluster": _cluster = value; return true;
             default:
                 Console.Error.WriteLine($"Error: Unknown argument or unconsumed value '{flag}'");
                 return false;
@@ -93,6 +95,7 @@ public sealed class ChaosModule : CliModule
             || !this.TryValidateNativeScenario(loadfileOnly, hasEml, hasTiff, productionSet)
             || !this.TryValidateScenario(formats, delimiters, encoding)
             || !this.TryValidateAmount()
+            || !this.TryValidateCluster(productionSet)
             || !this.TryNormalizeChaosTypes(formats, emailRun, tiffRun, out var normalizedChaosTypes))
         {
             config = default!;
@@ -105,6 +108,7 @@ public sealed class ChaosModule : CliModule
             ChaosAmount = _amount,
             ChaosTypes = normalizedChaosTypes,
             ChaosScenario = _scenario,
+            ChaosCluster = _cluster,
         };
         return true;
     }
@@ -250,6 +254,28 @@ public sealed class ChaosModule : CliModule
         if (!string.IsNullOrEmpty(this._amount) && !IsValidChaosAmount(this._amount))
         {
             Console.Error.WriteLine("Error: --chaos-amount must be a percentage (e.g., '1%') or an exact count (e.g., '500').");
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool TryValidateCluster(bool productionSet)
+    {
+        if (string.IsNullOrWhiteSpace(this._cluster))
+        {
+            return true;
+        }
+
+        if (!this._mode)
+        {
+            Console.Error.WriteLine("Error: --chaos-cluster requires --chaos-mode.");
+            return false;
+        }
+
+        if (!ChaosSampler.TryValidateCluster(this._cluster, productionSet, out var error))
+        {
+            Console.Error.WriteLine($"Error: {error}");
             return false;
         }
 
