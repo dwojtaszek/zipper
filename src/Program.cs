@@ -17,6 +17,9 @@ public static class Program
         if (ContainsFlag(args, "--conformance-suite", "--conformance-cases"))
             return Conformance.ConformanceCliWorkflow.Run(args);
 
+        if (ContainsFlag(args, "--bisect-cmd", "--bisect-timeout", "--bisect-max-steps"))
+            return await Bisect.BisectCliWorkflow.RunAsync(args).ConfigureAwait(false);
+
         if (ContainsFlag(args, "--audit-production"))
             return Validation.AuditProductionCliWorkflow.Run(args);
 

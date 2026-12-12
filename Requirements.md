@@ -1103,6 +1103,9 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 - **REQ-265**: Package each cloud fixture with EMLs, `CLOUD_OBJECTS/`, and companion DAT family rows, verifying extracted vs dropped links, v1/v2 SHA-256 drift, and custodian vs storage-owner claims offline via `verify-conformance.py`.
 - **REQ-246**: Opt-in `--chaos-cluster <mode>` (`uniform`, `tail:<1-100>`, `custodian:<n>`, `volume:<n>`) concentrates Chaos Engine anomalies into the selected slice while keeping `uniform` byte-identical to default Floyd sampling.
 - **REQ-247**: Opt-in `--thread-realism forks` (with `--with-threading`) emits accumulated quoted reply bodies, guaranteed multi-leaf inclusive forks, and deterministic Exchange X.500 custodian aliases.
+- **REQ-254**: Pre-dispatch CLI short-circuit `--bisect-cmd <cmd>` (with `--bisect-timeout` and `--bisect-max-steps`) executes the target command against candidate subsets in isolated temp directories.
+- **REQ-255**: Implement `ddmin` reduction over deterministic record slices followed by optional flag stripping (`--with-text`, `--with-metadata`, `--with-families`) until 1-minimal.
+- **REQ-256**: Confirm initial failure, verify the minimal reproducer twice to detect flaky predicates, enforce per-probe timeouts and temp cleanup, and pass candidate paths via `ZIPPER_BISECT_PATH`.
 - **REQ-257**: Ship declarative ESI protocol contracts (`sec-2026`, `doj-atr`, and `--esi-protocol-file <path>`) defining folder caps, filename regexes, DAT BOM rules, and 7-Zip archive reader targets.
 - **REQ-258**: Apply protocol defaults (such as `VolumeSize = 2000` for `sec-2026`) when `--esi-protocol` is used with `--production-set` and reject conflicting explicit CLI flags.
 - **REQ-259**: Provide standalone pre-dispatch `--audit-production <dir> [--esi-protocol <id>]` emitting the unified `ProductionSetValidationReport` v2 schema and exiting nonzero on errors.

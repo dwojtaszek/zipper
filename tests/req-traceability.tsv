@@ -1027,6 +1027,9 @@ REQ-264	e2e	conformance/test_cloud_claims.py	Verify nine Purview cloud-pointer c
 REQ-265	e2e	conformance/test_cloud_claims.py	Verify cloud link counts, v1/v2 drift, and custodian claims
 REQ-246	unit	ChaosClusterAndForkThreadingTests.ChaosSampler_TailCluster_ConcentratesTargetsInTailSlice	Cluster Chaos targets into tail/custodian/volume slices
 REQ-247	unit	ChaosClusterAndForkThreadingTests.EmailThreadPlan_ForkRealism_EmitsQuotedBodiesAndMultipleInclusiveLeaves	Emit quoted fork bodies and multi-leaf inclusive threads
+REQ-254	unit	BisectTests.BisectCliWorkflow_TryParseArgs_ValidatesFlagsAndDefaults	Validate --bisect-cmd short-circuit flags
+REQ-255	unit	BisectTests.DdminReducer_ShrinksSinglePlantedFailureIn1000ItemsTo1Minimal	Shrink failing run to 1-minimal via ddmin
+REQ-256	unit	BisectTests.BisectCliWorkflow_ExecuteTargetCommand_PassesEnvVarAndHandlesExitCodes	Pass ZIPPER_BISECT_PATH and handle exit codes
 REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolProfile_ResolvesBuiltInAndRejectsUnknown	Resolve sec-2026 and doj-atr protocol contracts
 REQ-258	unit	EsiProtocolAndAuditTests.ProductionModule_AppliesSec2026DefaultVolumeSizeAndRejectsConflict	Apply sec-2026 VolumeSize default and reject conflicts
 REQ-259	unit	EsiProtocolAndAuditTests.AuditProductionCliWorkflow_ReturnsZeroOnCompliantAndOneOnFailure	Audit external Production Set via --audit-production
