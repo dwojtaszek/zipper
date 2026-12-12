@@ -77,8 +77,17 @@ def verify_rsmf(key, seed, files, expected):
     require(int(message['X-RSMF-EventCount'].strip()) == event_count, 'X-RSMF-EventCount mismatch')
     require(event_count == expected['eventCount'], 'expected eventCount mismatch')
 
+    dat_lines = [line for line in files['family.dat'].decode('utf-8-sig').splitlines() if line.strip()]
+    require(len(dat_lines) >= 2, 'RSMF family.dat must contain header and at least one family row')
+    headers = [cell.strip('þ') for cell in dat_lines[0].split('')]
+    dat_rows = [dict(zip(headers, [cell.strip('þ') for cell in line.split('')], strict=False)) for line in dat_lines[1:]]
+    require(dat_rows[0].get('PATH') == 'message.rsmf', 'RSMF family.dat first row must reference message.rsmf')
+
     defects = _detect_defects(manifest, names)
     if expected['valid']:
         require(expected['defect'] == 'none' and not defects, f'unexpected defects in valid case {key}: {defects}')
+        parent_id = dat_rows[0].get('DOCID', '')
+        for child in dat_rows[1:]:
+            require(child.get('PARENTDOCID') == parent_id, 'RSMF child row PARENTDOCID mismatch')
     else:
         require(expected['defect'] in defects, f'expected defect {expected["defect"]} not found in {defects}')

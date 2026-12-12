@@ -21,7 +21,9 @@ def _eml(html=None, plain='hello'):
 
 class CloudClaimsTests(unittest.TestCase):
     def _dat(self, custodian='bob@example.invalid', owner='alice@example.invalid'):
-        return f'\xef\xbb\xbfDOCID\r\n{custodian},{owner}\r\n'.encode('utf-8')
+        header = '\xfeDOCID\xfe\x14\xfeCUSTODIAN\xfe\x14\xfeSTORAGE_OWNER\xfe'
+        row = f'\xfeCLD0001\xfe\x14\xfe{custodian}\xfe\x14\xfe{owner}\xfe'
+        return f'{header}\r\n{row}\r\n'.encode('utf-8-sig')
 
     def test_plaintext_dropped(self):
         files = {'message.eml': _eml(None, 'https://contoso.sharepoint.com/a'), 'family.dat': self._dat()}
@@ -53,6 +55,15 @@ class CloudClaimsTests(unittest.TestCase):
             'extractedLinks': 1, 'droppedLinks': 2, 'reason': 'url-length-2048',
             'v1Sha256': '', 'v2Sha256': '', 'messageCustodian': 'bob@example.invalid', 'storageOwner': 'alice@example.invalid',
         })
+
+
+    def test_swapped_custodian_and_storage_owner_fails(self):
+        files = {'message.eml': _eml(None, 'https://contoso.sharepoint.com/a'), 'family.dat': self._dat('bob@example.invalid', 'alice@example.invalid')}
+        with self.assertRaisesRegex(ValueError, 'messageCustodian mismatch'):
+            verify_cloud('cloud-plaintext-dropped', 42, files, {
+                'extractedLinks': 0, 'droppedLinks': 1, 'reason': 'plaintext',
+                'v1Sha256': '', 'v2Sha256': '', 'messageCustodian': 'alice@example.invalid', 'storageOwner': 'bob@example.invalid',
+            })
 
 
 if __name__ == '__main__':

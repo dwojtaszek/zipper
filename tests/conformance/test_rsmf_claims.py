@@ -33,7 +33,9 @@ def _make_rsmf(manifest, extra_entries=None, event_count=None):
         f'Content-Disposition: attachment; filename="rsmf.zip"\r\n'
         f'Content-Transfer-Encoding: base64\r\n\r\n{b64}\r\n--b1--\r\n'
     )
-    return {'message.rsmf': eml.encode('utf-8'), 'family.dat': b'\xef\xbb\xbfDOCID\r\n'}
+    header = '\xfeDOCID\xfe\x14\xfeBEGATTACH\xfe\x14\xfeENDATTACH\xfe\x14\xfePARENTDOCID\xfe\x14\xfePATH\xfe'
+    row = '\xfeRSMF0001\xfe\x14\xfeRSMF0001\xfe\x14\xfeRSMF0001\xfe\x14\xfe\xfe\x14\xfemessage.rsmf\xfe'
+    return {'message.rsmf': eml.encode('utf-8'), 'family.dat': f'{header}\r\n{row}\r\n'.encode('utf-8-sig')}
 
 
 class RsmfClaimsTests(unittest.TestCase):
@@ -69,6 +71,14 @@ class RsmfClaimsTests(unittest.TestCase):
         manifest = self._base_manifest([{'id': 'E1', 'participant': 'P999'}])
         files = _make_rsmf(manifest)
         with self.assertRaisesRegex(ValueError, 'unexpected defects'):
+            verify_rsmf('rsmf-valid-slack', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
+
+
+    def test_header_only_family_dat_fails(self):
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1'}])
+        files = _make_rsmf(manifest)
+        files['family.dat'] = '\xfeDOCID\xfe\x14\xfePATH\xfe\r\n'.encode('utf-8-sig')
+        with self.assertRaisesRegex(ValueError, 'at least one family row'):
             verify_rsmf('rsmf-valid-slack', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
 
 
