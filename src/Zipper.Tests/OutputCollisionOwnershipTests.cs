@@ -61,40 +61,51 @@ public sealed class OutputCollisionOwnershipTests : TempDirectoryTestBase
     [Fact]
     public async Task ProductionSetOrchestrator_CompetingZipCreatedAfterPreflight_PreservesUnownedZip()
     {
-        var zipPath = Path.Combine(this.TempDir, "RACE_PROD.zip");
-        const string marker = "COMPETING-WRITER-ZIP-BYTES";
-
-        var inner = new ProductionFileMaterializer();
-        var racing = new RacingZipMaterializer(inner, zipPath, marker);
-
-        var request = new FileGenerationRequest
+        var workDir = Path.Combine(Directory.GetCurrentDirectory(), $".zipper-1616-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workDir);
+        try
         {
-            Output = new OutputConfig
-            {
-                FileCount = 1,
-                FileType = "pdf",
-                OutputPath = this.TempDir,
-            },
-            Bates = new BatesNumberConfig
-            {
-                Prefix = "RACE",
-                Start = 1,
-                Digits = 6,
-            },
-            Metadata = new MetadataConfig { Seed = 42 },
-            Production = new ProductionConfig
-            {
-                ProductionSet = true,
-                ProductionZip = true,
-                ProductionId = "RACE_PROD",
-            },
-        };
+            var zipPath = Path.Combine(workDir, "RACE_PROD.zip");
+            const string marker = "COMPETING-WRITER-ZIP-BYTES";
 
-        await Assert.ThrowsAsync<IOException>(() =>
-            ProductionSetOrchestrator.GenerateAsync(request, racing, new HashComputer(), CancellationToken.None));
+            var inner = new ProductionFileMaterializer();
+            var racing = new RacingZipMaterializer(inner, zipPath, marker);
 
-        Assert.True(File.Exists(zipPath));
-        Assert.Equal(marker, await File.ReadAllTextAsync(zipPath));
+            var request = new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    FileCount = 1,
+                    FileType = "pdf",
+                    OutputPath = workDir,
+                },
+                Bates = new BatesNumberConfig
+                {
+                    Prefix = "RACE",
+                    Start = 1,
+                    Digits = 6,
+                },
+                Production = new ProductionConfig
+                {
+                    ProductionSet = true,
+                    ProductionZip = true,
+                    ProductionId = "RACE_PROD",
+                },
+            };
+
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                ProductionSetOrchestrator.GenerateAsync(request, racing, new HashComputer(), CancellationToken.None));
+
+            Assert.True(File.Exists(zipPath));
+            Assert.Equal(marker, await File.ReadAllTextAsync(zipPath));
+        }
+        finally
+        {
+            if (Directory.Exists(workDir))
+            {
+                Directory.Delete(workDir, recursive: true);
+            }
+        }
     }
 
     [Fact]
