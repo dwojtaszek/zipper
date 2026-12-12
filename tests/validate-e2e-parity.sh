@@ -17,6 +17,7 @@
 # A child that returns non-zero and is not aborted is a silent pass. The .sh side
 # already does this with `|| print_error`.
 #
+# Every registered target must exist, including platform-only exemptions.
 # Usage:
 #   validate-e2e-parity.sh [--strict]
 #
@@ -124,6 +125,20 @@ if [[ ${#SH_CASES[@]} -eq 0 || ${#BAT_CASES[@]} -eq 0 || ${#SH_SCRIPTS[@]} -eq 0
 fi
 
 DRIFT=0
+
+check_targets() {
+    local ext="$1" stem
+    shift
+    for stem in "$@"; do
+        if [[ ! -f "$SCRIPT_DIR/../$stem.$ext" ]]; then
+            echo "Missing registered suite: $stem.$ext"
+            DRIFT=1
+        fi
+    done
+}
+
+check_targets sh "${SH_SCRIPTS[@]}"
+check_targets bat "${BAT_SCRIPTS[@]}"
 # Scratch files for the #1040 guard findings, removed before the script exits.
 SANDBOX_REPORT="$(mktemp)"
 SANDBOX_RAW="$(mktemp)"

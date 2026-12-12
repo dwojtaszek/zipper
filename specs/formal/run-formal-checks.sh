@@ -45,7 +45,10 @@ for tla in "$SCRIPT_DIR"/*.tla; do
         echo "PASS: ${name} (${cfg##*/})"
     fi
 
-    if [[ -f "$mutant_cfg" ]]; then
+    if [[ ! -f "$mutant_cfg" ]]; then
+        echo "ERROR: missing mutant config $mutant_cfg for $tla" >&2
+        failed=$((failed + 1))
+    else
         checked=$((checked + 1))
         set +e
         mut_out=$("${CHECKER[@]}" -json -config "$mutant_cfg" "$tla" 2>&1)

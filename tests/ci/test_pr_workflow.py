@@ -39,6 +39,19 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
                 if missing_matrix:
                     self.assertIn('Build-and-test job missing matrix strategy', result.stdout)
 
+    def test_requirement_id_check_compares_every_pr_with_its_base(self):
+        command = 'python3 tools/typesafe-audit/checks/requirements/prechecks.py "${{ github.event.pull_request.base.sha }}"'
+        try:
+            import yaml
+        except ImportError:
+            self.assertIn(f"      - name: Check immutable requirement IDs against the PR base\n        run: {command}", self.workflow_text)
+            return
+        steps = yaml.safe_load(self.workflow_text)["jobs"]["docs-only"]["steps"]
+        checks = [step for step in steps if step.get("run") == command]
+        self.assertEqual(1, len(checks))
+        self.assertNotIn("if", checks[0])
+        self.assertNotIn("continue-on-error", checks[0])
+
     def test_docs_only_job_runs_deterministic_traceability_gate(self):
         """Docs-only PRs must run validate-req-traceability.sh --strict so REQ immutability is enforced."""
         try:

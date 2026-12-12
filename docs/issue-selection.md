@@ -31,18 +31,18 @@ Every work issue should carry exactly one priority label (**`P0`**, **`P1`**, **
 | `P3` | Low — nice to have (docs, traceability, non-urgent cleanup) | Only when no open `P0`–`P2`, or user names the issue |
 
 **How `.zipper-runner` (`select_next_issue()`) orders the queue:**
-Unassigned open issues from `TRUSTED_AUTHORS` (`dwojtaszek`) without an active PR/branch/worktree or prompt-injection marker are bucketed into **six first-match label tiers** (case-insensitive) and sorted by **ascending issue number** within each tier:
+Unassigned open issues from `TRUSTED_AUTHORS` (`dwojtaszek`) without an active PR/branch/worktree or prompt-injection marker are bucketed into **six first-match label tiers** (case-insensitive) and sorted by **priority, then ascending issue number** within each tier:
 
 | Runner Tier | Matching Labels (first match wins) | Branch Prefix | Intended Work Category |
 |-------------|------------------------------------|---------------|------------------------|
-| **Tier 1** (`p1_issues`) | `P0`, `P1`, `critical`, `high`, `blocker`, `bug` | `fix/ISSUE-...` (when `bug`, `P1`, or `critical`) | Security, correctness bugs, hot-path regressions, CI/CD & git-hook reliability, coverage/mutation gates |
-| **Tier 2** (`p2_issues`) | `testing`, `e2e` | `feat/ISSUE-...` | Unit/property/E2E tests, Archive Test Fixture mutations, differential reader matrices, load-file Chaos Engine cases |
-| **Tier 3** (`p3_issues`) | `refactor` | `feat/ISSUE-...` | Structural decompositions and seam extractions (with byte-identical output parity) |
-| **Tier 4** (`p4_issues`) | `enhancement` | `feat/ISSUE-...` | Cross-format validators, opt-in artifact realism/fidelity features, and artifact-level Chaos Engine corruptions |
-| **Tier 5** (`p5_issues`) | `investigation`, `quality` | `feat/ISSUE-...` | Capstone expectation oracles, audit sidecar verification, and repository-wide quality sweeps |
-| **Tier 6** (`p6_issues`) | *(all other open issues)* | `feat/ISSUE-...` | Documentation sync, ADR/architecture diagrams, requirement traceability (`documentation`, `docs`, `requirements`, `P3`) |
+| **Tier 1** | `P0`, `P1`, `critical`, `high`, `blocker`, `bug` | `fix/ISSUE-...` (when `bug`, `P1`, or `critical`) | Security, correctness bugs, hot-path regressions, CI/CD & git-hook reliability, coverage/mutation gates |
+| **Tier 2** | `testing`, `e2e` | `feat/ISSUE-...` | Unit/property/E2E tests, Archive Test Fixture mutations, differential reader matrices, load-file Chaos Engine cases |
+| **Tier 3** | `refactor` | `feat/ISSUE-...` | Structural decompositions and seam extractions (with byte-identical output parity) |
+| **Tier 4** | `enhancement` | `feat/ISSUE-...` | Cross-format validators, opt-in artifact realism/fidelity features, and artifact-level Chaos Engine corruptions |
+| **Tier 5** | `investigation`, `quality` | `feat/ISSUE-...` | Capstone expectation oracles, audit sidecar verification, and repository-wide quality sweeps |
+| **Tier 6** | *(all other open issues)* | `feat/ISSUE-...` | Documentation sync, ADR/architecture diagrams, requirement traceability (`documentation`, `docs`, `requirements`, `P3`) |
 
-> **`P0` precedence note:** Manual/interactive agent selection **must** always take `P0` before any `P1` work (`sort_by` below puts `P0` first). Because `.zipper-runner` pools `P0` and `P1`/`bug`/`critical`/`high`/`blocker` together into Tier 1 and sorts Tier 1 by issue number ascending, if a `P0` ticket is filed with a higher issue number than open `P1`/`bug` tickets, triage must temporarily downgrade or assign the lower-numbered `P1`/`bug` tickets until the `P0` blocker is cleared so the runner picks `P0` first.
+The runner and the roadmap audit share `_issue_order`. Intake warns if #1562 lists stale, missing, duplicate or misordered issues, differs from priority labels or contains a dependency cycle. Warnings use the open snapshot before ownership filters and never change eligibility. At the 500-issue fetch limit the runner reports an incomplete snapshot instead of ranking it.
 
 ```bash
 # List unassigned trusted-author leaf issues in .zipper-runner tier order (with P0 pinned first; for manual priority order sort by p before tier).
@@ -57,7 +57,7 @@ gh issue list --state open --limit 500 --json number,title,labels,assignees,auth
       else 6 end);
     def p: (if any(.labels[].name; .=="P0") then 0 elif any(.labels[].name; .=="P1") then 1 elif any(.labels[].name; .=="P2") then 2 elif any(.labels[].name; .=="P3") then 3 else 9 end);
     map(select((.assignees | length) == 0 and (.author.login == "dwojtaszek") and (.title | test("^Roadmap:"; "i") | not)))
-    | sort_by((if p == 0 then 0 else tier end), .number)[]
+    | sort_by(tier, p, .number)[]
     | "T\(tier) P\(p) #\(.number) [\([.labels[].name] | join(","))] \(.title)"'
 ```
 
@@ -65,9 +65,9 @@ Issues **without** a `P0`–`P3` label rank last when sorting manually (priority
 
 ### 3. Backlog classification & wave prioritization rules (mandatory when triaging or labeling)
 
-Because `.zipper-runner` uses **first-match tier bucketing** and sorts within each tier strictly by **ascending issue number**:
+Because `.zipper-runner` uses **first-match tier bucketing** and sorts within each tier by **priority, then ascending issue number**:
 - **Cross-wave rule (avoid label bleed):** Adding a higher-tier secondary label (for example, adding `testing` to an `enhancement` or `quality` ticket, or `quality` to a `documentation` ticket) pulls that issue into an earlier execution wave ahead of its prerequisites.
-- **Intra-wave prerequisite rule:** Keeping a prerequisite and its dependent in the same tier works automatically only when the prerequisite has a **lower issue number** (`#prereq < #dependent`). If a prerequisite was filed *after* its dependent (`#prereq > #dependent`), same-tier labels cannot order them for `.zipper-runner`: you must either **promote the prerequisite to an earlier tier** or **defer the dependent to a later tier** until the prerequisite merges (in addition to recording `blocked by #N` in the issue body/comments for manual selection).
+- **Prerequisites** — Put each dependency on a separate line in the issue body, for example `Depends on #123`. Use the literal text without backticks. The runner skips the dependent while that issue is open, regardless of issue number. Keep the prerequisite earlier in the roadmap where possible. Comments alone require manual review.
 
 When classifying or re-labeling issues, enforce this **5-wave dependency order**:
 

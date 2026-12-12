@@ -1117,6 +1117,31 @@ class OpenCodeSessionScopingTests(unittest.TestCase):
 
 
 class IssueSelectionAndBabysitPromptTests(unittest.TestCase):
+    def test_roadmap_orders_by_tier_priority_and_number_and_checks_open_edges(self):
+        issues = [
+            {"number": 1562, "body": "| 1 | P1 | #10 | A |\n| 2 | P2 | #9 | B |"},
+            {"number": 9, "labels": ["testing", "P2"], "body": "Depends on #10"},
+            {"number": 10, "labels": [{"name": "P1"}], "body": "Depends on #7"},
+        ]
+        self.assertEqual(runner._roadmap_warnings(issues), [])
+        issues[0]["body"] = "| 1 | P2 | #9 | B |\n| 2 | P1 | #10 | A |"
+        self.assertIn("out of order", str(runner._roadmap_warnings(issues)))
+        issues[0]["body"] = "| 1 | P1 | #10 | A |\n| 2 | P2 | #9 | B |"
+        issues[2]["body"] = "Depends on #9"
+        results = runner._roadmap_warnings(issues)
+        self.assertIn("#10: prerequisite #9 must come first", results)
+        self.assertTrue(any("cycle" in line for line in results))
+        issues[0]["body"] = "| 1 | P3 | #9 | B |\n| 2 | P2 | #9 | B |\n| 3 | P1 | #7 | C |"
+        results = runner._roadmap_warnings(issues)
+        for text in ("duplicate", "#7: absent", "#10: missing", "priority disagrees"):
+            self.assertTrue(any(text in line for line in results), text)
+
+    def test_issue_order_preserves_first_matching_tier(self):
+        labels = [["documentation"], ["quality"], ["enhancement"], ["refactor"], ["e2e", "enhancement"],
+                  ["bug"], ["P1"], ["P0"]]
+        issues = [{"number": i, "labels": group} for i, group in enumerate(labels)]
+        self.assertEqual(list(reversed(issues)), sorted(issues, key=runner._issue_order))
+
     def test_selectNextIssue_skipsOpenBlockersAndHonorsPriorityWithinTier(self):
         issues = [
             {

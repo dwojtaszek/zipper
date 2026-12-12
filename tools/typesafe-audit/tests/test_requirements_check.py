@@ -93,6 +93,12 @@ class PrecheckTests(TempRepoTest):
         self.assertEqual("immutable-req-id", findings[0]["check"])
         self.assertIn("REQ-100", findings[0]["message"])
 
+    def test_fr_headings_cannot_be_renumbered_or_replaced_by_mentions(self):
+        self.evolve("### FR-031: First\n### FR-38: Second\n### FR_E-002: Legacy\n")
+        self.evolve("### FR-031: Revised title\nSee FR-38.\n### FR-038: Second\n")
+        findings = prechecks.check_immutable_ids(self.repo, "HEAD^")
+        self.assertEqual(["FR-38", "FR_E-002"], [item["req_id"] for item in findings])
+
     def test_orphan_reference_is_a_defect(self):
         # Orphan = another doc cites a REQ id that Requirements.md never defines.
         (self.repo / "README.md").write_text("See REQ-404 for details.\n", encoding="utf-8")

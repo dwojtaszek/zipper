@@ -56,10 +56,9 @@ fi
 # --- Negative: a child call with no guard must be caught ---
 
 SANDBOX_REPO="$SANDBOX/repo"
-mkdir -p "$SANDBOX_REPO/tests"
-cp "$VALIDATOR" "$SANDBOX_REPO/tests/validate-e2e-parity.sh"
-cp "$RUNNER_BAT" "$SANDBOX_REPO/tests/run-tests.bat"
-cp "$REPO_ROOT/tests/run-tests.sh" "$SANDBOX_REPO/tests/run-tests.sh"
+mkdir -p "$SANDBOX_REPO/tests" "$SANDBOX_REPO/.github/actions/coverage-gate"
+cp "$REPO_ROOT/tests/"*.{sh,bat} "$SANDBOX_REPO/tests/"
+cp "$REPO_ROOT/.github/actions/coverage-gate/test-coverage-gate.sh" "$SANDBOX_REPO/.github/actions/coverage-gate/"
 
 python3 - "$SANDBOX_REPO/tests/run-tests.bat" <<'PY'
 import sys

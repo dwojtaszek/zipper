@@ -4,6 +4,7 @@ import csv
 import argparse
 import gzip
 import html
+import graphlib
 import hashlib
 import http.client
 import importlib.util
@@ -6768,11 +6769,69 @@ def _extract_issue_blockers(body: str | None) -> set[int]:
     return {int(m.group(1)) for m in _ISSUE_BLOCKER_RE.finditer(body)}
 
 
-def _issue_priority_rank(labels: list[str]) -> int:
-    for idx, label in enumerate(("p0", "p1", "p2", "p3")):
-        if label in labels:
-            return idx
-    return 4
+def _issue_labels(issue: dict) -> set[str]:
+    return {(label.get("name", "") if isinstance(label, dict) else label).lower()
+            for label in issue.get("labels", [])}
+
+
+def _issue_order(issue: dict) -> tuple[int, int, int]:
+    labels = _issue_labels(issue)
+    tiers = ({"p1", "p0", "critical", "high", "blocker", "bug"}, {"testing", "e2e"},
+             {"refactor"}, {"enhancement"}, {"investigation", "quality"})
+    tier = next((i for i, group in enumerate(tiers) if labels & group), len(tiers))
+    priority = next((i for i in range(4) if f"p{i}" in labels), 4)
+    return tier, priority, issue["number"]
+
+
+def _roadmap_warnings(issues: list[dict]) -> list[str]:
+    """Compare the global queue before transient ownership and dispatch filters."""
+    items = {issue["number"]: issue for issue in issues}
+    tracker = items.pop(1562, None)
+    if not tracker:
+        return []
+    if len(issues) >= 500:
+        return ["issue snapshot may be truncated, skipping rank comparison"]
+    table = (tracker.get("body") or "").split("###", 1)[0]
+    rows = re.findall(r"^\| *(\d{1,9}) *\| *(P[0-3]) *\| *#(\d{1,12}) *\|", table, re.M | re.ASCII)
+    if not rows:
+        return ["global queue table missing or unreadable"]
+
+    warnings = []
+    ranks = {}
+    for position, (rank, priority, number) in enumerate(rows, 1):
+        n = int(number)
+        if int(rank) != position or n in ranks:
+            warnings.append(f"#{n}: duplicate entry or wrong rank at row {position}")
+        ranks[n] = position
+        if n not in items:
+            warnings.append(f"#{n}: absent from open issues")
+        elif _issue_labels(items[n]) & {"p0", "p1", "p2", "p3"} != {priority.lower()}:
+            warnings.append(f"#{n}: priority disagrees with labels")
+
+    warnings.extend(_queue_order_warnings(items, ranks))
+    return warnings
+
+
+def _queue_order_warnings(items: dict, ranks: dict) -> list[str]:
+    warnings = []
+    edges = {}
+    common = [n for n in ranks if n in items]
+    expected = sorted(common, key=lambda n: _issue_order(items[n]))
+    for actual, wanted in zip(common, expected):
+        if actual != wanted:
+            warnings.append(f"row {ranks[actual]}: #{actual} out of order, expected #{wanted}")
+    for n, issue in items.items():
+        if n not in ranks:
+            warnings.append(f"#{n}: missing from queue")
+        edges[n] = _extract_issue_blockers(issue.get("body")) & items.keys()
+        for blocker in sorted(edges[n]):
+            if n in ranks and blocker in ranks and ranks[blocker] >= ranks[n]:
+                warnings.append(f"#{n}: prerequisite #{blocker} must come first")
+    try:
+        graphlib.TopologicalSorter(edges).prepare()
+    except graphlib.CycleError as exc:
+        warnings.append(f"dependency cycle: {exc.args[1]}")
+    return warnings
 
 
 def select_next_issue():
@@ -6793,12 +6852,9 @@ def select_next_issue():
     open_numbers = {i.get("number") for i in issues if isinstance(i.get("number"), int)}
     unassigned = [i for i in issues if not i.get("assignees")]
 
-    p1_issues = []
-    p2_issues = []
-    p3_issues = []
-    p4_issues = []
-    p5_issues = []
-    p6_issues = []
+    for warning in _roadmap_warnings(issues):
+        print(f"Roadmap #1562 warning: {warning}")
+    eligible = []
 
     pr_code, pr_out, _ = run_cmd(["gh", "pr", "list", "--state", "open", "--json", "headRefName"], cwd=REPO_PATH)
     if pr_code != 0 or not pr_out.strip():
@@ -6827,7 +6883,6 @@ def select_next_issue():
     for issue in unassigned:
         num = issue.get("number")
         title = issue.get("title", "")
-        labels = [(l.get("name") if isinstance(l, dict) else str(l)).lower() for l in issue.get("labels", [])]
         author = issue.get("author", {}).get("login", "")
 
         if author not in TRUSTED_AUTHORS:
@@ -6856,36 +6911,12 @@ def select_next_issue():
             print(f"Skipping active issue #{num}: {title}")
             continue
 
-        is_high = any(x in labels for x in ("p1", "p0", "critical", "high", "blocker", "bug"))
-        is_test = any(x in labels for x in ("testing", "e2e"))
-        is_refactor = "refactor" in labels
-        is_enhancement = "enhancement" in labels
-        is_investigation = any(x in labels for x in ("investigation", "quality"))
+        eligible.append(issue)
 
-        if is_high:
-            p1_issues.append(issue)
-        elif is_test:
-            p2_issues.append(issue)
-        elif is_refactor:
-            p3_issues.append(issue)
-        elif is_enhancement:
-            p4_issues.append(issue)
-        elif is_investigation:
-            p5_issues.append(issue)
-        else:
-            p6_issues.append(issue)
-
-    for group in (p1_issues, p2_issues, p3_issues, p4_issues, p5_issues, p6_issues):
-        if group:
-            selected = sorted(
-                group,
-                key=lambda x: (
-                    _issue_priority_rank([(l.get("name") if isinstance(l, dict) else str(l)).lower() for l in x.get("labels", [])]),
-                    x.get("number", 0),
-                ),
-            )[0]
-            print(f"Selected eligible issue #{selected.get('number')}: {selected.get('title')}")
-            return selected
+    if eligible:
+        selected = min(eligible, key=_issue_order)
+        print(f"Selected eligible issue #{selected.get('number')}: {selected.get('title')}")
+        return selected
 
     print("No eligible unassigned issues found.")
     return None
