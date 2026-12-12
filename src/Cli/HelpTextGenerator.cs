@@ -125,7 +125,7 @@ internal static class HelpTextGenerator
               --with-mime-realism      Enable standard MIME realism
 
             Conformance Options:
-              --conformance-suite <s>  Publish smoke, metamorphic, paradox, containers, rsmf, or cloud fixtures to a new --output-path.
+              --conformance-suite <s>  Publish smoke, metamorphic, paradox, containers, rsmf, cloud, or genai fixtures to a new --output-path.
                                        Optional: --conformance-cases <comma-separated Case Keys> and --seed <integer>.
 
             Archive Test Options:

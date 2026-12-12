@@ -14,6 +14,7 @@ internal static class ConformanceCliWorkflow
         ["containers"] = RecursiveContainerConformanceSuite.Keys,
         ["rsmf"] = RsmfConformanceSuite.Keys,
         ["cloud"] = CloudAttachmentConformanceSuite.Keys,
+        ["genai"] = GenAiConformanceSuite.Keys,
         ["metamorphic"] = ["metamorphic-bom", "metamorphic-eol", "metamorphic-compression", "metamorphic-format", "metamorphic-volumes", "metamorphic-source-paths"],
         ["paradox"] = ["paradox-timestamp-triad", "paradox-dst-excel-1900", "paradox-opt-ansi-lossy", "paradox-unicode-bidi"],
     };
@@ -24,7 +25,7 @@ internal static class ConformanceCliWorkflow
         {
             var options = Parse(args);
             if (!options.TryGetValue("--conformance-suite", out var suite) || !Suites.TryGetValue(suite, out var members))
-                throw new ArgumentException("Expected a Conformance Suite: smoke, metamorphic, paradox, containers, rsmf or cloud.");
+                throw new ArgumentException("Expected a Conformance Suite: smoke, metamorphic, paradox, containers, rsmf, cloud or genai.");
             var keys = options.TryGetValue("--conformance-cases", out var cases) ? cases.Split(',', StringSplitOptions.TrimEntries) : members;
             if (keys.Except(members, StringComparer.Ordinal).Any() || keys.Distinct(StringComparer.Ordinal).Count() != keys.Length)
                 throw new ArgumentException("Expected distinct Case Keys belonging to the selected Conformance Suite.");
@@ -68,6 +69,7 @@ internal static class ConformanceCliWorkflow
             _ when key.StartsWith("containers-", StringComparison.Ordinal) => RecursiveContainerConformanceSuite.Build(key, seed, out expected),
             _ when key.StartsWith("rsmf-", StringComparison.Ordinal) => RsmfConformanceSuite.Build(key, seed, out expected),
             _ when key.StartsWith("cloud-", StringComparison.Ordinal) => CloudAttachmentConformanceSuite.Build(key, seed, out expected),
+            _ when key.StartsWith("genai-", StringComparison.Ordinal) => GenAiConformanceSuite.Build(key, seed, out expected),
             _ => ParadoxCases.Build(key, seed),
         };
         var artifacts = files.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new
