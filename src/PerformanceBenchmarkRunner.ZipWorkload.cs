@@ -81,7 +81,7 @@ public static partial class PerformanceBenchmarkRunner
         }
 
         var method = fields[3] == "store" ? ZipCompressionMethod.Store : ZipCompressionMethod.Deflate;
-        return new WorkloadGroup(count, bytes, fields[2] == "repeat", ZipArchiveSink.ResolveCompressionLevel(method));
+        return new WorkloadGroup(count, bytes, fields[2] == "repeat", ZipArchiveSink.ResolveCompressionLevel(method).Level);
     }
 
     // ZipArchiveSink buffers whole files via ChannelReader<FileData> and writes Load Files,

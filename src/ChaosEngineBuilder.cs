@@ -63,7 +63,8 @@ internal static class ChaosEngineBuilder
             request.Metadata.Seed,
             GetDateColumnNames(request),
             format == LoadFileFormat.Dat ? request.SourcePaths : null,
-            GetDateColumnIndexes(request));
+            GetDateColumnIndexes(request),
+            request.Chaos.ChaosCluster);
     }
 
     /// <summary>
@@ -170,7 +171,8 @@ internal static class ChaosEngineBuilder
             workItemTypes,
             request.Metadata.Seed,
             itemIndexes,
-            request.Bates is null ? null : BatesSequence.FromConfig(request.Bates));
+            request.Bates is null ? null : BatesSequence.FromConfig(request.Bates),
+            request.Chaos.ChaosCluster);
     }
 
     private static bool IsFileType(string? fileType, string expected) =>

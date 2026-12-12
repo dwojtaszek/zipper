@@ -201,11 +201,13 @@ zipper --archive-test-suite security --archive-test-cases name-sibling-prefix-tr
 ```
 
 #### 9. Choose the Archive compression method
+The default Deflate method must beat Store on the repetitive text fixture in [REQ_E-014](Requirements.md#fr_e-003-archive-creation). The compression level can vary. ZIP compresses each entry independently, so duplicate files alone do not guarantee a smaller Archive.
+
 `--compression` sets the ZIP compression method for every Archive the run produces (Standard mode, `--include-load-file`, and `--production-zip`) and defaults to `deflate`:
 ```bash
 zipper --type pdf --count 1000 --output-path ./stored_archive --compression store
 ```
-`store` writes entries uncompressed and, with `--target-zip-size`, switches size pre-checks and padding to an uncompressed ratio of 1.0. `deflate64` and `bzip2` are recognized but not yet supported and are rejected. See [Archive Compression](docs/advanced-guide.md#archive-compression).
+`store` writes entries uncompressed and, with `--target-zip-size`, switches size pre-checks and padding to an uncompressed ratio of 1.0. `bzip2` uses ZIP method 12 and requires a compatible reader such as 7-Zip. `deflate64` is recognized but rejected. See [Archive Compression](docs/advanced-guide.md#archive-compression).
 
 ---
 
@@ -245,7 +247,7 @@ All command-line flags recognized by Zipper:
 | `--attachment-rate` | `0` | `0` to `100` | Percentage of Emails containing attachments |
 | `--target-zip-size` | none | e.g. `500MB`, `10GB` | Target padded Archive size |
 | `--include-load-file` | `false` | flag | Include Load File inside ZIP Archive |
-| `--compression` | `deflate` | `store`, `deflate` (`deflate64`, `bzip2` planned — currently rejected) | ZIP compression method for output Archives (Standard mode, `--include-load-file`, `--production-zip`) |
+| `--compression` | `deflate` | `store`, `deflate`, `bzip2` (`deflate64` planned — currently rejected) | ZIP compression method for output Archives (Standard mode, `--include-load-file`, `--production-zip`) |
 | `--load-file-format` | `dat` | `dat`, `opt`, `csv`, `edrm-xml`, `xml`, `concordance` | Single Load File format |
 | `--load-file-formats` | none | comma-separated list (e.g. `dat,opt,csv`) | Multiple simultaneous Load File formats. In Standard Mode, selecting DAT and Concordance together gives Concordance the suffix `.concordance.dat`. |
 | `--loadfile-format` | `dat` | `dat`, `opt`, `csv`, `edrm-xml`, `xml`, `concordance` | Alias for `--load-file-format` in Loadfile-Only mode |
@@ -268,6 +270,7 @@ All command-line flags recognized by Zipper:
 | `--empty-percentage` | `15` | `0` to `100` | Percentage of empty values for optional fields |
 | `--custodian-count` | `10` | `1` to `1000` | Number of custodians in data pool |
 | `--with-families` | `false` | flag | Generate one child record for each emitted Email Attachment |
+| `--thread-realism` | `default` | `default`, `forks` | Fork-inclusive Email Threading with accumulated quoted bodies, multi-leaf inclusive forks, and Exchange X.500 aliases (requires `--with-threading`) |
 | `--with-threading` | `false` | flag | Generate RFC 5322 Message-ID, In-Reply-To, and References Email thread chains with thread metadata Columns (alias `--with-email-threading`) |
 | `--mime-realism` | none | `standard`, `full`, or comma-separated tokens (`encoded-words`, `header-folding`, `quoted-printable`, `base64-body`, `multipart-alternative`, `multi-attachment`, `nested-rfc822`, `non-rfc`) | Configure MIME realism emission modes on generated EML emails (alias `--email-mime-realism`). Use the no-value flag `--with-mime-realism` to select `standard`. |
 | `--loadfile-only` | `false` | flag | Standalone Load File generation (no Archive) |
@@ -280,6 +283,7 @@ All command-line flags recognized by Zipper:
 | `--chaos-mode` | `false` | flag | Enable Chaos Engine anomaly injection or `adversarial-values` generation (requires `--loadfile-only`, a cross-format scenario with `--production-set`, or `eml` / `tiff` generation, including in a File Type mix) |
 | `--chaos-amount` | `1%` | exact count `N` or percentage `N%` | Chaos target count/percentage |
 | `--chaos-types` | format defaults | comma-separated list | Filter anomaly types for the selected format/artifact: DAT (`mixed-delimiters`, `quotes`, `columns`, `eol`, `encoding`, `path-pointer`, `field-length`, `date-format`, `null-byte`, `trailing-empties`), OPT (`opt-boundary`, `opt-columns`, `opt-pagecount`, `opt-path`, `opt-batesnumber`, `opt-encoding`), CSV (`csv-quote-escape`, `csv-embedded-newline`, `csv-bom`), Concordance (`concordance-delimiter`, `concordance-quote-escape`), EDRM-XML (`xml-unclosed-tag`, `xml-bad-entity`, `xml-encoding-lie`), Email (`mime-boundary`, `encoded-word`, `header-fold`, `rf822-depth`), or TIFF (`tiff-dimension-lie`, `tiff-truncated-ifd`, `tiff-tag-count-lie`, `tiff-strip-offset`); an EML/TIFF mix may combine Email and TIFF types, and each native handler keeps only its own family; the new DAT types are opt-in and `full-chaos` enables all types for the selected format |
+| `--chaos-cluster` | `uniform` | `uniform`, `tail:<1-100>`, `custodian:<n>`, `volume:<n>` | Cluster Chaos anomalies into the tail slice, a single Custodian, or a single Volume (requires `--chaos-mode`; `volume:<n>` requires `--production-set`) |
 | `--chaos-scenario` | none | scenario name | Predefined chaos scenario (DAT `adversarial-values` emits valid edge-case values, not anomalies; `cross-format-desync` and `broken-families` coordinate DAT↔OPT consistency anomalies) |
 | `--chaos-list` | `false` | flag | Print available chaos scenarios and exit |
 | `--production-set` | `false` | flag | Structured Production Set output |

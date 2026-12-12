@@ -62,6 +62,9 @@ call :assert_accepted "--loadfile-only + --load-file-format edrm-xml" --loadfile
 call :assert_accepted "--loadfile-only + --load-file-format concordance" --loadfile-only --count 5 --output-path ".\results\zi_test" --load-file-format concordance
 
 echo.
+%ZIPPER_CMD% --types pdf:1,tiff:1,eml:1,jpg:1,docx:1,xlsx:1 --count 6 --seed 42 --with-text --with-metadata --include-load-file --compression BzIp2 --output-path "%SESSION_DIR%\bzip2" || exit /b 1
+python "%~dp0verify-bzip2.py" "%SESSION_DIR%\bzip2" || exit /b 1
+
 set /a TOTAL=!PASSED!+!FAILED!
 if exist "%SESSION_DIR%" rmdir /s /q "%SESSION_DIR%" 2>nul
 if exist ".\results\zi_test" rmdir /s /q ".\results\zi_test" 2>nul

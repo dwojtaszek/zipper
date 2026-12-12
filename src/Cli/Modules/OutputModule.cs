@@ -342,13 +342,13 @@ public sealed class OutputModule : CliModule
         var parsedCompression = ArgumentHelpers.GetCompressionMethodFromName(this._compression);
         if (parsedCompression is null)
         {
-            Console.Error.WriteLine($"Error: Invalid compression method '{this._compression}'. Supported values are store, deflate, deflate64, bzip2.");
+            Console.Error.WriteLine($"Error: Invalid compression method '{this._compression}'. Supported values are store, deflate, bzip2.");
             return false;
         }
 
-        if (parsedCompression is ZipCompressionMethod.Deflate64 or ZipCompressionMethod.BZip2)
+        if (parsedCompression is ZipCompressionMethod.Deflate64)
         {
-            Console.Error.WriteLine($"Error: Compression method '{this._compression}' is not yet supported. Supported values: store, deflate.");
+            Console.Error.WriteLine($"Error: Compression method '{this._compression}' is not yet supported. Supported values: store, deflate, bzip2.");
             return false;
         }
 

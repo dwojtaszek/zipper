@@ -60,7 +60,7 @@ public class HelpTextGeneratorTests
     }
 
     [Fact]
-    public void Show_MarksDeflate64Bzip2AsNotYetSupported()
+    public void Show_MarksDeflate64AsNotYetSupported()
     {
         var (_, stderr) = ConsoleOutputCapture.RunWithCapturedOutput(HelpTextGenerator.Show);
 
@@ -69,8 +69,7 @@ public class HelpTextGeneratorTests
             .FirstOrDefault(line => line.IndexOf("--compression", StringComparison.Ordinal) >= 0);
 
         Assert.NotNull(compressionLine);
-        Assert.True(compressionLine.IndexOf("not yet supported", StringComparison.OrdinalIgnoreCase) >= 0,
-            $"Expected deflate64/bzip2 marked not yet supported in help compression line: {compressionLine}");
+        Assert.Contains("store, deflate, bzip2 (default: deflate; deflate64 not yet supported)", compressionLine, StringComparison.Ordinal);
     }
 
     [Fact]

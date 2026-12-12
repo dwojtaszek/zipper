@@ -94,9 +94,46 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
         });
     }
 
+    [Fact]
+    public async Task CreateArchiveAsync_DefaultDeflateBeatsStoreForRepetitiveText()
+    {
+        var payload = System.Text.Encoding.ASCII.GetBytes(new string('A', 65_536));
+        var output = new OutputConfig { FileCount = 1, Concurrency = 1 };
+
+        async Task<long> WriteAndVerifyAsync(OutputConfig config, int expectedMethod)
+        {
+            var path = this.GetTempFilePath();
+            var channel = Channel.CreateUnbounded<FileData>();
+            await channel.Writer.WriteAsync(new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FileName = "repeat.txt", FilePathInZip = "repeat.txt" },
+                Data = payload,
+            });
+            channel.Writer.Complete();
+
+            var request = new FileGenerationRequest { Output = config };
+            await new ZipArchiveSink().CreateArchiveAsync(path, "load.dat", this.GetTempFilePath(), request, channel.Reader);
+
+            using var archive = new ICSharpCode.SharpZipLib.Zip.ZipFile(path);
+            var entry = Assert.Single(archive.Cast<ICSharpCode.SharpZipLib.Zip.ZipEntry>());
+            Assert.Equal("repeat.txt", entry.Name);
+            Assert.Equal(expectedMethod, (int)entry.CompressionMethod);
+            using var stream = archive.GetInputStream(entry);
+            using var restored = new MemoryStream();
+            await stream.CopyToAsync(restored);
+            Assert.Equal(payload, restored.ToArray());
+            return new FileInfo(path).Length;
+        }
+
+        var deflated = await WriteAndVerifyAsync(output, 8);
+        var stored = await WriteAndVerifyAsync(output with { CompressionMethod = ZipCompressionMethod.Store }, 0);
+        Assert.True(deflated < stored, $"Default Deflate produced {deflated} bytes vs {stored} bytes for Store.");
+    }
+
     [Theory]
     [InlineData(ZipCompressionMethod.Store, 0)]
     [InlineData(ZipCompressionMethod.Deflate, 8)]
+    [InlineData(ZipCompressionMethod.BZip2, 12)]
     public async Task CreateArchiveAsync_WithCompressionMethod_ProducesExpectedMethodEntries(
         ZipCompressionMethod method, int expectedMethodCode)
     {
@@ -151,7 +188,6 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
 
     [Theory]
     [InlineData(ZipCompressionMethod.Deflate64)]
-    [InlineData(ZipCompressionMethod.BZip2)]
     [InlineData((ZipCompressionMethod)999)]
     public async Task CreateArchiveAsync_WithUnsupportedCompressionMethod_ThrowsArgumentOutOfRangeException(
         ZipCompressionMethod method)
@@ -187,7 +223,7 @@ public class ZipArchiveServiceTests : TempDirectoryTestBase
         var ex = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
             () => new ZipArchiveSink().CreateArchiveAsync(zipPath, "load.dat", loadPath, request, channel.Reader));
         Assert.Contains($"Unsupported compression method ", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Supported values: store, deflate.", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Supported values: store, deflate, bzip2.", ex.Message, StringComparison.Ordinal);
 
         // Clean up
         File.Delete(zipPath);
