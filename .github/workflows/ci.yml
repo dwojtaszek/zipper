@@ -449,11 +449,22 @@ jobs:
         run: |
           output=$(mktemp -d ./conformance.XXXXXXXX)
           trap 'rm -rf "$output"' EXIT
-          for suite in smoke metamorphic paradox containers rsmf cloud; do
+          for suite in smoke metamorphic paradox containers rsmf cloud genai; do
             echo "Verifying $suite"
             src/bin/Release/net10.0/Zipper --conformance-suite "$suite" --output-path "$output/$suite"
             python3 tests/conformance/verify-conformance.py "$output/$suite"
           done
+          for key in genai-copilot-citation-family genai-chatgpt-enterprise-connectors genai-loop-raw-vs-html genai-privilege-spillage-purge-10-cap; do
+            grep -rq "$key" "$output/genai" || { echo "Missing GenAI Case Key: $key" >&2; exit 1; }
+          done
+
+      - name: Run Conformance Verifier Tests (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          test_files=(tests/conformance/test_*.py)
+          test -e "${test_files[0]}" || { echo "No conformance verifier test modules found" >&2; exit 1; }
+          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 -m unittest discover -s tests/conformance -p "test_*.py" -v
 
       - name: Run full E2E suite (Windows)
         if: runner.os == 'Windows' && inputs.e2e_scope != 'linux-only'
@@ -463,6 +474,13 @@ jobs:
         run: |
           set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
           call tests\run-tests.bat
+
+      - name: Run Windows CLI batch smoke (PR)
+        if: runner.os == 'Windows' && inputs.e2e_scope == 'linux-only'
+        shell: cmd
+        run: |
+          set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
+          call tests\test-argument-interactions.bat
 
       # Publish self-contained per platform for releases (`self-contained`), or
       # Linux only when staging the PR `goldens` candidate.
