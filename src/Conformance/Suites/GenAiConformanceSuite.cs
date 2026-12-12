@@ -70,6 +70,7 @@ internal static class GenAiConformanceSuite
         }
 
         var rootId = string.Create(CultureInfo.InvariantCulture, $"AI{(uint)seed:X8}");
+        var firstId = string.Create(CultureInfo.InvariantCulture, $"{rootId}-01");
         var endId = string.Create(CultureInfo.InvariantCulture, $"{rootId}-{interactionCount:D2}");
         rows.Add([groundingId, groundingId, groundingId, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, groundingPath]);
 
@@ -102,7 +103,7 @@ internal static class GenAiConformanceSuite
                 "interaction.zip",
                 zipBytes,
                 headers);
-            rows.Add([docId, rootId, endId, rootId, currentClass, promptId, groundingId, appName, emlName]);
+            rows.Add([docId, firstId, endId, i == 1 ? string.Empty : firstId, currentClass, promptId, groundingId, appName, emlName]);
         }
 
         files["family.dat"] = StructuredEventEmlBuilder.BuildDat(Columns, rows);
