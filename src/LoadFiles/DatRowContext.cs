@@ -8,6 +8,8 @@ internal sealed record DatRowContext
 {
     public string? IdOverride { get; init; }
 
+    public string? VolumeOverride { get; init; }
+
     public string? ControlOverride { get; init; }
 
     public string? FilePathOverride { get; init; }
