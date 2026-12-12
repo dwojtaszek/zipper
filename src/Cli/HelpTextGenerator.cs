@@ -124,6 +124,11 @@ internal static class HelpTextGenerator
               --email-mime-realism <level> Alias for --mime-realism
               --with-mime-realism      Enable standard MIME realism
 
+            ESI Protocol & Audit Options:
+              --esi-protocol <id>        Apply regulatory ESI protocol profile (sec-2026, doj-atr) with --production-set
+              --esi-protocol-file <path> Load custom declarative ESI protocol JSON file
+              --audit-production <dir>   Audit an external Production Set directory and emit Validation Report v2 JSON
+
             Conformance Options:
               --conformance-suite <s>  Publish smoke, metamorphic, paradox, containers, rsmf, cloud, or genai fixtures to a new --output-path.
                                        Optional: --conformance-cases <comma-separated Case Keys> and --seed <integer>.
