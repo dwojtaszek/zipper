@@ -1021,5 +1021,8 @@ REQ-262	e2e	conformance/test_rsmf_claims.py	Verify valid RSMF 2.0 envelopes and 
 REQ-263	e2e	conformance/test_rsmf_claims.py	Verify four RSMF structural Chaos defects
 REQ-264	e2e	conformance/test_cloud_claims.py	Verify nine Purview cloud-pointer cliff-edge cases
 REQ-265	e2e	conformance/test_cloud_claims.py	Verify cloud link counts, v1/v2 drift, and custodian claims
+REQ-254	unit	BisectTests.BisectCliWorkflow_TryParseArgs_ValidatesFlagsAndDefaults	Validate --bisect-cmd short-circuit flags
+REQ-255	unit	BisectTests.DdminReducer_ShrinksSinglePlantedFailureIn1000ItemsTo1Minimal	Shrink failing run to 1-minimal via ddmin
+REQ-256	unit	BisectTests.BisectCliWorkflow_ExecuteTargetCommand_PassesEnvVarAndHandlesExitCodes	Pass ZIPPER_BISECT_PATH and handle exit codes
 REQ-266	e2e	conformance/test_container_claims.py	Expand four bounded container cases
 REQ-267	e2e	conformance/test_container_claims.py	Reconcile Password Bank outcomes and DAT families
