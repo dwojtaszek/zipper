@@ -57,8 +57,18 @@ internal static class BisectCliWorkflow
         return 0;
     }
 
-    internal static async Task<bool> VerifyConsistentAsync(Func<Task<bool>> probeAsync) =>
-        await probeAsync().ConfigureAwait(false) && await probeAsync().ConfigureAwait(false);
+    internal static async Task<bool> VerifyConsistentAsync(Func<Task<bool>> probeAsync)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (!await probeAsync().ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     internal static bool TryParseArgs(
         string[] args,
