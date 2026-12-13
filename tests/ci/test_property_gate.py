@@ -21,7 +21,8 @@ class PropertyGateTests(unittest.TestCase):
             results.parent.mkdir()
             for passed, last, duplicate, expected in [
                 (39, "<skipped/>", "", 1),
-                (40, "<skipped/>", "", 0),
+                (40, "<skipped/>", "", 1),
+                (41, "", "", 0),
                 (40, "<failure/>", "", 1),
                 (41, "", "<failure/>", 1),
             ]:
@@ -36,4 +37,6 @@ class PropertyGateTests(unittest.TestCase):
                         env=dict(os.environ, ZIPPER_PROPERTY_METHODS=str(methods), GITHUB_STEP_SUMMARY=""),
                     )
                     self.assertEqual(result.returncode, expected, result.stderr)
+                    if last == "<skipped/>":
+                        self.assertIn("required property skipped", result.stderr)
                     self.assertIn(f"{passed - bool(duplicate)}/41 passing properties", result.stdout)

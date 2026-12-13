@@ -3,6 +3,13 @@
 # Exit immediately if a command exits with a non-zero status, use unset variable as error, and fail on pipe failures.
 set -euo pipefail
 
+# Only the parent writes completion records, including after a worker is reaped.
+record_pass() {
+    if [[ -n "${ZIPPER_EVIDENCE:-}" ]]; then
+        printf '%s\n' "$1" >> "$ZIPPER_EVIDENCE"
+    fi
+}
+
 TOTAL_FAILURES=0
 AGGREGATE_FAILURE=0
 
@@ -80,6 +87,7 @@ reap_oldest_parallel_suite() {
     if [[ "$rc" -ne 0 ]]; then
         print_error "${script_name} failed."
     fi
+    if [[ "$rc" -eq 0 ]]; then record_pass "${script_name%.sh}"; fi
     PARALLEL_PIDS=("${PARALLEL_PIDS[@]:1}")
     PARALLEL_LOGS=("${PARALLEL_LOGS[@]:1}")
     PARALLEL_NAMES=("${PARALLEL_NAMES[@]:1}")
@@ -104,6 +112,7 @@ run_standalone_suite() {
     shift
     local script_arg="${2:-$1}"
     local script_name="${script_arg#./tests/}"
+    local identity="${script_arg#./}"
     local force_serial=0
     case "$script_name" in
         test-artifact-handling.sh|test-run-tests-guard-parity.sh|test-ci-build-props.sh|./.github/actions/coverage-gate/test-coverage-gate.sh)
@@ -117,6 +126,7 @@ run_standalone_suite() {
         fi
         print_info "Running ${label}..."
         if "$@"; then
+            record_pass "${identity%.sh}"
             print_success "${label} passed."
         else
             print_error "${script_name} failed."
@@ -147,7 +157,7 @@ run_standalone_suite() {
     PARALLEL_PIDS+=("$!")
     set +m
     PARALLEL_LOGS+=("$log_file")
-    PARALLEL_NAMES+=("$script_name")
+    PARALLEL_NAMES+=("$identity")
 }
 
 # --- Test Configuration ---
@@ -540,6 +550,8 @@ function run_test_case() {
     zipper "$@" || exit_code=$?
     if [[ $exit_code -ne 0 ]]; then
         print_error "$test_name failed with exit code $exit_code"
+    else
+        record_pass "${test_name%%:*}"
     fi
     print_info "END: $test_name at $(date)"
 }
@@ -691,6 +703,7 @@ fi
 if zipper --version --unknown-flag > /tmp/zipper_version_unknown.out 2> /tmp/zipper_version_unknown.err; then
   print_error "Test 21: --version with unknown flag should fail"
 fi
+record_pass "Test Case 21"
 print_success "Test Case 21 passed."
 
 # --- Cleanup ---
@@ -775,12 +788,13 @@ run_standalone_suite "CI per-file coverage gate action tests" bash ./.github/act
 flush_parallel_suites
 
 print_info "Running performance measurement regression tests..."
-bash ./tests/test-perf-measure.sh || print_error "test-perf-measure.sh failed."
+bash ./tests/test-perf-measure.sh && record_pass tests/test-perf-measure || print_error "test-perf-measure.sh failed."
 python3 -m unittest discover -s tests/perf -p 'test_perf_compare.py' || print_error "test_perf_compare.py failed."
 print_success "Performance measurement regression tests passed."
 
 print_info "Running stress test harness regressions..."
 if bash ./tests/test-stress-harness.sh; then
+    record_pass tests/test-stress-harness
     print_success "Stress test harness regressions passed."
 else
     print_error "test-stress-harness.sh failed."
@@ -791,6 +805,7 @@ if ! bash ./tests/test-typesafe-audit.sh; then
     print_error "test-typesafe-audit.sh failed."
     exit 1
 fi
+record_pass tests/test-typesafe-audit
 print_success "TypeSafe audit foundation tests passed."
 
 print_info "Running golden helper and runner regression tests..."

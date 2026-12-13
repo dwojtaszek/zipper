@@ -436,6 +436,7 @@ fi
 SEVEN_ZIP_REPORT="$TEST_OUTPUT_DIR/all-7zip-verification.json"
 if [[ -z "$SEVEN_ZIP" ]]; then
   echo "[ SKIP ] 7zip: neither 7zz nor 7z is installed"
+  if [[ -n "${ZIPPER_EVIDENCE:-}" ]]; then echo unavailable > "$ZIPPER_EVIDENCE.7zip"; fi
 else
   SEVEN_VERSION=$("$SEVEN_ZIP" 2>&1 | grep -m1 '7-Zip' || true)
   if [[ -z "$SEVEN_VERSION" ]]; then
@@ -451,6 +452,7 @@ else
   if python3 tests/archive-tests/verify-7zip-adapter.py "$ALL_OUT" "$SEVEN_ZIP" \
        --report "$SEVEN_ZIP_REPORT"; then
     check 0 "7-Zip verified all declared adapter checks"
+    if [[ -n "${ZIPPER_EVIDENCE:-}" ]]; then echo checked > "$ZIPPER_EVIDENCE.7zip"; fi
   else
     check 1 "7-Zip must satisfy every declared adapter check"
   fi

@@ -32,3 +32,17 @@ For each new recurring instruction, give its existing checker a valid example an
 For a new test, state the escaping defect, nearest assertion, chosen layer and added work. For example, CancellationTests covers cleanup with a token. The existing DAT and OPT subprocess test checks OS signal handling and exit 130 with zero extra launches. See the [E2E admission rule](contributing.md#e2e-admission-rule).
 
 Run `bash tests/validate-e2e-parity.sh --strict` to enforce target existence locally. The developer workflow uses strict mode. Calling the parity script directly without a flag reports drift without blocking. Run `python3 tools/typesafe-audit/checks/requirements/prechecks.py origin/main` from the repository root to compare the current checkout with a known base. Use `./dev.sh --dry-run` to inspect affected checks.
+
+### Required execution evidence
+
+The [reusable CI workflow](../.github/workflows/ci.yml) runs [execution_evidence.py](../.github/scripts/execution_evidence.py) in the producing job. Each check reports expected, executed, skipped and missing identities to the step summary. Failure, missing evidence and unexplained skips block the job.
+
+| Producing scope | Required evidence |
+|---|---|
+| Documentation-only PR | The existing PR gate permits the heavy jobs to skip. No execution claim. |
+| Linux coverage job | Match the property inventory to JUnit outcomes. A failure wins over a duplicate pass. |
+| Linux PR and full native runs | Reconcile inline case numbers and completed standalone scripts with the corresponding parity inventory. Windows uses the batch inventory and macOS uses the shell inventory on full runs. |
+| Linux Conformance verification | Match successful independent verification to the CLI suite registry and unittest outcomes to discovered verifier tests. |
+| Archive reader matrix | The optional 7-Zip adapter may explicitly report unavailable. The parent suite remains required. |
+
+The Windows PR smoke subset, unregistered helper calls and individual assertions within standalone scripts have unknown identity coverage here. Their own exit checks remain in force. Runner events are local to the job. No additional Zipper invocation is required.

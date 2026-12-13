@@ -41,6 +41,12 @@ New-Item -ItemType Directory -Path $scratch -Force | Out-Null
 $active = New-Object System.Collections.Generic.List[hashtable]
 $failed = New-Object System.Collections.Generic.List[string]
 
+function Record-Pass([string]$Name) {
+    if ($env:ZIPPER_EVIDENCE) {
+        Add-Content -Path $env:ZIPPER_EVIDENCE -Encoding ASCII -Value ("tests/" + [IO.Path]::GetFileNameWithoutExtension($Name))
+    }
+}
+
 function Complete-FinishedSuite([bool]$WaitOne) {
     if ($active.Count -eq 0) { return }
     $done = $null
@@ -59,6 +65,7 @@ function Complete-FinishedSuite([bool]$WaitOne) {
     }
     $done.Proc.WaitForExit()
     $rc = $done.Proc.ExitCode
+    if ($rc -eq 0) { Record-Pass $done.Name }
     $done.Proc.Dispose()
     Write-Output "[ INFO ] === Completed $($done.Name) (exit=$rc) ==="
     if (Test-Path $done.Log) {
@@ -81,7 +88,7 @@ try {
             if ($LASTEXITCODE -ne 0) {
                 Write-Output "[ ERROR ] $name failed with exit code $LASTEXITCODE."
                 $failed.Add($name)
-            }
+            } else { Record-Pass $name }
             continue
         }
         while ($active.Count -ge $Jobs) { Complete-FinishedSuite $true }

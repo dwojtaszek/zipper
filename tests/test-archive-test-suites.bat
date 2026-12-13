@@ -537,6 +537,7 @@ if not defined SEVEN_ZIP (
 set "SEVEN_ZIP_REPORT=%TEST_OUTPUT_DIR%\all-7zip-verification.json"
 if not defined SEVEN_ZIP (
     echo [ SKIP ] 7zip: neither 7zz nor 7z is installed
+    if defined ZIPPER_EVIDENCE >"%ZIPPER_EVIDENCE%.7zip" echo unavailable
 ) else (
     call :pass "7-Zip full-codec adapter present"
     %PYCMD% tests\archive-tests\test_verify_7zip_adapter.py
@@ -550,6 +551,7 @@ if not defined SEVEN_ZIP (
         call :fail "7-Zip must satisfy every declared adapter check"
     ) else (
         call :pass "7-Zip verified all declared adapter checks"
+    if defined ZIPPER_EVIDENCE >"%ZIPPER_EVIDENCE%.7zip" echo checked
     )
 )
 

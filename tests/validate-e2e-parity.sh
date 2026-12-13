@@ -124,6 +124,17 @@ if [[ ${#SH_CASES[@]} -eq 0 || ${#BAT_CASES[@]} -eq 0 || ${#SH_SCRIPTS[@]} -eq 0
     exit 2
 fi
 
+if [[ "${1:-}" == "--inventory" ]]; then
+    case "$2" in
+        sh) printf '%s\n' "${SH_CASES[@]}" | cut -d: -f1
+            printf '%s\n' "${SH_SCRIPTS[@]}" ;;
+        bat) printf '%s\n' "${BAT_CASES[@]}" | cut -d: -f1
+             printf '%s\n' "${BAT_SCRIPTS[@]}" ;;
+        *) exit 2 ;;
+    esac
+    exit 0
+fi
+
 DRIFT=0
 
 check_targets() {
