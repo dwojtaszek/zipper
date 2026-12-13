@@ -808,11 +808,13 @@ fi
 record_pass tests/test-typesafe-audit
 print_success "TypeSafe audit foundation tests passed."
 
-print_info "Running golden helper and runner regression tests..."
-if python3 -m unittest discover -s tests/goldens/lib/_test -p 'test_*.py'; then
-    print_success "Golden helper and runner regression tests passed."
-else
-    print_error "Golden helper and runner regression tests failed."
+if [[ "${GOLDEN_HELPERS_SEPARATE:-false}" != true ]]; then
+    print_info "Running golden helper and runner regression tests..."
+    if python3 -m unittest discover -s tests/goldens/lib/_test -p 'test_*.py'; then
+        print_success "Golden helper and runner regression tests passed."
+    else
+        print_error "Golden helper and runner regression tests failed."
+    fi
 fi
 
 # FGR guard: FileGenerationRequest must not have flat pass-through properties (see #213).
