@@ -184,6 +184,11 @@ internal enum ArchiveControlConstruction
     /// #1606): four layer-2 Archives each hold four layer-3 Archives each holding
     /// four deflated repeated-byte leaves, with checked recursive accounting.</summary>
     NestedFanoutDepthThree,
+
+    /// <summary>Assembles Fifield extra-field-quoted overlapping BZip2 (ticket
+    /// #1607): distinct LFHs whose unknown extra fields wrap subsequent headers
+    /// onto one shared method-12 stream.</summary>
+    ExtraFieldOverlappingBzip2,
 }
 
 /// <summary>
@@ -798,6 +803,15 @@ internal static class ArchiveTestCatalog
             Suites: [CompatibilitySuite, SecuritySuite],
             Recipe: OverlappingBombRecipe,
             Construction: ArchiveControlConstruction.OverlappingEntries),
+        ["zip-bomb-extra-field-overlap-bzip2"] = new(
+            "zip-bomb-extra-field-overlap-bzip2", CaseRevision: 1, ExpectationRevision: 1, Classification: "valid",
+            Suites: [CompatibilitySuite, SecuritySuite],
+            Recipe: new ArchiveTestRecipe(
+            [
+                .. Enumerable.Range(0, 16).Select(index =>
+                    ArchiveTestRecipeEntry.File($"overlap-{index:00}.bin", 1024 * 1024, "bzip2")),
+            ]),
+            Construction: ArchiveControlConstruction.ExtraFieldOverlappingBzip2),
         ["high-ratio-bounded"] = new(
             "high-ratio-bounded", CaseRevision: 1, ExpectationRevision: 2, Classification: "valid",
             Suites: [CompatibilitySuite, SecuritySuite],

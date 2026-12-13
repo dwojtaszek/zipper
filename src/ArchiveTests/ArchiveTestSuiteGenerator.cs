@@ -298,6 +298,22 @@ internal static class ArchiveTestSuiteGenerator
             ];
         }
 
+        if (definition.CaseKey == "zip-bomb-extra-field-overlap-bzip2")
+        {
+            return
+            [
+                Expectation(ListOperation, FullCodecProfile, ["listed-count-matches-entries"], [NoPartialWrites, "listed-count == entry-count"]),
+                Expectation(ReadEntryOperation, FullCodecProfile, ["read-entry-content-matches", "read-entry-fails"], [NoPartialWrites], ["open", ReadEntryOperation]),
+                Expectation(IntegrityCheckOperation, FullCodecProfile, ["integrity-passes", "integrity-fails"], [NoPartialWrites], ["open", ReadEntryOperation, IntegrityCheckOperation]),
+                Expectation(ExtractOperation, FullCodecProfile, ["extract-completes", "extract-fails"], [NoPartialWrites], ["open", ReadEntryOperation, ExtractOperation]),
+
+                Expectation(ListOperation, UnsupportedReaderProfile, ["listed-count-matches-entries"], [NoPartialWrites, "listed-count == entry-count"]),
+                Expectation(ReadEntryOperation, UnsupportedReaderProfile, ["unsupported-method-rejected"], [PayloadBytesUnchanged], ["open", ReadEntryOperation]),
+                Expectation(IntegrityCheckOperation, UnsupportedReaderProfile, ["unsupported-method-rejected"], [PayloadBytesUnchanged], ["open", ReadEntryOperation, IntegrityCheckOperation]),
+                Expectation(ExtractOperation, UnsupportedReaderProfile, ["unsupported-method-rejected"], [PayloadBytesUnchanged], ["open", ReadEntryOperation, ExtractOperation]),
+            ];
+        }
+
         if (definition.CaseKey == "eocdr-ambiguity-comment")
         {
             return

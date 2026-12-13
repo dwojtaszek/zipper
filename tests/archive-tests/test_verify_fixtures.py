@@ -3582,5 +3582,77 @@ class NestedFanoutDepthThreeTests(unittest.TestCase):
         self.assertIn("budget", str(raised.exception))
 
 
+class ExtraFieldOverlapBzip2Tests(unittest.TestCase):
+    def _quoted_archive(self, names, payload):
+        import binascii
+        import bz2
+        compressed = bz2.compress(payload)
+        name_bytes = [name.encode("utf-8") for name in names]
+        count = len(names)
+        extra_lens = [0] * count
+        lfh_lens = [0] * count
+        extra_lens[-1] = 0
+        lfh_lens[-1] = 30 + len(name_bytes[-1])
+        for index in range(count - 2, -1, -1):
+            extra_lens[index] = 4 + lfh_lens[index + 1]
+            lfh_lens[index] = 30 + len(name_bytes[index]) + extra_lens[index]
+        offsets = [0] * count
+        for index in range(1, count):
+            offsets[index] = offsets[index - 1] + 30 + len(name_bytes[index - 1]) + 4
+        payload_off = offsets[-1] + lfh_lens[-1]
+        cd_size = sum(46 + len(name) for name in name_bytes)
+        cd_off = payload_off + len(compressed)
+        buf = bytearray(cd_off + cd_size + 22)
+        crc = binascii.crc32(payload) & 0xFFFFFFFF
+        for index, name in enumerate(name_bytes):
+            offset = offsets[index]
+            struct.pack_into("<IHHHHHIIIHH", buf, offset, 0x04034B50, 46, 0, 12, 0, 0x5821,
+                             crc, len(compressed), len(payload), len(name), extra_lens[index])
+            buf[offset + 30:offset + 30 + len(name)] = name
+            if extra_lens[index]:
+                struct.pack_into("<HH", buf, offset + 30 + len(name), 0xFFFF, extra_lens[index] - 4)
+        buf[payload_off:payload_off + len(compressed)] = compressed
+        cursor = cd_off
+        for index, name in enumerate(name_bytes):
+            struct.pack_into("<IHHHHHHIIIHHHHHII", buf, cursor, 0x02014B50, 46, 46, 0, 12, 0, 0x5821,
+                             crc, len(compressed), len(payload), len(name), 0, 0, 0, 0, 0, offsets[index])
+            buf[cursor + 46:cursor + 46 + len(name)] = name
+            cursor += 46 + len(name)
+        struct.pack_into("<IHHHHIIH", buf, cd_off + cd_size, 0x06054B50, 0, 0, count, count,
+                         cd_size, cd_off, 0)
+        return bytes(buf)
+
+    def test_extra_field_overlap_bzip2_shares_one_data_offset(self):
+        payload = b"A" * 16
+        archive = self._quoted_archive(["overlap-00.bin", "overlap-01.bin"], payload)
+        case = {
+            "caseKey": "zip-bomb-extra-field-overlap-bzip2",
+            "entries": [{"contentSize": 16}, {"contentSize": 16}],
+            "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
+        }
+        detail = vf.verify_extra_field_overlap_bzip2(case, archive)
+        self.assertIn("entries=2", detail)
+        self.assertIn("method=12", detail)
+
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_extra_field_overlap_bzip2(case, archive[:22])
+        self.assertIn("EOCD", str(raised.exception))
+
+    def test_extra_field_overlap_bzip2_rejects_unquoted_extra_id(self):
+        payload = b"A" * 16
+        names = ["overlap-00.bin", "overlap-01.bin"]
+        archive = bytearray(self._quoted_archive(names, payload))
+        extra_id_offset = 30 + len(names[0].encode("utf-8"))
+        struct.pack_into("<H", archive, extra_id_offset, 0x0001)
+        case = {
+            "caseKey": "zip-bomb-extra-field-overlap-bzip2",
+            "entries": [{"contentSize": 16}, {"contentSize": 16}],
+            "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
+        }
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_extra_field_overlap_bzip2(case, bytes(archive))
+        self.assertIn("quoted extra-field header", str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
