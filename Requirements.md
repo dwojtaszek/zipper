@@ -215,6 +215,10 @@ This section documents industry-standard Load File formats used by major e-disco
 
 ### 8.2 Concordance DAT Format Specification
 
+**Loadfile-Only identity with Bates numbering.** For generated parent documents, join on the document Bates Number. The legacy DAT Control Number and EDRM-XML DocID carry this value. CSV and Concordance retain their synthetic DOC Control Number and expose the join key in BATES NUMBER and BATES. Group OPT pages by document break and remove only the final page suffix when present to recover the key. For a profile, use its selected Bates field when present. A custom schema omitting the key cannot guarantee this join.
+
+The no-profile DAT is a compatibility exception to REQ-040 and REQ-046. It has no separate Bates Number or Page Count and retains a synthetic PDF File Path even for TIFF. Profile DAT includes PAGECOUNT only when selected. The built-in full profile uses the requested extension and a synthetic NATIVES path. CSV, Concordance and EDRM-XML use a separate synthetic folder path, identify the type through its extension and carry the TIFF page count with explicit `--tiff-pages`. These paths describe no delivered Native Files. See the REQ-058 table for OPT expansion and non-TIFF behavior.
+
 The Concordance DAT format is the most widely used Load File format in e-discovery. It is a delimited text file containing metadata and document information.
 
 #### Structure
