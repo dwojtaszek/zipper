@@ -268,8 +268,22 @@ else
   check 1 "encoding suite fixtures must verify (CP932/Big5/GBK and CP932/UTF-8)"
 fi
 
+archive_phase() {
+  local name="$1"
+  shift
+  if [[ -n "${ZIPPER_EVIDENCE:-}" ]]; then
+    python3 tests/time_suite.py "archive/$name" phase "$@"
+  else
+    "$@"
+  fi
+}
+
 ALL_OUT="$TEST_OUTPUT_DIR/all"
-zipper --archive-test-suite all --seed 42 --output-path "$ALL_OUT"
+if [[ -n "${ZIPPER_EVIDENCE:-}" && -n "${_ZIPPER_BIN:-}" ]]; then
+  archive_phase generate "$_ZIPPER_BIN" --archive-test-suite all --seed 42 --output-path "$ALL_OUT"
+else
+  zipper --archive-test-suite all --seed 42 --output-path "$ALL_OUT"
+fi
 all_files=$(find "$ALL_OUT" -type f | wc -l)
 all_zips=$(find "$ALL_OUT" -maxdepth 1 -name '*.zip' | wc -l)
 all_jsons=$(find "$ALL_OUT" -maxdepth 1 -name '*.json' | wc -l)
@@ -283,7 +297,7 @@ else
   check 1 "all suite pair counts mismatch: $all_files files, $all_zips zips, $all_jsons jsons, $distinct Case Keys"
 fi
 
-if python3 tests/archive-tests/verify-fixtures.py "$ALL_OUT" \
+if archive_phase fixtures python3 tests/archive-tests/verify-fixtures.py "$ALL_OUT" \
      --report "$TEST_OUTPUT_DIR/all-verification.json" >/dev/null 2>&1; then
   check 0 "independent verifier passed the non-opt-in catalogue"
 else
@@ -449,7 +463,7 @@ else
   else
     check 1 "7-Zip adapter self-test must pass"
   fi
-  if python3 tests/archive-tests/verify-7zip-adapter.py "$ALL_OUT" "$SEVEN_ZIP" \
+  if archive_phase 7zip python3 tests/archive-tests/verify-7zip-adapter.py "$ALL_OUT" "$SEVEN_ZIP" \
        --report "$SEVEN_ZIP_REPORT"; then
     check 0 "7-Zip verified all declared adapter checks"
     if [[ -n "${ZIPPER_EVIDENCE:-}" ]]; then echo checked > "$ZIPPER_EVIDENCE.7zip"; fi
@@ -473,15 +487,19 @@ DOTNET_REPORT_LOG="$TEST_OUTPUT_DIR/dotnet-reference-tests.log"
 # The reference harness regenerates the same fixtures, so it must be built with
 # the same version as the CLI that produced the catalogue; a differing
 # generatorVersion changes the Expectation File bytes and fails the hash check.
+DOTNET_BUILD_FLAGS=""
+if [[ "${ZIPPER_RELEASE_HARNESS:-}" == 1 ]]; then
+  DOTNET_BUILD_FLAGS="-c Release --no-build"
+fi
 DOTNET_VERSION_FLAG=""
 if [[ -n "${BUILD_VERSION:-}" ]]; then
   DOTNET_VERSION_FLAG="-p:Version=${BUILD_VERSION}"
 fi
 # shellcheck disable=SC2086  # deliberate word-splitting: an empty flag must expand to zero arguments.
 if ZIPPER_ATC_DOTNET_REPORT_DIR="$DOTNET_REPORT_DIR" \
-     dotnet test src/Zipper.Tests/Zipper.Tests.csproj \
+     archive_phase dotnet dotnet test src/Zipper.Tests/Zipper.Tests.csproj \
        --filter 'FullyQualifiedName~ArchiveReferenceReaderTests.ReadOperations_AllCases_OutcomesMatchExpectationFile' \
-       $DOTNET_VERSION_FLAG \
+       $DOTNET_BUILD_FLAGS $DOTNET_VERSION_FLAG \
        --nologo >"$DOTNET_REPORT_LOG" 2>&1; then
   check 0 ".NET reference Reader Adapter Profile produced per-fixture outcomes"
 else
@@ -493,7 +511,7 @@ if [[ -f "$SEVEN_ZIP_REPORT" ]]; then
   MATRIX_ARGS+=(--seven-zip-report "$SEVEN_ZIP_REPORT")
 fi
 MATRIX_ARGS+=(--dotnet-report-dir "$DOTNET_REPORT_DIR")
-if python3 tests/archive-tests/verify-reader-matrix.py "$ALL_OUT" \
+if archive_phase matrix python3 tests/archive-tests/verify-reader-matrix.py "$ALL_OUT" \
      "$TEST_OUTPUT_DIR/all-verification.json" \
      --report "$TEST_OUTPUT_DIR/all-reader-agreement.json" "${MATRIX_ARGS[@]}"; then
   check 0 "reader matrix passed and reported per-fixture agreement"
@@ -529,9 +547,9 @@ else
 fi
 # shellcheck disable=SC2086  # deliberate word-splitting: an empty flag must expand to zero arguments.
 if ZIPPER_AES_INTEROP_DIR="$AES_INTEROP_DIR" \
-     dotnet test src/Zipper.Tests/Zipper.Tests.csproj \
+     archive_phase aes dotnet test src/Zipper.Tests/Zipper.Tests.csproj \
        --filter 'FullyQualifiedName~AesZipInteroperabilityFixturesTests.VerifyWithCapableReader_ExactPassword_VerifiesAllEntriesAndHashes' \
-       $DOTNET_VERSION_FLAG \
+       $DOTNET_BUILD_FLAGS $DOTNET_VERSION_FLAG \
        --nologo >"$TEST_OUTPUT_DIR/aes-interop-dotnet.log" 2>&1; then
   check 0 "AES interoperability fixtures generated and verified in .NET"
 else

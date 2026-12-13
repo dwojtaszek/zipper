@@ -84,7 +84,11 @@ try {
         if ($isSerial) {
             while ($active.Count -gt 0) { Complete-FinishedSuite $true }
             Write-Output "[ INFO ] Running $name (serial)..."
-            & cmd.exe /c "call .\tests\$name"
+            if ($env:ZIPPER_EVIDENCE) {
+                python tests/time_suite.py ("tests/" + [IO.Path]::GetFileNameWithoutExtension($name)) serial ".\tests\$name"
+            } else {
+                & cmd.exe /c "call .\tests\$name"
+            }
             if ($LASTEXITCODE -ne 0) {
                 Write-Output "[ ERROR ] $name failed with exit code $LASTEXITCODE."
                 $failed.Add($name)
@@ -98,7 +102,12 @@ try {
         New-Item -ItemType Directory -Path $wTmp -Force | Out-Null
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = 'cmd.exe'
-        $psi.Arguments = "/c call "".\tests\$name"" > ""$wLog"" 2>&1"
+        $invoke = "call"
+        if ($env:ZIPPER_EVIDENCE) {
+            $id = [IO.Path]::GetFileNameWithoutExtension($name)
+            $invoke = "python tests/time_suite.py tests/$id parallel"
+        }
+        $psi.Arguments = "/c $invoke "".\tests\$name"" > ""$wLog"" 2>&1"
         $psi.WorkingDirectory = (Get-Location).Path
         $psi.UseShellExecute = $false
         $psi.EnvironmentVariables['TEMP'] = $wTmp

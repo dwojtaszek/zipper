@@ -25,6 +25,7 @@ class E2eVersionParityTests(unittest.TestCase):
                     re.DOTALL,
                 )
                 self.assertIsNotNone(match, f"Could not find step '{step}'")
+                self.assertIn("ZIPPER_RELEASE_HARNESS: '1'", match.group(1))
                 self.assertIn("BUILD_VERSION: ${{ inputs.version }}", match.group(1))
 
     def test_archive_suite_passes_the_version_to_dotnet_test(self):
@@ -42,6 +43,11 @@ class E2eVersionParityTests(unittest.TestCase):
                 invocation = re.search(r"dotnet test[^\n]*", logical)
                 self.assertIsNotNone(invocation, f"dotnet test invocation missing in {name}")
                 self.assertIn(flag, invocation.group(0))
+                self.assertIn("ZIPPER_RELEASE_HARNESS", text)
+                self.assertIn("-c Release --no-build", text)
+                for command in re.findall(r"dotnet test[^\n]*", logical):
+                    self.assertIn("DOTNET_BUILD_FLAGS", command)
+                    self.assertIn(flag, command)
 
 
 if __name__ == "__main__":
