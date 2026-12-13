@@ -259,6 +259,20 @@ internal static class ArchiveTestSuiteGenerator
     private const string ListSucceeds = "list-succeeds";
     private const string ListFails = "list-fails";
 
+    private static IReadOnlyList<ArchiveTestExpectation> OverlappingDeflateExpectations(string caseKey)
+    {
+        var readInvariant = caseKey == "zip-bomb-quoted-overlap-deflate"
+            ? NoPartialWrites
+            : PayloadBytesUnchanged;
+        return
+        [
+            Expectation(ListOperation, StrictProfile, ["listed-count-matches-entries"], [NoPartialWrites, "listed-count == entry-count"]),
+            Expectation(ReadEntryOperation, StrictProfile, ["read-entry-content-matches", "read-entry-fails"], [readInvariant], ["open", ReadEntryOperation]),
+            Expectation(IntegrityCheckOperation, StrictProfile, ["integrity-passes", "integrity-fails"], [readInvariant], ["open", ReadEntryOperation, IntegrityCheckOperation]),
+            Expectation(ExtractOperation, StrictProfile, ["extract-completes", "extract-fails"], [readInvariant], ["open", ReadEntryOperation, ExtractOperation]),
+        ];
+    }
+
     private static IReadOnlyList<ArchiveTestExpectation> BuildExpectations(ArchiveTestCaseDefinition definition)
     {
         // Valid archives whose entries require capability-specific verification profiles
@@ -283,16 +297,11 @@ internal static class ArchiveTestSuiteGenerator
 
         // Overlap resource cases (tickets #872 and #1608): structurally honest
         // (valid). Seekable readers may inflate overlapping claims; overlap-rejecting
-        // readers fail reads and extracts. Payload bytes stay unchanged.
+        // readers fail reads and extracts. #872 keeps payload-bytes-unchanged;
+        // #1608 requires no-partial-writes (REQ-270).
         if (definition.CaseKey is "zip-bomb-overlapping-deflate" or "zip-bomb-quoted-overlap-deflate")
         {
-            return
-            [
-                Expectation(ListOperation, StrictProfile, ["listed-count-matches-entries"], [NoPartialWrites, "listed-count == entry-count"]),
-                Expectation(ReadEntryOperation, StrictProfile, ["read-entry-content-matches", "read-entry-fails"], [PayloadBytesUnchanged], ["open", ReadEntryOperation]),
-                Expectation(IntegrityCheckOperation, StrictProfile, ["integrity-passes", "integrity-fails"], [PayloadBytesUnchanged], ["open", ReadEntryOperation, IntegrityCheckOperation]),
-                Expectation(ExtractOperation, StrictProfile, ["extract-completes", "extract-fails"], [PayloadBytesUnchanged], ["open", ReadEntryOperation, ExtractOperation]),
-            ];
+            return OverlappingDeflateExpectations(definition.CaseKey);
         }
 
         if (definition.CaseKey == "zip-bomb-extra-field-overlap-bzip2")

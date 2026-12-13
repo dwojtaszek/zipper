@@ -556,6 +556,10 @@ public class ArchiveResourceCaseTests : WorkingDirectoryTestBase
             expectation => expectation.Profile == "strict" && expectation.Operation == "read-entry");
         Assert.Contains("read-entry-content-matches", read.AllowedOutcomes);
         Assert.Contains("read-entry-fails", read.AllowedOutcomes);
+        Assert.Contains("no-partial-writes", read.Invariants);
+        Assert.All(
+            expectationFile.Expectations,
+            expectation => Assert.Contains("no-partial-writes", expectation.Invariants));
     }
 
     [Fact]

@@ -3203,27 +3203,52 @@ def _central_deflate_rows(zip_bytes, cd_offset, cd_size, count, check):
     return rows
 
 
-def _quoted_overlap_kernel_end(zip_bytes, rows):
+def _quoted_overlap_local_data_offset(zip_bytes, local_offset, name):
+    if local_offset + 30 > len(zip_bytes) or zip_bytes[local_offset:local_offset + 4] != b"PK\x03\x04":
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "local header missing at offset %d" % local_offset)
+    method = struct.unpack_from("<H", zip_bytes, local_offset + 8)[0]
+    name_len, extra_len = struct.unpack_from("<HH", zip_bytes, local_offset + 26)
+    header_end = local_offset + 30 + name_len + extra_len
+    if header_end > len(zip_bytes):
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "local header at %d is truncated" % local_offset)
+    if method != 8:
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "local header at %d is method %d, expected 8"
+                                % (local_offset, method))
+    local_name = zip_bytes[local_offset + 30:local_offset + 30 + name_len]
+    if local_name != name:
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "local header name at %d does not match central"
+                                % local_offset)
+    return header_end
+
+
+def _quoted_overlap_stored_quote(zip_bytes, data_offset, next_row):
+    if data_offset + 5 > len(zip_bytes):
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote at %d is truncated" % data_offset)
+    header, quoted_len, quoted_nlen = struct.unpack_from("<BHH", zip_bytes, data_offset)
+    next_offset, _, next_name, _, _, _ = next_row
+    next_data_offset = _quoted_overlap_local_data_offset(zip_bytes, next_offset, next_name)
+    if header != 0 or quoted_len != (quoted_nlen ^ 0xFFFF) or next_offset != data_offset + 5:
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote at %d does not wrap the next local header"
+                                % data_offset)
+    if quoted_len != next_data_offset - next_offset:
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote length %d does not match next local header"
+                                % quoted_len)
+
+
+def _quoted_overlap_kernel_end(zip_bytes, rows, cd_offset):
     ends = []
-    for index, (local_offset, _, _, comp_size, uncomp_size, name_len) in enumerate(rows):
+    for index, (local_offset, _, name, comp_size, uncomp_size, _) in enumerate(rows):
         if index > 0 and (comp_size >= rows[index - 1][3] or uncomp_size >= rows[index - 1][4]):
             raise VerificationError(_QUOTED_OVERLAP_CHECK, "compressed or uncompressed sizes do not shrink")
-        data_offset = local_offset + 30 + name_len
+        data_offset = _quoted_overlap_local_data_offset(zip_bytes, local_offset, name)
         ends.append(data_offset + comp_size)
-        if index == len(rows) - 1:
-            continue
-        if data_offset + 5 > len(zip_bytes):
-            raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote at %d is truncated" % data_offset)
-        header, quoted_len, quoted_nlen = struct.unpack_from("<BHH", zip_bytes, data_offset)
-        next_offset = rows[index + 1][0]
-        if header != 0 or quoted_len != (quoted_nlen ^ 0xFFFF) or next_offset != data_offset + 5:
-            raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote at %d does not wrap the next local header"
-                                    % data_offset)
-        if quoted_len != 30 + rows[index + 1][5]:
-            raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote length %d does not match next local header"
-                                    % quoted_len)
+        if index < len(rows) - 1:
+            _quoted_overlap_stored_quote(zip_bytes, data_offset, rows[index + 1])
     if len(set(ends)) != 1:
         raise VerificationError(_QUOTED_OVERLAP_CHECK, "compressed ranges do not share one kernel end")
+    if ends[0] != cd_offset:
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "shared kernel end %d is not the payload boundary %d"
+                                % (ends[0], cd_offset))
     return ends[0]
 
 
@@ -3244,7 +3269,7 @@ def verify_quoted_overlap_deflate(case, zip_bytes):
         raise VerificationError(_QUOTED_OVERLAP_CHECK, "entry names are not distinct")
     if any(row[1] != 8 for row in rows):
         raise VerificationError(_QUOTED_OVERLAP_CHECK, "central headers must declare method 8")
-    kernel_end = _quoted_overlap_kernel_end(zip_bytes, rows)
+    kernel_end = _quoted_overlap_kernel_end(zip_bytes, rows, cd_offset)
     declared = sum(entry.get("contentSize", 0) for entry in entries)
     budget = case.get("limits", {}).get("expandedBytesBudget", MAX_EXPANDED_BYTES_BUDGET)
     if declared > budget:

@@ -3732,6 +3732,40 @@ class QuotedOverlapDeflateTests(unittest.TestCase):
             vf.verify_quoted_overlap_deflate(case, bytes(archive))
         self.assertIn("stored quote", str(raised.exception))
 
+    def test_quoted_overlap_deflate_rejects_zeroed_local_header(self):
+        kernel = b"A" * 16
+        names = ["f-000.bin", "f-001.bin"]
+        archive = bytearray(self._quoted_deflate_archive(names, kernel))
+        archive[0:4] = b"\x00\x00\x00\x00"
+        case = {
+            "caseKey": "zip-bomb-quoted-overlap-deflate",
+            "entries": [{"contentSize": 16 + 30 + 9}, {"contentSize": 16}],
+            "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
+        }
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_quoted_overlap_deflate(case, bytes(archive))
+        self.assertIn("local header", str(raised.exception))
+
+    def test_quoted_overlap_deflate_rejects_kernel_end_past_central_directory(self):
+        kernel = b"A" * 16
+        names = ["f-000.bin", "f-001.bin"]
+        archive = bytearray(self._quoted_deflate_archive(names, kernel))
+        _, _, cd_size, cd_offset = vf._eocd_directory(bytes(archive), vf._QUOTED_OVERLAP_CHECK)
+        cursor = cd_offset
+        for _ in names:
+            name_len, extra_len, comment_len = struct.unpack_from("<HHH", archive, cursor + 28)
+            comp_size = struct.unpack_from("<I", archive, cursor + 20)[0]
+            struct.pack_into("<I", archive, cursor + 20, comp_size + len(archive))
+            cursor += 46 + name_len + extra_len + comment_len
+        case = {
+            "caseKey": "zip-bomb-quoted-overlap-deflate",
+            "entries": [{"contentSize": 16 + 30 + 9}, {"contentSize": 16}],
+            "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
+        }
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_quoted_overlap_deflate(case, bytes(archive))
+        self.assertIn("payload boundary", str(raised.exception))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
