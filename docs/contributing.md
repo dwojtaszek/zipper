@@ -64,9 +64,12 @@ Name the defect and the observable result that would reveal it. Stop at the firs
 4. **Does it need interpretation of delivered bytes?** Use a contract, golden comparison, independent verifier or external reader. Reuse an existing fixture or generated artifact whenever possible.
 5. **What defect could still escape without a separate process?** Keep a process E2E test for that boundary. If the defect depends on packaging, run the published candidate. Give the test a concrete observable result such as the OS exit status.
 
-For example, [CancellationTests](../src/Zipper.Tests/CancellationTests.cs) can prove that cancellation during generation cleans up partial output. A token supplied by the test bypasses signal delivery. Keep a subprocess check for a real interrupt reaching the running executable and producing exit 130.
+For a significant test change, explain the escaping defect, nearest existing assertion, cheapest reliable layer and extra calls or measured cost. Two examples follow.
 
-For a missing interaction row in a Load File, remove the row from a local verifier fixture and require a relationship error. If the fixture also carries a digest, update it so a checksum failure cannot mask the missing relationship. Run the same verifier on existing generated output without launching Zipper again.
+| Escaping defect | Nearest assertion | Cheapest reliable check | Added product calls |
+|---|---|---|---|
+| A missing GenAI interaction row passes when the DAT digest is valid | Fixture integrity checks verify the bytes | Remove the row, refresh the digest and require a relationship error from the independent verifier | Zero. Reuse existing generated output. |
+| A real interrupt never reaches generation | [CancellationTests](../src/Zipper.Tests/CancellationTests.cs) verifies cleanup with a token | Require the existing subprocess test to send the signal, observe exit 130 and check the remaining files | Zero on a hit. At most two retries after verified clean misses. |
 
 Before adding another invocation, check the existing assertion and where CI runs it. Preserve independent checks that catch different defects. Choose PR, nightly or weekly execution based on cost after choosing the layer.
 

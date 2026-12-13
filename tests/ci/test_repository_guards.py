@@ -45,6 +45,29 @@ class RepositoryGuardTests(unittest.TestCase):
         (tests / "test-production-sets.bat").touch()
         self.assertEqual(run("--strict").returncode, 0)
 
+        # A comment on the other platform cannot own execution of a live suite.
+        shared = tests / "shared.py"
+        shared.write_text("pass\n")
+        (tests / "scheduled-only.sh").write_text("python3 tests/shared.py\n")
+        (self.root / "README.md").write_text("bash ./tests/example.sh\n")
+        (tests / "test-production-sets.sh").write_text("python3 tests/shared.py\n")
+        (tests / "test-production-sets.bat").write_text("python tests\\shared.py\n")
+        self.assertEqual(run("--strict").returncode, 0)
+        for suffix, invocation, comment in (
+            ("bat", r"call .\tests\test-production-sets.bat", "REM "),
+            ("sh", 'run_standalone_suite "Production', "# "),
+        ):
+            runner = tests / f"run-tests.{suffix}"
+            original = runner.read_text()
+            line = next(line for line in original.splitlines() if invocation.lower() in line.lower()
+                        and "test-production-sets" in line)
+            runner.write_text(original.replace(line, comment + line + "\necho " + line))
+            result = run("--strict")
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("tests/test-production-sets", result.stdout)
+            self.assertNotIn("tests/test-production-sets", run("--inventory", suffix).stdout)
+            runner.write_text(original)
+
     def test_formal_model_needs_both_configs(self):
         script = self.root / "run-formal-checks.sh"
         shutil.copyfile(ROOT / "specs/formal" / script.name, script)

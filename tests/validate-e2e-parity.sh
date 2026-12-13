@@ -88,11 +88,13 @@ extract_cases_bat() {
 # --- Extract invoked sub-script path-stems (repo-relative, no extension) ---
 # Invocation convention (both runners): `bash ./<path>.sh` / `call .\<path>.bat`.
 extract_scripts_sh() {
-    grep -oE 'bash \./[A-Za-z0-9._/-]+\.sh' "$SH_RUNNER" | sed 's|^bash \./||; s|\.sh$||' | sort -u
+    sed -nE 's|^[[:space:]]*(run_standalone_suite "[^"]+"[[:space:]]+)?bash \.\/([A-Za-z0-9._/-]+)\.sh([[:space:]].*)?$|\2|p;
+        s|^[[:space:]]*if (! )?bash \.\/([A-Za-z0-9._/-]+)\.sh.*$|\2|p' "$SH_RUNNER" | sort -u
 }
 
 extract_scripts_bat() {
-    grep -oiE 'call \.\\[A-Za-z0-9._\\/-]+\.bat' "$BAT_RUNNER" | sed 's|\\|/|g; s|^call \./||I; s|\.bat$||I' | sort -u
+    grep -oiE '^[[:space:]]*call \.\\[A-Za-z0-9._\\/-]+\.bat' "$BAT_RUNNER" |
+        sed 's|\\|/|g; s|^[[:space:]]*call \./||I; s|\.bat$||I' | sort -u
 }
 
 is_exempt() {
