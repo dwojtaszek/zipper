@@ -411,6 +411,7 @@ internal static class ArchiveFixtureBuilder
             ArchiveControlConstruction.PinnedDeflate64LongMatch => BuildHandBuiltPinnedDeflate64(definition, cancellationToken),
             ArchiveControlConstruction.DeflateStoredBlock => BuildHandBuiltDeflateStoredBlock(definition, seed, cancellationToken),
             ArchiveControlConstruction.NestedCumulativeBudget => BuildHandBuiltNestedBudget(definition, cancellationToken),
+            ArchiveControlConstruction.NestedFanoutDepthThree => BuildHandBuiltNestedFanout(definition, cancellationToken),
             ArchiveControlConstruction.PinnedMaxEocdComment => BuildPinnedMaxEocdComment(definition),
             ArchiveControlConstruction.Zip64Descriptor => BuildHandBuiltZip64Descriptor(definition, seed, withSignature: true, cancellationToken),
             ArchiveControlConstruction.Zip64DescriptorNoSignature => BuildHandBuiltZip64Descriptor(definition, seed, withSignature: false, cancellationToken),
@@ -1566,8 +1567,8 @@ internal static class ArchiveFixtureBuilder
     /// <summary>
     /// Sums one expansion level with checked arithmetic (ticket #935): every
     /// member contributes its content length plus its nested expansion (zero
-    /// for regular files). Scope is one level: inner Archives in this catalog
-    /// hold only regular files, so a single level reaches every nested byte.
+    /// for regular files). This helper is one level; zip-in-zip callers (ticket
+    /// #1606) pass a complete inner total from NestedFanoutInnerExpansion.
     /// Overflow throws instead of wrapping past the budget.
     /// </summary>
     internal static long CumulativeNestedExpansion(IEnumerable<(long ContentLength, long NestedExpansion)> members)
@@ -1689,6 +1690,134 @@ internal static class ArchiveFixtureBuilder
             Layout: layout,
             Entries: [.. expectations],
             Mutations: []);
+    }
+
+    /// <summary>
+    /// Depth-3 recursive fanout (ticket #1606): one deterministic layer-3 Archive
+    /// of four deflated repeated-byte leaves, replicated into four layer-2 Archives,
+    /// then into four outer stored members. Recipe Length is the leaf expanded size.
+    /// Checked recursive expansion must stay inside the 32 MiB budget; the physical
+    /// outer Archive must stay inside 128 KiB.
+    /// </summary>
+    private static ArchiveFixtureArtifact BuildHandBuiltNestedFanout(
+        ArchiveTestCaseDefinition definition, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        const int fanout = 4;
+        const int physicalOuterBudget = 128 * 1024;
+        if (definition.Recipe.Entries.Count != fanout
+            || definition.Recipe.Entries.Any(entry =>
+                entry.IsDirectory || entry.PayloadCodec != "stored" || entry.Length != definition.Recipe.Entries[0].Length))
+        {
+            throw new InvalidOperationException(
+                $"Archive Test case '{definition.CaseKey}': the nested fanout baseline expects {fanout} stored outer members with a shared leaf expanded size.");
+        }
+
+        var leafExpanded = definition.Recipe.Entries[0].Length;
+        var leafTotal = checked((long)fanout * fanout * fanout * leafExpanded);
+        if (leafTotal > ArchiveTestCaseSemantics.MaxExpandedBytesBudget)
+        {
+            throw new InvalidDataException(
+                $"Archive Test case '{definition.CaseKey}' cumulative nested expansion of {leafTotal} leaf bytes exceeds the {ArchiveTestCaseSemantics.MaxExpandedBytesBudget}-byte budget.");
+        }
+
+        var leaf = new byte[leafExpanded];
+        Array.Fill(leaf, (byte)0x41);
+        var layer3 = BuildHostIndependentArchive(archive =>
+        {
+            for (var index = 0; index < fanout; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var entry = archive.CreateEntry($"leaf-{index}.bin", CompressionLevel.Optimal);
+                entry.LastWriteTime = FixedDosTimestamp;
+                using var entryStream = entry.Open();
+                entryStream.Write(leaf);
+            }
+        });
+        var layer2 = BuildHostIndependentArchive(archive =>
+        {
+            for (var index = 0; index < fanout; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var entry = archive.CreateEntry($"layer3-{index}.zip", CompressionLevel.NoCompression);
+                entry.LastWriteTime = FixedDosTimestamp;
+                using var entryStream = entry.Open();
+                entryStream.Write(layer3);
+            }
+        });
+
+        using var stream = new MemoryStream();
+        var expectations = new List<ArchiveFixtureEntryExpectation>(fanout);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            for (var index = 0; index < fanout; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var name = definition.Recipe.Entries[index].Name;
+                var entry = archive.CreateEntry(name, CompressionLevel.NoCompression);
+                entry.LastWriteTime = FixedDosTimestamp;
+                entry.ExternalAttributes = unchecked((int)UnixDefaultExternalAttributes(name));
+                using var entryStream = entry.Open();
+                entryStream.Write(layer2);
+                expectations.Add(new ArchiveFixtureEntryExpectation(
+                    Ordinal: index,
+                    Name: name,
+                    IsDirectory: false,
+                    Method: ArchiveTestCodec.Stored,
+                    Content: layer2,
+                    ContentSha256: Convert.ToHexStringLower(SHA256.HashData(layer2)),
+                    PayloadCodec: "stored"));
+            }
+        }
+
+        var bytes = stream.ToArray();
+        if (bytes.Length > physicalOuterBudget)
+        {
+            throw new InvalidDataException(
+                $"Archive Test case '{definition.CaseKey}' Archive is {bytes.Length} bytes, over the {physicalOuterBudget}-byte nested-fanout physical budget.");
+        }
+
+        if (bytes.Length > ArchiveTestCaseSemantics.MaxArchivePhysicalBytes)
+        {
+            throw new InvalidDataException($"Archive Test case '{definition.CaseKey}' Archive is {bytes.Length} bytes, over the physical budget.");
+        }
+
+        var total = CumulativeNestedExpansion(
+            expectations.Select(entry => ((long)entry.Content.Length, NestedFanoutInnerExpansion(entry.Content))));
+        if (total > ArchiveTestCaseSemantics.MaxExpandedBytesBudget)
+        {
+            throw new InvalidDataException(
+                $"Archive Test case '{definition.CaseKey}' cumulative nested expansion is {total} bytes, over the {ArchiveTestCaseSemantics.MaxExpandedBytesBudget}-byte budget.");
+        }
+
+        var layout = ArchiveFixtureLayout.Read(bytes);
+        PatchHostSystem(bytes, [], layout);
+        return new ArchiveFixtureArtifact(
+            ArchiveBytes: bytes,
+            ArchiveSha256: Convert.ToHexStringLower(SHA256.HashData(bytes)),
+            Layout: layout,
+            Entries: [.. expectations],
+            Mutations: []);
+    }
+
+    private static long NestedFanoutInnerExpansion(byte[] archiveBytes)
+    {
+        long nested = 0;
+        using var archive = new ZipArchive(new MemoryStream(archiveBytes), ZipArchiveMode.Read);
+        foreach (var entry in archive.Entries)
+        {
+            using var entryStream = entry.Open();
+            using var copy = new MemoryStream();
+            entryStream.CopyTo(copy);
+            var payload = copy.ToArray();
+            nested = checked(nested + payload.Length);
+            if (entry.Name.EndsWith(".zip", StringComparison.Ordinal))
+            {
+                nested = checked(nested + NestedFanoutInnerExpansion(payload));
+            }
+        }
+
+        return nested;
     }
 
     /// <summary>Builds one deterministic inner Archive holding a single deflated

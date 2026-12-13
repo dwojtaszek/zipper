@@ -95,6 +95,7 @@ public class ArchiveTestSuiteContractTests
         "many-small-entries",
         "nested-archives-depth-two",
         "nested-archives-cumulative-budget-boundary",
+        "nested-archives-fanout-depth-three",
         "zip-bomb-overlapping-deflate",
         "bzip2-high-ratio-bounded",
     ];
@@ -383,8 +384,9 @@ public class ArchiveTestSuiteContractTests
         // normalization-sensitive hostile-name corpus, +2 for #1465 producer
         // compatibility controls, +2 for #1467 opaque nested controls, +4 for #1466
         // directory and name controls, the manifest RECORD case, and +4 for #1553
-        // streaming-vs-CD differential and Zip64 locator forgery cases): any non-opt-in
+        // streaming-vs-CD differential and Zip64 locator forgery cases, +1 for #1606
+        // nested fanout depth three): any non-opt-in
         // case dropped from the catalog or unlisted from every suite fails here.
-        Assert.Equal(132, AllKeys().Count);
+        Assert.Equal(133, AllKeys().Count);
     }
 }

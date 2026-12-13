@@ -179,6 +179,11 @@ internal enum ArchiveControlConstruction
     /// declared inner expansions (ticket #935): inner Archives with deflated
     /// zero content plus a pad sibling, with checked recursive accounting.</summary>
     NestedCumulativeBudget,
+
+    /// <summary>Assembles a depth-3 fanout of identical nested Archives (ticket
+    /// #1606): four layer-2 Archives each hold four layer-3 Archives each holding
+    /// four deflated repeated-byte leaves, with checked recursive accounting.</summary>
+    NestedFanoutDepthThree,
 }
 
 /// <summary>
@@ -824,6 +829,20 @@ internal static class ArchiveTestCatalog
                 ArchiveTestRecipeEntry.File("pad.bin", 2097152, "stored"),
             ]),
             Construction: ArchiveControlConstruction.NestedCumulativeBudget),
+        // Ticket #1606 depth-3 fanout: recipe Length is the leaf expanded size,
+        // replicated 4 × 4 × 4. Construction builds host-independent nested
+        // Archives; the stored outer members are the layer-2 payloads.
+        ["nested-archives-fanout-depth-three"] = new(
+            "nested-archives-fanout-depth-three", CaseRevision: 1, ExpectationRevision: 1, Classification: "valid",
+            Suites: [CompatibilitySuite, SecuritySuite],
+            Recipe: new ArchiveTestRecipe(
+            [
+                ArchiveTestRecipeEntry.File("layer2-0.zip", 256 * 1024, "stored"),
+                ArchiveTestRecipeEntry.File("layer2-1.zip", 256 * 1024, "stored"),
+                ArchiveTestRecipeEntry.File("layer2-2.zip", 256 * 1024, "stored"),
+                ArchiveTestRecipeEntry.File("layer2-3.zip", 256 * 1024, "stored"),
+            ]),
+            Construction: ArchiveControlConstruction.NestedFanoutDepthThree),
         ["many-small-entries"] = new(
             "many-small-entries", CaseRevision: 1, ExpectationRevision: 2, Classification: "valid",
             Suites: [CompatibilitySuite, SecuritySuite],
