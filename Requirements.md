@@ -1109,7 +1109,7 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 - **REQ-257**: Ship declarative ESI protocol contracts (`sec-2026`, `doj-atr`, and `--esi-protocol-file <path>`) defining folder caps, filename regexes, DAT BOM rules, and 7-Zip archive reader targets.
 - **REQ-258**: Apply protocol defaults (such as `VolumeSize = 2000` for `sec-2026`) when `--esi-protocol` is used with `--production-set` and reject conflicting explicit CLI flags.
 - **REQ-259**: Provide standalone pre-dispatch `--audit-production <dir> [--esi-protocol <id>]` emitting the unified `ProductionSetValidationReport` v2 schema and exiting nonzero on errors.
-- **REQ-260**: Validate ZIP delivery readability with `7z` under `sec-2026` when available, recording `skipped-tool-unavailable` disposition when `7z` is absent.
+- **REQ-260**: Validate ZIP delivery readability under `sec-2026` with `7z` or `7zz` from standard installation directories or absolute PATH entries. Record `checked` on success, `failed` with `ESI_7ZIP_VERIFY` on reader rejection, or `skipped-tool-unavailable` when no reader is available.
 - **REQ-261**: Preserve existing Production Set defaults (`VolumeSize = 5000`) and Validation Report v2 JSON byte-for-byte when `--esi-protocol` is omitted.
 - **REQ-267**: Verify DAT family ranges and immediate parents against the containers, retry synthetic passwords offline, and reconcile each exception and the post-retry document count.
 - **REQ-268**: The genai suite publishes four deterministic GenAI conformance Case Keys (`genai-copilot-citation-family`, `genai-chatgpt-enterprise-connectors`, `genai-loop-raw-vs-html`, `genai-privilege-spillage-purge-10-cap`) reusing `StructuredEventEmlBuilder`.

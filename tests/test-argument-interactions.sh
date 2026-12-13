@@ -306,6 +306,12 @@ assert_dat_contains "--with-metadata defaults Compression Method to Deflate" "De
 zipper --types pdf:1,tiff:1,eml:1,jpg:1,docx:1,xlsx:1 --count 6 --seed 42 --with-text --with-metadata --include-load-file --compression BzIp2 --output-path "$TEMP_DIR/bzip2"
 python3 tests/verify-bzip2.py "$TEMP_DIR/bzip2"
 
+if [[ -n "${_ZIPPER_BIN:-}" ]]; then
+    python3 tests/verify_esi_archive.py "$_ZIPPER_BIN"
+else
+    python3 tests/verify_esi_archive.py dotnet run -c Release --project "${ZIPPER_PROJECT:-src/Zipper.csproj}" --
+fi
+
 assert_dat_contains "--with-metadata --compression store writes Store value" "Store" \
     --type pdf --count 5 --with-metadata --compression store
 

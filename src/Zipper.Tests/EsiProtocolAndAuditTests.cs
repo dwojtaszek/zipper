@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using Xunit;
 using Zipper.Cli.Modules;
@@ -8,6 +9,55 @@ namespace Zipper.Tests;
 
 public sealed class EsiProtocolAndAuditTests : TempDirectoryTestBase
 {
+    [Theory]
+    [InlineData(true, "7zz.exe")]
+    [InlineData(false, "7zz")]
+    public void ReaderCandidates_UseInstalledLocationsThenAbsolutePathEntries(bool windows, string standalone)
+    {
+        var first = Path.Combine(this.TempDir, "Program Files");
+        var second = Path.Combine(this.TempDir, "Program Files (x86)");
+        var tools = Path.Combine(this.TempDir, "tools with spaces");
+        var path = string.Join(Path.PathSeparator, "relative", string.Empty, $"\"{tools}\"");
+        var candidates = EsiProtocolValidator.ReaderCandidates(windows, [first, second], path).ToArray();
+
+        Assert.Equal(Path.Combine(windows ? Path.Combine(first, "7-Zip") : first, windows ? "7z.exe" : "7z"), candidates[0]);
+        Assert.Contains(Path.Combine(windows ? Path.Combine(second, "7-Zip") : second, windows ? "7z.exe" : "7z"), candidates);
+        Assert.Equal(Path.Combine(tools, standalone), candidates[^1]);
+        Assert.All(candidates, file => Assert.True(Path.IsPathFullyQualified(file)));
+    }
+
+    [Fact]
+    public void AuditDirectory_WithZipAndNoInstalledReader_ReportsUnavailable()
+    {
+        using (var zip = ZipFile.Open(Path.Combine(this.TempDir, "delivery.zip"), ZipArchiveMode.Create))
+        {
+            zip.CreateEntry("DOC001.txt");
+        }
+
+        var report = EsiProtocolValidator.AuditDirectory(this.TempDir, EsiProtocolProfile.Sec2026, []);
+        Assert.Equal("skipped-tool-unavailable", report.Checks["archive-7zip"]);
+        Assert.Equal("passed", report.Status);
+    }
+
+    [Fact]
+    public void AuditDirectory_UnlaunchableReaderDoesNotHideWorkingReader()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var unusable = Path.Combine(this.TempDir, "7z");
+        File.WriteAllText(unusable, "not executable");
+        var reader = Path.Combine(this.TempDir, "7zz");
+        File.WriteAllText(reader, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(reader, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        File.WriteAllText(Path.Combine(this.TempDir, "delivery.zip"), "stub");
+
+        var report = EsiProtocolValidator.AuditDirectory(this.TempDir, EsiProtocolProfile.Sec2026, [unusable, reader]);
+        Assert.Equal("checked", report.Checks["archive-7zip"]);
+    }
+
     [Fact]
     public void EsiProtocolProfile_ResolvesBuiltInAndRejectsUnknown()
     {
