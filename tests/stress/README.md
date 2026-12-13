@@ -93,7 +93,7 @@ Stress tests complement the automated performance testing by:
 ### 4. 100M Record Load File Contract
 **Script:** `stress-100m-loadfile.sh`
 
-**Focus:** Verifies the REQ_E-009 upper contract — 100 million records — via the cheap Loadfile-Only path (no Native Files or Archive)
+**Focus:** Verifies 100 million DAT rows in Loadfile-Only mode. It generates no Native Files or Archive. The [REQ_E-009 capacity target](../../docs/cicd.md#native-file-capacity) remains unverified.
 
 **Configuration:**
 - Record Count: 100 million (override with `STRESS_FILE_COUNT` for smoke runs)
