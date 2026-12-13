@@ -298,8 +298,9 @@ for %%C in (20000 200000 1000000) do (
         del /q "%CANCEL_RESULT_FILE%" "%CANCEL_ERROR_FILE%" "%CANCEL_DONE_FILE%" "%CANCEL_PID_FILE%" 2>nul
 
         if exist "!CANCEL_RESULT_FILE!" goto :cleanup
-        if exist "%BUILD_DIR%\Zipper.exe" (
-            set "CANCEL_EXE=%BUILD_DIR%\Zipper.exe"
+        set "CANCEL_EXE=%ZIPPER_EXECUTABLE%"
+        if not defined CANCEL_EXE if exist "%BUILD_DIR%\Zipper.exe" set "CANCEL_EXE=%BUILD_DIR%\Zipper.exe"
+        if defined CANCEL_EXE (
             set CANCEL_ARGS=--loadfile-only --load-file-formats dat,opt --count %%C --output-path "%CANCEL_OUT%"
         ) else (
             set "CANCEL_EXE=dotnet"
@@ -340,6 +341,8 @@ if "!CANCEL_PASSED!" NEQ "1" (
     goto :cleanup
 )
 
+%PYCMD% "%~dp0verify_loadfile_cancellation.py" "%CANCEL_OUT%" --restart %BINARY%
+if errorlevel 1 goto :cleanup
 echo [ SUCCESS ] Test 8: Active subprocess cancellation — PASSED ^(attempts !CANCEL_ATTEMPTS!, misses !CANCEL_MISSES!^)
 set /a TESTS_PASSED+=1
 

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 
@@ -60,5 +61,30 @@ def check_attempt(root, count, result):
         raise ValueError(f"Unexpected signal_sent,exit_code pair {result!r}")
 
 
+def restart(root, command):
+    check_attempt(root, 2, "1,130")
+    result = subprocess.run([*command, "--loadfile-only", "--count", "2", "--seed", "42",
+                             "--load-file-formats", "dat,opt", "--output-path", str(root)],
+                            capture_output=True, timeout=30, check=False)
+    if result.returncode:
+        raise ValueError(f"Restart exited {result.returncode}: {result.stderr[-500:]!r}")
+    check_attempt(root, 2, "0,0")
+    dat, = root.glob("*.dat")
+    if len(list(root.iterdir())) != 5 or not dat.with_suffix(".opt").is_file():
+        raise ValueError("Unexpected restart inventory")
+    rows = dat.read_text(encoding="utf-8-sig").splitlines()[1:]
+    if [row.split("\x14")[0] for row in rows] != ["þDOC00000001þ", "þDOC00000002þ"]:
+        raise ValueError("Unexpected Control Numbers after restart")
+    # Windows refuses this operation if a process still holds a non-sharing handle.
+    for path in root.iterdir():
+        if path.suffix in (".dat", ".opt", ".json"):
+            path.unlink()
+    check_attempt(root, 2, "1,130")
+    print("Fresh process verified two documents after interruption")
+
+
 if __name__ == "__main__":
-    check_attempt(Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3])
+    if sys.argv[2] == "--restart":
+        restart(Path(sys.argv[1]), sys.argv[3:])
+    else:
+        check_attempt(Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3])
