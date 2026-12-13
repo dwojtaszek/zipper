@@ -576,7 +576,7 @@ REQ-208	unit	ArchiveTestSuiteContractTests.ListSuite_Security_SiblingPrefixTrave
 REQ-208	unit	ArchiveFixtureBuilderTests.BuildControl_EncodingLocalCentralCodecDivergence_RewritesLocalNameWithCp932	New encoding Case Key carries same logical name as CP932 local and UTF-8 central bytes
 REQ-208	unit	ArchiveFixtureBuilderTests.BuildControl_NameSiblingPrefixTraversal_PreservesBothRawNames	Normalization-sensitive hostile-name Case Key preserves both raw names in both ZIP headers
 REQ-208	unit	ArchiveTestModuleTests.RunAsync_EncodingSuiteNoSelection_PublishesExpectedCaseKeys	Encoding suite publishes the local/central codec divergence Case Key
-REQ-208	e2e	test-archive-test-suites.sh	Encoding suite publishes four Archive Test Fixture pairs and the all suite contains 134 Case Keys
+REQ-208	e2e	test-archive-test-suites.sh	Encoding suite publishes four Archive Test Fixture pairs and the all suite contains 135 Case Keys
 REQ-208	unit	Deflate64LongMatchTests.Catalog_ContainsDeflate64LongMatchControl	Archive test catalog includes Deflate64 long match case key
 REQ-208	unit	ArchiveFixturePropertyTests.ArchiveTestModule_TryApplyAndTryBuild_ShouldAcceptAllCanonicalSuitesAndRejectUnknownSuites	Property: ArchiveTestModule parses CLI suite flags and resolves canonical suite names
 REQ-210	unit	ArchiveFixtureLayoutTests.Read_SingleStoredControl_CapturesExactOffsets	Layout reader parses local/central directory offsets for fixture ID computation
@@ -1014,8 +1014,8 @@ REQ-244	unit	ArchiveFixtureMutationTests.Apply_Zip64LocatorOffsetForgery_ForgesL
 REQ-244	unit	ArchiveTestSuiteGeneratorTests.GenerateAsync_ManifestRecordCase_PublishesIncorrectRecordForPlainText	Manifest RECORD fixture declares incorrect SHA-256 and size plus unlisted member
 REQ-245	unit	ArchiveTestSuiteGeneratorTests.GenerateAsync_Issue1553DifferentialCases_ReplayByteIdenticallyAtSeed42	Seed 42 deterministic byte-identical replay for #1553 Case Keys
 REQ-245	unit	ArchiveReferenceReaderTests.ReadOperations_Issue1553DifferentialCases_PinDotNetReaderOutcomes	Pinned .NET reference reader outcomes for #1553 Case Keys
-REQ-245	e2e	test-archive-test-suites.sh	Full catalog E2E generation and offline independent verification of 134 Case Keys
-REQ-245	e2e	test-archive-test-suites.bat	Windows full catalog E2E generation of 134 Case Keys
+REQ-245	e2e	test-archive-test-suites.sh	Full catalog E2E generation and offline independent verification of 135 Case Keys
+REQ-245	e2e	test-archive-test-suites.bat	Windows full catalog E2E generation of 135 Case Keys
 REQ-248	unit	ConformanceSuiteTests.MixedWorkflow_RejectsBeforeWriting	Reject mixed standalone and generation workflows before writing
 REQ-249	unit	ConformanceSuiteTests.Smoke_ReplaysTheFrozenFixtureWithoutOverwriting	Replay the smoke Fixture ID and bytes
 REQ-250	e2e	conformance/test_verify_conformance.py	Strict schema and integrity tamper checks
@@ -1041,6 +1041,10 @@ REQ-266	e2e	conformance/test_container_claims.py	Expand four bounded container c
 REQ-267	e2e	conformance/test_container_claims.py	Reconcile Password Bank outcomes and DAT families
 REQ-268	e2e	conformance/test_genai_claims.py	Verify four GenAI conformance cases
 REQ-269	e2e	conformance/test_genai_claims.py	Verify AI item classes, citations, and >10-item spillage claims
+REQ-270	unit	ArchiveResourceCaseTests.Build_QuotedOverlapDeflate_ChainsDistinctHeadersOntoOneKernel	Quoted-overlap DEFLATE fixture
+REQ-270	e2e	archive-tests/test_verify_fixtures.py	Independent quoted-overlap DEFLATE walk
+REQ-270	e2e	test-archive-test-suites.sh	Published zip-bomb-quoted-overlap-deflate fixture
+REQ-270	e2e	test-archive-test-suites.bat	Windows published zip-bomb-quoted-overlap-deflate fixture
 REQ-271	unit	ArchiveResourceCaseTests.Build_ExtraFieldOverlapBzip2_SharesOneStreamAcrossDistinctLocalHeaders	Extra-field-quoted overlapping BZip2 fixture
 REQ-271	e2e	archive-tests/test_verify_fixtures.py	Independent extra-field BZip2 overlap walk
 REQ-271	e2e	test-archive-test-suites.sh	Published zip-bomb-extra-field-overlap-bzip2 fixture

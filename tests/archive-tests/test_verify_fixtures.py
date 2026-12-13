@@ -3654,5 +3654,84 @@ class ExtraFieldOverlapBzip2Tests(unittest.TestCase):
         self.assertIn("quoted extra-field header", str(raised.exception))
 
 
+class QuotedOverlapDeflateTests(unittest.TestCase):
+    def _quoted_deflate_archive(self, names, kernel):
+        import binascii
+        name_bytes = [name.encode("utf-8") for name in names]
+        count = len(names)
+        lfh_lens = [30 + len(name) for name in name_bytes]
+        offsets = [0] * count
+        for index in range(1, count):
+            offsets[index] = offsets[index - 1] + lfh_lens[index - 1] + 5
+        kernel_stream = struct.pack("<BHH", 1, len(kernel), len(kernel) ^ 0xFFFF) + kernel
+        kernel_off = offsets[-1] + lfh_lens[-1]
+        data_end = kernel_off + len(kernel_stream)
+        uncomp = [0] * count
+        uncomp[-1] = len(kernel)
+        for index in range(count - 2, -1, -1):
+            uncomp[index] = lfh_lens[index + 1] + uncomp[index + 1]
+        cd_size = sum(46 + len(name) for name in name_bytes)
+        cd_off = data_end
+        buf = bytearray(cd_off + cd_size + 22)
+        contents = [None] * count
+        contents[-1] = kernel
+        crc_last = binascii.crc32(kernel) & 0xFFFFFFFF
+        struct.pack_into("<IHHHHHIIIHH", buf, offsets[-1], 0x04034B50, 20, 0, 8, 0, 0x5821,
+                         crc_last, data_end - kernel_off, uncomp[-1], len(name_bytes[-1]), 0)
+        buf[offsets[-1] + 30:offsets[-1] + 30 + len(name_bytes[-1])] = name_bytes[-1]
+        for index in range(count - 2, -1, -1):
+            quoted = bytes(buf[offsets[index + 1]:offsets[index + 1] + lfh_lens[index + 1]])
+            contents[index] = quoted + contents[index + 1]
+            crc = binascii.crc32(contents[index]) & 0xFFFFFFFF
+            data_off = offsets[index] + lfh_lens[index]
+            struct.pack_into("<IHHHHHIIIHH", buf, offsets[index], 0x04034B50, 20, 0, 8, 0, 0x5821,
+                             crc, data_end - data_off, uncomp[index], len(name_bytes[index]), 0)
+            buf[offsets[index] + 30:offsets[index] + 30 + len(name_bytes[index])] = name_bytes[index]
+            struct.pack_into("<BHH", buf, data_off, 0, lfh_lens[index + 1], lfh_lens[index + 1] ^ 0xFFFF)
+        buf[kernel_off:kernel_off + len(kernel_stream)] = kernel_stream
+        cursor = cd_off
+        for index, name in enumerate(name_bytes):
+            data_off = offsets[index] + lfh_lens[index]
+            crc = binascii.crc32(contents[index]) & 0xFFFFFFFF
+            struct.pack_into("<IHHHHHHIIIHHHHHII", buf, cursor, 0x02014B50, 20, 20, 0, 8, 0, 0x5821,
+                             crc, data_end - data_off, uncomp[index], len(name), 0, 0, 0, 0, 0, offsets[index])
+            buf[cursor + 46:cursor + 46 + len(name)] = name
+            cursor += 46 + len(name)
+        struct.pack_into("<IHHHHIIH", buf, cd_off + cd_size, 0x06054B50, 0, 0, count, count,
+                         cd_size, cd_off, 0)
+        return bytes(buf)
+
+    def test_quoted_overlap_deflate_shares_one_kernel_end(self):
+        kernel = b"A" * 16
+        archive = self._quoted_deflate_archive(["f-000.bin", "f-001.bin"], kernel)
+        case = {
+            "caseKey": "zip-bomb-quoted-overlap-deflate",
+            "entries": [{"contentSize": 16 + 30 + 9}, {"contentSize": 16}],
+            "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
+        }
+        detail = vf.verify_quoted_overlap_deflate(case, archive)
+        self.assertIn("entries=2", detail)
+        self.assertIn("method=8", detail)
+
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_quoted_overlap_deflate(case, archive[:22])
+        self.assertIn("EOCD", str(raised.exception))
+
+    def test_quoted_overlap_deflate_rejects_broken_stored_quote(self):
+        kernel = b"A" * 16
+        names = ["f-000.bin", "f-001.bin"]
+        archive = bytearray(self._quoted_deflate_archive(names, kernel))
+        first_data = 30 + len(names[0].encode("utf-8"))
+        archive[first_data] = 1
+        case = {
+            "caseKey": "zip-bomb-quoted-overlap-deflate",
+            "entries": [{"contentSize": 16 + 30 + 9}, {"contentSize": 16}],
+            "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
+        }
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_quoted_overlap_deflate(case, bytes(archive))
+        self.assertIn("stored quote", str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

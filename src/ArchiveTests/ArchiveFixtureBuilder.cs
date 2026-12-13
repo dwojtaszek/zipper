@@ -414,6 +414,8 @@ internal static class ArchiveFixtureBuilder
             ArchiveControlConstruction.NestedFanoutDepthThree => BuildHandBuiltNestedFanout(definition, cancellationToken),
             ArchiveControlConstruction.ExtraFieldOverlappingBzip2 =>
                 BuildHandBuiltExtraFieldOverlappingBzip2(definition, cancellationToken),
+            ArchiveControlConstruction.QuotedOverlappingDeflate =>
+                BuildHandBuiltQuotedOverlappingDeflate(definition, cancellationToken),
             ArchiveControlConstruction.PinnedMaxEocdComment => BuildPinnedMaxEocdComment(definition),
             ArchiveControlConstruction.Zip64Descriptor => BuildHandBuiltZip64Descriptor(definition, seed, withSignature: true, cancellationToken),
             ArchiveControlConstruction.Zip64DescriptorNoSignature => BuildHandBuiltZip64Descriptor(definition, seed, withSignature: false, cancellationToken),
@@ -1341,6 +1343,159 @@ internal static class ArchiveFixtureBuilder
         BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(4), version);
         BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(6), version);
         BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(10), ArchiveTestCodec.Bzip2);
+        WriteDosTimestamp(span.Slice(12));
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(16), crc);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(20), (uint)compressedSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(24), (uint)uncompressedSize);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(28), (ushort)name.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(42), (uint)localOffset);
+        name.CopyTo(span.Slice(46));
+    }
+
+    private const int QuotedOverlapPhysicalBudget = 128 * 1024;
+
+    /// <summary>
+    /// Fifield quoted-overlap DEFLATE (ticket #1608): each LFH except the last is
+    /// followed by a non-final stored block that quotes the next LFH so every
+    /// DataOffset chain ends on one method-8 kernel.
+    /// </summary>
+    private static ArchiveFixtureArtifact BuildHandBuiltQuotedOverlappingDeflate(
+        ArchiveTestCaseDefinition definition, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var count = definition.Recipe.Entries.Count;
+        if (count < 2
+            || definition.Recipe.Entries.Any(entry =>
+                entry.IsDirectory || entry.PayloadCodec != "deflate"
+                || entry.Length != definition.Recipe.Entries[0].Length)
+            || definition.Recipe.Entries.Select(entry => entry.Name).Distinct(StringComparer.Ordinal).Count() != count)
+        {
+            throw new InvalidOperationException(
+                $"Archive Test case '{definition.CaseKey}': quoted-overlap DEFLATE expects at least two distinct deflate files of one shared kernel size.");
+        }
+
+        var names = definition.Recipe.Entries.Select(entry => Encoding.UTF8.GetBytes(entry.Name)).ToArray();
+        var lfhLens = names.Select(name => checked(30 + name.Length)).ToArray();
+        var offsets = new int[count];
+        for (var index = 1; index < count; index++)
+        {
+            offsets[index] = checked(offsets[index - 1] + lfhLens[index - 1] + 5);
+        }
+
+        var kernel = new byte[definition.Recipe.Entries[0].Length];
+        Array.Fill(kernel, (byte)0x41);
+        var compressedKernel = Deflate(kernel);
+        var kernelOffset = checked(offsets[count - 1] + lfhLens[count - 1]);
+        var dataEnd = checked(kernelOffset + compressedKernel.Length);
+        var uncompSizes = new int[count];
+        uncompSizes[count - 1] = kernel.Length;
+        for (var index = count - 2; index >= 0; index--)
+        {
+            uncompSizes[index] = checked(lfhLens[index + 1] + uncompSizes[index + 1]);
+        }
+
+        var declared = uncompSizes.Sum(size => (long)size);
+        if (declared > ArchiveTestCaseSemantics.MaxExpandedBytesBudget)
+        {
+            throw new InvalidDataException(
+                $"Archive Test case '{definition.CaseKey}' declared expansion of {declared} bytes exceeds the {ArchiveTestCaseSemantics.MaxExpandedBytesBudget}-byte budget.");
+        }
+
+        var centralSize = names.Sum(name => 46 + name.Length);
+        var centralOffset = dataEnd;
+        var eocdOffset = checked(centralOffset + centralSize);
+        var bytes = new byte[checked(eocdOffset + 22)];
+        var contents = new byte[count][];
+        contents[count - 1] = kernel;
+        WriteQuotedOverlapLocalHeader(
+            bytes, offsets[count - 1], Crc32(kernel), dataEnd - kernelOffset, kernel.Length, names[count - 1]);
+        for (var index = count - 2; index >= 0; index--)
+        {
+            var quoted = bytes.AsSpan(offsets[index + 1], lfhLens[index + 1]);
+            contents[index] = new byte[checked(lfhLens[index + 1] + contents[index + 1].Length)];
+            quoted.CopyTo(contents[index]);
+            contents[index + 1].CopyTo(contents[index], lfhLens[index + 1]);
+            var dataOffset = checked(offsets[index] + lfhLens[index]);
+            WriteQuotedOverlapLocalHeader(
+                bytes, offsets[index], Crc32(contents[index]), dataEnd - dataOffset, uncompSizes[index], names[index]);
+            WriteStoredQuote(bytes, dataOffset, lfhLens[index + 1]);
+        }
+
+        compressedKernel.CopyTo(bytes.AsSpan(kernelOffset));
+        var centralCursor = centralOffset;
+        for (var index = 0; index < count; index++)
+        {
+            var dataOffset = checked(offsets[index] + lfhLens[index]);
+            WriteQuotedOverlapCentralHeader(
+                bytes, centralCursor, Crc32(contents[index]), dataEnd - dataOffset, uncompSizes[index],
+                names[index], offsets[index]);
+            centralCursor = checked(centralCursor + 46 + names[index].Length);
+        }
+
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(eocdOffset), 0x06054b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(eocdOffset + 8), (ushort)count);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(eocdOffset + 10), (ushort)count);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(eocdOffset + 12), (uint)centralSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(eocdOffset + 16), (uint)centralOffset);
+
+        if (bytes.Length > QuotedOverlapPhysicalBudget)
+        {
+            throw new InvalidDataException(
+                $"Archive Test case '{definition.CaseKey}' Archive is {bytes.Length} bytes, over the {QuotedOverlapPhysicalBudget}-byte quoted-overlap physical budget.");
+        }
+
+        if (bytes.Length > ArchiveTestCaseSemantics.MaxArchivePhysicalBytes)
+        {
+            throw new InvalidDataException($"Archive Test case '{definition.CaseKey}' Archive is {bytes.Length} bytes, over the physical budget.");
+        }
+
+        var layout = ArchiveFixtureLayout.Read(bytes);
+        return new ArchiveFixtureArtifact(
+            ArchiveBytes: bytes,
+            ArchiveSha256: Convert.ToHexStringLower(SHA256.HashData(bytes)),
+            Layout: layout,
+            Entries: [.. definition.Recipe.Entries.Select((entry, ordinal) => new ArchiveFixtureEntryExpectation(
+                Ordinal: ordinal,
+                Name: entry.Name,
+                IsDirectory: false,
+                Method: ArchiveTestCodec.Deflate,
+                Content: contents[ordinal],
+                ContentSha256: Convert.ToHexStringLower(SHA256.HashData(contents[ordinal])),
+                PayloadCodec: "deflate"))],
+            Mutations: []);
+    }
+
+    private static void WriteQuotedOverlapLocalHeader(
+        byte[] bytes, int offset, uint crc, int compressedSize, int uncompressedSize, byte[] name)
+    {
+        var span = bytes.AsSpan(offset);
+        BinaryPrimitives.WriteUInt32LittleEndian(span, 0x04034b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(4), 20);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(8), ArchiveTestCodec.Deflate);
+        WriteDosTimestamp(span.Slice(10));
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(14), crc);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(18), (uint)compressedSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(22), (uint)uncompressedSize);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(26), (ushort)name.Length);
+        name.CopyTo(span.Slice(30));
+    }
+
+    private static void WriteStoredQuote(byte[] bytes, int offset, int quotedLen)
+    {
+        bytes[offset] = 0;
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(offset + 1), (ushort)quotedLen);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(offset + 3), unchecked((ushort)~quotedLen));
+    }
+
+    private static void WriteQuotedOverlapCentralHeader(
+        byte[] bytes, int offset, uint crc, int compressedSize, int uncompressedSize,
+        byte[] name, int localOffset)
+    {
+        var span = bytes.AsSpan(offset);
+        BinaryPrimitives.WriteUInt32LittleEndian(span, 0x02014b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(4), 20);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(6), 20);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(10), ArchiveTestCodec.Deflate);
         WriteDosTimestamp(span.Slice(12));
         BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(16), crc);
         BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(20), (uint)compressedSize);

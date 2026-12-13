@@ -3181,6 +3181,78 @@ def verify_extra_field_overlap_bzip2(case, zip_bytes):
     return "entries=%d shared-data-offset=%d method=12" % (len(rows), data_offsets[0])
 
 
+_QUOTED_OVERLAP_CHECK = "quoted-overlap-deflate"
+
+
+def _central_deflate_rows(zip_bytes, cd_offset, cd_size, count, check):
+    cursor = cd_offset
+    rows = []
+    for _ in range(count):
+        if cursor + 46 > len(zip_bytes) or zip_bytes[cursor:cursor + 4] != b"PK\x01\x02":
+            raise VerificationError(check, "central entry missing at offset %d" % cursor)
+        method = struct.unpack_from("<H", zip_bytes, cursor + 10)[0]
+        comp_size, uncomp_size = struct.unpack_from("<II", zip_bytes, cursor + 20)
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", zip_bytes, cursor + 28)
+        local_offset = struct.unpack_from("<I", zip_bytes, cursor + 42)[0]
+        name = zip_bytes[cursor + 46:cursor + 46 + name_len]
+        rows.append((local_offset, method, name, comp_size, uncomp_size, name_len))
+        cursor += 46 + name_len + extra_len + comment_len
+    if cursor != cd_offset + cd_size:
+        raise VerificationError(check, "central directory walk ends at %d, expected %d"
+                                % (cursor, cd_offset + cd_size))
+    return rows
+
+
+def _quoted_overlap_kernel_end(zip_bytes, rows):
+    ends = []
+    for index, (local_offset, _, _, comp_size, uncomp_size, name_len) in enumerate(rows):
+        if index > 0 and (comp_size >= rows[index - 1][3] or uncomp_size >= rows[index - 1][4]):
+            raise VerificationError(_QUOTED_OVERLAP_CHECK, "compressed or uncompressed sizes do not shrink")
+        data_offset = local_offset + 30 + name_len
+        ends.append(data_offset + comp_size)
+        if index == len(rows) - 1:
+            continue
+        if data_offset + 5 > len(zip_bytes):
+            raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote at %d is truncated" % data_offset)
+        header, quoted_len, quoted_nlen = struct.unpack_from("<BHH", zip_bytes, data_offset)
+        next_offset = rows[index + 1][0]
+        if header != 0 or quoted_len != (quoted_nlen ^ 0xFFFF) or next_offset != data_offset + 5:
+            raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote at %d does not wrap the next local header"
+                                    % data_offset)
+        if quoted_len != 30 + rows[index + 1][5]:
+            raise VerificationError(_QUOTED_OVERLAP_CHECK, "stored quote length %d does not match next local header"
+                                    % quoted_len)
+    if len(set(ends)) != 1:
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "compressed ranges do not share one kernel end")
+    return ends[0]
+
+
+def verify_quoted_overlap_deflate(case, zip_bytes):
+    """Walk Fifield quoted-overlap DEFLATE (ticket #1608) on the wire."""
+    entries = case.get("entries") or []
+    this_count, total_count, cd_size, cd_offset = _eocd_directory(
+        zip_bytes, _QUOTED_OVERLAP_CHECK)
+    if this_count != total_count or total_count != len(entries) or total_count < 2:
+        raise VerificationError(_QUOTED_OVERLAP_CHECK,
+                                "EOCD counts %d/%d do not match %d declared entries"
+                                % (this_count, total_count, len(entries)))
+    rows = _central_deflate_rows(
+        zip_bytes, cd_offset, cd_size, total_count, _QUOTED_OVERLAP_CHECK)
+    if len({row[0] for row in rows}) != len(rows):
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "local header offsets are not distinct")
+    if len({row[2] for row in rows}) != len(rows):
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "entry names are not distinct")
+    if any(row[1] != 8 for row in rows):
+        raise VerificationError(_QUOTED_OVERLAP_CHECK, "central headers must declare method 8")
+    kernel_end = _quoted_overlap_kernel_end(zip_bytes, rows)
+    declared = sum(entry.get("contentSize", 0) for entry in entries)
+    budget = case.get("limits", {}).get("expandedBytesBudget", MAX_EXPANDED_BYTES_BUDGET)
+    if declared > budget:
+        raise VerificationError(_QUOTED_OVERLAP_CHECK,
+                                "declared expansion %d exceeds the budget %d" % (declared, budget))
+    return "entries=%d shared-kernel-end=%d method=8" % (len(rows), kernel_end)
+
+
 CASE_STRUCTURE_AUDITS = (
     (("manifest-record-digest-mismatch",), "manifest-record",
      lambda c, z: verify_manifest_record(c, z, parse_members=_parse_manifest_members)),
@@ -3202,6 +3274,7 @@ CASE_STRUCTURE_AUDITS = (
     (("valid-bzip2",), "coded-method", lambda c, z: verify_coded_method(c, z, 12)),
     (("zip-bomb-overlapping-deflate",), "shared-range", verify_shared_payload_range),
     (("zip-bomb-extra-field-overlap-bzip2",), "extra-field-overlap-bzip2", verify_extra_field_overlap_bzip2),
+    (("zip-bomb-quoted-overlap-deflate",), "quoted-overlap-deflate", verify_quoted_overlap_deflate),
     (("nested-archives-fanout-depth-three",), "nested-fanout-depth-three", verify_nested_fanout_depth_three),
     (("valid-deflate64", "valid-deflate64-long-match"), "coded-method", lambda c, z: verify_coded_method(c, z, 9)),
     (("filename-null-byte", "filename-c0-control", "name-sibling-prefix-traversal"), "hostile-name", verify_hostile_name),

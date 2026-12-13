@@ -281,13 +281,10 @@ internal static class ArchiveTestSuiteGenerator
             ];
         }
 
-        // The shared-range resource case (ticket #872): structurally honest (valid),
-        // but all 64 entries share one name and one physical compressed range, so
-        // both extraction and overlap policy vary by reader: overwriting readers
-        // succeed, duplicate-refusing readers fail extracts, and strict overlap
-        // checkers (Python 3.12 raises where 3.14 warns-and-continues) fail reads.
-        // Every observed variance is recorded; the payload bytes never change.
-        if (definition.CaseKey == "zip-bomb-overlapping-deflate")
+        // Overlap resource cases (tickets #872 and #1608): structurally honest
+        // (valid). Seekable readers may inflate overlapping claims; overlap-rejecting
+        // readers fail reads and extracts. Payload bytes stay unchanged.
+        if (definition.CaseKey is "zip-bomb-overlapping-deflate" or "zip-bomb-quoted-overlap-deflate")
         {
             return
             [
