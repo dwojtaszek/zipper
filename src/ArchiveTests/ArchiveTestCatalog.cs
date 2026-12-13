@@ -184,6 +184,11 @@ internal enum ArchiveControlConstruction
     /// #1606): four layer-2 Archives each hold four layer-3 Archives each holding
     /// four deflated repeated-byte leaves, with checked recursive accounting.</summary>
     NestedFanoutDepthThree,
+
+    /// <summary>Assembles Fifield extra-field-quoted overlapping BZip2 (ticket
+    /// #1607): distinct LFHs whose unknown extra fields wrap subsequent headers
+    /// onto one shared method-12 stream.</summary>
+    ExtraFieldOverlappingBzip2,
 }
 
 /// <summary>
@@ -798,6 +803,11 @@ internal static class ArchiveTestCatalog
             Suites: [CompatibilitySuite, SecuritySuite],
             Recipe: OverlappingBombRecipe,
             Construction: ArchiveControlConstruction.OverlappingEntries),
+        ["zip-bomb-extra-field-overlap-bzip2"] = new(
+            "zip-bomb-extra-field-overlap-bzip2", CaseRevision: 1, ExpectationRevision: 1, Classification: "valid",
+            Suites: [CompatibilitySuite, SecuritySuite],
+            Recipe: ExtraFieldOverlapBzip2Recipe,
+            Construction: ArchiveControlConstruction.ExtraFieldOverlappingBzip2),
         ["high-ratio-bounded"] = new(
             "high-ratio-bounded", CaseRevision: 1, ExpectationRevision: 2, Classification: "valid",
             Suites: [CompatibilitySuite, SecuritySuite],
@@ -1061,6 +1071,14 @@ internal static class ArchiveTestCatalog
     private static ArchiveTestRecipe OverlappingBombRecipe => new(
     [
         .. Enumerable.Repeat(ArchiveTestRecipeEntry.File("shared.bin", 65536, "deflate"), 64),
+    ]);
+
+    // Ticket #1607 extra-field-quoted BZip2 overlap: 16 distinct names, one
+    // shared 1 MiB repeated-byte stream (16 MiB declared expansion).
+    private static ArchiveTestRecipe ExtraFieldOverlapBzip2Recipe => new(
+    [
+        .. Enumerable.Range(0, 16).Select(index =>
+            ArchiveTestRecipeEntry.File($"overlap-{index:00}.bin", 1024 * 1024, "bzip2")),
     ]);
 
     // The dynamic-deflate recipe (ticket #874): one DEFLATE entry over the varied

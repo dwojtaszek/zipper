@@ -97,6 +97,7 @@ public class ArchiveTestSuiteContractTests
         "nested-archives-cumulative-budget-boundary",
         "nested-archives-fanout-depth-three",
         "zip-bomb-overlapping-deflate",
+        "zip-bomb-extra-field-overlap-bzip2",
         "bzip2-high-ratio-bounded",
     ];
 
@@ -385,8 +386,8 @@ public class ArchiveTestSuiteContractTests
         // compatibility controls, +2 for #1467 opaque nested controls, +4 for #1466
         // directory and name controls, the manifest RECORD case, and +4 for #1553
         // streaming-vs-CD differential and Zip64 locator forgery cases, +1 for #1606
-        // nested fanout depth three): any non-opt-in
+        // nested fanout depth three, +1 for #1607 extra-field BZip2 overlap): any non-opt-in
         // case dropped from the catalog or unlisted from every suite fails here.
-        Assert.Equal(133, AllKeys().Count);
+        Assert.Equal(134, AllKeys().Count);
     }
 }

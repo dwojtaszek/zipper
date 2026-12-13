@@ -470,6 +470,165 @@ public class ArchiveResourceCaseTests : WorkingDirectoryTestBase
         return leafCopy.ToArray();
     }
 
+    // ---- zip-bomb-extra-field-overlap-bzip2 ----
+
+    private const int ExtraFieldOverlapEntryCount = 16;
+    private const int ExtraFieldOverlapLeafBytes = 1024 * 1024;
+    private const int ExtraFieldOverlapPhysicalBudget = 64 * 1024;
+    private const ushort QuotedExtraFieldHeaderId = 0xFFFF;
+
+    [Fact]
+    public void Build_ExtraFieldOverlapBzip2_SharesOneStreamAcrossDistinctLocalHeaders()
+    {
+        var artifact = BuildControl("zip-bomb-extra-field-overlap-bzip2");
+        var expected = new byte[ExtraFieldOverlapLeafBytes];
+        Array.Fill(expected, (byte)0x41);
+        var expectedSha = Convert.ToHexStringLower(SHA256.HashData(expected));
+
+        Assert.Equal(ExtraFieldOverlapEntryCount, artifact.Layout.EntryCount);
+        Assert.Equal(ExtraFieldOverlapEntryCount, artifact.Entries.Count);
+        Assert.Equal(
+            ExtraFieldOverlapEntryCount,
+            artifact.Layout.Entries.Select(entry => entry.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            ExtraFieldOverlapEntryCount,
+            artifact.Layout.Entries.Select(entry => entry.LocalHeaderOffset).Distinct().Count());
+        Assert.Single(artifact.Layout.Entries.Select(entry => entry.DataOffset).Distinct());
+        Assert.All(artifact.Layout.Entries, entry =>
+        {
+            Assert.Equal((ushort)12, entry.Method);
+            Assert.Equal((uint)ExtraFieldOverlapLeafBytes, entry.UncompressedSize);
+            Assert.Equal(expectedSha, Convert.ToHexStringLower(SHA256.HashData(
+                artifact.Entries[entry.Ordinal].Content)));
+        });
+
+        var payloadOffset = artifact.Layout.Entries[0].DataOffset;
+        for (var index = 0; index < ExtraFieldOverlapEntryCount; index++)
+        {
+            var entry = artifact.Layout.Entries[index];
+            Assert.Equal(payloadOffset, entry.DataOffset);
+            var extraLen = BinaryPrimitives.ReadUInt16LittleEndian(
+                artifact.ArchiveBytes.AsSpan((int)entry.LocalHeaderOffset + 28, 2));
+            if (index == ExtraFieldOverlapEntryCount - 1)
+            {
+                Assert.Equal(0, extraLen);
+                continue;
+            }
+
+            var headerId = BinaryPrimitives.ReadUInt16LittleEndian(
+                artifact.ArchiveBytes.AsSpan((int)entry.LocalHeaderOffset + 30 + entry.LocalNameLength, 2));
+            var extraDataSize = BinaryPrimitives.ReadUInt16LittleEndian(
+                artifact.ArchiveBytes.AsSpan((int)entry.LocalHeaderOffset + 30 + entry.LocalNameLength + 2, 2));
+            var spanToPayload = payloadOffset - (entry.LocalHeaderOffset + 30 + entry.LocalNameLength + 4);
+            Assert.Equal(QuotedExtraFieldHeaderId, headerId);
+            Assert.Equal(spanToPayload, extraDataSize);
+            Assert.Equal(4 + spanToPayload, extraLen);
+            Assert.True(extraLen <= ushort.MaxValue);
+        }
+
+        using var source = new MemoryStream(
+            artifact.ArchiveBytes,
+            (int)payloadOffset,
+            (int)artifact.Layout.Entries[0].CompressedSize,
+            writable: false);
+        using var bz2 = new ICSharpCode.SharpZipLib.BZip2.BZip2InputStream(source);
+        using var inflated = new MemoryStream();
+        bz2.CopyTo(inflated);
+        Assert.Equal(expected, inflated.ToArray());
+        Assert.True(artifact.ArchiveBytes.Length <= ExtraFieldOverlapPhysicalBudget, $"physical {artifact.ArchiveBytes.Length}");
+        Assert.True(
+            artifact.Entries.Sum(entry => (long)entry.Content.Length) <= ArchiveTestCaseSemantics.MaxExpandedBytesBudget);
+    }
+
+    [Fact]
+    public void Build_ExtraFieldOverlapBzip2_AllowsOverlapRejectionOnFullCodecReaders()
+    {
+        var definition = ArchiveTestCatalog.GetCase("zip-bomb-extra-field-overlap-bzip2");
+        var artifact = ArchiveFixtureBuilder.Build(definition, 42, CancellationToken.None);
+        var expectationFile = ArchiveTestSuiteGenerator.BuildExpectationFile(artifact, definition);
+        var readFull = Assert.Single(
+            expectationFile.Expectations,
+            expectation => expectation.Profile == "full-codec" && expectation.Operation == "read-entry");
+        Assert.Contains("read-entry-content-matches", readFull.AllowedOutcomes);
+        Assert.Contains("read-entry-fails", readFull.AllowedOutcomes);
+        var readUnsupported = Assert.Single(
+            expectationFile.Expectations,
+            expectation => expectation.Profile == "unsupported-reader" && expectation.Operation == "read-entry");
+        Assert.Equal(["unsupported-method-rejected"], readUnsupported.AllowedOutcomes);
+    }
+
+    [Fact]
+    public void Build_ExtraFieldOverlapOneEntry_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("zip-bomb-extra-field-overlap-bzip2");
+        var shortRecipe = catalog with
+        {
+            Recipe = new ArchiveTestRecipe([catalog.Recipe.Entries[0]]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(shortRecipe, 42, CancellationToken.None));
+        Assert.Contains("extra-field BZip2 overlap", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_ExtraFieldOverlapDirectoryMember_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("zip-bomb-extra-field-overlap-bzip2");
+        var mixed = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                catalog.Recipe.Entries[0],
+                ArchiveTestRecipeEntry.Directory("overlap-dir/") with
+                {
+                    PayloadCodec = "bzip2",
+                    Length = catalog.Recipe.Entries[0].Length,
+                },
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(mixed, 42, CancellationToken.None));
+        Assert.Contains("extra-field BZip2 overlap", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_ExtraFieldOverlapMixedCodec_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("zip-bomb-extra-field-overlap-bzip2");
+        var mixed = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                catalog.Recipe.Entries[0],
+                catalog.Recipe.Entries[1] with { PayloadCodec = "deflate" },
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(mixed, 42, CancellationToken.None));
+        Assert.Contains("extra-field BZip2 overlap", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_ExtraFieldOverlapMismatchedLength_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("zip-bomb-extra-field-overlap-bzip2");
+        var mixed = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                catalog.Recipe.Entries[0],
+                catalog.Recipe.Entries[1] with { Length = catalog.Recipe.Entries[0].Length + 1 },
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(mixed, 42, CancellationToken.None));
+        Assert.Contains("extra-field BZip2 overlap", error.Message, StringComparison.Ordinal);
+    }
+
     // ---- many-small-entries ----
 
     [Fact]

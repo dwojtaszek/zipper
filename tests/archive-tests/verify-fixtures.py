@@ -3088,6 +3088,99 @@ def verify_nested_fanout_depth_three(case, zip_bytes, expanded_budget=MAX_EXPAND
     return "fanout=4x4x4 leaves=64 recursive-bytes=%d" % (expanded_budget - remaining)
 
 
+_QUOTED_EXTRA_HEADER_ID = 0xFFFF
+_EXTRA_FIELD_OVERLAP_CHECK = "extra-field-overlap-bzip2"
+
+
+def _eocd_directory(zip_bytes, check):
+    if len(zip_bytes) < 22 or zip_bytes[-22:-18] != b"PK\x05\x06":
+        raise VerificationError(check, "EOCD signature missing at the expected offset")
+    this_count, total_count, cd_size, cd_offset = struct.unpack_from(
+        "<HHII", zip_bytes, len(zip_bytes) - 14)
+    return this_count, total_count, cd_size, cd_offset
+
+
+def _central_local_rows(zip_bytes, cd_offset, cd_size, count, check):
+    cursor = cd_offset
+    rows = []
+    for _ in range(count):
+        if cursor + 46 > len(zip_bytes) or zip_bytes[cursor:cursor + 4] != b"PK\x01\x02":
+            raise VerificationError(check, "central entry missing at offset %d" % cursor)
+        method = struct.unpack_from("<H", zip_bytes, cursor + 10)[0]
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", zip_bytes, cursor + 28)
+        local_offset = struct.unpack_from("<I", zip_bytes, cursor + 42)[0]
+        name = zip_bytes[cursor + 46:cursor + 46 + name_len]
+        rows.append((local_offset, method, name))
+        cursor += 46 + name_len + extra_len + comment_len
+    if cursor != cd_offset + cd_size:
+        raise VerificationError(check, "central directory walk ends at %d, expected %d"
+                                % (cursor, cd_offset + cd_size))
+    return rows
+
+
+def _quoted_lfh_data_offset(zip_bytes, local_offset, next_offset, is_last, check):
+    if local_offset + 30 > len(zip_bytes) or zip_bytes[local_offset:local_offset + 4] != b"PK\x03\x04":
+        raise VerificationError(check, "local header missing at offset %d" % local_offset)
+    method = struct.unpack_from("<H", zip_bytes, local_offset + 8)[0]
+    name_len, extra_len = struct.unpack_from("<HH", zip_bytes, local_offset + 26)
+    if method != 12:
+        raise VerificationError(check, "local header at %d is method %d, expected 12"
+                                % (local_offset, method))
+    extra_start = local_offset + 30 + name_len
+    data_offset = extra_start + extra_len
+    if is_last:
+        if extra_len != 0:
+            raise VerificationError(check, "last local header extra-field length is %d, expected 0"
+                                    % extra_len)
+        return data_offset
+    if extra_len < 4 or extra_start + extra_len > len(zip_bytes):
+        raise VerificationError(check, "quoted extra field at %d is truncated" % extra_start)
+    header_id, extra_size = struct.unpack_from("<HH", zip_bytes, extra_start)
+    if header_id != _QUOTED_EXTRA_HEADER_ID or extra_len != extra_size + 4:
+        raise VerificationError(check, "quoted extra-field header at %d is %d/%d"
+                                % (extra_start, header_id, extra_size))
+    if next_offset != extra_start + 4 or extra_start + 4 + extra_size != data_offset:
+        raise VerificationError(check, "extra field at %d does not wrap subsequent local headers"
+                                % extra_start)
+    if extra_len > 65535:
+        raise VerificationError(check, "extra-field length %d exceeds 65535" % extra_len)
+    return data_offset
+
+
+def verify_extra_field_overlap_bzip2(case, zip_bytes):
+    """Walk extra-field-quoted overlapping BZip2 (ticket #1607) on the wire."""
+    entries = case.get("entries") or []
+    this_count, total_count, cd_size, cd_offset = _eocd_directory(
+        zip_bytes, _EXTRA_FIELD_OVERLAP_CHECK)
+    if this_count != total_count or total_count != len(entries) or total_count < 2:
+        raise VerificationError(_EXTRA_FIELD_OVERLAP_CHECK,
+                                "EOCD counts %d/%d do not match %d declared entries"
+                                % (this_count, total_count, len(entries)))
+    rows = _central_local_rows(
+        zip_bytes, cd_offset, cd_size, total_count, _EXTRA_FIELD_OVERLAP_CHECK)
+    offsets = [row[0] for row in rows]
+    if len(set(offsets)) != len(offsets):
+        raise VerificationError(_EXTRA_FIELD_OVERLAP_CHECK, "local header offsets are not distinct")
+    if len({row[2] for row in rows}) != len(rows):
+        raise VerificationError(_EXTRA_FIELD_OVERLAP_CHECK, "entry names are not distinct")
+    if any(row[1] != 12 for row in rows):
+        raise VerificationError(_EXTRA_FIELD_OVERLAP_CHECK, "central headers must declare method 12")
+    data_offsets = []
+    for index, (local_offset, _, _) in enumerate(rows):
+        is_last = index == len(rows) - 1
+        next_offset = 0 if is_last else rows[index + 1][0]
+        data_offsets.append(_quoted_lfh_data_offset(
+            zip_bytes, local_offset, next_offset, is_last, _EXTRA_FIELD_OVERLAP_CHECK))
+    if len(set(data_offsets)) != 1:
+        raise VerificationError(_EXTRA_FIELD_OVERLAP_CHECK, "data offsets do not share one stream")
+    declared = sum(entry.get("contentSize", 0) for entry in entries)
+    budget = case.get("limits", {}).get("expandedBytesBudget", MAX_EXPANDED_BYTES_BUDGET)
+    if declared > budget:
+        raise VerificationError(_EXTRA_FIELD_OVERLAP_CHECK,
+                                "declared expansion %d exceeds the budget %d" % (declared, budget))
+    return "entries=%d shared-data-offset=%d method=12" % (len(rows), data_offsets[0])
+
+
 CASE_STRUCTURE_AUDITS = (
     (("manifest-record-digest-mismatch",), "manifest-record",
      lambda c, z: verify_manifest_record(c, z, parse_members=_parse_manifest_members)),
@@ -3108,6 +3201,7 @@ CASE_STRUCTURE_AUDITS = (
     (("prefix-rebased", "prefix-unrebased"), "prefix-model", verify_prefix_model),
     (("valid-bzip2",), "coded-method", lambda c, z: verify_coded_method(c, z, 12)),
     (("zip-bomb-overlapping-deflate",), "shared-range", verify_shared_payload_range),
+    (("zip-bomb-extra-field-overlap-bzip2",), "extra-field-overlap-bzip2", verify_extra_field_overlap_bzip2),
     (("nested-archives-fanout-depth-three",), "nested-fanout-depth-three", verify_nested_fanout_depth_three),
     (("valid-deflate64", "valid-deflate64-long-match"), "coded-method", lambda c, z: verify_coded_method(c, z, 9)),
     (("filename-null-byte", "filename-c0-control", "name-sibling-prefix-traversal"), "hostile-name", verify_hostile_name),
