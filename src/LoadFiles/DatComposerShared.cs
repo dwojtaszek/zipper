@@ -21,7 +21,7 @@ internal static class DatComposerShared
     internal static DateTime EffectiveNow(FileGenerationRequest request)
         => request.Metadata.Seed.HasValue
             ? new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-            : DateTime.UtcNow;
+            : request.Clock.GetUtcNow().UtcDateTime;
 
     /// <summary>
     /// Builds a <see cref="LoadFileRecord"/> from the header columns and ordered values.

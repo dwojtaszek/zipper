@@ -4,6 +4,8 @@ namespace Zipper;
 
 public sealed class FileGenerationRequest
 {
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
+
     public OutputConfig Output { get; set; } = new();
 
     public MetadataConfig Metadata { get; set; } = new();

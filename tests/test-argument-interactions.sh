@@ -282,7 +282,7 @@ assert_accepted "--loadfile-only + --col-delim + --quote-delim" \
 # --- Collection metadata interaction tests (REQ-181 through REQ-189) ---
 
 assert_dat_contains "--with-collection-metadata in Standard mode includes columns" "Data Source" \
-    --type pdf --count 5 --with-collection-metadata
+    --type pdf --count 5 --seed 42 --with-collection-metadata
 
 assert_dat_contains "--with-collection-metadata + --with-metadata both column sets present" "Custodian" \
     --type pdf --count 5 --with-metadata --with-collection-metadata
