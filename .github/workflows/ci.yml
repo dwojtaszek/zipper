@@ -363,6 +363,7 @@ jobs:
               methods = set(f.read().splitlines())
           tree = ET.parse(xml_path)
           suites = defaultdict(lambda: [0, 0, 0.0, 0])
+          skipped_names = []
           def outcome(t):
               if t.find('failure') is not None or t.find('error') is not None:
                   return 'failed'
@@ -378,11 +379,11 @@ jobs:
                   if outcome(t) == 'failed':
                       suites[short][1] += 1
                   elif outcome(t) == 'skipped':
+                      skipped_names.append(method)
                       suites[short][3] += 1
                   suites[short][2] += float(t.get('time', 0))
           if methods:
               print('ERROR: Missing property results:', sorted(methods), file=sys.stderr)
-              sys.exit(1)
           total = sum(v[0] for v in suites.values())
           failed = sum(v[1] for v in suites.values())
           skipped = sum(v[3] for v in suites.values())
@@ -404,7 +405,14 @@ jobs:
                       print(f'| {bt}{name}{bt} | {ps} / {cnt} | {ps * 100} | {tm:.2f} |', file=f)
                   print(f'| **Total** | **{passed} / {total}** | **{passed * 100}** | **{secs:.2f}** |', file=f)
                   print('', file=f)
-          if passed < 40 or failed > 0:
+          counts = f'Properties: expected {total + len(methods)}, executed {total - skipped}, skipped {skipped}, missing {len(methods)}'
+          print(counts)
+          if summary_path:
+              with open(summary_path, 'a', encoding='utf-8') as f:
+                  print(counts, file=f)
+          if skipped:
+              print('ERROR: required property skipped:', sorted(skipped_names), file=sys.stderr)
+          if methods or skipped or passed < 40 or failed > 0:
               print(f'ERROR: Expected >= 40 passing property tests, got passed={passed}, total={total}, failed={failed}, skipped={skipped}', file=sys.stderr)
               sys.exit(1)
           '''))"
@@ -441,7 +449,11 @@ jobs:
         shell: bash
         env:
           BUILD_VERSION: ${{ inputs.version }}
-        run: ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" bash ./tests/run-tests.sh
+        run: |
+          export ZIPPER_EVIDENCE="$RUNNER_TEMP/runner-$GITHUB_RUN_ATTEMPT.txt"
+          : > "$ZIPPER_EVIDENCE"
+          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" bash ./tests/run-tests.sh
+          python3 .github/scripts/execution_evidence.py sh "$ZIPPER_EVIDENCE"
 
       - name: Verify Conformance Suites (Linux)
         if: runner.os == 'Linux'
@@ -453,7 +465,9 @@ jobs:
             echo "Verifying $suite"
             src/bin/Release/net10.0/Zipper --conformance-suite "$suite" --output-path "$output/$suite"
             python3 tests/conformance/verify-conformance.py "$output/$suite"
+            echo "$suite" >> "$output/verified.txt"
           done
+          python3 .github/scripts/execution_evidence.py conformance "$output/verified.txt"
           for key in genai-copilot-citation-family genai-chatgpt-enterprise-connectors genai-loop-raw-vs-html genai-privilege-spillage-purge-10-cap; do
             grep -rq "$key" "$output/genai" || { echo "Missing GenAI Case Key: $key" >&2; exit 1; }
           done
@@ -464,7 +478,7 @@ jobs:
         run: |
           test_files=(tests/conformance/test_*.py)
           test -e "${test_files[0]}" || { echo "No conformance verifier test modules found" >&2; exit 1; }
-          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 -m unittest discover -s tests/conformance -p "test_*.py" -v
+          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 .github/scripts/execution_evidence.py verifiers
 
       - name: Run full E2E suite (Windows)
         if: runner.os == 'Windows' && inputs.e2e_scope != 'linux-only'
@@ -473,7 +487,11 @@ jobs:
           BUILD_VERSION: ${{ inputs.version }}
         run: |
           set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
+          set "ZIPPER_EVIDENCE=%RUNNER_TEMP%\runner-%GITHUB_RUN_ATTEMPT%.txt"
+          type nul > "%ZIPPER_EVIDENCE%"
           call tests\run-tests.bat
+          if errorlevel 1 exit /b 1
+          python .github\scripts\execution_evidence.py bat "%ZIPPER_EVIDENCE%"
 
       - name: Run Windows CLI batch smoke (PR)
         if: runner.os == 'Windows' && inputs.e2e_scope == 'linux-only'

@@ -347,6 +347,8 @@ REM %2: Target size in MB
     set "_exit_code=%errorlevel%"
     if %_exit_code% neq 0 (
         call :print_error "%test_name% failed with exit code %_exit_code%"
+    ) else if defined ZIPPER_EVIDENCE (
+        for /f "tokens=1 delims=:" %%A in ("%test_name%") do >>"%ZIPPER_EVIDENCE%" echo %%A
     )
     call :print_info "END: %test_name% at %DATE% %TIME%"
     goto :eof
@@ -523,6 +525,7 @@ if errorlevel 1 (
 if not errorlevel 1 (
     call :print_error "Test 21: --version with unknown flag should fail"
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo Test Case 21
 call :print_success "Test Case 21 passed."
 
 REM --- Cleanup ---
@@ -551,6 +554,7 @@ if errorlevel 1 (
     echo [ ERROR ] EML comprehensive tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-eml-comprehensive
 call :print_success "EML comprehensive tests passed."
 
 REM Test 2: Bates numbering tests
@@ -561,6 +565,7 @@ if errorlevel 1 (
   echo [ ERROR ] Bates Numbering Tests failed.
   exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-bates-numbering
 
 echo [ INFO ] Running Production Sets Tests...
 call .\tests\test-production-sets.bat
@@ -569,6 +574,7 @@ if errorlevel 1 (
   echo [ ERROR ] Production Sets Tests failed.
   exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-production-sets
 
 REM Test 3: Multipage TIFF tests
 call :print_info "Running multipage TIFF tests..."
@@ -577,6 +583,7 @@ if errorlevel 1 (
     echo [ ERROR ] Multipage TIFF tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-multipage-tiff
 call :print_success "Multipage TIFF tests passed."
 
 REM Test 4: Office formats tests
@@ -586,6 +593,7 @@ if errorlevel 1 (
     echo [ ERROR ] Office formats tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-office-formats
 call :print_success "Office formats tests passed."
 
 REM Test 5: Load file formats tests
@@ -595,6 +603,7 @@ if errorlevel 1 (
     echo [ ERROR ] Load file formats tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-load-file-formats
 call :print_success "Load file formats tests passed."
 
 REM Test 6: Artifact handling tests
@@ -604,6 +613,7 @@ if errorlevel 1 (
     echo [ ERROR ] Artifact handling tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-artifact-handling
 call :print_success "Artifact handling tests passed."
 
 REM Test 7: Cross-platform tests
@@ -613,6 +623,7 @@ if errorlevel 1 (
     echo [ ERROR ] Cross-platform tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-cross-platform
 call :print_success "Cross-platform tests passed."
 
 REM Test 10: Path traversal security tests
@@ -622,6 +633,7 @@ if errorlevel 1 (
     echo [ ERROR ] Path traversal security tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-path-traversal-security
 call :print_success "Path traversal security tests passed."
 
 REM Test 11: Unified workflow tests
@@ -631,6 +643,7 @@ if errorlevel 1 (
     echo [ ERROR ] Unified workflow tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-unified-workflow
 call :print_success "Unified workflow tests passed."
 
 REM Test 11b: Archive Test workflow CLI tests
@@ -640,6 +653,7 @@ if errorlevel 1 (
     echo [ ERROR ] Archive Test suite CLI tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-archive-test-suites
 call :print_success "Archive Test suite CLI tests passed."
 
 REM Test 12: Loadfile-only and Chaos Engine tests
@@ -649,6 +663,7 @@ if errorlevel 1 (
     echo [ ERROR ] Loadfile-only tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/run-e2e-loadfile
 call :print_success "Loadfile-only tests passed."
 
 REM Test 13: Argument interaction conflict tests
@@ -658,6 +673,7 @@ if errorlevel 1 (
     echo [ ERROR ] Argument interaction tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-argument-interactions
 call :print_success "Argument-interaction tests passed."
 
 REM Test 14: CLI coverage gap tests
@@ -667,6 +683,7 @@ if errorlevel 1 (
     echo [ ERROR ] CLI coverage gap tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-cli-coverage-gaps
 call :print_success "CLI coverage gap tests passed."
 
 call :print_info "Running mixed file types tests..."
@@ -675,6 +692,7 @@ if errorlevel 1 (
     echo [ ERROR ] Mixed file types tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-mixed-file-types
 call :print_success "Mixed file types tests passed."
 
 call :print_info "Running source-driven generation tests..."
@@ -683,6 +701,7 @@ if errorlevel 1 (
     echo [ ERROR ] Source-driven generation tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-source-driven
 call :print_success "Source-driven generation tests passed."
 
 REM Test 14b: CI build props tests
@@ -692,6 +711,7 @@ if errorlevel 1 (
     echo [ ERROR ] CI build props tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-ci-build-props
 call :print_success "CI build props tests passed."
 
 REM Test 15: Target-zip-size smoke tests
@@ -701,6 +721,7 @@ if errorlevel 1 (
     echo [ ERROR ] Target-zip-size tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-target-zip-size
 call :print_success "Target-zip-size tests passed."
 
 REM Test 16: Chaos anomaly coverage tests
@@ -710,6 +731,7 @@ if errorlevel 1 (
     echo [ ERROR ] Chaos anomaly coverage tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-chaos-anomaly-coverage
 call :print_success "Chaos anomaly coverage tests passed."
 
 REM Test 17: Column profile built-in matrix tests
@@ -719,6 +741,7 @@ if errorlevel 1 (
     echo [ ERROR ] Column profile matrix tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-column-profile-builtin-matrix
 call :print_success "Column profile matrix tests passed."
 
 REM Test 18: Column-profile custom every-kind profile
@@ -728,6 +751,7 @@ if errorlevel 1 (
     echo [ ERROR ] Column-profile custom-kinds test failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-column-profile-custom-kinds
 call :print_success "Column-profile custom-kinds test passed."
 
 REM Test 19: Column-profile EmptyPercentage chi-square
@@ -737,6 +761,7 @@ if errorlevel 1 (
     echo [ ERROR ] Column-profile empty-percentage tests failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-column-profile-empty-pct
 call :print_success "Column-profile empty-percentage tests passed."
 
 REM Meta-Test: Validate that run-tests.bat behaves fatally on error
@@ -746,6 +771,7 @@ if errorlevel 1 (
     echo [ ERROR ] run-tests.bat fatal error behavior meta-test failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-run-tests-fatal
 call :print_success "run-tests.bat fatal error behavior meta-test passed."
 
 REM #1040: the validator must keep every .bat child call guarded
@@ -755,6 +781,7 @@ if errorlevel 1 (
     echo [ ERROR ] test-run-tests-guard-parity.bat failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-run-tests-guard-parity
 call :print_success "run-tests.bat child-exit-code guard parity tests passed."
 
 call :print_info "Running TypeSafe audit foundation tests..."
@@ -763,6 +790,7 @@ if errorlevel 1 (
     echo [ ERROR ] test-typesafe-audit.bat failed.
     exit /b 1
 )
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-typesafe-audit
 call :print_success "TypeSafe audit foundation tests passed."
 
 
