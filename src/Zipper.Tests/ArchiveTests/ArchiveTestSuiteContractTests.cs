@@ -99,6 +99,7 @@ public class ArchiveTestSuiteContractTests
         "zip-bomb-overlapping-deflate",
         "zip-bomb-extra-field-overlap-bzip2",
         "zip-bomb-quoted-overlap-deflate",
+        "zip-bomb-zip64-quoted-overlap",
         "bzip2-high-ratio-bounded",
     ];
 
@@ -388,8 +389,8 @@ public class ArchiveTestSuiteContractTests
         // directory and name controls, the manifest RECORD case, and +4 for #1553
         // streaming-vs-CD differential and Zip64 locator forgery cases, +1 for #1606
         // nested fanout depth three, +1 for #1607 extra-field BZip2 overlap,
-        // +1 for #1608 quoted-overlap DEFLATE): any non-opt-in
-        // case dropped from the catalog or unlisted from every suite fails here.
-        Assert.Equal(135, AllKeys().Count);
+        // +1 for #1608 quoted-overlap DEFLATE, +1 for #1609 Zip64 quoted-overlap):
+        // any non-opt-in case dropped from the catalog or unlisted from every suite fails here.
+        Assert.Equal(136, AllKeys().Count);
     }
 }

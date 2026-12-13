@@ -193,6 +193,10 @@ internal enum ArchiveControlConstruction
     /// <summary>Assembles Fifield quoted-overlap DEFLATE (ticket #1608): distinct
     /// LFHs chained by 5-byte stored-block quotes onto one shared method-8 kernel.</summary>
     QuotedOverlappingDeflate,
+
+    /// <summary>Assembles Fifield Zip64 quoted-overlap DEFLATE (ticket #1609):
+    /// Zip64-framed LFHs chained by stored-block quotes onto one method-8 kernel.</summary>
+    Zip64QuotedOverlappingDeflate,
 }
 
 /// <summary>
@@ -816,6 +820,15 @@ internal static class ArchiveTestCatalog
                     ArchiveTestRecipeEntry.File($"f-{index:000}.bin", 512 * 1024, "deflate")),
             ]),
             Construction: ArchiveControlConstruction.QuotedOverlappingDeflate),
+        ["zip-bomb-zip64-quoted-overlap"] = new(
+            "zip-bomb-zip64-quoted-overlap", CaseRevision: 1, ExpectationRevision: 1, Classification: "valid",
+            Suites: [CompatibilitySuite, SecuritySuite],
+            Recipe: new ArchiveTestRecipe(
+            [
+                .. Enumerable.Range(0, 16).Select(index =>
+                    ArchiveTestRecipeEntry.File($"z64-{index:000}.bin", 1024 * 1024, "deflate")),
+            ]),
+            Construction: ArchiveControlConstruction.Zip64QuotedOverlappingDeflate),
         ["zip-bomb-extra-field-overlap-bzip2"] = new(
             "zip-bomb-extra-field-overlap-bzip2", CaseRevision: 1, ExpectationRevision: 1, Classification: "valid",
             Suites: [CompatibilitySuite, SecuritySuite],

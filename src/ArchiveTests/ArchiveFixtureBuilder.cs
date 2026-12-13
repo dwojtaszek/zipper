@@ -416,6 +416,8 @@ internal static class ArchiveFixtureBuilder
                 BuildHandBuiltExtraFieldOverlappingBzip2(definition, cancellationToken),
             ArchiveControlConstruction.QuotedOverlappingDeflate =>
                 BuildHandBuiltQuotedOverlappingDeflate(definition, cancellationToken),
+            ArchiveControlConstruction.Zip64QuotedOverlappingDeflate =>
+                BuildHandBuiltZip64QuotedOverlapping(definition, cancellationToken),
             ArchiveControlConstruction.PinnedMaxEocdComment => BuildPinnedMaxEocdComment(definition),
             ArchiveControlConstruction.Zip64Descriptor => BuildHandBuiltZip64Descriptor(definition, seed, withSignature: true, cancellationToken),
             ArchiveControlConstruction.Zip64DescriptorNoSignature => BuildHandBuiltZip64Descriptor(definition, seed, withSignature: false, cancellationToken),
@@ -1461,6 +1463,180 @@ internal static class ArchiveFixtureBuilder
                 ContentSha256: Convert.ToHexStringLower(SHA256.HashData(contents[ordinal])),
                 PayloadCodec: "deflate"))],
             Mutations: []);
+    }
+
+    private const int Zip64QuotedLocalExtraLength = 20;
+    private const int Zip64QuotedCentralExtraLength = 28;
+    private const ushort Zip64QuotedVersion = 45;
+
+    /// <summary>
+    /// Fifield Zip64 quoted-overlap DEFLATE (ticket #1609): Zip64-framed LFHs
+    /// chained by 5-byte stored-block quotes onto one method-8 kernel, with a
+    /// Zip64 EOCD and locator.
+    /// </summary>
+    private static ArchiveFixtureArtifact BuildHandBuiltZip64QuotedOverlapping(
+        ArchiveTestCaseDefinition definition, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var count = definition.Recipe.Entries.Count;
+        if (count < 2
+            || definition.Recipe.Entries.Any(entry =>
+                entry.IsDirectory || entry.PayloadCodec != "deflate"
+                || entry.Length != definition.Recipe.Entries[0].Length)
+            || definition.Recipe.Entries.Select(entry => entry.Name).Distinct(StringComparer.Ordinal).Count() != count)
+        {
+            throw new InvalidOperationException(
+                $"Archive Test case '{definition.CaseKey}': Zip64 quoted-overlap DEFLATE expects at least two distinct deflate files of one shared kernel size.");
+        }
+
+        var names = definition.Recipe.Entries.Select(entry => Encoding.UTF8.GetBytes(entry.Name)).ToArray();
+        var lfhLens = names.Select(name => checked(30 + name.Length + Zip64QuotedLocalExtraLength)).ToArray();
+        var offsets = new int[count];
+        for (var index = 1; index < count; index++)
+        {
+            offsets[index] = checked(offsets[index - 1] + lfhLens[index - 1] + 5);
+        }
+
+        var kernel = new byte[definition.Recipe.Entries[0].Length];
+        Array.Fill(kernel, (byte)0x41);
+        var compressedKernel = Deflate(kernel);
+        var kernelOffset = checked(offsets[count - 1] + lfhLens[count - 1]);
+        var dataEnd = checked(kernelOffset + compressedKernel.Length);
+        var uncompSizes = new int[count];
+        uncompSizes[count - 1] = kernel.Length;
+        for (var index = count - 2; index >= 0; index--)
+        {
+            uncompSizes[index] = checked(lfhLens[index + 1] + uncompSizes[index + 1]);
+        }
+
+        var declared = uncompSizes.Sum(size => (long)size);
+        if (declared > ArchiveTestCaseSemantics.MaxExpandedBytesBudget)
+        {
+            throw new InvalidDataException(
+                $"Archive Test case '{definition.CaseKey}' declared expansion of {declared} bytes exceeds the {ArchiveTestCaseSemantics.MaxExpandedBytesBudget}-byte budget.");
+        }
+
+        var centralSize = names.Sum(name => 46 + name.Length + Zip64QuotedCentralExtraLength);
+        var centralOffset = dataEnd;
+        var zip64EocdOffset = checked(centralOffset + centralSize);
+        var bytes = new byte[checked(zip64EocdOffset + 56 + 20 + 22)];
+        var contents = new byte[count][];
+        contents[count - 1] = kernel;
+        WriteZip64QuotedLocalHeader(
+            bytes.AsSpan(offsets[count - 1]), Crc32(kernel), (uint)(dataEnd - kernelOffset),
+            (uint)kernel.Length, names[count - 1]);
+        for (var index = count - 2; index >= 0; index--)
+        {
+            var quoted = bytes.AsSpan(offsets[index + 1], lfhLens[index + 1]);
+            contents[index] = new byte[checked(lfhLens[index + 1] + contents[index + 1].Length)];
+            quoted.CopyTo(contents[index]);
+            contents[index + 1].CopyTo(contents[index], lfhLens[index + 1]);
+            var dataOffset = checked(offsets[index] + lfhLens[index]);
+            WriteZip64QuotedLocalHeader(
+                bytes.AsSpan(offsets[index]), Crc32(contents[index]), (uint)(dataEnd - dataOffset),
+                (uint)uncompSizes[index], names[index]);
+            WriteStoredQuote(bytes, dataOffset, lfhLens[index + 1]);
+        }
+
+        compressedKernel.CopyTo(bytes.AsSpan(kernelOffset));
+        var centralCursor = centralOffset;
+        for (var index = 0; index < count; index++)
+        {
+            var dataOffset = checked(offsets[index] + lfhLens[index]);
+            WriteZip64QuotedCentralHeader(
+                bytes.AsSpan(centralCursor), Crc32(contents[index]), (uint)(dataEnd - dataOffset),
+                (uint)uncompSizes[index], names[index], (uint)offsets[index]);
+            centralCursor = checked(centralCursor + 46 + names[index].Length + Zip64QuotedCentralExtraLength);
+        }
+
+        WriteQuotedZip64EndRecords(bytes, zip64EocdOffset, count, centralSize, centralOffset);
+        EnsureQuotedPhysicalBudget(
+            definition.CaseKey, bytes.Length, QuotedOverlapPhysicalBudget, "Zip64 quoted-overlap");
+
+        var layout = ArchiveFixtureLayout.Read(bytes);
+        return new ArchiveFixtureArtifact(
+            ArchiveBytes: bytes,
+            ArchiveSha256: Convert.ToHexStringLower(SHA256.HashData(bytes)),
+            Layout: layout,
+            Entries: [.. definition.Recipe.Entries.Select((entry, ordinal) => new ArchiveFixtureEntryExpectation(
+                Ordinal: ordinal,
+                Name: entry.Name,
+                IsDirectory: false,
+                Method: ArchiveTestCodec.Deflate,
+                Content: contents[ordinal],
+                ContentSha256: Convert.ToHexStringLower(SHA256.HashData(contents[ordinal])),
+                PayloadCodec: "deflate"))],
+            Mutations: []);
+    }
+
+    private static void WriteZip64QuotedLocalHeader(
+        Span<byte> span, uint crc, uint compressedSize, uint uncompressedSize, byte[] name)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(span, 0x04034b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(4), Zip64QuotedVersion);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(8), ArchiveTestCodec.Deflate);
+        WriteDosTimestamp(span.Slice(10));
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(14), crc);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(18), ArchiveFixtureLayout.Zip64SizeSentinel);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(22), ArchiveFixtureLayout.Zip64SizeSentinel);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(26), (ushort)name.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(28), Zip64QuotedLocalExtraLength);
+        name.CopyTo(span.Slice(30));
+        var extra = span.Slice(30 + name.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(extra, (ushort)ArchiveFixtureLayout.Zip64ExtraFieldId);
+        BinaryPrimitives.WriteUInt16LittleEndian(extra.Slice(2), 16);
+        BinaryPrimitives.WriteUInt64LittleEndian(extra.Slice(4), uncompressedSize);
+        BinaryPrimitives.WriteUInt64LittleEndian(extra.Slice(12), compressedSize);
+    }
+
+    private static void WriteZip64QuotedCentralHeader(
+        Span<byte> span, uint crc, uint compressedSize, uint uncompressedSize,
+        byte[] name, uint localOffset)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(span, 0x02014b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(4), Zip64QuotedVersion);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(6), Zip64QuotedVersion);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(10), ArchiveTestCodec.Deflate);
+        WriteDosTimestamp(span.Slice(12));
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(16), crc);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(20), ArchiveFixtureLayout.Zip64SizeSentinel);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(24), ArchiveFixtureLayout.Zip64SizeSentinel);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(28), (ushort)name.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(30), Zip64QuotedCentralExtraLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(42), ArchiveFixtureLayout.Zip64SizeSentinel);
+        name.CopyTo(span.Slice(46));
+        var extra = span.Slice(46 + name.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(extra, (ushort)ArchiveFixtureLayout.Zip64ExtraFieldId);
+        BinaryPrimitives.WriteUInt16LittleEndian(extra.Slice(2), 24);
+        BinaryPrimitives.WriteUInt64LittleEndian(extra.Slice(4), uncompressedSize);
+        BinaryPrimitives.WriteUInt64LittleEndian(extra.Slice(12), compressedSize);
+        BinaryPrimitives.WriteUInt64LittleEndian(extra.Slice(20), localOffset);
+    }
+
+    private static void WriteQuotedZip64EndRecords(
+        byte[] bytes, int zip64EocdOffset, int count, int centralSize, int centralOffset)
+    {
+        var zip64 = bytes.AsSpan(zip64EocdOffset);
+        BinaryPrimitives.WriteUInt32LittleEndian(zip64, ArchiveFixtureLayout.Zip64EocdSignature);
+        BinaryPrimitives.WriteUInt64LittleEndian(zip64.Slice(4), 44);
+        BinaryPrimitives.WriteUInt16LittleEndian(zip64.Slice(12), Zip64QuotedVersion);
+        BinaryPrimitives.WriteUInt16LittleEndian(zip64.Slice(14), Zip64QuotedVersion);
+        BinaryPrimitives.WriteUInt64LittleEndian(zip64.Slice(24), (ulong)count);
+        BinaryPrimitives.WriteUInt64LittleEndian(zip64.Slice(32), (ulong)count);
+        BinaryPrimitives.WriteUInt64LittleEndian(zip64.Slice(40), (ulong)centralSize);
+        BinaryPrimitives.WriteUInt64LittleEndian(zip64.Slice(48), (ulong)centralOffset);
+
+        var locator = bytes.AsSpan(zip64EocdOffset + 56);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator, ArchiveFixtureLayout.Zip64LocatorSignature);
+        BinaryPrimitives.WriteUInt64LittleEndian(locator.Slice(8), (ulong)zip64EocdOffset);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator.Slice(16), 1);
+
+        var eocd = bytes.AsSpan(zip64EocdOffset + 76);
+        BinaryPrimitives.WriteUInt32LittleEndian(eocd, ArchiveFixtureLayout.EocdSignature);
+        BinaryPrimitives.WriteUInt16LittleEndian(eocd.Slice(8), ArchiveFixtureLayout.Zip64CountSentinel);
+        BinaryPrimitives.WriteUInt16LittleEndian(eocd.Slice(10), ArchiveFixtureLayout.Zip64CountSentinel);
+        BinaryPrimitives.WriteUInt32LittleEndian(eocd.Slice(12), ArchiveFixtureLayout.Zip64SizeSentinel);
+        BinaryPrimitives.WriteUInt32LittleEndian(eocd.Slice(16), ArchiveFixtureLayout.Zip64SizeSentinel);
     }
 
     private static void WriteStoredQuote(byte[] bytes, int offset, int quotedLen)

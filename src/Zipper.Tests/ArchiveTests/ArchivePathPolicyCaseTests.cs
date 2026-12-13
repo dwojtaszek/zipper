@@ -669,7 +669,7 @@ public class ArchivePathPolicyCaseTests : WorkingDirectoryTestBase
         var securityKeys = ArchiveTestCatalog.ListSuite(ArchiveTestCatalog.SecuritySuite)
             .Select(c => c.CaseKey)
             .ToList();
-        Assert.Equal(53, securityKeys.Count);
+        Assert.Equal(54, securityKeys.Count);
 
         var result = await ArchiveTestSuiteGenerator.GenerateAsync(
             ArchiveTestRequest.Create(securityKeys, 42, Path.Combine(TempDir, "security")),

@@ -3278,6 +3278,95 @@ def verify_quoted_overlap_deflate(case, zip_bytes):
     return "entries=%d shared-kernel-end=%d method=8" % (len(rows), kernel_end)
 
 
+_ZIP64_QUOTED_OVERLAP_CHECK = "zip64-quoted-overlap"
+
+
+def _zip64_local_offset_from_extra(extra):
+    cursor = 0
+    while cursor + 4 <= len(extra):
+        tag, size = struct.unpack_from("<HH", extra, cursor)
+        data = extra[cursor + 4:cursor + 4 + size]
+        if tag == 1 and len(data) >= 24:
+            return struct.unpack_from("<Q", data, 16)[0]
+        cursor += 4 + size
+    return 0xFFFFFFFF
+
+
+def _zip64_quoted_directory(zip_bytes):
+    if len(zip_bytes) < 22 or zip_bytes[-22:-18] != b"PK\x05\x06":
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "EOCD signature missing at the expected offset")
+    this_count, total_count, cd_size, cd_offset = struct.unpack_from("<HHII", zip_bytes, len(zip_bytes) - 14)
+    if this_count != 0xFFFF or total_count != 0xFFFF or cd_size != 0xFFFFFFFF or cd_offset != 0xFFFFFFFF:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "regular EOCD is not Zip64-sentinel framed")
+    locator_offset = len(zip_bytes) - 42
+    if zip_bytes[locator_offset:locator_offset + 4] != b"PK\x06\x07":
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 locator missing before the EOCD")
+    zip64_offset = struct.unpack_from("<Q", zip_bytes, locator_offset + 8)[0]
+    if zip64_offset + 56 > len(zip_bytes) or zip_bytes[zip64_offset:zip64_offset + 4] != b"PK\x06\x06":
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 EOCD missing at the locator offset")
+    this64, total64, cd_size64, cd_offset64 = struct.unpack_from("<QQQQ", zip_bytes, zip64_offset + 24)
+    return int(this64), int(total64), int(cd_size64), int(cd_offset64)
+
+
+def _zip64_extra_sizes(extra):
+    cursor = 0
+    while cursor + 4 <= len(extra):
+        tag, size = struct.unpack_from("<HH", extra, cursor)
+        data = extra[cursor + 4:cursor + 4 + size]
+        if tag == 1 and len(data) >= 16:
+            return struct.unpack_from("<QQ", data, 0)
+        cursor += 4 + size
+    return None
+
+
+def _zip64_quoted_deflate_rows(zip_bytes, cd_offset, cd_size, count):
+    cursor = cd_offset
+    rows = []
+    for _ in range(count):
+        if cursor + 46 > len(zip_bytes) or zip_bytes[cursor:cursor + 4] != b"PK\x01\x02":
+            raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "central entry missing at offset %d" % cursor)
+        method = struct.unpack_from("<H", zip_bytes, cursor + 10)[0]
+        comp_size, uncomp_size = struct.unpack_from("<II", zip_bytes, cursor + 20)
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", zip_bytes, cursor + 28)
+        local_offset = struct.unpack_from("<I", zip_bytes, cursor + 42)[0]
+        name = zip_bytes[cursor + 46:cursor + 46 + name_len]
+        extra = zip_bytes[cursor + 46 + name_len:cursor + 46 + name_len + extra_len]
+        if method != 8 or comp_size != 0xFFFFFFFF or uncomp_size != 0xFFFFFFFF or local_offset != 0xFFFFFFFF:
+            raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "central headers must declare method 8 Zip64 sentinels")
+        sizes = _zip64_extra_sizes(extra)
+        local_offset = _zip64_local_offset_from_extra(extra)
+        if sizes is None or local_offset == 0xFFFFFFFF:
+            raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 extra field 0x0001 is missing size overrides")
+        rows.append((local_offset, method, name, sizes[1], sizes[0], name_len))
+        cursor += 46 + name_len + extra_len + comment_len
+    if cursor != cd_offset + cd_size:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "central directory walk ends at %d, expected %d"
+                                % (cursor, cd_offset + cd_size))
+    return rows
+
+
+def verify_zip64_quoted_overlap(case, zip_bytes):
+    """Walk Fifield Zip64 quoted-overlap DEFLATE (ticket #1609) on the wire."""
+    entries = case.get("entries") or []
+    this_count, total_count, cd_size, cd_offset = _zip64_quoted_directory(zip_bytes)
+    if this_count != total_count or total_count != len(entries) or total_count < 2:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK,
+                                "Zip64 EOCD counts %d/%d do not match %d declared entries"
+                                % (this_count, total_count, len(entries)))
+    rows = _zip64_quoted_deflate_rows(zip_bytes, cd_offset, cd_size, total_count)
+    if len({row[0] for row in rows}) != len(rows):
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "local header offsets are not distinct")
+    if len({row[2] for row in rows}) != len(rows):
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "entry names are not distinct")
+    kernel_end = _quoted_overlap_kernel_end(zip_bytes, rows, cd_offset)
+    declared = sum(entry.get("contentSize", 0) for entry in entries)
+    budget = case.get("limits", {}).get("expandedBytesBudget", MAX_EXPANDED_BYTES_BUDGET)
+    if declared > budget:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK,
+                                "declared expansion %d exceeds the budget %d" % (declared, budget))
+    return "entries=%d shared-kernel-end=%d method=8 zip64" % (len(rows), kernel_end)
+
+
 CASE_STRUCTURE_AUDITS = (
     (("manifest-record-digest-mismatch",), "manifest-record",
      lambda c, z: verify_manifest_record(c, z, parse_members=_parse_manifest_members)),
@@ -3300,6 +3389,7 @@ CASE_STRUCTURE_AUDITS = (
     (("zip-bomb-overlapping-deflate",), "shared-range", verify_shared_payload_range),
     (("zip-bomb-extra-field-overlap-bzip2",), "extra-field-overlap-bzip2", verify_extra_field_overlap_bzip2),
     (("zip-bomb-quoted-overlap-deflate",), "quoted-overlap-deflate", verify_quoted_overlap_deflate),
+    (("zip-bomb-zip64-quoted-overlap",), "zip64-quoted-overlap", verify_zip64_quoted_overlap),
     (("nested-archives-fanout-depth-three",), "nested-fanout-depth-three", verify_nested_fanout_depth_three),
     (("valid-deflate64", "valid-deflate64-long-match"), "coded-method", lambda c, z: verify_coded_method(c, z, 9)),
     (("filename-null-byte", "filename-c0-control", "name-sibling-prefix-traversal"), "hostile-name", verify_hostile_name),

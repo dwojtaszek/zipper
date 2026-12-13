@@ -634,6 +634,201 @@ public class ArchiveResourceCaseTests : WorkingDirectoryTestBase
         Assert.Contains($"{ArchiveTestCaseSemantics.MaxExpandedBytesBudget}-byte budget", error.Message, StringComparison.Ordinal);
     }
 
+    // ---- zip-bomb-zip64-quoted-overlap ----
+
+    private const int Zip64QuotedOverlapEntryCount = 16;
+    private const int Zip64QuotedOverlapKernelBytes = 1024 * 1024;
+    private const int Zip64QuotedOverlapPhysicalBudget = 128 * 1024;
+    private const ushort Zip64QuotedOverlapVersion = 45;
+    private const int Zip64QuotedOverlapLocalExtraLength = 20;
+    private const int Zip64QuotedOverlapCentralExtraLength = 28;
+
+    [Fact]
+    public void Build_Zip64QuotedOverlap_ChainsZip64HeadersOntoOneKernel()
+    {
+        var artifact = BuildControl("zip-bomb-zip64-quoted-overlap");
+        var kernel = new byte[Zip64QuotedOverlapKernelBytes];
+        Array.Fill(kernel, (byte)0x41);
+
+        Assert.Equal(Zip64QuotedOverlapEntryCount, artifact.Layout.EntryCount);
+        Assert.Equal(Zip64QuotedOverlapEntryCount, artifact.Entries.Count);
+        Assert.Equal(
+            Zip64QuotedOverlapEntryCount,
+            artifact.Layout.Entries.Select(entry => entry.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            Zip64QuotedOverlapEntryCount,
+            artifact.Layout.Entries.Select(entry => entry.LocalHeaderOffset).Distinct().Count());
+        Assert.All(artifact.Layout.Entries, entry =>
+        {
+            Assert.Equal((ushort)8, entry.Method);
+            Assert.Equal(Zip64QuotedOverlapLocalExtraLength, entry.LocalExtraLength);
+            Assert.Equal(Zip64QuotedOverlapCentralExtraLength, entry.CentralExtraLength);
+            Assert.Equal(
+                ArchiveFixtureLayout.Zip64ExtraFieldId,
+                BinaryPrimitives.ReadUInt16LittleEndian(
+                    artifact.ArchiveBytes.AsSpan((int)entry.LocalHeaderOffset + 30 + entry.LocalNameLength, 2)));
+            Assert.Equal(
+                Zip64QuotedOverlapVersion,
+                BinaryPrimitives.ReadUInt16LittleEndian(
+                    artifact.ArchiveBytes.AsSpan((int)entry.LocalHeaderOffset + 4, 2)));
+            Assert.Equal(
+                ArchiveFixtureLayout.Zip64SizeSentinel,
+                BinaryPrimitives.ReadUInt32LittleEndian(
+                    artifact.ArchiveBytes.AsSpan((int)entry.LocalHeaderOffset + 18, 4)));
+            Assert.Equal(
+                ArchiveFixtureLayout.Zip64SizeSentinel,
+                BinaryPrimitives.ReadUInt32LittleEndian(
+                    artifact.ArchiveBytes.AsSpan((int)entry.LocalHeaderOffset + 22, 4)));
+        });
+
+        Assert.Equal(
+            ArchiveFixtureLayout.Zip64LocatorSignature,
+            BinaryPrimitives.ReadUInt32LittleEndian(
+                artifact.ArchiveBytes.AsSpan((int)artifact.Layout.EocdOffset - 20, 4)));
+        Assert.Equal(
+            ArchiveFixtureLayout.Zip64EocdSignature,
+            BinaryPrimitives.ReadUInt32LittleEndian(
+                artifact.ArchiveBytes.AsSpan((int)artifact.Layout.EocdOffset - 76, 4)));
+
+        var kernelEnd = artifact.Layout.Entries[^1].DataOffset + artifact.Layout.Entries[^1].CompressedSize;
+        Assert.Equal(artifact.Layout.CentralDirectoryOffset, kernelEnd);
+        long previousComp = long.MaxValue;
+        long previousUncomp = long.MaxValue;
+        for (var index = 0; index < Zip64QuotedOverlapEntryCount; index++)
+        {
+            var entry = artifact.Layout.Entries[index];
+            Assert.Equal($"z64-{index:000}.bin", entry.Name);
+            Assert.True(entry.CompressedSize < previousComp);
+            Assert.True(entry.UncompressedSize < previousUncomp);
+            previousComp = entry.CompressedSize;
+            previousUncomp = entry.UncompressedSize;
+            Assert.Equal(kernelEnd, entry.DataOffset + entry.CompressedSize);
+            if (index == Zip64QuotedOverlapEntryCount - 1)
+            {
+                continue;
+            }
+
+            var quote = artifact.ArchiveBytes.AsSpan((int)entry.DataOffset, 5);
+            Assert.Equal(0, quote[0]);
+            var quotedLen = BinaryPrimitives.ReadUInt16LittleEndian(quote.Slice(1, 2));
+            var quotedNlen = BinaryPrimitives.ReadUInt16LittleEndian(quote.Slice(3, 2));
+            Assert.Equal((ushort)~quotedLen, quotedNlen);
+            Assert.Equal(artifact.Layout.Entries[index + 1].LocalHeaderOffset, entry.DataOffset + 5);
+            Assert.Equal(
+                30 + artifact.Layout.Entries[index + 1].LocalNameLength
+                    + artifact.Layout.Entries[index + 1].LocalExtraLength,
+                quotedLen);
+        }
+
+        using var archive = new ZipArchive(new MemoryStream(artifact.ArchiveBytes), ZipArchiveMode.Read);
+        Assert.Equal(Zip64QuotedOverlapEntryCount, archive.Entries.Count);
+        for (var index = 0; index < Zip64QuotedOverlapEntryCount; index++)
+        {
+            using var stream = archive.Entries[index].Open();
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            Assert.Equal(artifact.Entries[index].Content, copy.ToArray());
+            Assert.Equal(
+                artifact.Entries[index].ContentSha256,
+                Convert.ToHexStringLower(SHA256.HashData(copy.ToArray())));
+            Assert.True(copy.ToArray().AsSpan().EndsWith(kernel));
+        }
+
+        var expanded = artifact.Entries.Sum(entry => (long)entry.Content.Length);
+        Assert.True(expanded <= ArchiveTestCaseSemantics.MaxExpandedBytesBudget);
+        Assert.True(artifact.ArchiveBytes.Length <= Zip64QuotedOverlapPhysicalBudget, $"physical {artifact.ArchiveBytes.Length}");
+        Assert.True(expanded / artifact.ArchiveBytes.Length > 100);
+    }
+
+    [Fact]
+    public void Build_Zip64QuotedOverlap_AllowsOverlapRejectionOnStrictReaders()
+    {
+        var definition = ArchiveTestCatalog.GetCase("zip-bomb-zip64-quoted-overlap");
+        var artifact = ArchiveFixtureBuilder.Build(definition, 42, CancellationToken.None);
+        var expectationFile = ArchiveTestSuiteGenerator.BuildExpectationFile(artifact, definition);
+        var read = Assert.Single(
+            expectationFile.Expectations,
+            expectation => expectation.Profile == "strict" && expectation.Operation == "read-entry");
+        Assert.Contains("read-entry-content-matches", read.AllowedOutcomes);
+        Assert.Contains("read-entry-fails", read.AllowedOutcomes);
+        Assert.Contains("no-partial-writes", read.Invariants);
+        Assert.All(
+            expectationFile.Expectations,
+            expectation => Assert.Contains("no-partial-writes", expectation.Invariants));
+    }
+
+    [Fact]
+    public void Build_Zip64QuotedOverlapOneEntry_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("zip-bomb-zip64-quoted-overlap");
+        var shortRecipe = catalog with
+        {
+            Recipe = new ArchiveTestRecipe([catalog.Recipe.Entries[0]]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(shortRecipe, 42, CancellationToken.None));
+        Assert.Contains("Zip64 quoted-overlap", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_Zip64QuotedOverlapMixedCodec_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("zip-bomb-zip64-quoted-overlap");
+        var mixed = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                catalog.Recipe.Entries[0],
+                catalog.Recipe.Entries[1] with { PayloadCodec = "stored" },
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(mixed, 42, CancellationToken.None));
+        Assert.Contains("Zip64 quoted-overlap", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_Zip64QuotedOverlapDirectoryMember_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("zip-bomb-zip64-quoted-overlap");
+        var mixed = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                catalog.Recipe.Entries[0],
+                ArchiveTestRecipeEntry.Directory("zip64-quoted-dir/") with
+                {
+                    PayloadCodec = "deflate",
+                    Length = catalog.Recipe.Entries[0].Length,
+                },
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(mixed, 42, CancellationToken.None));
+        Assert.Contains("Zip64 quoted-overlap", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_Zip64QuotedOverlapOverBudget_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("zip-bomb-zip64-quoted-overlap");
+        var over = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                .. Enumerable.Range(0, 16)
+                    .Select(index => ArchiveTestRecipeEntry.File($"z64-{index:000}.bin", 2 * 1024 * 1024, "deflate")),
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            ArchiveFixtureBuilder.Build(over, 42, CancellationToken.None));
+        Assert.Contains($"{ArchiveTestCaseSemantics.MaxExpandedBytesBudget}-byte budget", error.Message, StringComparison.Ordinal);
+    }
+
     // ---- zip-bomb-extra-field-overlap-bzip2 ----
 
     private const int ExtraFieldOverlapEntryCount = 16;
