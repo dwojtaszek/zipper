@@ -63,9 +63,7 @@ call :assert_accepted "--loadfile-only + --load-file-format edrm-xml" --loadfile
 call :assert_accepted "--loadfile-only + --load-file-format concordance" --loadfile-only --count 5 --output-path ".\results\zi_test" --load-file-format concordance
 
 echo.
-%ZIPPER_CMD% --types pdf:1,tiff:1,eml:1,jpg:1,docx:1,xlsx:1 --count 6 --seed 42 --with-text --with-metadata --include-load-file --compression BzIp2 --output-path "%SESSION_DIR%\bzip2" || exit /b 1
-python "%~dp0verify-bzip2.py" "%SESSION_DIR%\bzip2" || exit /b 1
-
+python "%~dp0verify_native_paths.py" %ZIPPER_CMD% || exit /b 1
 python "%~dp0verify_esi_archive.py" %ZIPPER_CMD% || exit /b 1
 
 python "%~dp0verify_cli_rejections.py" "%SESSION_DIR%\rejections"
