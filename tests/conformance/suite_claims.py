@@ -16,7 +16,12 @@ def require(value, message):
 
 
 def dat(data):
-    return list(csv.DictReader(io.StringIO(data.decode('utf-8-sig')), delimiter='\x14', quotechar='þ', strict=True))
+    reader = csv.DictReader(io.StringIO(data.decode('utf-8-sig')), delimiter='\x14', quotechar='þ', strict=True)
+    require(bool(reader.fieldnames) and all(name != '' for name in reader.fieldnames), 'empty or malformed DAT header')
+    rows = list(reader)
+    for row in rows:
+        require(None not in row and all(value is not None for value in row.values()), 'ragged DAT row')
+    return rows
 
 
 def verify_claim(key, seed, files):

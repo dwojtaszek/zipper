@@ -81,6 +81,15 @@ class RsmfClaimsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'at least one family row'):
             verify_rsmf('rsmf-valid-slack', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
 
+    def test_ragged_family_dat_row_fails(self):
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1'}])
+        files = _make_rsmf(manifest)
+        header = '\xfeDOCID\xfe\x14\xfeBEGATTACH\xfe\x14\xfeENDATTACH\xfe\x14\xfePARENTDOCID\xfe\x14\xfePATH\xfe'
+        extra_col_row = '\xfeRSMF0001\xfe\x14\xfeRSMF0001\xfe\x14\xfeRSMF0001\xfe\x14\xfe\xfe\x14\xfemessage.rsmf\xfe\x14\xfeEXTRA\xfe'
+        files['family.dat'] = f'{header}\r\n{extra_col_row}\r\n'.encode('utf-8-sig')
+        with self.assertRaisesRegex(ValueError, 'ragged DAT row'):
+            verify_rsmf('rsmf-valid-slack', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
+
 
 if __name__ == '__main__':
     unittest.main()
