@@ -156,6 +156,22 @@ class KnowledgeTests(unittest.TestCase):
                     [sys.executable, "-I", "-", mode], cwd=root, input=script
                 )
                 self.assertEqual(expected, result.decode().strip())
+            if os.name == "posix":
+                unrelated = (
+                    git("commit-tree", "HEAD^{tree}", "-m", "unrelated")
+                    .decode()
+                    .strip()
+                )
+                git("update-ref", "refs/remotes/origin/main", unrelated)
+                head = git("rev-parse", "HEAD").decode().strip()
+                output = subprocess.check_output(
+                    ["bash", str(ROOT / ".github/hooks/pre-push")],
+                    cwd=root,
+                    env=dict(os.environ, ZIPPER_RUNNER_THIN_HOST="1"),
+                    input=f"refs/heads/topic {head} refs/heads/topic {'0' * 40}\n",
+                    text=True,
+                )
+                self.assertIn("snapshot", output)
 
     def test_impact_summary(self):
         result = subprocess.run(

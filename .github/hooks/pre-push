@@ -112,7 +112,7 @@ done
 # Shared hooks also run on older branches that predate the graph.
 if git cat-file -e HEAD:tools/knowledge.py 2>/dev/null; then
     knowledge_args=(--committed)
-    if git rev-parse --verify -q origin/main >/dev/null; then
+    if git merge-base HEAD origin/main >/dev/null 2>&1; then
         knowledge_args+=(--base origin/main)
     fi
     bootstrap=$(git show HEAD:tools/knowledge_checks.py) || exit 1

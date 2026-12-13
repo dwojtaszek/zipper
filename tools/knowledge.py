@@ -137,7 +137,9 @@ def quality():
 
 # Job and step declarations in the repository's block-style workflows.
 def scripts(node, step, source):
-    for script in re.findall(r"(?<![.\w/-])[.\w/-]+\.(?:sh|bat|py)\b", step):
+    for script in re.findall(r"[.\w/-]+", step):
+        if not script.endswith((".sh", ".bat", ".py")):
+            continue
         script = script.removeprefix("./")
         if (
             ".." not in script
