@@ -3293,10 +3293,11 @@ def _zip64_extra_records(extra):
 
 
 def _zip64_local_offset_from_extra(extra):
+    found = 0xFFFFFFFF
     for tag, data in _zip64_extra_records(extra):
-        if tag == 1 and len(data) >= 24:
-            return struct.unpack_from("<Q", data, 16)[0]
-    return 0xFFFFFFFF
+        if tag == 1 and len(data) >= 24 and found == 0xFFFFFFFF:
+            found = struct.unpack_from("<Q", data, 16)[0]
+    return found
 
 
 def _zip64_quoted_directory(zip_bytes):
@@ -3328,10 +3329,11 @@ def _zip64_quoted_directory(zip_bytes):
 
 
 def _zip64_extra_sizes(extra):
+    found = None
     for tag, data in _zip64_extra_records(extra):
-        if tag == 1 and len(data) >= 16:
-            return struct.unpack_from("<QQ", data, 0)
-    return None
+        if tag == 1 and len(data) >= 16 and found is None:
+            found = struct.unpack_from("<QQ", data, 0)
+    return found
 
 
 def _zip64_quoted_local_overrides(zip_bytes, local_offset, name, comp_size, uncomp_size):
