@@ -19,24 +19,17 @@ function print_error() { local msg="$1"; echo -e "\033[41m[ ERROR ]\033[0m $msg"
 cleanup() { rm -rf "$TEMP_DIR"; }
 trap cleanup EXIT
 
-# Assert command exits non-zero (rejected)
+# Capture the native exit and both streams. Check all cases before cleanup.
+REJECTIONS=0
 assert_rejected() {
-    local desc="$1"
+    local case_dir="$TEMP_DIR/rejections/$1" status=0
     shift
-    local out_path="$TEMP_DIR/out_${PASSED}_${FAILED}"
-    local err_file="$TEMP_DIR/err_${PASSED}_${FAILED}"
-    if zipper "$@" --output-path "$out_path" > /dev/null 2>"$err_file"; then
-        print_error "FAIL: $desc (expected rejection, got success)"
-        FAILED=$((FAILED + 1))
-    elif grep -qE "Unhandled exception|NullReferenceException|Exception:" "$err_file"; then
-        print_error "FAIL: $desc (expected validation error, got crash)"
-        cat "$err_file"
-        FAILED=$((FAILED + 1))
-    else
-        print_info "PASS: $desc"
-        PASSED=$((PASSED + 1))
-    fi
-    rm -rf "$out_path" "$err_file" 2>/dev/null || true
+    mkdir -p "$case_dir"
+    mkdir "$case_dir/out"
+    echo sentinel > "$case_dir/out/sentinel.txt"
+    zipper "$@" --output-path "$case_dir/out" > "$case_dir/stdout" 2> "$case_dir/stderr" || status=$?
+    echo "$status" > "$case_dir/status"
+    REJECTIONS=$((REJECTIONS + 1))
 }
 
 # Assert command exits zero (accepted)
@@ -337,6 +330,9 @@ assert_accepted "--loadfile-only + --load-file-format edrm-xml" \
 
 assert_accepted "--loadfile-only + --load-file-format concordance" \
     --loadfile-only --count 5 --load-file-format concordance
+
+python3 tests/verify_cli_rejections.py "$TEMP_DIR/rejections"
+PASSED=$((PASSED + REJECTIONS))
 
 # --- Summary ---
 
