@@ -298,7 +298,7 @@ CANCEL_PASSED=0
 dump_cancel_diagnostics() {
   local attempt="$1" reason="$2"
   print_info "Cancellation diagnostics (attempt $attempt): $reason"
-  print_info "  pid=${CANCEL_PID:-none} alive=$([ -n "${CANCEL_PID:-}" ] && kill -0 "$CANCEL_PID" 2>/dev/null && echo yes || echo no) signal_sent=$CANCEL_SIGNAL_SENT exit_code=${CANCEL_EXIT_CODE:-unset} elapsed_s=$SECONDS"
+  print_info "  pid=${CANCEL_PID:-none} alive=$([[ -n "${CANCEL_PID:-}" ]] && kill -0 "$CANCEL_PID" 2>/dev/null && echo yes || echo no) signal_sent=$CANCEL_SIGNAL_SENT exit_code=${CANCEL_EXIT_CODE:-unset} elapsed_s=$SECONDS"
   print_info "  inventory: $(find "$CANCEL_OUT" -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null || ls "$CANCEL_OUT" 2>/dev/null)"
   print_info "  dat=$(find "$CANCEL_OUT" -name '*.dat' 2>/dev/null | wc -l) opt=$(find "$CANCEL_OUT" -name '*.opt' 2>/dev/null | wc -l) json=$(find "$CANCEL_OUT" -name '*.json' 2>/dev/null | wc -l)"
   if [[ -f "$CANCEL_OUT/sentinel.txt" ]]; then
