@@ -6,6 +6,7 @@ setlocal enabledelayedexpansion
 
 set PASSED=0
 set FAILED=0
+set REJECTIONS=0
 set "SESSION_DIR=.\results\test-interactions-%RANDOM%-%RANDOM%"
 mkdir "%SESSION_DIR%" 2>nul
 
@@ -67,6 +68,12 @@ python "%~dp0verify-bzip2.py" "%SESSION_DIR%\bzip2" || exit /b 1
 
 python "%~dp0verify_esi_archive.py" %ZIPPER_CMD% || exit /b 1
 
+python "%~dp0verify_cli_rejections.py" "%SESSION_DIR%\rejections"
+if errorlevel 1 (
+    set /a FAILED+=1
+) else (
+    set /a PASSED+=REJECTIONS
+)
 set /a TOTAL=!PASSED!+!FAILED!
 if exist "%SESSION_DIR%" rmdir /s /q "%SESSION_DIR%" 2>nul
 if exist ".\results\zi_test" rmdir /s /q ".\results\zi_test" 2>nul
@@ -79,30 +86,15 @@ if !FAILED! equ 0 (
 exit /b 0
 
 :assert_rejected
-set "DESC=%~1"
+set "CASE_DIR=%SESSION_DIR%\rejections\%~1"
 set ARGS=%*
 set ARGS=!ARGS:%1 =!
-set "OUT_DIR=%SESSION_DIR%\out_!PASSED!_!FAILED!"
-set "STDERR_FILE=%SESSION_DIR%\err_!PASSED!_!FAILED!.txt"
-set ARGS=!ARGS:.\results\zi_test=%OUT_DIR%!
-if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%" 2>nul
-%ZIPPER_CMD% !ARGS! >nul 2>"!STDERR_FILE!"
-if errorlevel 1 (
-    findstr /i /c:"Unhandled exception" /c:"NullReferenceException" /c:"Exception:" "!STDERR_FILE!" >nul
-    if not errorlevel 1 (
-        echo [ ERROR ] FAIL: !DESC! ^(expected validation error, got crash^)
-        type "!STDERR_FILE!"
-        set /a FAILED+=1
-    ) else (
-        echo [ INFO ] PASS: !DESC!
-        set /a PASSED+=1
-    )
-) else (
-    echo [ ERROR ] FAIL: !DESC! ^(expected rejection^)
-    set /a FAILED+=1
-)
-del /f /q "!STDERR_FILE!" 2>nul
-if exist "%OUT_DIR%" rmdir /s /q "%OUT_DIR%" 2>nul
+set ARGS=!ARGS:.\results\zi_test=%CASE_DIR%\out!
+mkdir "!CASE_DIR!\out" || (set /a FAILED+=1 & goto :eof)
+>"!CASE_DIR!\out\sentinel.txt" echo sentinel
+%ZIPPER_CMD% !ARGS! >"!CASE_DIR!\stdout" 2>"!CASE_DIR!\stderr"
+>"!CASE_DIR!\status" echo !errorlevel!
+set /a REJECTIONS+=1
 goto :eof
 
 :assert_accepted
