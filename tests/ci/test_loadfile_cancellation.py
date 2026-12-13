@@ -1,5 +1,6 @@
 """Exercise the actual retry loop with a deterministic child, without running Zipper."""
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import tempfile
@@ -40,11 +41,22 @@ while :; do :; done
 """
 
 
+class RestartTests(unittest.TestCase):
+    def test_stale_reservation_prevents_restart(self):
+        restart = runpy.run_path(str(RUNNER.with_name("verify_loadfile_cancellation.py")))["restart"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sentinel.txt").write_text("sentinel data\n")
+            (root / ".stale").touch()
+            with self.assertRaisesRegex(ValueError, "Leftover output"):
+                restart(root, ["must-not-launch"])
+
+
 @unittest.skipIf(os.name == "nt", "POSIX process groups")
 class CancellationTests(unittest.TestCase):
     def probe(self, scenario, attempts, success=False):
         script = RUNNER.read_text()
-        body = script[script.index("CANCEL_OUT="):script.index("# --- Cleanup ---")]
+        body = script[script.index("CANCEL_OUT="):script.index("# Restart after a confirmed interruption")]
         body = body.replace("20000 200000 1000000", "1 1 1")
         with tempfile.TemporaryDirectory() as tmp:
             child = Path(tmp, "fake")

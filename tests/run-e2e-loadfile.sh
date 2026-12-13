@@ -393,6 +393,8 @@ if [[ "$CANCEL_PASSED" -ne 1 ]]; then
   print_error "Loadfile-only cancellation never landed in flight after $CANCEL_ATTEMPTS attempts ($CANCEL_MISSES misses)"
 fi
 
+# Restart after a confirmed interruption
+python3 "$(dirname "$0")/verify_loadfile_cancellation.py" "$CANCEL_OUT" --restart "${BINARY[@]}"
 PASSED=$((PASSED + 1))
 print_success "Test 8: Active subprocess cancellation — PASSED (attempts $CANCEL_ATTEMPTS, misses $CANCEL_MISSES)"
 
