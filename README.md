@@ -213,6 +213,10 @@ To generate the quoted-overlap DEFLATE Archive Test Fixture:
 ```bash
 zipper --archive-test-suite security --archive-test-cases zip-bomb-quoted-overlap-deflate --seed 42 --output-path ./quoted-overlap-deflate
 ```
+To generate the Zip64 quoted-overlap DEFLATE Archive Test Fixture:
+```bash
+zipper --archive-test-suite security --archive-test-cases zip-bomb-zip64-quoted-overlap --seed 42 --output-path ./zip64-quoted-overlap
+```
 
 #### 9. Choose the Archive compression method
 The default Deflate method must beat Store on the repetitive text fixture in [REQ_E-014](Requirements.md#fr_e-003-archive-creation). The compression level can vary. ZIP compresses each entry independently, so duplicate files alone do not guarantee a smaller Archive.

@@ -261,7 +261,7 @@ internal static class ArchiveTestSuiteGenerator
 
     private static IReadOnlyList<ArchiveTestExpectation> OverlappingDeflateExpectations(string caseKey)
     {
-        var readInvariant = caseKey == "zip-bomb-quoted-overlap-deflate"
+        var readInvariant = caseKey is "zip-bomb-quoted-overlap-deflate" or "zip-bomb-zip64-quoted-overlap"
             ? NoPartialWrites
             : PayloadBytesUnchanged;
         return
@@ -295,11 +295,13 @@ internal static class ArchiveTestSuiteGenerator
             ];
         }
 
-        // Overlap resource cases (tickets #872 and #1608): structurally honest
-        // (valid). Seekable readers may inflate overlapping claims; overlap-rejecting
-        // readers fail reads and extracts. #872 keeps payload-bytes-unchanged;
-        // #1608 requires no-partial-writes (REQ-270).
-        if (definition.CaseKey is "zip-bomb-overlapping-deflate" or "zip-bomb-quoted-overlap-deflate")
+        // Overlap resource cases (tickets #872, #1608, and #1609): structurally
+        // honest (valid). Seekable readers may inflate overlapping claims;
+        // overlap-rejecting readers fail reads and extracts. #872 keeps
+        // payload-bytes-unchanged; #1608 and #1609 require no-partial-writes.
+        if (definition.CaseKey is "zip-bomb-overlapping-deflate"
+            or "zip-bomb-quoted-overlap-deflate"
+            or "zip-bomb-zip64-quoted-overlap")
         {
             return OverlappingDeflateExpectations(definition.CaseKey);
         }

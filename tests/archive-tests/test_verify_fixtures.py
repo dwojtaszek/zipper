@@ -3767,5 +3767,94 @@ class QuotedOverlapDeflateTests(unittest.TestCase):
         self.assertIn("payload boundary", str(raised.exception))
 
 
+class Zip64QuotedOverlapTests(unittest.TestCase):
+    def _zip64_quoted_archive(self, names, kernel):
+        import binascii
+        name_bytes = [name.encode("utf-8") for name in names]
+        count = len(names)
+        lfh_lens = [30 + len(name) + 20 for name in name_bytes]
+        offsets = [0] * count
+        for index in range(1, count):
+            offsets[index] = offsets[index - 1] + lfh_lens[index - 1] + 5
+        kernel_stream = struct.pack("<BHH", 1, len(kernel), len(kernel) ^ 0xFFFF) + kernel
+        kernel_off = offsets[-1] + lfh_lens[-1]
+        data_end = kernel_off + len(kernel_stream)
+        uncomp = [0] * count
+        uncomp[-1] = len(kernel)
+        for index in range(count - 2, -1, -1):
+            uncomp[index] = lfh_lens[index + 1] + uncomp[index + 1]
+        cd_size = sum(46 + len(name) + 28 for name in name_bytes)
+        cd_off = data_end
+        zip64_off = cd_off + cd_size
+        buf = bytearray(zip64_off + 56 + 20 + 22)
+        contents = [None] * count
+        contents[-1] = kernel
+
+        def write_local(index, crc, comp, size):
+            struct.pack_into("<IHHHHHIIIHH", buf, offsets[index], 0x04034B50, 45, 0, 8, 0, 0x5821,
+                             crc, 0xFFFFFFFF, 0xFFFFFFFF, len(name_bytes[index]), 20)
+            start = offsets[index] + 30
+            buf[start:start + len(name_bytes[index])] = name_bytes[index]
+            struct.pack_into("<HHQQ", buf, start + len(name_bytes[index]), 1, 16, size, comp)
+
+        crc_last = binascii.crc32(kernel) & 0xFFFFFFFF
+        write_local(count - 1, crc_last, data_end - kernel_off, uncomp[-1])
+        buf[offsets[-1] + 30:offsets[-1] + 30 + len(name_bytes[-1])] = name_bytes[-1]
+        struct.pack_into("<HHQQ", buf, offsets[-1] + 30 + len(name_bytes[-1]), 1, 16,
+                         uncomp[-1], data_end - kernel_off)
+        for index in range(count - 2, -1, -1):
+            quoted = bytes(buf[offsets[index + 1]:offsets[index + 1] + lfh_lens[index + 1]])
+            contents[index] = quoted + contents[index + 1]
+            crc = binascii.crc32(contents[index]) & 0xFFFFFFFF
+            data_off = offsets[index] + lfh_lens[index]
+            write_local(index, crc, data_end - data_off, uncomp[index])
+            struct.pack_into("<BHH", buf, data_off, 0, lfh_lens[index + 1], lfh_lens[index + 1] ^ 0xFFFF)
+        buf[kernel_off:kernel_off + len(kernel_stream)] = kernel_stream
+        cursor = cd_off
+        for index, name in enumerate(name_bytes):
+            data_off = offsets[index] + lfh_lens[index]
+            crc = binascii.crc32(contents[index]) & 0xFFFFFFFF
+            struct.pack_into("<IHHHHHHIIIHHHHHII", buf, cursor, 0x02014B50, 45, 45, 0, 8, 0, 0x5821,
+                             crc, 0xFFFFFFFF, 0xFFFFFFFF, len(name), 28, 0, 0, 0, 0, 0xFFFFFFFF)
+            buf[cursor + 46:cursor + 46 + len(name)] = name
+            struct.pack_into("<HHQQQ", buf, cursor + 46 + len(name), 1, 24,
+                             uncomp[index], data_end - data_off, offsets[index])
+            cursor += 46 + len(name) + 28
+        struct.pack_into("<IQHHIIQQQQ", buf, zip64_off, 0x06064B50, 44, 45, 45, 0, 0,
+                         count, count, cd_size, cd_off)
+        struct.pack_into("<IIQI", buf, zip64_off + 56, 0x07064B50, 0, zip64_off, 1)
+        struct.pack_into("<IHHHHIIH", buf, zip64_off + 76, 0x06054B50, 0, 0, 0xFFFF, 0xFFFF,
+                         0xFFFFFFFF, 0xFFFFFFFF, 0)
+        return bytes(buf)
+
+    def test_zip64_quoted_overlap_shares_one_kernel_end(self):
+        kernel = b"A" * 16
+        names = ["z64-000.bin", "z64-001.bin"]
+        archive = self._zip64_quoted_archive(names, kernel)
+        case = {
+            "caseKey": "zip-bomb-zip64-quoted-overlap",
+            "entries": [{"contentSize": 16 + 30 + 11 + 20}, {"contentSize": 16}],
+            "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
+        }
+        detail = vf.verify_zip64_quoted_overlap(case, archive)
+        self.assertIn("zip64", detail)
+        with self.assertRaises(vf.VerificationError):
+            vf.verify_zip64_quoted_overlap(case, archive[:22])
+
+    def test_zip64_quoted_overlap_rejects_zeroed_local_header(self):
+        kernel = b"A" * 16
+        names = ["z64-000.bin", "z64-001.bin"]
+        archive = bytearray(self._zip64_quoted_archive(names, kernel))
+        archive[0:4] = b"\x00\x00\x00\x00"
+        case = {
+            "caseKey": "zip-bomb-zip64-quoted-overlap",
+            "entries": [{"contentSize": 16 + 30 + 11 + 20}, {"contentSize": 16}],
+            "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
+        }
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_zip64_quoted_overlap(case, bytes(archive))
+        self.assertIn("local header", str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
