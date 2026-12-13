@@ -230,7 +230,7 @@ zipper --type pdf --count 1000 --output-path ./stored_archive --compression stor
 
 Run Zipper without arguments for full usage on standard error. A nonempty command with an unknown option, missing required argument or invalid combination prints a focused diagnostic. Both paths exit 1.
 
-Default synthetic placeholders repeat within each file type. Generated Email headers vary by message. Redacted Production simulates withheld paths in the DAT. Original synthetic Native Files remain under NATIVES, including when the DAT points to PLACEHOLDER. This mode does not physically redact files.
+Default synthetic placeholders repeat within each file type. Generated Email headers vary by message. Redacted Production simulates withheld paths in the DAT. Original synthetic Native Files remain under NATIVES (ORIGINALS for source-driven `--source-path-mode originals`), including when the DAT points to PLACEHOLDER. This mode does not physically redact files.
 
 All command-line flags recognized by Zipper:
 
