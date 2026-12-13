@@ -502,6 +502,8 @@ jobs:
         shell: cmd
         run: |
           set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
+          python -m unittest discover -s tests/ci -p test_execution_evidence.py
+          if errorlevel 1 exit /b 1
           call tests\test-argument-interactions.bat
 
       # Publish self-contained per platform for releases (`self-contained`), or

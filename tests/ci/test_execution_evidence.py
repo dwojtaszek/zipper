@@ -68,10 +68,10 @@ class ExecutionEvidenceTests(unittest.TestCase):
         functions = '\n'.join(runner[runner.index(start):runner.index('\n}', runner.index(start)) + 2]
                               for start in ('record_pass() {', 'function run_test_case() {',
                                             'function print_success() {', 'function print_info() {'))
-        subprocess.run(['bash', '-ec', functions + """
+        subprocess.run([MODULE["bash_executable"](), '-ec', functions + """
 zipper() { return 0; }
 run_test_case "Test Case 1: smoke"
 print_success "Test Case 1 passed."
 print_success "Test Case 2 passed."
-"""], env=dict(os.environ, ZIPPER_EVIDENCE=str(self.report)), capture_output=True, check=True)
+"""], env=dict(os.environ, ZIPPER_EVIDENCE=self.report.as_posix()), capture_output=True, check=True)
         self.assertEqual(self.report.read_text().splitlines(), ['Test Case 1'])
