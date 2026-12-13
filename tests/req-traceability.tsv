@@ -119,6 +119,7 @@ REQ-043	unit	TiffModuleTests.TryBuild_ValidRange_SetsPageRange	TiffModule --tiff
 REQ-044	unit	TiffMultiPageGeneratorTests.ParsePageRange_WithRange_ReturnsExpectedRange	Range specification parsing
 REQ-044	unit	TiffModuleTests.TryBuild_InvalidRange_ReturnsFalse	TiffModule invalid page range rejection
 REQ-045	unit	TiffMultiPageGeneratorTests.GetPageCount_WithRange_ShouldReturnCountWithinRange	Random page count within range
+REQ-046	unit	LoadfileOnlyIdentityTests.BatesLinksFiveSyntheticFormats	Correlate nine documents with OPT pages and the legacy DAT exception
 REQ-046	unit	DatComposingWriterTests.WriteAsync_WithTiffPageRange_IncludesPageCountColumn	Page Count column with --tiff-pages
 REQ-047	unit	TiffMultiPageGeneratorTests.GetPageCount_WithNullRange_ShouldReturnOne	Default 1-1 page range
 REQ-047	unit	TiffModuleTests.TryBuild_Default_NullPageRange	Default null page range when --tiff-pages omitted
