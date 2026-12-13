@@ -3304,7 +3304,14 @@ def _zip64_quoted_directory(zip_bytes):
     zip64_offset = struct.unpack_from("<Q", zip_bytes, locator_offset + 8)[0]
     if zip64_offset + 56 > len(zip_bytes) or zip_bytes[zip64_offset:zip64_offset + 4] != b"PK\x06\x06":
         raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 EOCD missing at the locator offset")
+    record_size, _, _, disk, disk_start = struct.unpack_from("<QHHII", zip_bytes, zip64_offset + 4)
     this64, total64, cd_size64, cd_offset64 = struct.unpack_from("<QQQQ", zip_bytes, zip64_offset + 24)
+    if record_size != 44 or disk != 0 or disk_start != 0:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 EOCD framing is malformed")
+    if cd_offset64 + cd_size64 != zip64_offset:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "central directory does not end at the Zip64 EOCD")
+    if zip64_offset + 56 != locator_offset:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 EOCD does not end at the locator")
     return int(this64), int(total64), int(cd_size64), int(cd_offset64)
 
 
@@ -3317,6 +3324,17 @@ def _zip64_extra_sizes(extra):
             return struct.unpack_from("<QQ", data, 0)
         cursor += 4 + size
     return None
+
+
+def _zip64_quoted_local_overrides(zip_bytes, local_offset, name, comp_size, uncomp_size):
+    data_offset = _quoted_overlap_local_data_offset(zip_bytes, local_offset, name)
+    wire_comp, wire_uncomp = struct.unpack_from("<II", zip_bytes, local_offset + 18)
+    extra = zip_bytes[local_offset + 30 + len(name):data_offset]
+    sizes = _zip64_extra_sizes(extra)
+    if wire_comp != 0xFFFFFFFF or wire_uncomp != 0xFFFFFFFF or sizes is None:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "local header is missing Zip64 size sentinels")
+    if sizes[0] != uncomp_size or sizes[1] != comp_size:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "local Zip64 sizes do not match central")
 
 
 def _zip64_quoted_deflate_rows(zip_bytes, cd_offset, cd_size, count):
@@ -3358,12 +3376,17 @@ def verify_zip64_quoted_overlap(case, zip_bytes):
         raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "local header offsets are not distinct")
     if len({row[2] for row in rows}) != len(rows):
         raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "entry names are not distinct")
+    for local_offset, _, name, comp_size, uncomp_size, _ in rows:
+        _zip64_quoted_local_overrides(zip_bytes, local_offset, name, comp_size, uncomp_size)
     kernel_end = _quoted_overlap_kernel_end(zip_bytes, rows, cd_offset)
-    declared = sum(entry.get("contentSize", 0) for entry in entries)
+    declared = sum(row[4] for row in rows)
     budget = case.get("limits", {}).get("expandedBytesBudget", MAX_EXPANDED_BYTES_BUDGET)
     if declared > budget:
         raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK,
                                 "declared expansion %d exceeds the budget %d" % (declared, budget))
+    for index, entry in enumerate(entries):
+        if entry.get("contentSize") != rows[index][4]:
+            raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "sidecar contentSize does not match Zip64 uncompressed size")
     return "entries=%d shared-kernel-end=%d method=8 zip64" % (len(rows), kernel_end)
 
 

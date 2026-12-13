@@ -3833,7 +3833,7 @@ class Zip64QuotedOverlapTests(unittest.TestCase):
         archive = self._zip64_quoted_archive(names, kernel)
         case = {
             "caseKey": "zip-bomb-zip64-quoted-overlap",
-            "entries": [{"contentSize": 16 + 30 + 12 + 20}, {"contentSize": 16}],
+            "entries": [{"contentSize": 16 + 30 + 11 + 20}, {"contentSize": 16}],
             "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
         }
         detail = vf.verify_zip64_quoted_overlap(case, archive)
@@ -3848,7 +3848,7 @@ class Zip64QuotedOverlapTests(unittest.TestCase):
         archive[0:4] = b"\x00\x00\x00\x00"
         case = {
             "caseKey": "zip-bomb-zip64-quoted-overlap",
-            "entries": [{"contentSize": 16 + 30 + 12 + 20}, {"contentSize": 16}],
+            "entries": [{"contentSize": 16 + 30 + 11 + 20}, {"contentSize": 16}],
             "limits": {"expandedBytesBudget": vf.MAX_EXPANDED_BYTES_BUDGET},
         }
         with self.assertRaises(vf.VerificationError) as raised:
