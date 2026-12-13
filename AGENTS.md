@@ -20,6 +20,8 @@ Lower-numbered principles take precedence. Critical rules below remain ordered b
 
 ## Read when relevant
 
+- Before editing or reviewing, use `python3 tools/knowledge.py --base main --json` for change impact and `python3 tools/knowledge.py --json <path-or-REQ-ID>` for [architecture and quality context](docs/knowledge.md). Verify name matches in source and use the normal affected checks.
+
 - Task workflow & checks (`./dev.sh` / `run-check.py`): [workflow selection](docs/agent-workflow.md#workflow-selection).
 - Product behavior, domain terms, CLI usage: [Requirements.md](Requirements.md), [UBIQUITOUS_LANGUAGE.md](UBIQUITOUS_LANGUAGE.md), [README.md](README.md).
 - Implementation or test changes: [choosing a test layer](docs/contributing.md#choosing-a-test-layer), [E2E admission rule](docs/contributing.md#e2e-admission-rule), [testing and debugging](docs/agent-workflow.md#testing--debugging), [property-based tests](docs/property-based-testing.md).

@@ -396,6 +396,10 @@ for invalid input or I/O failures, and 130 when cancelled.
 
 ## Contributing & Developer Setup
 
+Explore the [software and quality knowledge graph](docs/knowledge.md) with
+`python3 tools/knowledge.py src/LoadFiles/LoadFileEmitter.cs`. You can also
+look up a requirement ID, analyzer diagnostic or Ratchet rule.
+
 We welcome contributions! Please see our [Contributing Guide](docs/contributing.md) for instructions on:
 - Setting up the development environment on Windows, macOS, or Linux
 - Running unit, analyzer, and E2E smoke tests across platforms
@@ -417,6 +421,7 @@ We welcome contributions! Please see our [Contributing Guide](docs/contributing.
 - [Advanced CLI & Reference Guide](docs/advanced-guide.md) — Complete flag reference, Chaos Engine, delimiter tuning, and schemas
 - [Archive Test Suites](docs/archive-test-suites.md) — Extractor-test fixture pairs with paired unique IDs (`--archive-test-suite`, ADR-0008)
 - [Architecture Specifications](docs/architecture.md) — Core system design, seams, and pipeline architecture
+- [Software and quality knowledge graph](docs/knowledge.md) — Find related components, tests, requirements and CI checks
 - [Architecture Decision Records](docs/adr/README.md) — Index of recorded architecture decisions
 - [Requirements & Specifications](Requirements.md) — Immutable functional requirement definitions (`REQ-XXX`)
 - [Ubiquitous Language](UBIQUITOUS_LANGUAGE.md) — Domain language definitions

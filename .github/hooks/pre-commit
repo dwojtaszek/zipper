@@ -15,6 +15,12 @@ set -u
 # Include Deletions, Renames, and Copies so a D- or R-only commit still
 # runs format/tests (a deletion can still break compilation elsewhere).
 # ──────────────────────────────────────────────────
+# Shared hooks also run on older branches that predate the graph.
+if git cat-file -e HEAD:tools/knowledge.py 2>/dev/null || git cat-file -e :tools/knowledge.py 2>/dev/null; then
+    bootstrap=$(git show :tools/knowledge_checks.py) || exit 1
+    python3 -I - --staged <<< "$bootstrap" || exit 1
+fi
+
 STAGED=$(git diff --cached --name-only --no-renames --diff-filter=ACMRDTUX)
 if [[ -z "$STAGED" ]]; then
     exit 0

@@ -9,30 +9,11 @@
 
 set -u
 
-case "${ZIPPER_RUNNER_THIN_HOST:-0}" in
-    1|true|TRUE|yes|YES)
-        echo "✓ Pre-push (thin-host): deferring full unit, mutation, and E2E suites to GitHub Actions CI."
-        exit 0
-        ;;
-esac
-
 SKIP_WINDOW_SECONDS=600
 
 echo "┌──────────────────────────────────────────────────────────┐"
 echo "│  Pre-push: Unit Tests + Mutation Smoke + Basic E2E Smoke │"
 echo "└──────────────────────────────────────────────────────────┘"
-
-if ! command -v dotnet >/dev/null 2>&1; then
-    echo "❌ dotnet not found. Push aborted." >&2
-    echo "   Install the .NET SDK or bypass with: git push --no-verify" >&2
-    exit 1
-fi
-
-if [[ -z "${DOTNET_ROOT:-}" ]]; then
-    _DOTNET_BIN=$(readlink -f "$(command -v dotnet)" 2>/dev/null || command -v dotnet)
-    DOTNET_ROOT="$(dirname "$_DOTNET_BIN")"
-    export DOTNET_ROOT
-fi
 
 # ──────────────────────────────────────────────────
 # 0. Read outgoing refs from standard input (passed by git push)
@@ -127,6 +108,36 @@ for entry in "${REFS_TO_CHECK[@]}"; do
 done
 
 # ──────────────────────────────────────────────────
+# Always validate the outgoing tree, including pushes with cached unit tests.
+# Shared hooks also run on older branches that predate the graph.
+if git cat-file -e HEAD:tools/knowledge.py 2>/dev/null; then
+    knowledge_args=(--committed)
+    if git rev-parse --verify -q origin/main >/dev/null; then
+        knowledge_args+=(--base origin/main)
+    fi
+    bootstrap=$(git show HEAD:tools/knowledge_checks.py) || exit 1
+    python3 -I - "${knowledge_args[@]}" <<< "$bootstrap" || exit 1
+fi
+
+case "${ZIPPER_RUNNER_THIN_HOST:-0}" in
+    1|true|TRUE|yes|YES)
+        echo "✓ Pre-push (thin-host): deferring full unit, mutation, and E2E suites to GitHub Actions CI."
+        exit 0
+        ;;
+esac
+
+if ! command -v dotnet >/dev/null 2>&1; then
+    echo "❌ dotnet not found. Push aborted." >&2
+    echo "   Install the .NET SDK or bypass with: git push --no-verify" >&2
+    exit 1
+fi
+
+if [[ -z "${DOTNET_ROOT:-}" ]]; then
+    _DOTNET_BIN=$(readlink -f "$(command -v dotnet)" 2>/dev/null || command -v dotnet)
+    DOTNET_ROOT="$(dirname "$_DOTNET_BIN")"
+    export DOTNET_ROOT
+fi
+
 # 1. Unit tests — skip if post-commit wrote a recent marker for all pushed refs,
 #    or run only DocsDriftTests if every branch diff since merge-base is docs-only.
 # ──────────────────────────────────────────────────

@@ -352,6 +352,9 @@ endlocal & (
 )
 
 :execute_check_native
+set "_STEP_LABEL=Validate knowledge graph and show change impact"
+call :run_step python "%REPO_ROOT%tools\knowledge.py" --check --paths <nul
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 if "!_FILE_COUNT!"=="0" (
     echo [dev] No changed files detected relative to '!BASE_REF!'. Nothing to run.
     popd
@@ -459,6 +462,9 @@ popd
 exit /b 0
 
 :run_all_native
+set "_STEP_LABEL=Validate knowledge graph"
+call :run_step python "%REPO_ROOT%tools\knowledge.py" --check
+if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 call :run_ci_tests
 if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 call :run_runner_tests

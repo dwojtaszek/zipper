@@ -209,6 +209,9 @@ run_check() {
     if ! raw_files="$(collect_changed_files)"; then
         return 1
     fi
+    if [[ -f tools/knowledge.py || -f docs/architecture.md ]]; then
+        run_step "Validate knowledge graph and show change impact" python3 tools/knowledge.py --check --paths <<< "$raw_files"
+    fi
     local changed_files=()
     while IFS= read -r _f; do
         [[ -n "$_f" ]] && changed_files+=("$_f")
@@ -559,6 +562,7 @@ PY
         run_step "Sync local Git hooks" bash setup-hook.sh
         ;;
     all)
+        run_step "Validate knowledge graph" python3 tools/knowledge.py --check
         run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh --strict
         run_step "Validate build properties contract" bash tests/test-ci-build-props.sh
         run_step "Run CI workflow contract tests" python3 -m unittest discover -s tests/ci -p "test_*.py"

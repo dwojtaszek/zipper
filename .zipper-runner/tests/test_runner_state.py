@@ -210,6 +210,27 @@ class CodeRabbitPrePrCheckTests(unittest.TestCase):
         os.chmod(path, 0o755)
         return path
 
+    def test_pre_pr_distinguishes_legacy_branch_from_deleted_tool(self):
+        docs = Path(self.temp_dir, "docs")
+        docs.mkdir()
+        (docs / "architecture.md").touch()
+        with patch.object(runner, "_is_thin_host", return_value=True), \
+                patch.object(runner, "run_cmd", side_effect=[(128, "", ""), (0, "", "")]):
+            self.assertTrue(runner._run_coderabbit_pre_pr_check(self.temp_dir).ok)
+            self.assertFalse(runner._run_coderabbit_pre_pr_check(self.temp_dir).ok)
+
+    def test_invalid_knowledge_blocks_pre_pr_even_on_thin_host(self):
+        tool = Path(self.temp_dir, "tools/knowledge.py")
+        tool.parent.mkdir()
+        tool.touch()
+        with patch.object(runner, "_is_thin_host", return_value=True), \
+                patch.object(runner, "run_cmd", return_value=(2, "", "missing invariant")) as run:
+            gate = runner._run_coderabbit_pre_pr_check(self.temp_dir)
+        self.assertFalse(gate.ok)
+        self.assertIn("missing invariant", gate.detail)
+        run.assert_called_once_with(["python3", "tools/knowledge.py", "--check", "--base", runner.MAIN_REMOTE_REF],
+                                    cwd=self.temp_dir)
+
     def test_whenCoderabbitNotInstalled_returnsFalse(self):
         empty_dir = os.path.join(self.temp_dir, "empty")
         os.makedirs(empty_dir, exist_ok=True)

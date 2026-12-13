@@ -62,6 +62,9 @@ jobs:
         id: source
         shell: bash
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Validate main knowledge graph
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python3 tools/knowledge.py --check
       - name: Reserve or resume release intent
         id: version
         shell: bash

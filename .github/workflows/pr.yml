@@ -37,6 +37,10 @@ jobs:
           head="${{ github.event.pull_request.head.sha }}"
 
           python3 .github/scripts/change-scope.py --base "$base" --head "$head" >> "$GITHUB_OUTPUT"
+      - name: Validate knowledge graph and report PR impact
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/knowledge.py --check --base "$BASE_SHA"
       - name: Check immutable requirement IDs against the PR base
         run: python3 tools/typesafe-audit/checks/requirements/prechecks.py "${{ github.event.pull_request.base.sha }}"
       - name: Validate requirement traceability
