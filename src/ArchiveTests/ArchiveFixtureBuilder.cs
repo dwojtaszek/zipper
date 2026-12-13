@@ -1256,12 +1256,11 @@ internal static class ArchiveFixtureBuilder
         var centralOffset = checked(payloadOffset + compressed.Length);
         var eocdOffset = checked(centralOffset + centralSize);
         var bytes = new byte[checked(eocdOffset + 22)];
-        var version = ArchiveTestCodec.VersionNeeded(ArchiveTestCodec.Bzip2);
         var crc = Crc32(content);
         for (var index = 0; index < count; index++)
         {
             WriteQuotedLocalHeader(
-                bytes, offsets[index], version, crc, compressed.Length, content.Length,
+                bytes, offsets[index], crc, compressed.Length, content.Length,
                 names[index], extraLens[index]);
         }
 
@@ -1270,7 +1269,7 @@ internal static class ArchiveFixtureBuilder
         for (var index = 0; index < count; index++)
         {
             WriteQuotedCentralHeader(
-                bytes, centralCursor, version, crc, compressed.Length, content.Length,
+                bytes, centralCursor, crc, compressed.Length, content.Length,
                 names[index], offsets[index]);
             centralCursor = checked(centralCursor + 46 + names[index].Length);
         }
@@ -1310,9 +1309,10 @@ internal static class ArchiveFixtureBuilder
     }
 
     private static void WriteQuotedLocalHeader(
-        byte[] bytes, int offset, ushort version, uint crc, int compressedSize, int uncompressedSize,
+        byte[] bytes, int offset, uint crc, int compressedSize, int uncompressedSize,
         byte[] name, int extraLen)
     {
+        var version = ArchiveTestCodec.VersionNeeded(ArchiveTestCodec.Bzip2);
         var span = bytes.AsSpan(offset);
         BinaryPrimitives.WriteUInt32LittleEndian(span, 0x04034b50);
         BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(4), version);
@@ -1332,9 +1332,10 @@ internal static class ArchiveFixtureBuilder
     }
 
     private static void WriteQuotedCentralHeader(
-        byte[] bytes, int offset, ushort version, uint crc, int compressedSize, int uncompressedSize,
+        byte[] bytes, int offset, uint crc, int compressedSize, int uncompressedSize,
         byte[] name, int localOffset)
     {
+        var version = ArchiveTestCodec.VersionNeeded(ArchiveTestCodec.Bzip2);
         var span = bytes.AsSpan(offset);
         BinaryPrimitives.WriteUInt32LittleEndian(span, 0x02014b50);
         BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(4), version);

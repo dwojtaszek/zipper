@@ -806,7 +806,11 @@ internal static class ArchiveTestCatalog
         ["zip-bomb-extra-field-overlap-bzip2"] = new(
             "zip-bomb-extra-field-overlap-bzip2", CaseRevision: 1, ExpectationRevision: 1, Classification: "valid",
             Suites: [CompatibilitySuite, SecuritySuite],
-            Recipe: ExtraFieldOverlapBzip2Recipe,
+            Recipe: new ArchiveTestRecipe(
+            [
+                .. Enumerable.Range(0, 16).Select(index =>
+                    ArchiveTestRecipeEntry.File($"overlap-{index:00}.bin", 1024 * 1024, "bzip2")),
+            ]),
             Construction: ArchiveControlConstruction.ExtraFieldOverlappingBzip2),
         ["high-ratio-bounded"] = new(
             "high-ratio-bounded", CaseRevision: 1, ExpectationRevision: 2, Classification: "valid",
@@ -1071,14 +1075,6 @@ internal static class ArchiveTestCatalog
     private static ArchiveTestRecipe OverlappingBombRecipe => new(
     [
         .. Enumerable.Repeat(ArchiveTestRecipeEntry.File("shared.bin", 65536, "deflate"), 64),
-    ]);
-
-    // Ticket #1607 extra-field-quoted BZip2 overlap: 16 distinct names, one
-    // shared 1 MiB repeated-byte stream (16 MiB declared expansion).
-    private static ArchiveTestRecipe ExtraFieldOverlapBzip2Recipe => new(
-    [
-        .. Enumerable.Range(0, 16).Select(index =>
-            ArchiveTestRecipeEntry.File($"overlap-{index:00}.bin", 1024 * 1024, "bzip2")),
     ]);
 
     // The dynamic-deflate recipe (ticket #874): one DEFLATE entry over the varied
