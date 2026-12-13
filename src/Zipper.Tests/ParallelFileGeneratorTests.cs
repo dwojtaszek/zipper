@@ -131,6 +131,7 @@ public class ParallelFileGeneratorTests
                 }));
 
             Assert.Contains("target ZIP size", ex.Message, StringComparison.Ordinal);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(outputPath));
         }
         finally
         {

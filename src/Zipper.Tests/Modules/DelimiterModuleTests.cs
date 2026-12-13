@@ -1,6 +1,7 @@
 using Xunit;
 using Zipper.Cli.Modules;
 using Zipper.Config;
+using Zipper.LoadFiles;
 
 namespace Zipper.Tests;
 
@@ -33,6 +34,22 @@ public class DelimiterModuleTests
 
         Assert.Equal("|", config.ColumnDelimiter);
         Assert.Equal("\"", config.QuoteDelimiter);
+    }
+
+    [Fact]
+    public async Task CustomColumnDelimiter_AffectsOnlyDat()
+    {
+        Assert.True(TryBuild(["--dat-delimiters", "csv", "--delimiter-column", "|"], out var config));
+        var request = new FileGenerationRequest { Delimiters = config };
+        using var dat = new MemoryStream();
+        using var csv = new MemoryStream();
+        await new DatComposingWriter().WriteAsync(dat, request, []);
+        await new CsvComposingWriter().WriteAsync(csv, request, []);
+        var datHeader = System.Text.Encoding.UTF8.GetString(dat.ToArray());
+        var csvHeader = System.Text.Encoding.UTF8.GetString(csv.ToArray());
+        Assert.Contains("|", datHeader, StringComparison.Ordinal);
+        Assert.Contains(",", csvHeader, StringComparison.Ordinal);
+        Assert.DoesNotContain("|", csvHeader, StringComparison.Ordinal);
     }
 
     [Fact]

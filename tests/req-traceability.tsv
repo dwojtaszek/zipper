@@ -63,7 +63,7 @@ REQ-022	unit	CrossCuttingRulesTests.Validate_TargetZipSizeWithoutCount_ReturnsFa
 REQ-023	unit	ParallelFileGeneratorTests.GenerateFilesAsync_WithTargetZipSize_PadsFilesToReachTargetSize	Padding calculation
 REQ-024	unit	ParallelFileGeneratorTests.CalculatePaddingPerFile_AtKnownInputs_ProducesPinnedValue	Random padding appended to content
 REQ-025	unit	GenerationModeTests.Main_StandardModeWithTargetZipSizeFarFromActual_WarnsButSucceeds	+/- 10% tolerance, warns on miss
-REQ-026	unit	ParallelFileGeneratorTests.GenerateFilesAsync_WithImpossibleTargetSize_ThrowsInvalidOperationException	Pre-check minimum compressed size
+REQ-026	unit	ParallelFileGeneratorTests.GenerateFilesAsync_WithImpossibleTargetSize_ThrowsInvalidOperationException	Reject impossible 100-byte target before publishing any Archive
 REQ-027	unit	CliModuleSetTests.Parse_AllBooleanFlags_SetCorrectly	--include-load-file boolean flag
 REQ-027	unit	ZipArchiveServiceTests.CreateArchiveAsync_WithLoadFileIncluded_IncludesLoadFileInArchive	--include-load-file embeds Load File in Archive
 REQ-027	unit	EdiscoveryDeliveryZipRoundTripTests.StandardMode_WithIncludeLoadFile_RoundTripZipVerification	--include-load-file round-trip ZIP generation with included load file
@@ -658,32 +658,31 @@ REQ_E-019	unit	TextOutputPolicyTests.Dat_Standard_NoChaos_PlatformNewLine	Text o
 REQ_E-021	unit	PathSeparatorCorrectnessTests.DatComposer_ComposeProduction_ShouldNormalizePathsToBackslashes	DAT composer normalizes File Path column separators to Windows backslashes
 REQ-011	unit	EmailFactoryTests.Create_CcProbability_MatchesCategorySpec	Email factory attachment and CC recipient probability generation
 REQ-011	unit	FamilyPlanTests.HasAttachment_SeededEmailPipeline_MatchesActualAttachmentDecision	Family plan calculates child attachment distribution from attachment rate
-REQ-026	unit	OfficeFileGeneratorTests.GenerateDocx_ShouldContainRequiredEntries	Office file generator produces valid internal XML parts
 REQ-036	unit	AllWritersTests.WriterFactory_WithAllFormats_ShouldReturnCorrectWriters	Load file writer factory instantiates DAT writer
 REQ-037	unit	AllWritersTests.WriterFactory_WithAllFormats_ShouldReturnCorrectWriters	Load file writer factory instantiates OPT writer
 REQ-038	unit	AllWritersTests.WriterFactory_WithAllFormats_ShouldReturnCorrectWriters	Load file writer factory instantiates CSV writer
 REQ-039	unit	DiskBackedFileDataListTests.RoundTrip_SerializeDeserialize_PreservesAllFields	Disk backed file data list spools generation records to temp storage
-REQ-041	unit	ChaosEngineBuilderTests.Build_WhenChaosModeIsEnabled_ReturnsEngineWithSpecifiedSettings	--chaos-mode flag enables Chaos Engine builder configuration
-REQ-042	unit	ChaosEngineBuilderTests.Build_WhenChaosModeIsEnabled_ReturnsEngineWithSpecifiedSettings	--chaos-amount controls anomaly injection rate in ChaosEngineBuilder
+REQ-041	unit	BatesSequenceTests.Format_WithMultipleIndicesSequentiallyOnSameSequence_ReturnsIncrementedValues	Six digits preserve padding across 000100, 000110 and 000120
+REQ-042	unit	BatesSequenceTests.Next_SequentialCalls_ReturnsSequentialAndUniqueNumbers	Advance DOC000100 to DOC000102 and DOC000298 with increment two
 REQ-048	unit	ChaosEngineBuilderTests.Build_FormatOpt_ForcesOptDelimiters	ChaosEngineBuilder enforces OPT delimiter rules during chaos generation
 REQ-055	unit	LoadFileOnlyModeTests.RunAsync_WithValidRequest_LogsResult	Load-file-only mode adapter executes without creating archive zip
 REQ-055	unit	DatComposingWriterLoadFileTests.LoadfileOnlyDatWriter_WithMetadata_IncludesCompressionMethodColumn	Loadfile-only DAT writer metadata column inclusion
 REQ-056	unit	LoadFileOnlyModeTests.RunAsync_WithValidRequest_LogsResult	Load-file-only mode adapter generates standalone load files
 REQ-056	unit	DatComposingWriterLoadFileTests.LoadfileOnlyDatWriter_ProducesCorrectFormat	Loadfile-only DAT writer record output formatting
 REQ-060	unit	TextOutputPolicyTests.Dat_LoadfileOnly_ConfiguredNewLine	Loadfile-only text output policy resolves custom delimiter newline
-REQ-071	unit	ChaosEngineBuilderTests.Build_WhenChaosModeIsEnabled_ReturnsEngineWithSpecifiedSettings	ChaosEngineBuilder configures load-file corruption anomalies
+REQ-071	e2e	test-column-profile-empty-pct.sh	Check configured per-column empty rates including a chi-square test at 50 percent
 REQ-083	unit	ProductionSetModeTests.RunAsync_WithValidRequest_LogsProductionDetails	Production set mode adapter delegates to ProductionSetOrchestrator
 REQ-083	unit	ProductionSetOrchestratorTests.GenerateAsync_DelegatesDiskWrites_ToMaterializer	ProductionSetOrchestrator coordinates Production Set volume layout and writes
 REQ-083	unit	DatComposingWriterLoadFileTests.ProductionSetDatWriter_ProducesCorrectFormat	Production Set DAT writer record output formatting
 REQ-083	unit	PathSeparatorCorrectnessTests.DatComposer_ComposeProduction_ShouldNormalizePathsToBackslashes	Production set DAT composer normalizes volume file paths to Windows backslashes
-REQ-083	unit	ContentTypeHelperTests.GetContentTypeForExtension_ReturnsExpectedType	Content type helper resolves content types for Production Manifest entries
+REQ-083	unit	DelimiterModuleTests.CustomColumnDelimiter_AffectsOnlyDat	DAT and CSV headers from the same request use pipe and comma respectively
 REQ-084	unit	ProductionSetOrchestratorTests.GenerateAsync_DelegatesDiskWrites_ToMaterializer	ProductionSetOrchestrator produces manifest and load file outputs
 REQ-089	unit	PathSeparatorCorrectnessTests.DatComposer_ComposeProduction_ShouldNormalizePathsToBackslashes	Safe path segment separator normalization in DAT composer
-REQ-092	unit	ChaosEngineBuilderTests.Build_WithScenario_ResolvesTypesAndAmountFromScenario	--chaos-scenario resolves predefined anomaly types in ChaosEngineBuilder
+REQ-092	unit	LoadFileEmitterTests.EmitRenderedLinesAsync_ConfiguredEol_WritesPreambleAndRows	Compare exact BOM and CRLF bytes after header and data row
 REQ-101	unit	AllWritersTests.WriterFactory_WithAllFormats_ShouldReturnCorrectWriters	Load file writer factory instantiates EDRM-XML writer
 REQ-101	unit	TextOutputPolicyTests.Concordance_Standard_NoChaos_PlatformNewLine	Text output policy resolves platform line endings for Concordance load files
-REQ-138	unit	FamilyPlanTests.HasAttachment_SeededEmailPipeline_MatchesActualAttachmentDecision	Family plan parent-child relationship planning for email families
-REQ-139	unit	FamilyPlanTests.HasAttachment_SeededEmailPipeline_MatchesActualAttachmentDecision	Family plan child attachment count simulation
+REQ-138	unit	SupplementalValidationTests.ValidateAsync_WithSkippedBatesRange_InContinuousMode_ShouldFailAndReportSkipped	Reject skipped Bates numbers under continuous policy
+REQ-139	e2e	test-production-sets.sh	Read the generated supplemental Production Manifest and require the prior manifest path
 REQ-170	unit	ProductionSetModeTests.RunAsync_WithValidRequest_LogsProductionDetails	Production set mode adapter logs configured Production ID
 REQ-170	unit	ProductionSetOrchestratorTests.GenerateAsync_DelegatesDiskWrites_ToMaterializer	ProductionSetOrchestrator enforces Production ID naming and structure
 REQ-170	unit	HelpTextGeneratorTests.Show_DisplaysUsageInformation	Help text displays --production-id usage and parameter constraints
