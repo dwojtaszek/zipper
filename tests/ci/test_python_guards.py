@@ -90,7 +90,9 @@ def find_urllib_httpexception_violations(source: str, filename: str) -> list[str
 def find_raw_control_char_violations(source: str, filename: str) -> list[str]:
     """Return violations where a Python source file contains literal ASCII control bytes."""
     violations: list[str] = []
-    for lineno, line in enumerate(source.splitlines(), start=1):
+    # Split only on LF so Python's str.splitlines() does not strip vertical-tab/form-feed/
+    # file-separator control bytes (\x0b, \x0c, \x1c-\x1e) before scanning.
+    for lineno, line in enumerate(source.split("\n"), start=1):
         bad = sorted({f"0x{ord(ch):02x}" for ch in line if ord(ch) < 0x20 and ch not in ("\t", "\n", "\r")})
         if bad:
             violations.append(
@@ -164,9 +166,14 @@ class PythonGuardsContractTests(unittest.TestCase):
 
     def test_guard_catches_raw_control_bytes_and_handrolled_dat_split(self) -> None:
         bad_control = "cols = line.split('\x14')\n"
+        bad_line_sep_controls = "x = '\x0b\x0c\x1c\x1d\x1e'\n"
         good_escaped = "cols = line.split('\\x14')\n"
         good_shared = "from suite_claims import dat\nrows = dat(payload)\n"
         self.assertEqual(len(find_raw_control_char_violations(bad_control, "bad.py")), 1)
+        line_sep_findings = find_raw_control_char_violations(bad_line_sep_controls, "bad_sep.py")
+        self.assertEqual(len(line_sep_findings), 1)
+        for code in ("0x0b", "0x0c", "0x1c", "0x1d", "0x1e"):
+            self.assertIn(code, line_sep_findings[0])
         self.assertEqual(find_raw_control_char_violations(good_escaped, "good.py"), [])
         self.assertEqual(len(find_handrolled_dat_parser_violations(bad_control, "bad_claims.py")), 1)
         self.assertEqual(len(find_handrolled_dat_parser_violations(good_escaped, "bad_claims.py")), 1)
