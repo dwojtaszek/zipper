@@ -51,6 +51,8 @@ def digest(path):
 
 
 def accept():
+    if not __debug__:
+        raise SystemExit("Published artifact acceptance requires Python assertions. Remove -O or PYTHONOPTIMIZE.")
     binary = Path(os.environ["ZIPPER_EXECUTABLE"])
     version, sha = os.environ["EXPECTED_VERSION"], os.environ["EXPECTED_SHA"]
     if not binary.is_absolute() or not binary.is_file():
