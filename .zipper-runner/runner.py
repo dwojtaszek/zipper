@@ -2569,6 +2569,19 @@ def _coderabbit_rate_limited(out: str, err: str, code: int) -> tuple[bool, int, 
 
 
 def _run_coderabbit_pre_pr_check(cwd: str) -> CodeRabbitGate:
+    if os.path.isfile(os.path.join(cwd, "tools/knowledge.py")):
+        code, out, err = run_cmd(["python3", "tools/knowledge.py", "--check", "--base", MAIN_REMOTE_REF], cwd=cwd)
+        if code:
+            return CodeRabbitGate(False, False, f"Knowledge graph check failed: {err or out}")
+        print(out)
+    elif os.path.isfile(os.path.join(cwd, "docs/architecture.md")):
+        code, _, _ = run_cmd(["git", "cat-file", "-e", "HEAD:tools/knowledge.py"], cwd=cwd)
+        if code == 0:
+            return CodeRabbitGate(False, False, "Knowledge graph check failed: missing tools/knowledge.py")
+    return _run_coderabbit_review(cwd)
+
+
+def _run_coderabbit_review(cwd: str) -> CodeRabbitGate:
     """Run local coderabbit review before PR submit or update, ensuring issues are addressed first.
 
     A rate-limit refusal is not a finding and not a failure: it returns ok=True with
@@ -2598,6 +2611,19 @@ def _run_coderabbit_pre_pr_check(cwd: str) -> CodeRabbitGate:
             print("Reusing successful CodeRabbit review for unchanged HEAD and main in this run.")
             return CodeRabbitGate(True, False, "")
 
+    result = _review_committed_changes(cr_bin, cwd)
+    if not result.ok or result.skipped:
+        return result
+    if cache_key is not None:
+        code, current, _ = run_cmd(["git", "rev-parse", "HEAD", "main"], cwd=cwd)
+        if code != 0 or current.strip() != commits.strip() or not _repo_is_clean(cwd):
+            return CodeRabbitGate(False, False, "Repository changed during CodeRabbit review; rerun the review.")
+        _CODERABBIT_REVIEW_CACHE.add(cache_key)
+    _clear_coderabbit_rate_limit()
+    return CodeRabbitGate(True, False, "")
+
+
+def _review_committed_changes(cr_bin: str, cwd: str) -> CodeRabbitGate:
     code, out, err = run_cmd([cr_bin, "review", "--committed", "--base", "main", "--agent", "--fresh"], cwd=cwd, timeout=600)
 
     limited, wait_seconds, evidence = _coderabbit_rate_limited(out, err, code)
@@ -2608,6 +2634,10 @@ def _run_coderabbit_pre_pr_check(cwd: str) -> CodeRabbitGate:
     if code != 0:
         return CodeRabbitGate(False, False, f"coderabbit review failed (exit {code}):\n{err or out}")
 
+    return _parse_coderabbit_review(out)
+
+
+def _parse_coderabbit_review(out: str) -> CodeRabbitGate:
     findings = []
     completed = False
     complete_status = None
@@ -2628,6 +2658,10 @@ def _run_coderabbit_pre_pr_check(cwd: str) -> CodeRabbitGate:
         except json.JSONDecodeError:
             continue
 
+    return _coderabbit_verdict(findings, completed, complete_status, complete_findings)
+
+
+def _coderabbit_verdict(findings, completed, complete_status, complete_findings) -> CodeRabbitGate:
     if findings:
         return CodeRabbitGate(False, False,
                               f"coderabbit review reported {len(findings)} unresolved finding(s):\n" + "\n".join(findings))
@@ -2638,12 +2672,6 @@ def _run_coderabbit_pre_pr_check(cwd: str) -> CodeRabbitGate:
                                   f"coderabbit review completed with status {complete_status!r} and {complete_findings} findings")
         return CodeRabbitGate(False, False,
                               "coderabbit review did not produce a valid completion record with 0 findings")
-    if cache_key is not None:
-        code, current, _ = run_cmd(["git", "rev-parse", "HEAD", "main"], cwd=cwd)
-        if code != 0 or current.strip() != commits.strip() or not _repo_is_clean(cwd):
-            return CodeRabbitGate(False, False, "Repository changed during CodeRabbit review; rerun the review.")
-        _CODERABBIT_REVIEW_CACHE.add(cache_key)
-    _clear_coderabbit_rate_limit()
     return CodeRabbitGate(True, False, "")
 
 
