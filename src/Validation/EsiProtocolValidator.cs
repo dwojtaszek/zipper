@@ -12,7 +12,7 @@ internal static class EsiProtocolValidator
 {
     private static readonly string[] DeliveryFolders = ["IMAGES", "TEXT", "NATIVES"];
 
-    internal static ProductionSetValidationReport AuditDirectory(string directoryPath, EsiProtocolProfile? profile)
+    internal static ProductionSetValidationReport AuditDirectory(string directoryPath, EsiProtocolProfile? profile, IEnumerable<string>? readerCandidates = null)
     {
         var report = new ProductionSetValidationReport
         {
@@ -36,7 +36,7 @@ internal static class EsiProtocolValidator
         CheckFolderCaps(directoryPath, profile, report);
         CheckFilenamePolicy(directoryPath, profile, report);
         CheckDatBom(directoryPath, profile, report);
-        CheckArchive7Zip(directoryPath, profile, report);
+        CheckArchive7Zip(directoryPath, profile, report, readerCandidates ?? ReaderCandidates());
         FinalizeStatus(report);
         return report;
     }
@@ -123,7 +123,7 @@ internal static class EsiProtocolValidator
         report.Checks["dat-bom"] = violated ? "failed" : "checked";
     }
 
-    private static void CheckArchive7Zip(string root, EsiProtocolProfile profile, ProductionSetValidationReport report)
+    private static void CheckArchive7Zip(string root, EsiProtocolProfile profile, ProductionSetValidationReport report, IEnumerable<string> readerCandidates)
     {
         if (!string.Equals(profile.ArchiveReader, "7zip", StringComparison.OrdinalIgnoreCase))
         {
@@ -140,18 +140,12 @@ internal static class EsiProtocolValidator
             return;
         }
 
-        string? sevenZipPath = Resolve7ZipPath();
-        if (sevenZipPath is null)
-        {
-            report.Checks["archive-7zip"] = "skipped-tool-unavailable";
-            return;
-        }
-
+        var installed = readerCandidates.Where(File.Exists).Distinct().ToArray();
         foreach (var zip in zips)
         {
             try
             {
-                var psi = new ProcessStartInfo(sevenZipPath)
+                var psi = new ProcessStartInfo
                 {
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -160,7 +154,7 @@ internal static class EsiProtocolValidator
                 };
                 psi.ArgumentList.Add("t");
                 psi.ArgumentList.Add(zip);
-                using var proc = Process.Start(psi);
+                using var proc = StartReader(installed, psi);
                 if (proc is null)
                 {
                     report.Checks["archive-7zip"] = "skipped-tool-unavailable";
@@ -200,21 +194,47 @@ internal static class EsiProtocolValidator
         report.Checks["archive-7zip"] = "checked";
     }
 
-    private static string? Resolve7ZipPath()
+    private static Process? StartReader(string[] installed, ProcessStartInfo psi)
     {
-        string[] candidates = OperatingSystem.IsWindows()
-            ? ["C:Program Files\a-Zip\az.exe", "C:Program Files (x86)\a-Zip\az.exe"]
-            : ["/usr/bin/7z", "/usr/local/bin/7z", "/opt/homebrew/bin/7z"];
-
-        foreach (var candidate in candidates)
+        foreach (var sevenZipPath in installed)
         {
-            if (File.Exists(candidate))
+            try
             {
-                return candidate;
+                psi.FileName = sevenZipPath;
+                var process = Process.Start(psi);
+                if (process is not null)
+                {
+                    return process;
+                }
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // A stale or non-executable installation must not hide another reader.
             }
         }
 
         return null;
+    }
+
+    private static IEnumerable<string> ReaderCandidates()
+    {
+        bool windows = OperatingSystem.IsWindows();
+        string[] roots = windows
+            ? [Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)]
+            : ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
+
+        return ReaderCandidates(windows, roots, Environment.GetEnvironmentVariable("PATH") ?? string.Empty);
+    }
+
+    internal static IEnumerable<string> ReaderCandidates(bool windows, string[] roots, string searchPath)
+    {
+        var installed = windows ? roots.Where(Path.IsPathFullyQualified).Select(root => Path.Combine(root, "7-Zip")) : roots;
+        var directories = searchPath.Split(Path.PathSeparator).Select(entry => entry.Trim('"'));
+        foreach (var directory in installed.Concat(directories).Where(Path.IsPathFullyQualified))
+        {
+            yield return Path.Combine(directory, windows ? "7z.exe" : "7z");
+            yield return Path.Combine(directory, windows ? "7zz.exe" : "7zz");
+        }
     }
 
     private static void AddError(ProductionSetValidationReport report, string code, string message)

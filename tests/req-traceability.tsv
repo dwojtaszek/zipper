@@ -1033,7 +1033,8 @@ REQ-256	unit	BisectTests.BisectCliWorkflow_ExecuteTargetCommand_PassesEnvVarAndH
 REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolProfile_ResolvesBuiltInAndRejectsUnknown	Resolve sec-2026 and doj-atr protocol contracts
 REQ-258	unit	EsiProtocolAndAuditTests.ProductionModule_AppliesSec2026DefaultVolumeSizeAndRejectsConflict	Apply sec-2026 VolumeSize default and reject conflicts
 REQ-259	unit	EsiProtocolAndAuditTests.AuditProductionCliWorkflow_ReturnsZeroOnCompliantAndOneOnFailure	Audit external Production Set via --audit-production
-REQ-260	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_PassesCompliantProductionDirectory	Record 7-Zip archive verification disposition
+REQ-260	unit	EsiProtocolAndAuditTests.AuditDirectory_WithZipAndNoInstalledReader_ReportsUnavailable	Record unavailable 7-Zip reader
+REQ-260	e2e	test-argument-interactions.sh	Verify native 7-Zip success and damaged ZIP rejection
 REQ-261	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_FlagsFolderCapSpaceFilenameAndMissingBom	Flag folder cap, filename policy, and missing DAT BOM
 REQ-266	e2e	conformance/test_container_claims.py	Expand four bounded container cases
 REQ-267	e2e	conformance/test_container_claims.py	Reconcile Password Bank outcomes and DAT families
