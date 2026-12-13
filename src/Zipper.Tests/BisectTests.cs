@@ -10,10 +10,10 @@ namespace Zipper.Tests;
 public sealed class BisectTests
 {
     [Fact]
-    public void DdminReducer_ShrinksSinglePlantedFailureIn1000ItemsTo1Minimal()
+    public async Task DdminReducer_ShrinksSinglePlantedFailureIn1000ItemsTo1Minimal()
     {
         var items = Enumerable.Range(1, 1000).ToList();
-        var minimal = DdminReducer.Reduce(items, subset => subset.Contains(731), maxSteps: 100, out int steps);
+        var (minimal, steps) = await DdminReducer.ReduceAsync(items, subset => Task.FromResult(subset.Contains(731)), maxSteps: 100);
 
         Assert.Single(minimal);
         Assert.Equal(731, minimal[0]);
@@ -21,30 +21,57 @@ public sealed class BisectTests
     }
 
     [Fact]
-    public void DdminReducer_ShrinksTwoItemInteractionToExactPair()
+    public async Task DdminReducer_ShrinksTwoItemInteractionToExactPair()
     {
         var items = Enumerable.Range(1, 64).ToList();
-        var minimal = DdminReducer.Reduce(items, subset => subset.Contains(12) && subset.Contains(51), maxSteps: 200, out _);
+        var (minimal, _) = await DdminReducer.ReduceAsync(items, subset => Task.FromResult(subset.Contains(12) && subset.Contains(51)), maxSteps: 200);
 
         Assert.Equal([12, 51], minimal);
     }
 
     [Fact]
-    public void DdminReducer_StripOptionalFlags_RemovesUnnecessaryFlagsOnly()
+    public async Task DdminReducer_RespectsMaxStepsBudget()
     {
-        int steps = 0;
+        var items = Enumerable.Range(1, 64).ToList();
+        int invocations = 0;
+        var (_, steps) = await DdminReducer.ReduceAsync(
+            items,
+            subset =>
+            {
+                invocations++;
+                return Task.FromResult(subset.Contains(12) && subset.Contains(51));
+            },
+            maxSteps: 3);
+
+        Assert.Equal(3, steps);
+        Assert.Equal(3, invocations);
+    }
+
+    [Fact]
+    public async Task DdminReducer_StripOptionalFlagsAsync_RemovesUnnecessaryFlagsOnlyAndRespectsBudget()
+    {
         var args = new[] { "--type", "pdf", "--with-text", "--with-metadata", "--with-families" };
-        var result = DdminReducer.StripOptionalFlags(
+        var (result, stripped, steps) = await DdminReducer.StripOptionalFlagsAsync(
             args,
-            candidate => candidate.Contains("--with-metadata"),
+            candidate => Task.FromResult(candidate.Contains("--with-metadata")),
             maxSteps: 10,
-            ref steps,
-            out var stripped);
+            initialSteps: 2);
 
         Assert.Contains("--with-metadata", result);
         Assert.DoesNotContain("--with-text", result);
         Assert.DoesNotContain("--with-families", result);
         Assert.Equal(["--with-text", "--with-families"], stripped);
+        Assert.Equal(5, steps);
+
+        var (budgetedArgs, budgetedStripped, budgetedSteps) = await DdminReducer.StripOptionalFlagsAsync(
+            args,
+            _ => Task.FromResult(true),
+            maxSteps: 3,
+            initialSteps: 2);
+
+        Assert.Equal(["--with-text"], budgetedStripped);
+        Assert.Contains("--with-metadata", budgetedArgs);
+        Assert.Equal(3, budgetedSteps);
     }
 
     [Fact]
