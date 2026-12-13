@@ -44,9 +44,6 @@ jobs:
         if: ${{ inputs.run_scale }}
         run: python3 tests/zip64-workload-boundaries.py "$ZIPPER_EXECUTABLE" scale
 
-      - name: Run Zip64 Boundary (Count)
-        run: ./tests/test-zip64-boundary.sh
-
       - name: Check free disk space for 4GB test
         if: ${{ github.event.inputs.run_4gb == 'true' || github.event_name == 'schedule' }}
         run: df -h
@@ -55,9 +52,10 @@ jobs:
         if: ${{ github.event.inputs.run_4gb == 'true' || github.event_name == 'schedule' }}
         run: python3 tests/zip64-workload-boundaries.py "$ZIPPER_EXECUTABLE" size
 
-      - name: Run Zip64 Boundary (4GB Size)
-        if: ${{ github.event.inputs.run_4gb == 'true' || github.event_name == 'schedule' }}
-        run: RUN_4GB_CASE=true ./tests/test-zip64-boundary.sh
+      - name: Run Zip64 count boundary and optional 4GB case once
+        env:
+          RUN_4GB_CASE: ${{ github.event.inputs.run_4gb == 'true' || github.event_name == 'schedule' }}
+        run: ./tests/test-zip64-boundary.sh
 
       - name: Report Failure
         if: failure()

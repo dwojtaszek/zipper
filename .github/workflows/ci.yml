@@ -448,6 +448,8 @@ jobs:
         if: runner.os != 'Windows' && (inputs.e2e_scope != 'linux-only' || matrix.coverage == true)
         shell: bash
         env:
+          # golden-tests owns the same discovery on Linux. Keep native macOS and local coverage.
+          GOLDEN_HELPERS_SEPARATE: ${{ runner.os == 'Linux' }}
           BUILD_VERSION: ${{ inputs.version }}
           # Same checkout and version as the Release solution build in this job.
           ZIPPER_RELEASE_HARNESS: '1'

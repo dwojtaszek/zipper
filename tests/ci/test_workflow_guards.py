@@ -72,6 +72,12 @@ class Zip64NightlyWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.text = read(WORKFLOW_DIR / "zip64-nightly.yml")
 
+    def test_zip64_count_runner_has_one_unconditional_owner(self):
+        step = single_block(self, self.text, "name: Run Zip64 count boundary and optional 4GB case once")
+        self.assertEqual(self.text.count("./tests/test-zip64-boundary.sh"), 1)
+        self.assertNotIn("if:", step)
+        self.assertIn("RUN_4GB_CASE: ${{ github.event.inputs.run_4gb == 'true' || github.event_name == 'schedule' }}", step)
+
     def test_size_verification_runs_for_manual_flag_and_schedule(self):
         step = single_block(self, self.text, "name: Verify exact ZIP64 sizes and local-header offsets")
         self.assertIn(
@@ -139,6 +145,18 @@ class CachePinAlignmentTests(unittest.TestCase):
             pin(WORKFLOW_DIR / "typesafe-quality-audit.yml"),
             "coverage-gate/action.yml and typesafe-quality-audit.yml pin different actions/cache commits",
         )
+
+
+class GoldenOwnershipTests(unittest.TestCase):
+    def test_linux_ci_keeps_one_dedicated_discovery(self):
+        workflow = read(WORKFLOW_DIR / 'ci.yml')
+        command = "python3 -m unittest discover -s tests/goldens/lib/_test -p 'test_*.py'"
+        self.assertIn(command, single_block(self, workflow, "name: Run golden helper and runner tests"))
+        native = single_block(self, workflow, "name: Run full E2E suite (Unix)")
+        self.assertIn("GOLDEN_HELPERS_SEPARATE: ${{ runner.os == 'Linux' }}", native)
+        runner = read(ROOT / 'tests/run-tests.sh')
+        self.assertIn(command, runner)
+        self.assertIn('${GOLDEN_HELPERS_SEPARATE:-false}" != true', runner)
 
 
 if __name__ == "__main__":
