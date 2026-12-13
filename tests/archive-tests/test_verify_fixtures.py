@@ -3553,5 +3553,34 @@ class Issue1553DifferentialTests(unittest.TestCase):
             vf.verify_lfh_data_descriptor_signature_spoof(case, lfh + bad_payload + bad_dd)
 
 
+class NestedFanoutDepthThreeTests(unittest.TestCase):
+    def test_nested_fanout_depth_three_walks_four_by_four_by_four(self):
+        leaf = b"A" * 16
+        layer3 = make_zip([("leaf-%d.bin" % index, leaf) for index in range(4)])
+        layer2 = make_zip([("layer3-%d.zip" % index, layer3) for index in range(4)])
+        outer = make_zip([("layer2-%d.zip" % index, layer2) for index in range(4)])
+        detail = vf.verify_nested_fanout_depth_three(
+            {"caseKey": "nested-archives-fanout-depth-three"}, outer)
+        self.assertIn("leaves=64", detail)
+
+        three = make_zip([("layer2-%d.zip" % index, layer2) for index in range(3)])
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_nested_fanout_depth_three(
+                {"caseKey": "nested-archives-fanout-depth-three"}, three)
+        self.assertIn("layer-2", str(raised.exception))
+
+    def test_nested_fanout_depth_three_caps_nested_inflate(self):
+        leaf = b"A" * 16
+        layer3 = make_zip([("leaf-%d.bin" % index, leaf) for index in range(4)])
+        layer2 = make_zip([("layer3-%d.zip" % index, layer3) for index in range(4)])
+        outer = make_zip([("layer2-%d.zip" % index, layer2) for index in range(4)])
+        with self.assertRaises(vf.VerificationError) as raised:
+            vf.verify_nested_fanout_depth_three(
+                {"caseKey": "nested-archives-fanout-depth-three"},
+                outer,
+                expanded_budget=10)
+        self.assertIn("budget", str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

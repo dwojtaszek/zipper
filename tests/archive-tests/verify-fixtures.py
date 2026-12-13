@@ -3009,6 +3009,85 @@ def verify_lfh_data_descriptor_signature_spoof(case, zip_bytes):
     return "spoof-offset=%d prefix-len=%d real-descriptor=%d" % (data_start + spoof_rel, prefix_len, data_end)
 
 
+_FANOUT_CHECK = "nested-fanout-depth-three"
+
+
+def _fanout_names(stem, suffix):
+    return ["%s-%d.%s" % (stem, index, suffix) for index in range(4)]
+
+
+def _open_nested_zip(zip_bytes, label):
+    try:
+        return zipfile.ZipFile(io.BytesIO(zip_bytes))
+    except zipfile.BadZipFile as exc:
+        raise VerificationError(_FANOUT_CHECK, "%s is unreadable: %s" % (label, exc))
+
+
+def _require_member_names(zf, expected, label):
+    names = zf.namelist()
+    if names != expected:
+        raise VerificationError(_FANOUT_CHECK,
+                                "%s members %s are not %s" % (label, names, expected))
+    return names
+
+
+def _read_capped_member(zf, name, remaining, label):
+    chunks = []
+    total = 0
+    with zf.open(name) as stream:
+        while True:
+            chunk = stream.read(READ_CHUNK)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > remaining:
+                raise VerificationError(
+                    _FANOUT_CHECK,
+                    "recursive expansion exceeds the remaining %d-byte budget at %s"
+                    % (remaining, label))
+            chunks.append(chunk)
+    return b"".join(chunks), remaining - total
+
+
+def _walk_fanout_layer(zip_bytes, expected_names, label, remaining):
+    with _open_nested_zip(zip_bytes, label) as zf:
+        names = _require_member_names(zf, expected_names, label)
+        payloads = []
+        for name in names:
+            payload, remaining = _read_capped_member(
+                zf, name, remaining, "%s/%s" % (label, name))
+            payloads.append(payload)
+        return payloads, remaining
+
+
+def verify_nested_fanout_depth_three(case, zip_bytes, expanded_budget=MAX_EXPANDED_BYTES_BUDGET):
+    """Walk the depth-3 4×4×4 nested Archive fanout in memory (ticket #1606).
+
+    Nested members inflate through `_read_capped_member` against the 32 MiB
+    recursive expansion budget (or a caller-supplied cap). Never extracts to disk.
+    """
+    remaining = expanded_budget
+    layer2_payloads, remaining = _walk_fanout_layer(
+        zip_bytes, _fanout_names("layer2", "zip"), "layer-2", remaining)
+    layer3_payloads = []
+    for payload in layer2_payloads:
+        nested, remaining = _walk_fanout_layer(
+            payload, _fanout_names("layer3", "zip"), "layer-3", remaining)
+        layer3_payloads.extend(nested)
+    leaves = []
+    for payload in layer3_payloads:
+        nested, remaining = _walk_fanout_layer(
+            payload, _fanout_names("leaf", "bin"), "leaf", remaining)
+        leaves.extend(nested)
+    if len(leaves) != 64:
+        raise VerificationError(_FANOUT_CHECK,
+                                "fanout produced %d leaves, expected 64" % len(leaves))
+    digests = {hashlib.sha256(leaf).hexdigest() for leaf in leaves}
+    if len(digests) != 1:
+        raise VerificationError(_FANOUT_CHECK, "leaf payloads are not identical")
+    return "fanout=4x4x4 leaves=64 recursive-bytes=%d" % (expanded_budget - remaining)
+
+
 CASE_STRUCTURE_AUDITS = (
     (("manifest-record-digest-mismatch",), "manifest-record",
      lambda c, z: verify_manifest_record(c, z, parse_members=_parse_manifest_members)),
@@ -3029,6 +3108,7 @@ CASE_STRUCTURE_AUDITS = (
     (("prefix-rebased", "prefix-unrebased"), "prefix-model", verify_prefix_model),
     (("valid-bzip2",), "coded-method", lambda c, z: verify_coded_method(c, z, 12)),
     (("zip-bomb-overlapping-deflate",), "shared-range", verify_shared_payload_range),
+    (("nested-archives-fanout-depth-three",), "nested-fanout-depth-three", verify_nested_fanout_depth_three),
     (("valid-deflate64", "valid-deflate64-long-match"), "coded-method", lambda c, z: verify_coded_method(c, z, 9)),
     (("filename-null-byte", "filename-c0-control", "name-sibling-prefix-traversal"), "hostile-name", verify_hostile_name),
     (PRODUCER_COMPATIBILITY_CASE_KEYS, "producer-compatibility", verify_producer_compatibility),

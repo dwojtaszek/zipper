@@ -8,9 +8,9 @@ namespace Zipper.Tests;
 
 /// <summary>
 /// Ticket #843 bounded resource cases: honest high compression, a declared-size lie
-/// over tiny physical bytes, genuine depth-two Archive nesting, and the exact
-/// 1,000-entry cap — plus at-limit and one-over budget rejection. All reads are
-/// read-only; nothing here extracts to the filesystem.
+/// over tiny physical bytes, genuine depth-two Archive nesting, the #1606 depth-3
+/// 4×4×4 fanout, and the exact 1,000-entry cap — plus at-limit and one-over budget
+/// rejection. All reads are read-only; nothing here extracts to the filesystem.
 /// </summary>
 public class ArchiveResourceCaseTests : WorkingDirectoryTestBase
 {
@@ -305,6 +305,169 @@ public class ArchiveResourceCaseTests : WorkingDirectoryTestBase
     {
         Assert.Throws<OverflowException>(() =>
             ArchiveFixtureBuilder.CumulativeNestedExpansion([(long.MaxValue, 0L), (1L, 0L)]));
+    }
+
+    // ---- nested-archives-fanout-depth-three ----
+
+    private const int FanoutLeafExpandedBytes = 256 * 1024;
+    private const int FanoutPhysicalOuterBudget = 128 * 1024;
+
+    [Fact]
+    public void Build_NestedFanoutDepthThree_WalksFourByFourByFourLeaves()
+    {
+        var artifact = BuildControl("nested-archives-fanout-depth-three");
+        var leaf = new byte[FanoutLeafExpandedBytes];
+        Array.Fill(leaf, (byte)0x41);
+        var leafSha = Convert.ToHexStringLower(SHA256.HashData(leaf));
+
+        Assert.Equal(4, artifact.Entries.Count);
+        var layer2Names = artifact.Entries.Select(entry => entry.Name).ToArray();
+        Assert.Equal(["layer2-0.zip", "layer2-1.zip", "layer2-2.zip", "layer2-3.zip"], layer2Names);
+        AssertUnixHostMetadata(artifact.ArchiveBytes, artifact.Layout);
+        var sampleLayer2 = artifact.Entries[0].Content;
+        AssertUnixHostMetadata(sampleLayer2, ArchiveFixtureLayout.Read(sampleLayer2));
+        var sampleLayer3 = ReadFirstMember(sampleLayer2);
+        AssertUnixHostMetadata(sampleLayer3, ArchiveFixtureLayout.Read(sampleLayer3));
+
+        var leafCount = 0;
+        long recursive = 0;
+        foreach (var layer2 in artifact.Entries)
+        {
+            recursive = checked(recursive + layer2.Content.Length);
+            using var layer2Archive = new ZipArchive(new MemoryStream(layer2.Content), ZipArchiveMode.Read);
+            Assert.Equal(4, layer2Archive.Entries.Count);
+            foreach (var layer3Entry in layer2Archive.Entries)
+            {
+                Assert.StartsWith("layer3-", layer3Entry.Name, StringComparison.Ordinal);
+                Assert.EndsWith(".zip", layer3Entry.Name, StringComparison.Ordinal);
+                using var layer3Stream = layer3Entry.Open();
+                using var layer3Copy = new MemoryStream();
+                layer3Stream.CopyTo(layer3Copy);
+                var layer3Bytes = layer3Copy.ToArray();
+                recursive = checked(recursive + layer3Bytes.Length);
+                using var layer3Archive = new ZipArchive(new MemoryStream(layer3Bytes), ZipArchiveMode.Read);
+                Assert.Equal(4, layer3Archive.Entries.Count);
+                foreach (var leafEntry in layer3Archive.Entries)
+                {
+                    Assert.StartsWith("leaf-", leafEntry.Name, StringComparison.Ordinal);
+                    using var leafStream = leafEntry.Open();
+                    using var leafCopy = new MemoryStream();
+                    leafStream.CopyTo(leafCopy);
+                    Assert.Equal(leaf, leafCopy.ToArray());
+                    recursive = checked(recursive + leafCopy.Length);
+                    leafCount++;
+                }
+            }
+        }
+
+        Assert.Equal(64, leafCount);
+        Assert.All(artifact.Entries, entry => Assert.Equal(leafSha, Convert.ToHexStringLower(SHA256.HashData(
+            ReadNestedLeaf(entry.Content)))));
+        Assert.True(recursive <= ArchiveTestCaseSemantics.MaxExpandedBytesBudget, $"recursive expansion {recursive}");
+        Assert.True(artifact.ArchiveBytes.Length <= FanoutPhysicalOuterBudget, $"physical {artifact.ArchiveBytes.Length}");
+        Assert.True(artifact.ArchiveBytes.Length <= ArchiveTestCaseSemantics.MaxArchivePhysicalBytes);
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(99)]
+    public void Build_NestedFanoutDepthThree_BytesAreIdenticalAcrossSeeds(int seed)
+    {
+        var first = ArchiveFixtureBuilder.Build(ArchiveTestCatalog.GetCase("nested-archives-fanout-depth-three"), 42, CancellationToken.None);
+        var second = ArchiveFixtureBuilder.Build(ArchiveTestCatalog.GetCase("nested-archives-fanout-depth-three"), seed, CancellationToken.None);
+
+        Assert.Equal(first.ArchiveBytes, second.ArchiveBytes);
+        Assert.Equal(first.ArchiveSha256, second.ArchiveSha256);
+    }
+
+    [Fact]
+    public void Build_NestedFanoutWrongOuterCount_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("nested-archives-fanout-depth-three");
+        var shortRecipe = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                catalog.Recipe.Entries[0],
+                catalog.Recipe.Entries[1],
+                catalog.Recipe.Entries[2],
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(shortRecipe, 42, CancellationToken.None));
+        Assert.Contains("nested fanout", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_NestedFanoutMismatchedLeafLength_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("nested-archives-fanout-depth-three");
+        var mixed = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                catalog.Recipe.Entries[0],
+                catalog.Recipe.Entries[1],
+                catalog.Recipe.Entries[2],
+                catalog.Recipe.Entries[3] with { Length = catalog.Recipe.Entries[0].Length + 1 },
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ArchiveFixtureBuilder.Build(mixed, 42, CancellationToken.None));
+        Assert.Contains("nested fanout", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_NestedFanoutOverBudget_ThrowsBeforePublication()
+    {
+        var catalog = ArchiveTestCatalog.GetCase("nested-archives-fanout-depth-three");
+        var over = catalog with
+        {
+            Recipe = new ArchiveTestRecipe(
+            [
+                catalog.Recipe.Entries[0] with { Length = 1024 * 1024 },
+                catalog.Recipe.Entries[1] with { Length = 1024 * 1024 },
+                catalog.Recipe.Entries[2] with { Length = 1024 * 1024 },
+                catalog.Recipe.Entries[3] with { Length = 1024 * 1024 },
+            ]),
+        };
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            ArchiveFixtureBuilder.Build(over, 42, CancellationToken.None));
+        Assert.Contains("budget", error.Message, StringComparison.Ordinal);
+    }
+
+    private static void AssertUnixHostMetadata(byte[] archiveBytes, ArchiveFixtureLayout layout)
+    {
+        foreach (var entry in layout.Entries)
+        {
+            Assert.Equal(3, BinaryPrimitives.ReadUInt16LittleEndian(archiveBytes.AsSpan((int)entry.CentralDirectoryOffset + 4, 2)) >> 8);
+            Assert.Equal(0x81A4_0000u, BinaryPrimitives.ReadUInt32LittleEndian(archiveBytes.AsSpan((int)entry.CentralDirectoryOffset + 38, 4)));
+        }
+    }
+
+    private static byte[] ReadFirstMember(byte[] archiveBytes)
+    {
+        using var archive = new ZipArchive(new MemoryStream(archiveBytes), ZipArchiveMode.Read);
+        using var stream = archive.Entries[0].Open();
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
+
+    private static byte[] ReadNestedLeaf(byte[] layer2Bytes)
+    {
+        using var layer2 = new ZipArchive(new MemoryStream(layer2Bytes), ZipArchiveMode.Read);
+        using var layer3Stream = layer2.Entries[0].Open();
+        using var layer3Copy = new MemoryStream();
+        layer3Stream.CopyTo(layer3Copy);
+        using var layer3 = new ZipArchive(new MemoryStream(layer3Copy.ToArray()), ZipArchiveMode.Read);
+        using var leafStream = layer3.Entries[0].Open();
+        using var leafCopy = new MemoryStream();
+        leafStream.CopyTo(leafCopy);
+        return leafCopy.ToArray();
     }
 
     // ---- many-small-entries ----
