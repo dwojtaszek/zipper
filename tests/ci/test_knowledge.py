@@ -92,9 +92,8 @@ class KnowledgeTests(unittest.TestCase):
             if e["subject"].startswith("layer:") and e["relation"] == "checks"
         }
         self.assertGreaterEqual(len(layers), 13)
-        self.assertTrue(
-            {"layer:Mutation", "layer:Property-based", "layer:Interoperability"}
-            <= layers
+        self.assertLessEqual(
+            {"layer:Mutation", "layer:Property-based", "layer:Interoperability"}, layers
         )
 
     def test_file_context(self):

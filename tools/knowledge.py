@@ -9,6 +9,11 @@ from collections import Counter
 from importlib import import_module
 from pathlib import Path
 
+FILE_PREFIX = "file:"
+LAYER_PREFIX = "layer:"
+RATCHET = "tool:ratchet"
+WORKFLOW_PREFIX = "workflow:"
+ROSLYN = "tool:Roslyn"
 ROOT = Path(__file__).resolve().parents[1]
 trace = import_module("typesafe-audit.checks.traceability.parse")
 
@@ -48,7 +53,7 @@ def architecture(files):
             group = names[line[9:]]
         elif line == "end":
             group = None
-        for key, label in re.findall(r'(\w+)\["([^"]+)"\]', line):
+        for key, label in re.findall(r'\b(\w+)\["([^"]+)"\]', line):
             title = label.split("<br")[0]
             names[key] = node = "component:" + title
             # Conformance dispatch is drawn inline at the CLI entry point.
@@ -56,7 +61,7 @@ def architecture(files):
             yield area, "contains", node, doc
             stem = component_stem(title)
             for path in files.get(stem, []):
-                yield node, "name_match", "file:" + path, doc
+                yield node, "name_match", FILE_PREFIX + path, doc
         if "-->" in line:
             yield from flows(line, names, doc)
 
@@ -69,7 +74,7 @@ def ratchet_rules():
         if rule in seen:
             raise ValueError(f"duplicate {rule}")
         seen.add(rule)
-        yield "tool:ratchet", "defines", rule, path
+        yield RATCHET, "defines", rule, path
         for field in ("kind", "level", "scope"):
             match = re.search(rf"^    {field}: (.+)", block, re.M)
             if match:
@@ -82,12 +87,12 @@ def formal_models():
         model = "model:" + tla.stem
         yield "tool:everystate", "checks", model, "specs/formal/run-formal-checks.sh"
         for source in re.findall(r"src/[\w/]+\.cs", read(path)):
-            yield model, "models", "file:" + source, path
+            yield model, "models", FILE_PREFIX + source, path
         cfg = path[:-4] + ".cfg"
         for line in re.findall(r"^INVARIANTS? (.+)", read(cfg), re.M):
             for invariant in line.split():
                 yield model, "checks", "invariant:" + tla.stem + "/" + invariant, cfg
-        yield model, "negative_control", "file:" + path[:-4] + "_mutant.cfg", path
+        yield model, "negative_control", FILE_PREFIX + path[:-4] + "_mutant.cfg", path
 
 
 def quality():
@@ -99,9 +104,9 @@ def quality():
     )
     for row in table.strip().splitlines()[1:]:
         layer, purpose, examples = map(str.strip, row.strip("|").split("|"))
-        yield "layer:" + layer, "checks", "purpose:" + purpose, doc
+        yield LAYER_PREFIX + layer, "checks", "purpose:" + purpose, doc
         for path in re.findall(r"\(\.\./([^)]+)\)", examples):
-            yield "layer:" + layer, "example", "file:" + path, doc
+            yield LAYER_PREFIX + layer, "example", FILE_PREFIX + path, doc
 
     path = "tests/req-traceability.tsv"
     tests = ROOT / "src/Zipper.Tests"
@@ -112,13 +117,13 @@ def quality():
             target = "test:" + ref
             resolved = trace.resolve_unit_reference(tests, ref, index)
             file = "src/" + Path(resolved["source"]).as_posix()
-            yield target, "in_file", "file:" + file, file
+            yield target, "in_file", FILE_PREFIX + file, file
         elif kind == "e2e":
             file = trace.resolve_e2e_reference(ROOT, ref, index)["source"]
-            target = "file:" + file
+            target = FILE_PREFIX + file
             if " " in ref:
                 target = "case:" + ref
-                yield target, "in_file", "file:" + file, path
+                yield target, "in_file", FILE_PREFIX + file, path
         elif kind == "exemption" and row["notes"].strip():
             target = "reason:" + row["notes"]
         else:
@@ -132,7 +137,7 @@ def quality():
 
 # Job and step declarations in the repository's block-style workflows.
 def scripts(node, step, source):
-    for script in re.findall(r"[.\w/-]+\.(?:sh|bat|py)\b", step):
+    for script in re.findall(r"(?<![.\w/-])[.\w/-]+\.(?:sh|bat|py)\b", step):
         script = script.removeprefix("./")
         if (
             ".." not in script
@@ -144,14 +149,14 @@ def scripts(node, step, source):
                 or (ROOT / script).is_file()
             )
         ):
-            yield node, "mentions", "file:" + script, source
+            yield node, "mentions", FILE_PREFIX + script, source
 
 
 def workflow_steps(job, body, source):
     steps = body.partition("\n    steps:")[2]
     for index, step in enumerate(steps.split("\n      - ")[1:], 1):
-        label = re.search(r"^(?:        )?(?:name|id): (.+)", step, re.M)
-        action = re.search(r"^(?:        )?uses: ([^@\s]+)", step, re.M)
+        label = re.search(r"^(?: {8})?(?:name|id): (.+)", step, re.M)
+        action = re.search(r"^(?: {8})?uses: ([^@\s]+)", step, re.M)
         title = (label or action)[1] if label or action else "run"
         node = f"step:{job[4:]}/{index} {title}"
         yield job, "declares", node, source
@@ -161,7 +166,7 @@ def workflow_steps(job, body, source):
                 yield (
                     "action:" + action[1],
                     "definition",
-                    "file:" + action[1][2:] + "/action.yml",
+                    FILE_PREFIX + action[1][2:] + "/action.yml",
                     source,
                 )
         for tool in (
@@ -180,17 +185,16 @@ def workflow_steps(job, body, source):
 def workflows():
     for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
         source = path.relative_to(ROOT).as_posix()
-        workflow = "workflow:" + path.name
+        workflow = WORKFLOW_PREFIX + path.name
         jobs = read(source).split("\njobs:\n", 1)[1]
-        for name, body in re.findall(
-            r"^  ([\w-]+): *\n(.*?)(?=^  [\w-]+:|\Z)", jobs, re.M | re.S
-        ):
+        sections = re.split(r"^ {2}([\w-]+): *$", jobs, flags=re.M)
+        for name, body in zip(sections[1::2], sections[2::2]):
             job = "job:" + path.name + "/" + name
             yield workflow, "declares", job, source
             for called in re.findall(
-                r"^    uses: \./\.github/workflows/(\S+)", body, re.M
+                r"^ {4}uses: \./\.github/workflows/(\S+)", body, re.M
             ):
-                yield job, "calls", "workflow:" + called, source
+                yield job, "calls", WORKFLOW_PREFIX + called, source
             yield from workflow_steps(job, body, source)
 
 
@@ -198,7 +202,7 @@ def analyzer_packages():
     for package in ET.parse(ROOT / "Directory.Build.props").iter("PackageReference"):
         name = package.get("Include", "")
         if "Analyzer" in name:
-            yield "tool:Roslyn", "includes", "package:" + name, "Directory.Build.props"
+            yield ROSLYN, "includes", "package:" + name, "Directory.Build.props"
 
 
 def index_sources(files, classes, edges):
@@ -213,12 +217,19 @@ def index_sources(files, classes, edges):
             ):
                 classes.setdefault(cls, []).append(name)
         edges.add(
-            ("directory:" + name.rsplit("/", 1)[0], "contains", "file:" + name, name)
+            (
+                "directory:" + name.rsplit("/", 1)[0],
+                "contains",
+                FILE_PREFIX + name,
+                name,
+            )
         )
         if path.parent.name == "Zipper.Analyzers":
             for diagnostic in re.findall(r'DiagnosticId = "(\w+)"', read(name)):
-                edges.add(("file:" + name, "reports", "diagnostic:" + diagnostic, name))
-            edges.add(("tool:Roslyn", "includes", "file:" + name, "src/Zipper.csproj"))
+                edges.add(
+                    (FILE_PREFIX + name, "reports", "diagnostic:" + diagnostic, name)
+                )
+            edges.add((ROSLYN, "includes", FILE_PREFIX + name, "src/Zipper.csproj"))
 
 
 def software():
@@ -230,7 +241,7 @@ def software():
     for stem, paths in files.items():
         for path in paths:
             for test in classes.get(stem + "Tests", []):
-                edges.add(("file:" + path, "name_match", "file:" + test, test))
+                edges.add((FILE_PREFIX + path, "name_match", FILE_PREFIX + test, test))
     edges.update(architecture(files))
     edges.update(quality())
 
@@ -239,8 +250,8 @@ def software():
 
 def graph():
     edges = set(software())
-    edges.update(workflows())
-    for subject, relation, target, source in list(edges):
+    for subject, relation, target, source in workflows():
+        edges.add((subject, relation, target, source))
         if relation == "declares" and target.startswith(
             ("step:ci.yml/", "step:perf-guard.yml/")
         ):
@@ -257,12 +268,12 @@ def graph():
                 ("Run perf measurements", "Performance and stress"),
             ):
                 if target.split(" ", 1)[1].startswith(prefix):
-                    edges.add((target, "runs", "layer:" + layer, source))
+                    edges.add((target, "runs", LAYER_PREFIX + layer, source))
     for topic, command in (
         ("tool:everystate", "./dev.sh formal"),
-        ("tool:ratchet", "ratchet test"),
-        ("tool:ratchet", "ratchet check --staged"),
-        ("tool:Roslyn", "dotnet build"),
+        (RATCHET, "ratchet test"),
+        (RATCHET, "ratchet check --staged"),
+        (ROSLYN, "dotnet build"),
         ("tool:SonarCloud", "./dev.sh sonar <PR>"),
         ("layer:Mutation", "./dev.sh mutation"),
         ("layer:Mutation", "./dev.sh stryker <src-relative-file>"),
@@ -291,7 +302,7 @@ def resolve(edges, query):
         matches = {n for n in nodes if query in n.casefold()}
     if query.startswith(".github/workflows/"):
         matches.update(
-            n for n in nodes if n.casefold() == "workflow:" + query.split("/")[-1]
+            n for n in nodes if n.casefold() == WORKFLOW_PREFIX + query.split("/")[-1]
         )
     return matches
 
@@ -318,7 +329,7 @@ def context(edges, matches):
 
     tests = follow(matches, {"unit", "e2e"})
     follow(tests, {"in_file"})
-    files = {n for n in matches if n.startswith("file:")}
+    files = {n for n in matches if n.startswith(FILE_PREFIX)}
     files.update(follow(matches, {"name_match", "models"}))
     files.update(follow(files, {"name_match"}))
     links = follow(files, {"name_match", "in_file"}, reverse=True)
@@ -395,7 +406,7 @@ def display(parser, args, edges):
         print(
             json.dumps(
                 [
-                    dict(subject=s, relation=r, object=o, source=p)
+                    {"subject": s, "relation": r, "object": o, "source": p}
                     for s, r, o, p in edges
                 ]
             )

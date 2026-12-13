@@ -96,7 +96,7 @@ def references(root, nodes, links):
             ("level", {"level:enforce", "level:warn", "level:ask"}),
         ):
             values = links[node, "has_" + field]
-            if len(values) != 1 or not values <= allowed:
+            if len(values) != 1 or values.isdisjoint(allowed):
                 yield f"{node} invalid {field}"
 
 
