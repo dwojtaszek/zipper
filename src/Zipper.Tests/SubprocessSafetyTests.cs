@@ -133,11 +133,52 @@ public sealed class SubprocessSafetyTests
             }
             """;
 
+        const string unreadPropertyAccess = """
+            class BadPropertyOnly
+            {
+                void Run()
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                    };
+                    using var proc = Process.Start(psi)!;
+                    var stdout = proc.StandardOutput;
+                    var stderr = proc.StandardError;
+                    proc.WaitForExit(15_000);
+                }
+            }
+            """;
+
+        const string goodAliasedStreamRead = """
+            class GoodAlias
+            {
+                async Task Run()
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                    };
+                    using var proc = Process.Start(psi)!;
+                    var stdout = proc.StandardOutput;
+                    var stdoutTask = stdout.ReadToEndAsync();
+                    var stderrTask = proc.StandardError.ReadToEndAsync();
+                    await proc.WaitForExitAsync();
+                    await stdoutTask;
+                    await stderrTask;
+                }
+            }
+            """;
+
         Assert.Single(FindPipeDeadlockViolations(undrainedBoth, "Bad.cs"));
         Assert.Single(FindPipeDeadlockViolations(undrainedStderr, "BadStderr.cs"));
         Assert.Single(FindPipeDeadlockViolations(drainedAfterWait, "BadOrder.cs"));
+        Assert.Single(FindPipeDeadlockViolations(unreadPropertyAccess, "BadPropertyOnly.cs"));
         Assert.Empty(FindPipeDeadlockViolations(goodBeginReadLine, "GoodAsyncEvents.cs"));
         Assert.Empty(FindPipeDeadlockViolations(goodAsyncReadToEnd, "GoodReadTasks.cs"));
+        Assert.Empty(FindPipeDeadlockViolations(goodAliasedStreamRead, "GoodAlias.cs"));
     }
 
     internal static List<string> FindPipeDeadlockViolations(string source, string relativePath)
@@ -172,14 +213,8 @@ public sealed class SubprocessSafetyTests
             }
 
             int firstWaitPos = waitCalls.Min(w => w.SpanStart);
-            var memberAccessesBeforeWait = directNodes.OfType<MemberAccessExpressionSyntax>()
-                .Where(m => m.SpanStart < firstWaitPos)
-                .ToList();
-
-            bool drainsStdout = memberAccessesBeforeWait.Any(m =>
-                m.Name.Identifier.ValueText is "BeginOutputReadLine" or "StandardOutput");
-            bool drainsStderr = memberAccessesBeforeWait.Any(m =>
-                m.Name.Identifier.ValueText is "BeginErrorReadLine" or "StandardError");
+            bool drainsStdout = HasDrainInvocationBefore(directNodes, firstWaitPos, "BeginOutputReadLine", "StandardOutput");
+            bool drainsStderr = HasDrainInvocationBefore(directNodes, firstWaitPos, "BeginErrorReadLine", "StandardError");
 
             var missing = new List<string>();
             if (redirectsStdout && !drainsStdout)
@@ -250,4 +285,63 @@ public sealed class SubprocessSafetyTests
     private static bool IsWaitForExitInvocation(InvocationExpressionSyntax invocation) =>
         invocation.Expression is MemberAccessExpressionSyntax ma
         && ma.Name.Identifier.ValueText is "WaitForExit" or "WaitForExitAsync";
+
+    private static bool HasDrainInvocationBefore(
+        List<SyntaxNode> directNodes,
+        int firstWaitPos,
+        string beginReadMethod,
+        string streamProperty)
+    {
+        var streamAliases = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var declarator in directNodes.OfType<VariableDeclaratorSyntax>())
+        {
+            if (declarator.SpanStart < firstWaitPos
+                && declarator.Initializer is not null
+                && ReferencesStream(declarator.Initializer.Value, streamProperty, streamAliases))
+            {
+                streamAliases.Add(declarator.Identifier.ValueText);
+            }
+        }
+
+        foreach (var invocation in directNodes.OfType<InvocationExpressionSyntax>())
+        {
+            if (invocation.SpanStart >= firstWaitPos
+                || invocation.Expression is not MemberAccessExpressionSyntax ma)
+            {
+                continue;
+            }
+
+            var methodName = ma.Name.Identifier.ValueText;
+            if (string.Equals(methodName, beginReadMethod, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (IsStreamDrainMethod(methodName) && ReferencesStream(ma.Expression, streamProperty, streamAliases))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsStreamDrainMethod(string methodName) =>
+        methodName is "ReadToEnd" or "ReadToEndAsync"
+            or "ReadLine" or "ReadLineAsync"
+            or "Read" or "ReadAsync"
+            or "ReadBlock" or "ReadBlockAsync"
+            or "ReadExactly" or "ReadExactlyAsync"
+            or "CopyTo" or "CopyToAsync";
+
+    private static bool ReferencesStream(ExpressionSyntax expression, string streamProperty, HashSet<string> aliases) =>
+        expression switch
+        {
+            IdentifierNameSyntax id => aliases.Contains(id.Identifier.ValueText),
+            MemberAccessExpressionSyntax ma =>
+                string.Equals(ma.Name.Identifier.ValueText, streamProperty, StringComparison.Ordinal)
+                || (string.Equals(ma.Name.Identifier.ValueText, "BaseStream", StringComparison.Ordinal)
+                    && ReferencesStream(ma.Expression, streamProperty, aliases)),
+            _ => false,
+        };
 }
