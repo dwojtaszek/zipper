@@ -286,15 +286,18 @@ set "CANCEL_EVIDENCE_FILTER=*_properties.json"
 set "CANCEL_ATTEMPTS=0"
 set "CANCEL_MISSES=0"
 set "CANCEL_PASSED=0"
+set "PYCMD=python"
+where python >nul 2>&1 || set "PYCMD=py -3"
 
 for %%C in (20000 200000 1000000) do (
     if "!CANCEL_PASSED!" EQU "0" (
         set /a CANCEL_ATTEMPTS+=1
         if exist "%CANCEL_OUT%" rmdir /s /q "%CANCEL_OUT%"
-        mkdir "%CANCEL_OUT%"
+        mkdir "%CANCEL_OUT%" || goto :cleanup
         echo sentinel data> "%CANCEL_OUT%\sentinel.txt"
         del /q "%CANCEL_RESULT_FILE%" "%CANCEL_ERROR_FILE%" "%CANCEL_DONE_FILE%" "%CANCEL_PID_FILE%" 2>nul
 
+        if exist "!CANCEL_RESULT_FILE!" goto :cleanup
         if exist "%BUILD_DIR%\Zipper.exe" (
             set "CANCEL_EXE=%BUILD_DIR%\Zipper.exe"
             set CANCEL_ARGS=--loadfile-only --load-file-formats dat,opt --count %%C --output-path "%CANCEL_OUT%"
@@ -317,57 +320,23 @@ for %%C in (20000 200000 1000000) do (
 
         set "CANCEL_RES="
         set /p CANCEL_RES=<"!CANCEL_RESULT_FILE!"
-        for /f "tokens=1,2 delims=," %%A in ("!CANCEL_RES!") do (
-            set "CANCEL_SIGNAL_SENT=%%A"
-            set "CANCEL_EXIT_CODE=%%B"
+        !PYCMD! "%~dp0verify_loadfile_cancellation.py" "%CANCEL_OUT%" %%C "!CANCEL_RES!"
+        if not "!errorlevel!"=="0" (
+            echo [ ERROR ] Test 8: invalid cancellation result !CANCEL_RES! ^(attempt !CANCEL_ATTEMPTS!, count %%C^)
+            goto :cleanup
         )
-
-        if "!CANCEL_SIGNAL_SENT!" NEQ "1" (
-            set /a CANCEL_MISSES+=1
-            echo [ INFO ] Test 8: attempt !CANCEL_ATTEMPTS! missed ^(count %%C, exit !CANCEL_EXIT_CODE!^); retrying with a wider window
+        if "!CANCEL_RES!"=="1,130" (
+            set "CANCEL_PASSED=1"
+            echo [ INFO ] Test 8: cancellation succeeded on attempt !CANCEL_ATTEMPTS! ^(count %%C, misses !CANCEL_MISSES!^)
         ) else (
-            if "!CANCEL_EXIT_CODE!" NEQ "130" (
-                REM SIGINT sent but exit is not 130: finished-first (all outputs
-                REM complete) counts as a miss, anything else is a failure.
-                set "CANCEL_COMPLETE=1"
-                dir /b /a-d "%CANCEL_OUT%\*.dat" 2>nul | findstr /r "." >nul || set "CANCEL_COMPLETE=0"
-                dir /b /a-d "%CANCEL_OUT%\*.opt" 2>nul | findstr /r "." >nul || set "CANCEL_COMPLETE=0"
-                dir /b /a-d "%CANCEL_OUT%\*_properties.json" 2>nul | findstr /r "." >nul || set "CANCEL_COMPLETE=0"
-                if "!CANCEL_COMPLETE!" EQU "1" (
-                    set /a CANCEL_MISSES+=1
-                    echo [ INFO ] Test 8: attempt !CANCEL_ATTEMPTS! missed ^(count %%C: outputs completed before interrupt^); retrying with a wider window
-                ) else (
-                    echo [ ERROR ] Test 8: Expected exit code 130, got !CANCEL_EXIT_CODE! ^(attempt !CANCEL_ATTEMPTS!^)
-                    goto :cleanup
-                )
-            ) else (
-                set "CANCEL_PASSED=1"
-                echo [ INFO ] Test 8: cancellation succeeded on attempt !CANCEL_ATTEMPTS! ^(count %%C, misses !CANCEL_MISSES!^)
-            )
+            set /a CANCEL_MISSES+=1
+            echo [ INFO ] Test 8: attempt !CANCEL_ATTEMPTS! missed ^(count %%C, outputs complete^)
         )
     )
 )
 
 if "!CANCEL_PASSED!" NEQ "1" (
     echo [ ERROR ] Test 8: cancellation never landed in flight after !CANCEL_ATTEMPTS! attempts ^(!CANCEL_MISSES! misses^)
-    goto :cleanup
-)
-
-if exist "%CANCEL_OUT%\*.dat" (
-    echo [ ERROR ] Test 8: Leftover .dat files found after cancellation
-    goto :cleanup
-)
-if exist "%CANCEL_OUT%\*.opt" (
-    echo [ ERROR ] Test 8: Leftover .opt files found after cancellation
-    goto :cleanup
-)
-if exist "%CANCEL_OUT%\*.json" (
-    echo [ ERROR ] Test 8: Leftover .json files found after cancellation
-    goto :cleanup
-)
-
-if not exist "%CANCEL_OUT%\sentinel.txt" (
-    echo [ ERROR ] Test 8: Sentinel file was deleted
     goto :cleanup
 )
 

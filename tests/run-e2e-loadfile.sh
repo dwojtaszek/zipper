@@ -350,19 +350,6 @@ for CANCEL_COUNT in 20000 200000 1000000; do
     sleep 0.01
   done
 
-  if [[ "$CANCEL_SIGNAL_SENT" -ne 1 ]]; then
-    # Process exited before the signal could land: a miss, not a result.
-    CANCEL_MISSES=$((CANCEL_MISSES + 1))
-    CANCEL_EXIT_CODE=0
-    wait "$CANCEL_PID" || CANCEL_EXIT_CODE=$?
-    CANCEL_PID=""
-    trap - EXIT
-    # wait reaped the child and the EXIT trap kills the process group, so no
-    # child can survive past this point; the trap is the survivor guarantee.
-    print_info "Cancellation attempt $CANCEL_ATTEMPTS missed (count $CANCEL_COUNT, process finished in ~$((SECONDS - CANCEL_START_S))s before SIGINT); retrying with a wider window"
-    continue
-  fi
-
   EXIT_DEADLINE=$((SECONDS + 15))
   while kill -0 "$CANCEL_PID" 2>/dev/null; do
     if [[ "$SECONDS" -ge "$EXIT_DEADLINE" ]]; then
@@ -377,36 +364,23 @@ for CANCEL_COUNT in 20000 200000 1000000; do
 
   CANCEL_EXIT_CODE=0
   wait "$CANCEL_PID" || CANCEL_EXIT_CODE=$?
+  if kill -0 -- "-$CANCEL_PID" 2>/dev/null; then
+    kill -KILL -- "-$CANCEL_PID" 2>/dev/null || true
+    dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "process group survived child exit"
+    CANCEL_PID=""
+    print_error "Loadfile-only cancellation left surviving processes"
+  fi
   CANCEL_PID=""
   trap - EXIT
-  # wait reaped the child and the EXIT trap kills the process group on the way
-  # out, so no child can survive past this point.
 
-  if [[ "$CANCEL_EXIT_CODE" -ne 130 ]]; then
-    # SIGINT sent but exit 0: distinguish "process finished first" (all outputs
-    # complete — a miss, retry wider) from "signal ignored mid-flight" (failure).
-    complete_dat=$(find "$CANCEL_OUT" -name '*.dat' -size +0c | wc -l)
-    complete_opt=$(find "$CANCEL_OUT" -name '*.opt' -size +0c | wc -l)
-    complete_json=$(find "$CANCEL_OUT" -name '*_properties.json' -size +0c | wc -l)
-    if [[ "$complete_dat" -ge 1 && "$complete_opt" -ge 1 && "$complete_json" -ge 1 ]]; then
-      CANCEL_MISSES=$((CANCEL_MISSES + 1))
-      print_info "Cancellation attempt $CANCEL_ATTEMPTS missed (count $CANCEL_COUNT: SIGINT landed after outputs completed); retrying with a wider window"
-      continue
-    fi
-    dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "exit code $CANCEL_EXIT_CODE after SIGINT in flight with incomplete outputs"
-    print_error "Loadfile-only cancellation exit code expected 130, got $CANCEL_EXIT_CODE"
+  if ! python3 "$(dirname "$0")/verify_loadfile_cancellation.py" "$CANCEL_OUT" "$CANCEL_COUNT" "$CANCEL_SIGNAL_SENT,$CANCEL_EXIT_CODE"; then
+    dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "invalid cancellation result (count $CANCEL_COUNT)"
+    print_error "Loadfile-only cancellation failed"
   fi
-
-  rem_dat=$(find "$CANCEL_OUT" -name "*.dat" | wc -l)
-  rem_opt=$(find "$CANCEL_OUT" -name "*.opt" | wc -l)
-  rem_json=$(find "$CANCEL_OUT" -name "*.json" | wc -l)
-  [[ "$rem_dat" -ne 0 ]] && { dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "$rem_dat leftover .dat files"; print_error "Found $rem_dat leftover .dat files after cancellation"; }
-  [[ "$rem_opt" -ne 0 ]] && { dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "$rem_opt leftover .opt files"; print_error "Found $rem_opt leftover .opt files after cancellation"; }
-  [[ "$rem_json" -ne 0 ]] && { dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "$rem_json leftover .json files"; print_error "Found $rem_json leftover .json files after cancellation"; }
-
-  if [[ ! -f "$CANCEL_OUT/sentinel.txt" ]] || [[ "$(< "$CANCEL_OUT/sentinel.txt")" != "sentinel data" ]]; then
-    dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "sentinel missing or modified"
-    print_error "Sentinel file was missing or modified after cancellation cleanup"
+  if [[ "$CANCEL_EXIT_CODE" -eq 0 ]]; then
+    CANCEL_MISSES=$((CANCEL_MISSES + 1))
+    print_info "Cancellation attempt $CANCEL_ATTEMPTS missed (count $CANCEL_COUNT, completed in ~$((SECONDS - CANCEL_START_S))s)"
+    continue
   fi
 
   CANCEL_PASSED=1
