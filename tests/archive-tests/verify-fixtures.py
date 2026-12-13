@@ -3281,27 +3281,39 @@ def verify_quoted_overlap_deflate(case, zip_bytes):
 _ZIP64_QUOTED_OVERLAP_CHECK = "zip64-quoted-overlap"
 
 
-def _zip64_local_offset_from_extra(extra):
+def _zip64_extra_records(extra):
     cursor = 0
     while cursor + 4 <= len(extra):
         tag, size = struct.unpack_from("<HH", extra, cursor)
-        data = extra[cursor + 4:cursor + 4 + size]
+        end = cursor + 4 + size
+        if end > len(extra):
+            raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 extra subfield is truncated")
+        yield tag, extra[cursor + 4:end]
+        cursor = end
+
+
+def _zip64_local_offset_from_extra(extra):
+    for tag, data in _zip64_extra_records(extra):
         if tag == 1 and len(data) >= 24:
             return struct.unpack_from("<Q", data, 16)[0]
-        cursor += 4 + size
     return 0xFFFFFFFF
 
 
 def _zip64_quoted_directory(zip_bytes):
     if len(zip_bytes) < 22 or zip_bytes[-22:-18] != b"PK\x05\x06":
         raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "EOCD signature missing at the expected offset")
-    this_count, total_count, cd_size, cd_offset = struct.unpack_from("<HHII", zip_bytes, len(zip_bytes) - 14)
-    if this_count != 0xFFFF or total_count != 0xFFFF or cd_size != 0xFFFFFFFF or cd_offset != 0xFFFFFFFF:
+    disk, disk_start, this_count, total_count, cd_size, cd_offset, comment_len = struct.unpack_from(
+        "<HHHHIIH", zip_bytes, len(zip_bytes) - 18)
+    if (disk != 0 or disk_start != 0 or comment_len != 0
+            or this_count != 0xFFFF or total_count != 0xFFFF
+            or cd_size != 0xFFFFFFFF or cd_offset != 0xFFFFFFFF):
         raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "regular EOCD is not Zip64-sentinel framed")
     locator_offset = len(zip_bytes) - 42
     if zip_bytes[locator_offset:locator_offset + 4] != b"PK\x06\x07":
         raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 locator missing before the EOCD")
-    zip64_offset = struct.unpack_from("<Q", zip_bytes, locator_offset + 8)[0]
+    locator_disk, zip64_offset, locator_total = struct.unpack_from("<IQI", zip_bytes, locator_offset + 4)
+    if locator_disk != 0 or locator_total != 1:
+        raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 locator is not single-disk")
     if zip64_offset + 56 > len(zip_bytes) or zip_bytes[zip64_offset:zip64_offset + 4] != b"PK\x06\x06":
         raise VerificationError(_ZIP64_QUOTED_OVERLAP_CHECK, "Zip64 EOCD missing at the locator offset")
     record_size, _, _, disk, disk_start = struct.unpack_from("<QHHII", zip_bytes, zip64_offset + 4)
@@ -3316,13 +3328,9 @@ def _zip64_quoted_directory(zip_bytes):
 
 
 def _zip64_extra_sizes(extra):
-    cursor = 0
-    while cursor + 4 <= len(extra):
-        tag, size = struct.unpack_from("<HH", extra, cursor)
-        data = extra[cursor + 4:cursor + 4 + size]
+    for tag, data in _zip64_extra_records(extra):
         if tag == 1 and len(data) >= 16:
             return struct.unpack_from("<QQ", data, 0)
-        cursor += 4 + size
     return None
 
 
