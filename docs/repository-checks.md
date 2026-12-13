@@ -29,7 +29,7 @@ Scope includes the recurring developer and agent instructions in [AGENTS.md](../
 
 For each new recurring instruction, give its existing checker a valid example and a failing counterexample. Demonstrate repair. Where a rule relies on external state, report incomplete evidence separately from failure. Keep the decision advisory if its inputs cannot establish the outcome.
 
-For a new test, state the escaping defect, nearest assertion, chosen layer and added work. For example, CancellationTests covers cleanup with a token. The existing DAT and OPT subprocess test checks OS signal handling and exit 130 with zero extra launches. See the [E2E admission rule](contributing.md#e2e-admission-rule).
+Use the shared [admission examples](contributing.md#e2e-admission-rule) to explain a significant new test.
 
 Run `bash tests/validate-e2e-parity.sh --strict` to enforce target existence locally. The developer workflow uses strict mode. Calling the parity script directly without a flag reports drift without blocking. Run `python3 tools/typesafe-audit/checks/requirements/prechecks.py origin/main` from the repository root to compare the current checkout with a known base. Use `./dev.sh --dry-run` to inspect affected checks.
 
