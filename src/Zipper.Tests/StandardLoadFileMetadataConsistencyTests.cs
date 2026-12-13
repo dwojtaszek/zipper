@@ -58,6 +58,50 @@ public sealed class StandardLoadFileMetadataConsistencyTests
         }
     }
 
+    private sealed class FixedClock(DateTimeOffset utc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utc;
+    }
+
+    [Theory]
+    [InlineData(42)]
+    [InlineData(null)]
+    public void CollectionDates_RespectUtcWindowAndSeededReplay(int? seed)
+    {
+        const int count = 1024;
+        var files = Enumerable.Range(1, count).Select(i => new FileData
+        {
+            WorkItem = new FileWorkItem { Index = i, FileName = $"doc{i}.pdf", FilePathInZip = $"001/doc{i}.pdf" },
+            Data = "%PDF"u8.ToArray(),
+        }).ToList();
+        List<DateOnly>? replay = null;
+        foreach (var day in new[] { new DateOnly(2024, 3, 1), new DateOnly(2031, 1, 2) })
+        {
+            var request = new FileGenerationRequest
+            {
+                Clock = new FixedClock(new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc))),
+                Output = new OutputConfig { FileType = "pdf", FileCount = count, Folders = 1 },
+                Metadata = new MetadataConfig { Seed = seed, WithCollectionMetadata = true },
+            };
+            var reference = seed.HasValue ? new DateOnly(2025, 1, 1) : day;
+            ILoadFileComposer[] formats = [new DatComposer(request, WriterMode.Standard), new CsvComposer(request), new ConcordanceComposer(request)];
+            foreach (var composer in formats)
+            {
+                var dates = composer.Compose(files).Select(row => DateOnly.ParseExact(
+                    GetCol(row, "COLLECTION_DATE"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)).ToList();
+                Assert.Equal(count, dates.Count);
+                Assert.All(dates, date => Assert.InRange(date, reference.AddDays(-29), reference.AddDays(-1)));
+                if (seed.HasValue)
+                {
+                    Assert.Contains(reference.AddDays(-29), dates);
+                    Assert.Contains(reference.AddDays(-1), dates);
+                    replay ??= dates;
+                    Assert.Equal(replay, dates);
+                }
+            }
+        }
+    }
+
     private static string GetCol(LoadFileRecord row, string key)
     {
         for (int i = 0; i < row.Columns.Count; i++)

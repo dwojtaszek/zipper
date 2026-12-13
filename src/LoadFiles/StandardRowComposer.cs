@@ -52,7 +52,7 @@ internal abstract class StandardRowComposer : ILoadFileComposer
 #pragma warning disable S2245
         var random = this.request.Metadata.Seed.HasValue ? new Random(this.request.Metadata.Seed.Value) : Random.Shared;
 #pragma warning restore S2245
-        var now = this.request.Metadata.Seed.HasValue ? new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc) : DateTime.UtcNow;
+        var now = DatComposerShared.EffectiveNow(this.request);
 
         bool includeMeta = this.request.Metadata.ShouldIncludeMetadataColumns(this.request.Output);
         bool includeEml = this.request.Metadata.ShouldIncludeEmlColumns(this.request.Output);

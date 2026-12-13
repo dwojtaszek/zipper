@@ -327,7 +327,13 @@ public class DatComposingWriterTests : TempDirectoryTestBase
 
         var output = await WriteAndCaptureOutput(request, files);
         Assert.Contains("GRP", output, StringComparison.Ordinal);
-        Assert.Contains("2024-", output, StringComparison.Ordinal);
+        var lines = output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        var header = DatLineParser.Parse(lines[0], '\u0014', '\u00fe');
+        var row = DatLineParser.Parse(lines[1], '\u0014', '\u00fe');
+        var date = row[header.IndexOf("Collection Date")];
+        Assert.InRange(DateOnly.ParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            new DateOnly(2024, 12, 3), new DateOnly(2024, 12, 31));
+        Assert.Equal(output, await WriteAndCaptureOutput(request, files));
     }
 
     [Fact]

@@ -46,7 +46,7 @@ call :assert_accepted "--production-set + --bates-prefix + --volume-size" --prod
 call :assert_accepted "--loadfile-only + --col-delim + --quote-delim" --loadfile-only --count 5 --col-delim "char:|" --quote-delim "char:'" --output-path ".\results\zi_test"
 
 REM --- Collection metadata interaction tests (REQ-181 through REQ-189) ---
-call :assert_accepted "--with-collection-metadata in Standard mode" --type pdf --count 5 --with-collection-metadata --output-path ".\results\zi_test"
+call :assert_accepted "--with-collection-metadata in Standard mode" --type pdf --count 5 --seed 42 --with-collection-metadata --output-path ".\results\zi_test"
 call :assert_accepted "--with-collection-metadata + --with-metadata" --type pdf --count 5 --with-metadata --with-collection-metadata --output-path ".\results\zi_test"
 call :assert_accepted "--with-collection-metadata in Production Set (silently ignored)" --production-set --count 5 --bates-prefix TEST --type pdf --with-collection-metadata --output-path ".\results\zi_test"
 call :assert_accepted "--with-collection-metadata in loadfile-only (silently ignored)" --loadfile-only --count 5 --with-collection-metadata --output-path ".\results\zi_test"

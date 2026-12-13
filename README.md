@@ -242,7 +242,7 @@ All command-line flags recognized by Zipper:
 | `--encoding` | `UTF-8` (`ANSI` for OPT when omitted) | `UTF-8`, `UTF-16` (`UTF-16LE`, `UNICODE`), `ANSI` (`WINDOWS-1252`, `WESTERN EUROPEAN (WINDOWS)`), `ASCII` | Text encoding for Load Files. For seven-bit `ASCII` with DAT, select ASCII-compatible delimiters such as `--dat-delimiters csv`. |
 | `--distribution` | `proportional` | `proportional`, `gaussian`, `exponential` | Folder distribution algorithm |
 | `--with-metadata` | `false` | flag | Include standard metadata columns (incl. Compression Method reflecting `--compression`) |
-| `--with-collection-metadata` | `false` | flag | Include e-discovery collection metadata columns |
+| `--with-collection-metadata` | `false` | flag | Include e-discovery collection metadata columns. Unless supplied by a column profile, Collection Date is 1–29 days before the current UTC date or, with `--seed`, 2025-01-01 (2024-12-03 through 2024-12-31 inclusive). Only seeded runs guarantee replay. |
 | `--with-text` | `false` | flag | Generate companion extracted text files |
 | `--attachment-rate` | `0` | `0` to `100` | Percentage of Emails containing attachments |
 | `--target-zip-size` | none | e.g. `500MB`, `10GB` | Target padded Archive size |
