@@ -29,6 +29,10 @@ set "FROZEN_VALID_EMPTY_ID=atc-4d275f1fe266174e43c71d2cbe42084da23ce42369a17af7b
 REM Shared Python logic: prefer 'python'; fall back to 'py -3'.
 set "PYCMD=python"
 where python >nul 2>&1 || set "PYCMD=py -3"
+for %%P in (generate fixtures 7zip matrix dotnet aes) do (
+    set "TIME_%%P="
+    if defined ZIPPER_EVIDENCE set "TIME_%%P=%PYCMD% tests\time_suite.py archive/%%P phase"
+)
 
 echo [ INFO ] === Archive Test Suite E2E ===
 
@@ -287,7 +291,7 @@ if errorlevel 1 (
 )
 
 set "ALL_OUT=%TEST_OUTPUT_DIR%\all"
-%ZIPPER_CMD% --archive-test-suite all --seed 42 --output-path "%ALL_OUT%"
+%TIME_generate% %ZIPPER_CMD% --archive-test-suite all --seed 42 --output-path "%ALL_OUT%"
 if errorlevel 1 (
     call :fail "all suite run exited non-zero"
     goto :summary
@@ -317,7 +321,7 @@ if !ALL_OK! EQU 1 (
     call :fail "all suite pair counts mismatch: !ALL_FILES! files, !ALL_ZIPS! zips, !ALL_JSONS! jsons, !DISTINCT! Case Keys"
 )
 
-%PYCMD% tests\archive-tests\verify-fixtures.py "%ALL_OUT%" --report "%TEST_OUTPUT_DIR%\all-verification.json" >nul 2>&1
+%TIME_fixtures% %PYCMD% tests\archive-tests\verify-fixtures.py "%ALL_OUT%" --report "%TEST_OUTPUT_DIR%\all-verification.json" >nul 2>&1
 if errorlevel 1 (
     call :fail "independent verifier must pass the non-opt-in catalogue"
 ) else (
@@ -546,7 +550,7 @@ if not defined SEVEN_ZIP (
     ) else (
         call :pass "7-Zip adapter self-test passed"
     )
-    %PYCMD% tests\archive-tests\verify-7zip-adapter.py "%ALL_OUT%" "!SEVEN_ZIP!" --report "%SEVEN_ZIP_REPORT%"
+    %TIME_7zip% %PYCMD% tests\archive-tests\verify-7zip-adapter.py "%ALL_OUT%" "!SEVEN_ZIP!" --report "%SEVEN_ZIP_REPORT%"
     if errorlevel 1 (
         call :fail "7-Zip must satisfy every declared adapter check"
     ) else (
@@ -569,9 +573,11 @@ set "ZIPPER_ATC_DOTNET_REPORT_DIR=%DOTNET_REPORT_DIR%"
 set "DOTNET_TEST_EXIT=0"
 REM The reference harness regenerates the same fixtures, so it must be built with
 REM the same version as the CLI that produced the catalogue (see the .sh twin).
+set "DOTNET_BUILD_FLAGS="
+if "%ZIPPER_RELEASE_HARNESS%"=="1" set "DOTNET_BUILD_FLAGS=-c Release --no-build"
 set "DOTNET_VERSION_FLAG="
 if defined BUILD_VERSION set "DOTNET_VERSION_FLAG=-p:Version=%BUILD_VERSION%"
-dotnet test src\Zipper.Tests\Zipper.Tests.csproj --filter "FullyQualifiedName~ArchiveReferenceReaderTests.ReadOperations_AllCases_OutcomesMatchExpectationFile" %DOTNET_VERSION_FLAG% --nologo >"%TEST_OUTPUT_DIR%\dotnet-reference-tests.log" 2>&1
+%TIME_dotnet% dotnet test src\Zipper.Tests\Zipper.Tests.csproj --filter "FullyQualifiedName~ArchiveReferenceReaderTests.ReadOperations_AllCases_OutcomesMatchExpectationFile" %DOTNET_BUILD_FLAGS% %DOTNET_VERSION_FLAG% --nologo >"%TEST_OUTPUT_DIR%\dotnet-reference-tests.log" 2>&1
 if errorlevel 1 set "DOTNET_TEST_EXIT=1"
 set "ZIPPER_ATC_DOTNET_REPORT_DIR="
 if "!DOTNET_TEST_EXIT!"=="1" (
@@ -581,9 +587,9 @@ if "!DOTNET_TEST_EXIT!"=="1" (
     call :pass ".NET reference Reader Adapter Profile produced per-fixture outcomes"
 )
 if exist "%SEVEN_ZIP_REPORT%" (
-    %PYCMD% tests\archive-tests\verify-reader-matrix.py "%ALL_OUT%" "%TEST_OUTPUT_DIR%\all-verification.json" --seven-zip-report "%SEVEN_ZIP_REPORT%" --dotnet-report-dir "%DOTNET_REPORT_DIR%" --report "%TEST_OUTPUT_DIR%\all-reader-agreement.json"
+    %TIME_matrix% %PYCMD% tests\archive-tests\verify-reader-matrix.py "%ALL_OUT%" "%TEST_OUTPUT_DIR%\all-verification.json" --seven-zip-report "%SEVEN_ZIP_REPORT%" --dotnet-report-dir "%DOTNET_REPORT_DIR%" --report "%TEST_OUTPUT_DIR%\all-reader-agreement.json"
 ) else (
-    %PYCMD% tests\archive-tests\verify-reader-matrix.py "%ALL_OUT%" "%TEST_OUTPUT_DIR%\all-verification.json" --dotnet-report-dir "%DOTNET_REPORT_DIR%" --report "%TEST_OUTPUT_DIR%\all-reader-agreement.json"
+    %TIME_matrix% %PYCMD% tests\archive-tests\verify-reader-matrix.py "%ALL_OUT%" "%TEST_OUTPUT_DIR%\all-verification.json" --dotnet-report-dir "%DOTNET_REPORT_DIR%" --report "%TEST_OUTPUT_DIR%\all-reader-agreement.json"
 )
 if errorlevel 1 (
     call :fail "reader matrix must pass and report per-fixture agreement"
@@ -623,7 +629,7 @@ if errorlevel 1 (
 )
 set "ZIPPER_AES_INTEROP_DIR=%AES_INTEROP_DIR%"
 set "AES_DOTNET_EXIT=0"
-dotnet test src\Zipper.Tests\Zipper.Tests.csproj --filter "FullyQualifiedName~AesZipInteroperabilityFixturesTests.VerifyWithCapableReader_ExactPassword_VerifiesAllEntriesAndHashes" %DOTNET_VERSION_FLAG% --nologo >"%TEST_OUTPUT_DIR%\aes-interop-dotnet.log" 2>&1
+%TIME_aes% dotnet test src\Zipper.Tests\Zipper.Tests.csproj --filter "FullyQualifiedName~AesZipInteroperabilityFixturesTests.VerifyWithCapableReader_ExactPassword_VerifiesAllEntriesAndHashes" %DOTNET_BUILD_FLAGS% %DOTNET_VERSION_FLAG% --nologo >"%TEST_OUTPUT_DIR%\aes-interop-dotnet.log" 2>&1
 if errorlevel 1 set "AES_DOTNET_EXIT=1"
 set "ZIPPER_AES_INTEROP_DIR="
 if "!AES_DOTNET_EXIT!"=="1" (

@@ -60,6 +60,12 @@ def verifier_tests():
         raise SystemExit(1)
 
 
+def bash_executable():
+    # Windows System32 can resolve bash to the WSL launcher in cmd jobs.
+    shell = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Git/bin/bash.exe'
+    return str(shell) if os.name == 'nt' and shell.is_file() else 'bash'
+
+
 def inventory(scope):
     if scope == 'conformance':
         source = Path('src/Conformance/ConformanceCliWorkflow.cs').read_text(encoding='utf-8')
@@ -67,7 +73,7 @@ def inventory(scope):
     if scope not in ('sh', 'bat'):
         raise SystemExit(f'Unknown execution scope: {scope}')
     return ['reader/7zip'] + subprocess.check_output(
-        ['bash', 'tests/validate-e2e-parity.sh', '--inventory', scope], text=True).splitlines()
+        [bash_executable(), 'tests/validate-e2e-parity.sh', '--inventory', scope], text=True).splitlines()
 
 
 if __name__ == '__main__':

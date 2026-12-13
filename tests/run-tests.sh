@@ -107,6 +107,16 @@ flush_parallel_suites() {
 #   isolated per-worker `TMPDIR` under `$PARALLEL_LOG_DIR`.
 # - Suites that invoke `dotnet msbuild` or inspect shared repo/workflow state are listed in
 #   `force_serial` below and run serially after flushing active workers.
+run_worker() {
+    local mode="$1" suite="$2"
+    shift 2
+    if [[ -n "${ZIPPER_EVIDENCE:-}" ]]; then
+        python3 tests/time_suite.py "${suite%.sh}" "$mode" "$@"
+    else
+        "$@"
+    fi
+}
+
 run_standalone_suite() {
     local label="$1"
     shift
@@ -125,7 +135,7 @@ run_standalone_suite() {
             flush_parallel_suites
         fi
         print_info "Running ${label}..."
-        if "$@"; then
+        if run_worker serial "$identity" "$@"; then
             record_pass "${identity%.sh}"
             print_success "${label} passed."
         else
@@ -148,7 +158,7 @@ run_standalone_suite() {
         export ZIPPER_EXECUTABLE="${ZIPPER_EXECUTABLE:-${_ZIPPER_BIN:-}}"
         export TMPDIR="$worker_tmp"
         print_info "Running ${label}..."
-        if "$@"; then
+        if run_worker parallel "$identity" "$@"; then
             print_success "${label} passed."
         else
             exit 1

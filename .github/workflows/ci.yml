@@ -449,10 +449,12 @@ jobs:
         shell: bash
         env:
           BUILD_VERSION: ${{ inputs.version }}
+          # Same checkout and version as the Release solution build in this job.
+          ZIPPER_RELEASE_HARNESS: '1'
         run: |
           export ZIPPER_EVIDENCE="$RUNNER_TEMP/runner-$GITHUB_RUN_ATTEMPT.txt"
           : > "$ZIPPER_EVIDENCE"
-          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" bash ./tests/run-tests.sh
+          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 tests/time_suite.py sh total bash ./tests/run-tests.sh
           python3 .github/scripts/execution_evidence.py sh "$ZIPPER_EVIDENCE"
 
       - name: Verify Conformance Suites (Linux)
@@ -485,11 +487,13 @@ jobs:
         shell: cmd
         env:
           BUILD_VERSION: ${{ inputs.version }}
+          # Same checkout and version as the Release solution build in this job.
+          ZIPPER_RELEASE_HARNESS: '1'
         run: |
           set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
           set "ZIPPER_EVIDENCE=%RUNNER_TEMP%\runner-%GITHUB_RUN_ATTEMPT%.txt"
           type nul > "%ZIPPER_EVIDENCE%"
-          call tests\run-tests.bat
+          python tests\time_suite.py bat total tests\run-tests.bat
           if errorlevel 1 exit /b 1
           python .github\scripts\execution_evidence.py bat "%ZIPPER_EVIDENCE%"
 
@@ -498,6 +502,8 @@ jobs:
         shell: cmd
         run: |
           set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
+          python -m unittest discover -s tests/ci -p test_execution_evidence.py
+          if errorlevel 1 exit /b 1
           call tests\test-argument-interactions.bat
 
       # Publish self-contained per platform for releases (`self-contained`), or
