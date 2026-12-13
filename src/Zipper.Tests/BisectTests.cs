@@ -3,6 +3,10 @@ using Zipper.Bisect;
 
 namespace Zipper.Tests;
 
+// BisectCliWorkflow.RunProbeAsync resolves its probe directory from the process CWD
+// and Program.Main validates --output-path against the CWD at that moment, so this
+// class must not run in parallel with the CWD-mutating ConsoleTests collection.
+[Collection("ConsoleTests")]
 public sealed class BisectTests
 {
     [Fact]
