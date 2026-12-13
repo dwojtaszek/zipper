@@ -281,78 +281,120 @@ print_success "Test 7: Deterministic output — PASSED"
 
 # ================================================================
 # Test 8: Active subprocess cancellation in Loadfile-Only mode (DAT+OPT)
+#
+# A 20k DAT+OPT run finishes in ~0.3s, so on a loaded runner the process can
+# finish before SIGINT lands (missed window must not count as a pass). Retry
+# with escalating counts so a miss widens the next attempt's window instead of
+# failing the suite. Attempts and misses are reported; the retry loop only
+# costs extra runs after a miss, never on the normal single-attempt path.
 # ================================================================
 TOTAL=$((TOTAL + 1))
 print_info "START: Active subprocess cancellation (DAT+OPT)"
 CANCEL_OUT="$TEST_OUTPUT_DIR/cancel_loadfile"
-mkdir -p "$CANCEL_OUT"
-echo "sentinel data" > "$CANCEL_OUT/sentinel.txt"
+CANCEL_ATTEMPTS=0
+CANCEL_MISSES=0
+CANCEL_PASSED=0
 
-CANCEL_PID=""
-cleanup_cancel_lfo() {
-  if [[ -n "$CANCEL_PID" ]]; then
-    local cancel_pid="$CANCEL_PID"
-    if ! kill -KILL -- "-$cancel_pid" 2>/dev/null; then
-      kill -KILL "$cancel_pid" 2>/dev/null || true
-    fi
-    wait "$cancel_pid" 2>/dev/null || true
-    CANCEL_PID=""
+dump_cancel_diagnostics() {
+  local attempt="$1" reason="$2"
+  print_info "Cancellation diagnostics (attempt $attempt): $reason"
+  print_info "  pid=${CANCEL_PID:-none} alive=$([ -n "${CANCEL_PID:-}" ] && kill -0 "$CANCEL_PID" 2>/dev/null && echo yes || echo no) signal_sent=$CANCEL_SIGNAL_SENT exit_code=${CANCEL_EXIT_CODE:-unset} elapsed_s=$SECONDS"
+  print_info "  inventory: $(find "$CANCEL_OUT" -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null || ls "$CANCEL_OUT" 2>/dev/null)"
+  print_info "  dat=$(find "$CANCEL_OUT" -name '*.dat' 2>/dev/null | wc -l) opt=$(find "$CANCEL_OUT" -name '*.opt' 2>/dev/null | wc -l) json=$(find "$CANCEL_OUT" -name '*.json' 2>/dev/null | wc -l)"
+  if [[ -f "$CANCEL_OUT/sentinel.txt" ]]; then
+    print_info "  sentinel=present content=$(< "$CANCEL_OUT/sentinel.txt")"
+  else
+    print_info "  sentinel=MISSING"
   fi
 }
-trap cleanup_cancel_lfo EXIT
 
-set -m
-"${BINARY[@]}" --loadfile-only --load-file-formats dat,opt --count 20000 --output-path "$CANCEL_OUT" >/dev/null 2>&1 &
-CANCEL_PID=$!
-set +m
+for CANCEL_COUNT in 20000 200000 1000000; do
+  CANCEL_ATTEMPTS=$((CANCEL_ATTEMPTS + 1))
+  rm -rf "$CANCEL_OUT"
+  mkdir -p "$CANCEL_OUT"
+  echo "sentinel data" > "$CANCEL_OUT/sentinel.txt"
 
-CANCEL_SIGNAL_SENT=0
-CANCEL_DEADLINE=$((SECONDS + 15))
-while kill -0 "$CANCEL_PID" 2>/dev/null; do
-  if compgen -G "$CANCEL_OUT/*.dat" >/dev/null && compgen -G "$CANCEL_OUT/*_properties.json" >/dev/null; then
-    if kill -INT -- "-$CANCEL_PID" 2>/dev/null || kill -INT "$CANCEL_PID" 2>/dev/null; then
-      CANCEL_SIGNAL_SENT=1
+  CANCEL_PID=""
+  CANCEL_SIGNAL_SENT=0
+  CANCEL_EXIT_CODE="unset"
+  cleanup_cancel_lfo() {
+    if [[ -n "$CANCEL_PID" ]]; then
+      local cancel_pid="$CANCEL_PID"
+      if ! kill -KILL -- "-$cancel_pid" 2>/dev/null; then
+        kill -KILL "$cancel_pid" 2>/dev/null || true
+      fi
+      wait "$cancel_pid" 2>/dev/null || true
+      CANCEL_PID=""
     fi
-    break
+  }
+  trap cleanup_cancel_lfo EXIT
+
+  CANCEL_START_S=$SECONDS
+  set -m
+  "${BINARY[@]}" --loadfile-only --load-file-formats dat,opt --count "$CANCEL_COUNT" --output-path "$CANCEL_OUT" >/dev/null 2>&1 &
+  CANCEL_PID=$!
+  set +m
+
+  CANCEL_DEADLINE=$((SECONDS + 15))
+  while kill -0 "$CANCEL_PID" 2>/dev/null; do
+    if compgen -G "$CANCEL_OUT/*.dat" >/dev/null && compgen -G "$CANCEL_OUT/*_properties.json" >/dev/null; then
+      if kill -INT -- "-$CANCEL_PID" 2>/dev/null || kill -INT "$CANCEL_PID" 2>/dev/null; then
+        CANCEL_SIGNAL_SENT=1
+      fi
+      break
+    fi
+    if [[ "$SECONDS" -ge "$CANCEL_DEADLINE" ]]; then
+      dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "evidence did not appear within 15s (count $CANCEL_COUNT)"
+      print_error "Loadfile-only cancellation evidence did not appear within 15s"
+    fi
+    sleep 0.01
+  done
+
+  EXIT_DEADLINE=$((SECONDS + 15))
+  while kill -0 "$CANCEL_PID" 2>/dev/null; do
+    if [[ "$SECONDS" -ge "$EXIT_DEADLINE" ]]; then
+      if ! kill -KILL -- "-$CANCEL_PID" 2>/dev/null; then
+        kill -KILL "$CANCEL_PID" 2>/dev/null || true
+      fi
+      dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "run did not exit within 15s after SIGINT"
+      print_error "Loadfile-only cancellation run did not exit within 15s"
+    fi
+    sleep 0.01
+  done
+
+  CANCEL_EXIT_CODE=0
+  wait "$CANCEL_PID" || CANCEL_EXIT_CODE=$?
+  if kill -0 -- "-$CANCEL_PID" 2>/dev/null; then
+    kill -KILL -- "-$CANCEL_PID" 2>/dev/null || true
+    dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "process group survived child exit"
+    CANCEL_PID=""
+    print_error "Loadfile-only cancellation left surviving processes"
   fi
-  if [[ "$SECONDS" -ge "$CANCEL_DEADLINE" ]]; then
-    print_error "Loadfile-only cancellation evidence did not appear within 15s"
+  CANCEL_PID=""
+  trap - EXIT
+
+  if ! python3 "$(dirname "$0")/verify_loadfile_cancellation.py" "$CANCEL_OUT" "$CANCEL_COUNT" "$CANCEL_SIGNAL_SENT,$CANCEL_EXIT_CODE"; then
+    dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "invalid cancellation result (count $CANCEL_COUNT)"
+    print_error "Loadfile-only cancellation failed"
   fi
-  sleep 0.01
+  if [[ "$CANCEL_EXIT_CODE" -eq 0 ]]; then
+    CANCEL_MISSES=$((CANCEL_MISSES + 1))
+    print_info "Cancellation attempt $CANCEL_ATTEMPTS missed (count $CANCEL_COUNT, completed in ~$((SECONDS - CANCEL_START_S))s)"
+    continue
+  fi
+
+  CANCEL_PASSED=1
+  print_info "Cancellation succeeded on attempt $CANCEL_ATTEMPTS (count $CANCEL_COUNT, misses $CANCEL_MISSES)"
+  break
 done
 
-EXIT_DEADLINE=$((SECONDS + 15))
-while kill -0 "$CANCEL_PID" 2>/dev/null; do
-  if [[ "$SECONDS" -ge "$EXIT_DEADLINE" ]]; then
-    if ! kill -KILL -- "-$CANCEL_PID" 2>/dev/null; then
-      kill -KILL "$CANCEL_PID" 2>/dev/null || true
-    fi
-    print_error "Loadfile-only cancellation run did not exit within 15s"
-  fi
-  sleep 0.01
-done
-
-CANCEL_EXIT_CODE=0
-wait "$CANCEL_PID" || CANCEL_EXIT_CODE=$?
-CANCEL_PID=""
-trap - EXIT
-
-[[ "$CANCEL_SIGNAL_SENT" -ne 1 ]] && print_error "Signal was not sent before process exited"
-[[ "$CANCEL_EXIT_CODE" -ne 130 ]] && print_error "Loadfile-only cancellation exit code expected 130, got $CANCEL_EXIT_CODE"
-
-rem_dat=$(find "$CANCEL_OUT" -name "*.dat" | wc -l)
-rem_opt=$(find "$CANCEL_OUT" -name "*.opt" | wc -l)
-rem_json=$(find "$CANCEL_OUT" -name "*.json" | wc -l)
-[[ "$rem_dat" -ne 0 ]] && print_error "Found $rem_dat leftover .dat files after cancellation"
-[[ "$rem_opt" -ne 0 ]] && print_error "Found $rem_opt leftover .opt files after cancellation"
-[[ "$rem_json" -ne 0 ]] && print_error "Found $rem_json leftover .json files after cancellation"
-
-if [[ ! -f "$CANCEL_OUT/sentinel.txt" ]] || [[ "$(< "$CANCEL_OUT/sentinel.txt")" != "sentinel data" ]]; then
-  print_error "Sentinel file was missing or modified after cancellation cleanup"
+if [[ "$CANCEL_PASSED" -ne 1 ]]; then
+  dump_cancel_diagnostics "$CANCEL_ATTEMPTS" "all $CANCEL_ATTEMPTS attempts missed the in-flight window"
+  print_error "Loadfile-only cancellation never landed in flight after $CANCEL_ATTEMPTS attempts ($CANCEL_MISSES misses)"
 fi
 
 PASSED=$((PASSED + 1))
-print_success "Test 8: Active subprocess cancellation — PASSED"
+print_success "Test 8: Active subprocess cancellation — PASSED (attempts $CANCEL_ATTEMPTS, misses $CANCEL_MISSES)"
 
 # --- Cleanup ---
 
