@@ -40,6 +40,7 @@ public class ProgramTests : WorkingDirectoryTestBase
 
         Assert.Equal(1, exitCode);
         Assert.Contains("Error: Unknown argument or unconsumed value '--help'", stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Usage:", stderr, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -55,6 +56,17 @@ public class ProgramTests : WorkingDirectoryTestBase
     }
 
     [Fact]
+    public async Task Main_StandardEol_ReturnsFocusedDiagnostic()
+    {
+        var (exitCode, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main(["--type", "pdf", "--count", "1", "--output-path", TempDir, "--eol", "LF"]));
+        Assert.Equal(1, exitCode);
+        Assert.Empty(stdout);
+        Assert.Contains("--eol requires --loadfile-only or --production-set", stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Usage:", stderr, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Main_WithMissingOutputPath_ReturnsErrorCode()
     {
         string[] args = { "--count", "10", "--type", "pdf" };
@@ -63,6 +75,7 @@ public class ProgramTests : WorkingDirectoryTestBase
 
         Assert.Equal(1, exitCode);
         Assert.Contains("Error: Output path is required.", stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Usage:", stderr, StringComparison.Ordinal);
     }
 
     [Fact]
