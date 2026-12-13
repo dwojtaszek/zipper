@@ -161,6 +161,9 @@ internal static class EsiProtocolValidator
                     return;
                 }
 
+                proc.BeginOutputReadLine();
+                proc.BeginErrorReadLine();
+
                 if (!proc.WaitForExit(15_000))
                 {
                     try

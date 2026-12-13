@@ -59,6 +59,35 @@ public sealed class EsiProtocolAndAuditTests : TempDirectoryTestBase
     }
 
     [Fact]
+    public void AuditDirectory_VerboseReaderOutputExceedingPipeBuffer_DoesNotDeadlock()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var reader = Path.Combine(this.TempDir, "7zz-verbose");
+        File.WriteAllText(
+            reader,
+            "#!/bin/sh\n" +
+            "i=0\n" +
+            "line=\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n" +
+            "while [ \"$i\" -lt 2500 ]; do\n" +
+            "  printf '%s\\n' \"$line\"\n" +
+            "  printf '%s\\n' \"$line\" >&2\n" +
+            "  i=$((i + 1))\n" +
+            "done\n" +
+            "exit 0\n");
+        File.SetUnixFileMode(reader, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        File.WriteAllText(Path.Combine(this.TempDir, "delivery.zip"), "stub");
+
+        var report = EsiProtocolValidator.AuditDirectory(this.TempDir, EsiProtocolProfile.Sec2026, [reader]);
+        Assert.Equal("checked", report.Checks["archive-7zip"]);
+        Assert.Equal("passed", report.Status);
+        Assert.DoesNotContain(report.Findings, f => f.Code == "ESI_7ZIP_TIMEOUT");
+    }
+
+    [Fact]
     public void EsiProtocolProfile_ResolvesBuiltInAndRejectsUnknown()
     {
         Assert.True(EsiProtocolProfile.TryResolve("sec-2026", null, out var sec, out _));
