@@ -18,9 +18,9 @@ jobs:
 
       - name: Install ratchet
         env:
-          RATCHET_VERSION: v0.2.1
-          RATCHET_ARCHIVE: ratchet-v0.2.1-x86_64-unknown-linux-gnu.tar.gz
-          RATCHET_SHA256: e70f940cb80faf5b296a971c62b952ef3601fa896aec8c020be7e8e7d979d116
+          RATCHET_VERSION: v0.3.0
+          RATCHET_ARCHIVE: ratchet-v0.3.0-x86_64-unknown-linux-gnu.tar.gz
+          RATCHET_SHA256: 7c7dd908ddfc353c9475ab570a4847c4a591648acb81cd65e0cc7e5f88dc7974
         run: |
           set -euo pipefail
           if ! command -v ratchet >/dev/null 2>&1; then
