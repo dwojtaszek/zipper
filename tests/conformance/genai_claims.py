@@ -12,35 +12,63 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def verify_genai(key, seed, files, expected):
+def read_family(files):
     require('family.dat' in files, 'missing family.dat')
-    rows = list(csv.DictReader(io.StringIO(files['family.dat'].decode('utf-8-sig')), delimiter='\x14', quotechar='þ', strict=True))
-    doc_ids = {r['DOCID'] for r in rows}
-    rows_by_path = {r['PATH']: r for r in rows if 'PATH' in r}
+    reader = csv.DictReader(io.StringIO(files['family.dat'].decode('utf-8-sig')), delimiter='\x14', quotechar='þ', strict=True)
+    metadata = {'AI_ITEM_CLASS': 'X-AI-Item-Class', 'AI_PROMPT_ID': 'X-AI-Prompt-Id',
+                'AI_CITED_DOCIDS': 'X-AI-Cited-DocIds', 'AI_APP_NAME': 'X-AI-App-Name'}
+    required = {'DOCID', 'PATH', 'PARENTDOCID', 'BEGATTACH', 'ENDATTACH', *metadata}
+    fields = reader.fieldnames or []
+    require(required <= set(fields) and len(fields) == len(set(fields)), 'missing or duplicate family.dat columns')
+    rows_by_path = {}
+    doc_ids = set()
+    grounding = set()
+    for row in reader:
+        require(None not in row and None not in row.values(), 'malformed family.dat row')
+        name, doc_id = row['PATH'], row['DOCID']
+        require(name.strip() and doc_id.strip(), 'empty PATH or DOCID')
+        require(name not in rows_by_path, f'duplicate PATH {name}')
+        require(doc_id not in doc_ids, f'duplicate DOCID {doc_id}')
+        require(name in files, f'missing artifact {name}')
+        if name.startswith('GROUNDING/') and not name.endswith('.eml'):
+            require(not row['PARENTDOCID'] and not any(row[k] for k in metadata), f'invalid grounding row {name}')
+            require(row['BEGATTACH'] == row['ENDATTACH'] == doc_id, f'invalid grounding identity {name}')
+            grounding.add(doc_id)
+        else:
+            require(name.endswith('.eml'), f'unexpected interaction PATH {name}')
+        rows_by_path[name] = row
+        doc_ids.add(doc_id)
 
+    return rows_by_path, grounding, metadata
+
+
+def verify_genai(key, seed, files, expected):
+    try:
+        rows_by_path, grounding, metadata = read_family(files)
+    except csv.Error as error:
+        raise ValueError(f'invalid family.dat: {error}') from error
     for cited in expected['citedDocIds']:
-        require(cited in doc_ids, f'cited grounding DOCID {cited} missing from family.dat')
+        require(cited in grounding, f'cited DOCID {cited} is not a grounding record')
 
     eml_files = sorted(name for name in files if name.endswith('.eml'))
-    require(len(eml_files) >= 1, 'missing interaction EML files')
-
-    first_msg = BytesParser(policy=policy.default).parsebytes(files[eml_files[0]])
-    require(first_msg['X-AI-Item-Class'] == expected['itemClass'], 'X-AI-Item-Class mismatch')
-
-    mailbox_counts = Counter()
+    require(eml_files, 'missing interaction EML files')
     for name in eml_files:
+        require(name in rows_by_path, f'missing DAT row for {name}')
+    first, last = (rows_by_path[name]['DOCID'] for name in (eml_files[0], eml_files[-1]))
+    mailbox_counts = Counter()
+    for index, name in enumerate(eml_files):
+        row = rows_by_path[name]
+        require(row['PARENTDOCID'] == ('' if name == eml_files[0] else first), f'invalid parent in {name}')
+        require((row['BEGATTACH'], row['ENDATTACH']) == (first, last), f'invalid family range in {name}')
         msg = BytesParser(policy=policy.default).parsebytes(files[name])
-        require(msg['X-AI-Prompt-Id'] is not None, f'missing X-AI-Prompt-Id in {name}')
+        for column, header in metadata.items():
+            require(row[column].strip() and msg.get_all(header) == [row[column]], f'DAT {column} mismatch for {name}')
+        item_class = expected['itemClass']
+        if key == 'genai-chatgpt-enterprise-connectors' and index == 1:
+            item_class = 'IPM.SkypeTeams.Message.CloudAIApp.SaaS.ChatGPT'
+        require(msg['X-AI-Item-Class'] == item_class, f'X-AI-Item-Class mismatch in {name}')
         require(msg['X-AI-Cited-DocIds'] in expected['citedDocIds'], f'unlinked citation in {name}')
         mailbox_counts[(msg['To'] or '').strip().lower()] += 1
-        if name in rows_by_path:
-            row = rows_by_path[name]
-            require(row['AI_ITEM_CLASS'] == msg['X-AI-Item-Class'], f'DAT AI_ITEM_CLASS mismatch for {name}')
-            require(row['AI_PROMPT_ID'] == msg['X-AI-Prompt-Id'], f'DAT AI_PROMPT_ID mismatch for {name}')
-            require(row['AI_CITED_DOCIDS'] == msg['X-AI-Cited-DocIds'], f'DAT AI_CITED_DOCIDS mismatch for {name}')
-            require(row['AI_APP_NAME'] == msg['X-AI-App-Name'], f'DAT AI_APP_NAME mismatch for {name}')
-            if row['PARENTDOCID']:
-                require(row['PARENTDOCID'] in doc_ids, f'orphan PARENTDOCID in {name}')
 
     if key == 'genai-loop-raw-vs-html':
         require('page_raw.json' in files and 'page_rendered.html' in files, 'missing Loop raw/HTML pair')
