@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using Xunit;
 using Zipper.Config;
+using Zipper.SourceInput;
 using Zipper.Validation;
 
 namespace Zipper.Tests;
@@ -132,6 +133,80 @@ public sealed class ProductionSetVolumeSizeFamilyTests : TempDirectoryTestBase
         Assert.Equal(4, volDirs.Length);
         Assert.Equal(4, result.VolumeCount);
         Assert.All(volDirs, d => Assert.Single(Directory.GetFiles(d)));
+
+        var report = ProductionSetPostValidator.Validate(result.ProductionPath, request);
+        Assert.Empty(report.Findings);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_SourcePathPreserveWithFamiliesAndVolumeRollover_CreatesRolledVolumeSubdirsWithoutOrphans()
+    {
+        var workDir = Path.Combine(this.TempDir, "preserve-rollover");
+        Directory.CreateDirectory(workDir);
+
+        var sourceRecords = new SourceRecord[]
+        {
+            new() { RelativePath = "custodian-a/inbox/mail1.eml", FileType = "eml" },
+            new() { RelativePath = "custodian-b/sent/mail2.eml", FileType = "eml" },
+            new() { RelativePath = "custodian-c/archive/2026/mail3.eml", FileType = "eml" },
+        };
+
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                FileCount = sourceRecords.Length,
+                FileType = "eml",
+                OutputPath = workDir,
+            },
+            Bates = new BatesNumberConfig
+            {
+                Prefix = "PR",
+                Start = 1,
+                Digits = 6,
+            },
+            Metadata = new MetadataConfig
+            {
+                WithFamilies = true,
+                Seed = 42,
+            },
+            LoadFile = new LoadFileConfig
+            {
+                AttachmentRate = 100,
+            },
+            Production = new ProductionConfig
+            {
+                ProductionSet = true,
+                ProductionId = "PR_PROD",
+                VolumeSize = 2,
+                SourcePathMode = SourcePathMode.PreserveSubdirs,
+            },
+            SourceRecords = sourceRecords,
+        };
+
+        var result = await ProductionSetOrchestrator.GenerateAsync(
+            request, new ProductionFileMaterializer(), new HashComputer(), CancellationToken.None);
+
+        var nativesRoot = Path.Combine(result.ProductionPath, "NATIVES");
+        var volDirs = Directory.GetDirectories(nativesRoot, "VOL*").OrderBy(d => d, StringComparer.Ordinal).ToArray();
+        Assert.Equal(3, volDirs.Length);
+        Assert.Equal(3, result.VolumeCount);
+
+        foreach (var volDir in volDirs)
+        {
+            var files = Directory.GetFiles(volDir, "*", SearchOption.AllDirectories);
+            Assert.InRange(files.Length, 1, 2);
+
+            foreach (var subDir in Directory.GetDirectories(volDir, "*", SearchOption.AllDirectories))
+            {
+                Assert.NotEmpty(Directory.GetFiles(subDir, "*", SearchOption.AllDirectories));
+            }
+        }
+
+        Assert.True(File.Exists(Path.Combine(nativesRoot, "VOL001", "custodian-a", "inbox", "PR000001.eml")));
+        Assert.True(File.Exists(Path.Combine(nativesRoot, "VOL002", "custodian-b", "sent", "PR000002.eml")));
+        Assert.True(File.Exists(Path.Combine(nativesRoot, "VOL003", "custodian-c", "archive", "2026", "PR000003.eml")));
+        Assert.False(Directory.Exists(Path.Combine(nativesRoot, "VOL001", "custodian-b")));
 
         var report = ProductionSetPostValidator.Validate(result.ProductionPath, request);
         Assert.Empty(report.Findings);

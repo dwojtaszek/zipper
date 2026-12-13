@@ -366,9 +366,10 @@ internal static class ProductionSetOrchestrator
             await CreateVolumeDirectoriesAsync(productionPath, isRedacted, v, materializer, cancellationToken).ConfigureAwait(false);
         }
 
-        // Source-Driven Generation with preserve/originals path modes nests Native Files in
-        // source-derived directories not covered by the pre-created Volume folders.
-        if (request.Production.SourcePathMode != Config.SourcePathMode.Bates && request.SourceRecords is not null)
+        // Source-Driven Generation with Originals mode places Native Files in Volume-independent
+        // source directories; PreserveSubdirs folders depend on final post-rollover Volume assignment
+        // and are created on demand in GenerateDocumentFilesAsync.
+        if (request.Production.SourcePathMode == Config.SourcePathMode.Originals && request.SourceRecords is not null)
         {
             foreach (var dir in plans.Select(p => Path.GetDirectoryName(p.NativeRelPath)).Where(d => !string.IsNullOrEmpty(d)).Distinct(StringComparer.Ordinal))
             {
@@ -463,6 +464,7 @@ internal static class ProductionSetOrchestrator
 
         var fileDataList = new List<FileData>(plans.Count);
         var allocator = new VolumeAllocator(request.Production.VolumeSize);
+        var createdNativeSubdirs = new HashSet<string>(StringComparer.Ordinal);
         int maxCreatedVolume = precreatedVolumeCount;
 
         for (int i = 0; i < plans.Count; i++)
@@ -475,6 +477,7 @@ internal static class ProductionSetOrchestrator
                 request,
                 plan,
                 allocator,
+                createdNativeSubdirs,
                 maxCreatedVolume,
                 fileGenerators,
                 encoding,
@@ -505,6 +508,7 @@ internal static class ProductionSetOrchestrator
         FileGenerationRequest request,
         ProductionNativeFilePlan plan,
         VolumeAllocator allocator,
+        HashSet<string> createdNativeSubdirs,
         int maxCreatedVolume,
         IReadOnlyDictionary<string, IFileGenerator> fileGenerators,
         Encoding encoding,
@@ -578,6 +582,13 @@ internal static class ProductionSetOrchestrator
             {
                 attachmentMetadata[c] = attachmentMetadata[c] with { VolumeName = $"VOL{childVolumeIndices[c]:D3}" };
             }
+        }
+
+        if (request.Production.SourcePathMode == Config.SourcePathMode.PreserveSubdirs
+            && Path.GetDirectoryName(plan.NativeRelPath) is { Length: > 0 } nativeParentDir
+            && createdNativeSubdirs.Add(nativeParentDir))
+        {
+            await materializer.CreateDirectoryAsync(Path.Combine(productionPath, nativeParentDir), cancellationToken).ConfigureAwait(false);
         }
 
         await materializer.WriteBytesAsync(Path.Combine(productionPath, plan.NativeRelPath), nativeContent, cancellationToken).ConfigureAwait(false);
