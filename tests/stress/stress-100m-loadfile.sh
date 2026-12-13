@@ -7,7 +7,7 @@
 # STRESS TEST DETAILS:
 # - Mode: Loadfile-Only (no Native Files or Archive — the cheap upper-contract
 #   probe recommended by issue #648)
-# - Record Count: 100 million (REQ_E-009 upper contract)
+# - Record Count: 100 million (Loadfile-Only, no Native Files)
 # - Seed: fixed (repeatable)
 # - Focus: Verifies the 100-million count path streams in bounded memory,
 #   preserves record cardinality, and produces correct boundary IDs
@@ -411,9 +411,9 @@ print_summary() {
     fi
     echo ""
     if [ "$FILE_COUNT" -eq "$CONTRACT_COUNT" ]; then
-        print_success "REQ_E-009 upper contract verified at $(printf "%'d" "$FILE_COUNT") records"
+        print_success "Loadfile-Only DAT row count verified at $(printf "%'d" "$FILE_COUNT") records"
     else
-        print_success "Contract checks passed at $(printf "%'d" "$FILE_COUNT") records (smoke run; full REQ_E-009 contract is $(printf "%'d" "$CONTRACT_COUNT"))"
+        print_success "Contract checks passed at $(printf "%'d" "$FILE_COUNT") records (smoke run; full DAT row target is $(printf "%'d" "$CONTRACT_COUNT"))"
     fi
     print_info "Generated files are in: $OUTPUT_DIR"
     print_info "Clean up when no longer needed: rm -rf $OUTPUT_DIR"

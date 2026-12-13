@@ -15,7 +15,7 @@ REQ-009	unit	EmailSerializerTests.ToEml_ProducesRfc2822ValidHeaders	Email Native
 REQ-010	unit	DatComposingWriterTests.WriteAsync_WithEmailType_IncludesEmlColumns	Email header columns in .dat
 REQ-011	unit	EmailAttachmentPickerTests.Pick_RespectsRate	--attachment-rate percentage control
 REQ_E-008	unit	ZipArchiveServiceTests.CreateArchiveAsync_WithBasicFiles_CreatesValidArchive	User-specified count of native files generated into archive
-REQ_E-009	exemption	-	100M scale contract verified via manual stress test (tests/stress/stress-100m-loadfile.sh) outside automated CI
+REQ_E-009	exemption	-	Unverified 100-million Native File capacity target. Manual resource budget and evidence protocol in docs/cicd.md. Loadfile-Only measures DAT rows only.
 REQ_E-010	unit	FileGeneratorFactoryTests.Create_KnownType_ReturnsCorrectGenerator	Native file type generation support
 REQ_E-011	unit	PlaceholderFilesTests.GetContent_Pdf_StartsWithPdfMagicBytes	Minimal valid placeholder content
 REQ_E-012	unit	PlaceholderFilesTests.GetContent_Pdf_ReturnsNonEmptyBytes	Internal placeholder content without template files
@@ -691,7 +691,7 @@ REQ-171	unit	ProductionSetOrchestratorTests.GenerateAsync_DelegatesDiskWrites_To
 REQ-219	unit	StandardModeTests.RunAsync_WithValidRequest_LogsConfigAndResult	Standard mode output coordination preserves pre-existing user archives
 REQ-219	unit	ProductionSetOrchestratorTests.GenerateAsync_PreExistingLaterSetOutput_FailsUpfrontWithoutCreatingNewArtifacts	ProductionSetOrchestrator validates pre-existing targets upfront to prevent overwrite
 REQ_E-013	unit	StreamingAndCliRulesPropertyTests.OrderingWindow_WaitForPermitAsync_ShouldAdmitOnlyItemsWithinTheWindowOfTheLastCommit	Property: Ordering Window admits only items within the window of the last committed index, keeping the single Archive write order deterministic
-REQ_E-009	unit	StreamingAndCliRulesPropertyTests.OrderingWindow_OnItemCommitted_ShouldCommitTheContiguousPrefixAndBoundInFlightItems	Property: Ordering Window commits the contiguous prefix and bounds in-flight items so large runs stay streaming-safe
+REQ_E-013	unit	StreamingAndCliRulesPropertyTests.OrderingWindow_OnItemCommitted_ShouldCommitTheContiguousPrefixAndBoundInFlightItems	Property: Ordering Window commits the contiguous prefix and bounds in-flight items so large runs stay streaming-safe
 REQ-219	unit	StreamingAndCliRulesPropertyTests.OrderingWindow_CancelAll_ShouldFaultOrCancelPendingWaiters	Property: cancelling the pipeline faults or cancels pending Ordering Window waiters instead of leaving producers blocked
 REQ-039	unit	StreamingAndCliRulesPropertyTests.FileDataSerializer_SerializeAndDeserialize_ShouldRoundTripTheMetadataProjection	Property: FileDataSerializer round-trips the metadata projection of every File Data record and drops only the heavy payload bytes
 REQ_E-008	unit	StreamingAndCliRulesPropertyTests.DiskBackedFileDataList_AddAndEnumerate_ShouldPreserveInsertionOrderAndMetadata	Property: disk-backed File Data spool preserves insertion order and metadata across repeated sequential reads

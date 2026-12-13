@@ -1,6 +1,6 @@
 # Zipper: Test Data Generation Tool
 
-Zipper is a high-performance .NET command-line tool for generating synthetic e-discovery Archives (`.zip`), Production Sets, and Load Files (`.dat`, `.opt`, `.csv`, `.xml`). Designed for e-discovery platform testing, benchmark suites, and ingestion validation, Zipper scales to 100+ million records and runs cross-platform on **Windows**, **macOS**, and **Linux**.
+Zipper is a high-performance .NET command-line tool for generating synthetic e-discovery Archives (`.zip`), Production Sets, and Load Files (`.dat`, `.opt`, `.csv`, `.xml`). Designed for e-discovery platform testing, benchmark suites, and ingestion validation, Zipper runs cross-platform on **Windows**, **macOS**, and **Linux**.
 
 ---
 
@@ -225,6 +225,8 @@ zipper --type pdf --count 1000 --output-path ./stored_archive --compression stor
 - **Output Safety & Preservation**: Collision-resistant base naming with incremental suffixes (`_1`, `_2`, …) and atomic creation (`FileMode.CreateNew`) prevent overwriting existing Archives or Load Files. In Standard mode, entry path collisions across Native Files, generated Attachments, Extracted Text, and included Load Files/Audit Files fail descriptively rather than silently dropping or renaming records. Production Set mode rejects existing output directories and zip archives upfront before generation, and cleanup routines delete only artifacts created during the failed run.
 
 ---
+
+The [100-million Native File capacity target](docs/cicd.md#native-file-capacity) is unverified. Loadfile-Only stress checks measure rows without generating Native Files.
 
 ## Usage & Arguments Quick Reference
 

@@ -113,7 +113,17 @@ Trigger: `push` → `main`, stable tags `v*`, and manual recovery via `workflow_
 - **Nightly Zip64 scale test** — [`zip64-nightly.yml`](../.github/workflows/zip64-nightly.yml), daily at 03:00 UTC. Runs [`tests/test-zip64-boundary.sh`](../tests/test-zip64-boundary.sh) for the 70,000-entry and 4,500 MB checks, plus the [exact ZIP64 workload recipes](../tests/README.md). The nightly job covers exact counts. Dispatch with `run_4gb` for the exact 4 GiB size and offset recipes or `run_scale` for the 100,000- and 1,000,000-entry recipes.
 - **TypeSafe quality prioritization audit** — [`typesafe-quality-audit.yml`](../.github/workflows/typesafe-quality-audit.yml), Monday 08:00 UTC (or manual `workflow_dispatch`). Runs coverage gap extraction, two parallel Stryker mutation testing shards, TypeSafe scoring, and syncs the pinned quality backlog issue on scheduled runs.
 
-Large-scale validation (100 GB+ generation / 100-million-record scenarios) is **manual-only**, not nightly or CI proof. The README's "scales to 100+ million records" remains a capability claim; see REQ_E-009 in [Requirements.md](../Requirements.md) and the manual [`tests/stress/stress-100m-loadfile.sh`](../tests/stress/stress-100m-loadfile.sh) Load File contract check.
+### Native File capacity
+
+**REQ_E-009 remains unverified.** The [100-million-row stress script](../tests/stress/stress-100m-loadfile.sh) writes DAT records without Native Files. The 10 GB stress recipe defaults to five million files. A million-entry ZIP check and bounded Ordering Window properties cover smaller workloads and internal invariants.
+
+Run this protocol only on a dedicated host after explicitly opting in to the resource budget. It is absent from PR and scheduled jobs.
+
+1. Record the commit SHA, Release executable SHA-256, OS, CPU, filesystem, quota, reader versions and available memory. Use a fresh private working directory on a disposable volume. Include output, temporary data and verification in a 250 GiB disk quota, 32 GiB memory limit and 24-hour timeout. Keep at least 20 GiB free outside the quota. Abort before starting if the host cannot enforce those limits.
+2. Run a one-million-file preflight with the same arguments below, changing count and destination to `1000000` and `pilot`. Measure peak disk use and elapsed time. Stop if 125 times either measurement exceeds its budget. Remove only the pilot artifacts.
+3. Run the candidate from that directory with `--type jpg --count 100000000 --seed 42 --output-path delivery`. Record the exact command, exit status, duration, peak memory, disk high-water mark, file sizes and SHA-256 values. A timeout, exhausted budget or unavailable reader leaves capacity unverified.
+4. Require exit zero, one readable ZIP64 Archive and exactly 100,000,000 nonempty JPG entries. Test all CRCs with `7zz t` or `7z t`. Stream a second reader's entry listing through a disk-backed sort for duplicate detection. Require a one-to-one match between the DAT File Paths and the ZIP entry names using a streaming sort and merge. Compare the numeric JPG stems with the numeric suffixes of OPT Control Numbers, each covering 1 through 100,000,000 exactly once. OPT image paths refer to synthetic TIFFs and do not name JPG entries. Require exactly 100,000,000 OPT records, the same DAT data row count and matching totals in both Audit Files. Reject incomplete checks, staging remnants and any mismatch.
+5. Keep the compact measurements, counts, checksums and reader exit codes outside the disposable directory. Record failures as well as successes. On every exit stop the job's process tree and dispose of the private volume. Verify the quota space was reclaimed. A smaller run cannot close the capacity exemption.
 
 ## Gates summary
 

@@ -22,7 +22,7 @@ The application operates in three distinct generation modes:
 
 ### FR_E-002: Core File Generation
 - **REQ_E-008**: The application must generate a user-specified number of Native Files.
-- **REQ_E-009**: The application must support generating up to 100 million Native Files.
+- **REQ_E-009**: The application must support generating up to 100 million Native Files. This capacity target remains unverified pending the [opt-in Native File capacity check](docs/cicd.md#native-file-capacity).
 - **REQ_E-010**: The application must support generating Native Files of type `pdf`, `jpg`, `tiff`, `eml`, `docx`, or `xlsx`.
 - **REQ_E-011**: The content for the generated Native Files must be a minimal, valid, and identical placeholder to ensure maximum compression.
 - **REQ_E-012**: The application will provide placeholder content internally, without requiring user-supplied template files. (Amended for Source-Driven Generation, §20: a user may supply a Source CSV or Directory Template to define record paths and File Types, but source file bytes are never copied — all generated content remains internal placeholder content.)
