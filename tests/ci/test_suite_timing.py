@@ -14,7 +14,7 @@ class TimingTests(unittest.TestCase):
                      sys.executable, '-c', f'import time; time.sleep(0.03); raise SystemExit({status})'],
                     cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, check=False,
                 )
-                self.assertEqual(status, result.returncode, result.stderr)
+                self.assertEqual(result.returncode, status, result.stderr)
                 fields = dict(pair.split('=', 1) for pair in result.stdout.split('] ')[1].split())
                 self.assertEqual(fields['id'], 'tests/control')
                 self.assertEqual(fields['mode'], 'parallel')
@@ -34,6 +34,6 @@ class TimingTests(unittest.TestCase):
                 cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, check=False,
                 env=dict(os.environ, ZIPPER_EVIDENCE=str(Path(temp, 'report'))),
             )
-            self.assertEqual(17, result.returncode, result.stderr)
+            self.assertEqual(result.returncode, 17, result.stderr)
             self.assertIn('mode=phase exit=17', result.stdout)
             self.assertIn('mode=total exit=17', result.stdout)
