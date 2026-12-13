@@ -6,6 +6,8 @@ import zipfile
 from email import policy
 from email.parser import BytesParser
 
+from suite_claims import dat, require
+
 REQUIRED_HEADERS = (
     'X-RSMF-Version',
     'X-RSMF-EventCount',
@@ -14,11 +16,6 @@ REQUIRED_HEADERS = (
     'X-RSMF-Generator',
 )
 REQUIRED_MANIFEST_KEYS = {'version', 'participants', 'conversations', 'events'}
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
 
 
 def _extract_rsmf_zip(rsmf_bytes):
@@ -77,10 +74,8 @@ def verify_rsmf(key, seed, files, expected):
     require(int(message['X-RSMF-EventCount'].strip()) == event_count, 'X-RSMF-EventCount mismatch')
     require(event_count == expected['eventCount'], 'expected eventCount mismatch')
 
-    dat_lines = [line for line in files['family.dat'].decode('utf-8-sig').splitlines() if line.strip()]
-    require(len(dat_lines) >= 2, 'RSMF family.dat must contain header and at least one family row')
-    headers = [cell.strip('þ') for cell in dat_lines[0].split('')]
-    dat_rows = [dict(zip(headers, [cell.strip('þ') for cell in line.split('')], strict=False)) for line in dat_lines[1:]]
+    dat_rows = dat(files['family.dat'])
+    require(len(dat_rows) >= 1, 'RSMF family.dat must contain header and at least one family row')
     require(dat_rows[0].get('PATH') == 'message.rsmf', 'RSMF family.dat first row must reference message.rsmf')
 
     defects = _detect_defects(manifest, names)

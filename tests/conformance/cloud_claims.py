@@ -5,13 +5,10 @@ import re
 from email import policy
 from email.parser import BytesParser
 
+from suite_claims import dat, require
+
 HREF_RE = re.compile(r'<a\s+href="([^"]+)"', re.IGNORECASE)
 BLOCKQUOTE_RE = re.compile(r'<blockquote\b[^>]*>.*?</blockquote>', re.IGNORECASE | re.DOTALL)
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
 
 
 def _get_html_part(message):
@@ -67,9 +64,7 @@ def verify_cloud(key, seed, files, expected):
         v2 = hashlib.sha256(files['CLOUD_OBJECTS/doc_v2.txt']).hexdigest()
         require(v1 == expected['v1Sha256'] and v2 == expected['v2Sha256'] and v1 != v2, 'v1/v2 SHA-256 drift mismatch')
 
-    dat_lines = [line for line in files['family.dat'].decode('utf-8-sig').splitlines() if line.strip()]
-    require(len(dat_lines) >= 2, 'cloud family.dat must contain header and at least one data row')
-    headers = [cell.strip('þ') for cell in dat_lines[0].split('')]
-    rows = [dict(zip(headers, [cell.strip('þ') for cell in line.split('')], strict=False)) for line in dat_lines[1:]]
+    rows = dat(files['family.dat'])
+    require(len(rows) >= 1, 'cloud family.dat must contain header and at least one data row')
     require(any(r.get('CUSTODIAN') == expected['messageCustodian'] for r in rows), 'messageCustodian mismatch in CUSTODIAN column')
     require(any(r.get('STORAGE_OWNER') == expected['storageOwner'] for r in rows), 'storageOwner mismatch in STORAGE_OWNER column')

@@ -65,6 +65,19 @@ class CloudClaimsTests(unittest.TestCase):
                 'v1Sha256': '', 'v2Sha256': '', 'messageCustodian': 'alice@example.invalid', 'storageOwner': 'bob@example.invalid',
             })
 
+    def test_ragged_family_dat_row_fails(self):
+        header = '\xfeDOCID\xfe\x14\xfeCUSTODIAN\xfe\x14\xfeSTORAGE_OWNER\xfe'
+        extra_col_row = '\xfeCLD0001\xfe\x14\xfebob@example.invalid\xfe\x14\xfealice@example.invalid\xfe\x14\xfeEXTRA\xfe'
+        files = {
+            'message.eml': _eml(None, 'https://contoso.sharepoint.com/a'),
+            'family.dat': f'{header}\r\n{extra_col_row}\r\n'.encode('utf-8-sig'),
+        }
+        with self.assertRaisesRegex(ValueError, 'ragged DAT row'):
+            verify_cloud('cloud-plaintext-dropped', 42, files, {
+                'extractedLinks': 0, 'droppedLinks': 1, 'reason': 'plaintext',
+                'v1Sha256': '', 'v2Sha256': '', 'messageCustodian': 'bob@example.invalid', 'storageOwner': 'alice@example.invalid',
+            })
+
 
 if __name__ == '__main__':
     unittest.main()

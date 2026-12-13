@@ -87,7 +87,39 @@ def find_urllib_httpexception_violations(source: str, filename: str) -> list[str
     return violations
 
 
-def _tracked_non_test_python_files() -> list[Path]:
+def find_raw_control_char_violations(source: str, filename: str) -> list[str]:
+    """Return violations where a Python source file contains literal ASCII control bytes."""
+    violations: list[str] = []
+    # Split only on LF so Python's str.splitlines() does not strip vertical-tab/form-feed/
+    # file-separator control bytes (\x0b, \x0c, \x1c-\x1e) before scanning.
+    for lineno, line in enumerate(source.split("\n"), start=1):
+        bad = sorted({f"0x{ord(ch):02x}" for ch in line if ord(ch) < 0x20 and ch not in ("\t", "\n", "\r")})
+        if bad:
+            violations.append(
+                f"{filename}:{lineno}: contains literal ASCII control byte(s) {', '.join(bad)}. "
+                "Use an explicit escape (e.g. '\\x14') or shared parser helper instead of raw control characters in source."
+            )
+    return violations
+
+
+def find_handrolled_dat_parser_violations(source: str, filename: str) -> list[str]:
+    """Return violations where conformance claim verifiers hand-roll Concordance DAT splitting."""
+    tree = ast.parse(source, filename=filename)
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if not isinstance(node.func, ast.Attribute) or node.func.attr != "split":
+            continue
+        if node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == "\x14":
+            violations.append(
+                f"{filename}:{node.lineno}: hand-rolls Concordance DAT parsing with .split('\\x14'). "
+                "Import dat() from suite_claims so quoting and ragged-row validation stay unified."
+            )
+    return violations
+
+
+def _tracked_python_files() -> list[Path]:
     result = subprocess.run(
         ["git", "ls-files", "*.py"],
         cwd=ROOT,
@@ -95,15 +127,16 @@ def _tracked_non_test_python_files() -> list[Path]:
         capture_output=True,
         text=True,
     )
+    return [ROOT / raw.strip() for raw in result.stdout.splitlines() if raw.strip()]
+
+
+def _tracked_non_test_python_files() -> list[Path]:
     files: list[Path] = []
-    for raw in result.stdout.splitlines():
-        rel = raw.strip()
-        if not rel:
+    for path in _tracked_python_files():
+        rel = path.relative_to(ROOT)
+        if "tests" in rel.parts or path.name.startswith("test_"):
             continue
-        parts = Path(rel).parts
-        if "tests" in parts or Path(rel).name.startswith("test_"):
-            continue
-        files.append(ROOT / rel)
+        files.append(path)
     return files
 
 
@@ -114,6 +147,37 @@ class PythonGuardsContractTests(unittest.TestCase):
             rel = path.relative_to(ROOT).as_posix()
             violations.extend(find_urllib_httpexception_violations(path.read_text(encoding="utf-8"), rel))
         self.assertEqual(violations, [], "\n".join(violations))
+
+    def test_all_tracked_python_files_avoid_raw_control_bytes(self) -> None:
+        violations: list[str] = []
+        for path in _tracked_python_files():
+            rel = path.relative_to(ROOT).as_posix()
+            violations.extend(find_raw_control_char_violations(path.read_text(encoding="utf-8"), rel))
+        self.assertEqual(violations, [], "\n".join(violations))
+
+    def test_conformance_claim_modules_use_shared_dat_parser(self) -> None:
+        violations: list[str] = []
+        for path in sorted((ROOT / "tests" / "conformance").glob("*_claims.py")):
+            if path.name.startswith("test_") or path.name == "suite_claims.py":
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            violations.extend(find_handrolled_dat_parser_violations(path.read_text(encoding="utf-8"), rel))
+        self.assertEqual(violations, [], "\n".join(violations))
+
+    def test_guard_catches_raw_control_bytes_and_handrolled_dat_split(self) -> None:
+        bad_control = "cols = line.split('\x14')\n"
+        bad_line_sep_controls = "x = '\x0b\x0c\x1c\x1d\x1e'\n"
+        good_escaped = "cols = line.split('\\x14')\n"
+        good_shared = "from suite_claims import dat\nrows = dat(payload)\n"
+        self.assertEqual(len(find_raw_control_char_violations(bad_control, "bad.py")), 1)
+        line_sep_findings = find_raw_control_char_violations(bad_line_sep_controls, "bad_sep.py")
+        self.assertEqual(len(line_sep_findings), 1)
+        for code in ("0x0b", "0x0c", "0x1c", "0x1d", "0x1e"):
+            self.assertIn(code, line_sep_findings[0])
+        self.assertEqual(find_raw_control_char_violations(good_escaped, "good.py"), [])
+        self.assertEqual(len(find_handrolled_dat_parser_violations(bad_control, "bad_claims.py")), 1)
+        self.assertEqual(len(find_handrolled_dat_parser_violations(good_escaped, "bad_claims.py")), 1)
+        self.assertEqual(find_handrolled_dat_parser_violations(good_shared, "good_claims.py"), [])
 
     def test_guard_catches_missing_http_exception_on_direct_and_helper_urlopen(self) -> None:
         direct_bad = """
