@@ -1,0 +1,37 @@
+name: Weekly native delivery comparison
+on:
+  schedule:
+    - cron: '24 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select a successful main build with all three candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          while read -r run sha; do
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name')
+            if grep -qx zipper-linux-x64 <<<"$names" && grep -qx zipper-win-x64 <<<"$names" && grep -qx zipper-osx-arm64 <<<"$names"; then
+              echo "Comparing $sha from run $run"
+              gh run download "$run" -n zipper-linux-x64 -n zipper-win-x64 -n zipper-osx-arm64 -D artifacts
+              python3 .github/scripts/compare_acceptance.py artifacts "$sha"
+              exit 0
+            fi
+          done < <(gh run list -w build-and-test.yml --event push -b main -s success -L 50 --json databaseId,headSha --jq '.[] | [.databaseId,.headSha] | @tsv')
+          echo "::error::Incomplete evidence. No retained main candidate set found in the last 50 successful build-and-test runs."
+          exit 1
