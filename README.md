@@ -228,6 +228,10 @@ zipper --type pdf --count 1000 --output-path ./stored_archive --compression stor
 
 ## Usage & Arguments Quick Reference
 
+Run Zipper without arguments for full usage on standard error. A nonempty command with an unknown option, missing required argument or invalid combination prints a focused diagnostic. Both paths exit 1.
+
+Default synthetic placeholders repeat within each file type. Generated Email headers vary by message. Redacted Production simulates withheld paths in the DAT. Original synthetic Native Files remain under NATIVES, including when the DAT points to PLACEHOLDER. This mode does not physically redact files.
+
 All command-line flags recognized by Zipper:
 
 | Argument | Default | Accepted Values / Range | Description |
@@ -274,7 +278,7 @@ All command-line flags recognized by Zipper:
 | `--with-threading` | `false` | flag | Generate RFC 5322 Message-ID, In-Reply-To, and References Email thread chains with thread metadata Columns (alias `--with-email-threading`) |
 | `--mime-realism` | none | `standard`, `full`, or comma-separated tokens (`encoded-words`, `header-folding`, `quoted-printable`, `base64-body`, `multipart-alternative`, `multi-attachment`, `nested-rfc822`, `non-rfc`) | Configure MIME realism emission modes on generated EML emails (alias `--email-mime-realism`). Use the no-value flag `--with-mime-realism` to select `standard`. |
 | `--loadfile-only` | `false` | flag | Standalone Load File generation (no Archive) |
-| `--eol` | `CRLF` | `CRLF`, `LF`, `CR` | Line Ending for Loadfile-Only or Production Set. Standard rejects this flag. |
+| `--eol` | `CRLF` | `CRLF`, `LF`, `CR` | Line Ending for Loadfile-Only or Production Set. Standard rejects this flag and uses the platform newline. The OPT Audit File reports the configured value, which can differ from the physical Line Ending. |
 | `--col-delim` | ASCII 20 | `ascii:N` or `char:C` | Column delimiter (strict-prefix format) |
 | `--quote-delim` | ASCII 254 | `ascii:N`, `char:C`, or `none` | Quote delimiter. `none` omits quotes in DAT and Concordance. |
 | `--newline-delim` | ASCII 174 | `ascii:N` or `char:C` | Newline replacement (strict-prefix format) |

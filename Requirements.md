@@ -24,7 +24,7 @@ The application operates in three distinct generation modes:
 - **REQ_E-008**: The application must generate a user-specified number of Native Files.
 - **REQ_E-009**: The application must support generating up to 100 million Native Files.
 - **REQ_E-010**: The application must support generating Native Files of type `pdf`, `jpg`, `tiff`, `eml`, `docx`, or `xlsx`.
-- **REQ_E-011**: The content for the generated Native Files must be a minimal, valid, and identical placeholder to ensure maximum compression.
+- **REQ_E-011**: Default synthetic PDF, JPG, TIFF, DOCX and XLSX Native Files reuse a minimal valid placeholder per type to maximize compression. Generated Email headers vary by message, so Email payloads can differ.
 - **REQ_E-012**: The application will provide placeholder content internally, without requiring user-supplied template files. (Amended for Source-Driven Generation, §20: a user may supply a Source CSV or Directory Template to define record paths and File Types, but source file bytes are never copied — all generated content remains internal placeholder content.)
 
 ### FR_E-003: Archive Creation
@@ -689,9 +689,9 @@ This section clarifies behavior when multiple arguments interact:
 - **REQ-087**: A new optional command-line argument `--loadfile-only` shall be introduced.
 - **REQ-088**: When `--loadfile-only` is specified, the application shall generate Load Files directly to disk without creating Archives or Native Files. The supported Load File formats are `dat`, `opt`, `csv`, `concordance`, and `edrm-xml` (alias `xml`). If an unknown format is requested, the application must explicitly reject it with a validation error.
 - **REQ-089**: When `--loadfile-only` or `--production-set` is specified, the `--type` argument becomes optional and defaults to `pdf` for schema purposes.
-- **REQ-090**: Every generation mode shall generate a companion `_properties.json` audit file with each generated Load File, containing format details, the encoding, delimiters, and line ending used by the Load File, and a `totalRecords` count of data records (excluding the header row). OPT retains its configured Line Ending in the audit metadata. Multi-format Loadfile-Only output names each Audit File and any Chaos Expectation Sidecar distinctly. When the Chaos Engine injects anomalies, the audit file also records the chaos anomaly manifest (REQ-094, REQ-099).
+- **REQ-090**: Every generation mode shall generate a companion `_properties.json` audit file with each generated Load File, containing format details, the encoding, delimiters, and line ending used by the Load File, and a `totalRecords` count of data records (excluding the header row). The OPT Audit File records the configured Line Ending. In Standard mode the physical OPT uses the platform newline, which may differ. Multi-format Loadfile-Only output names each Audit File and any Chaos Expectation Sidecar distinctly. When the Chaos Engine injects anomalies, the audit file also records the chaos anomaly manifest (REQ-094, REQ-099).
 - **REQ-091**: The `--loadfile-only` flag shall conflict with `--target-zip-size` and `--include-load-file`. The application must reject these combinations with a clear error message.
-- **REQ-092**: A new optional argument `--eol <CRLF|LF|CR>` shall control the line ending format. Defaults to `CRLF`. Standard mode uses the platform newline irrespective of this argument.
+- **REQ-092**: A new optional argument `--eol <CRLF|LF|CR>` shall control the line ending format. Defaults to `CRLF`. Only Loadfile-Only and Production Set modes accept the option. Standard mode uses the platform newline and rejects an explicit `--eol`.
 - **REQ-123**: A new optional argument `--loadfile-format <dat|opt|csv|concordance|edrm-xml>` shall be introduced as an alias for `--load-file-format` specifically for use in loadfile-only mode. `xml` is accepted as an alias for `edrm-xml`. Defaults to `dat`.
 - **REQ-093**: New strict-prefix delimiter arguments shall be introduced (supported in all modes (standard, loadfile-only, production-set)):
   - `--col-delim <ascii:N|char:C>`: Column delimiter
@@ -837,7 +837,7 @@ byte count, and Archive size. The Archive Test workflow retains its own budgets.
 - **REQ-142**: Zipper shall support redacted Production mode for Production Set generation via `--redacted-production`.
 - **REQ-143**: Redacted Production mode shall generate redacted image paths in the Load File under `REDACTED/IMAGES/`.
 - **REQ-144**: Redacted Production mode shall generate redacted Text Paths in the Load File under `REDACTED/TEXT/` when Extracted Text is enabled.
-- **REQ-145**: Redacted Production mode shall support withheld Native File handling via `--withheld-native-policy` with values `keep-native`, `omit-native-path`, or `replace-with-placeholder`.
+- **REQ-145**: Redacted Production mode shall support withheld Native File handling via `--withheld-native-policy` with values `keep-native`, `omit-native-path`, or `replace-with-placeholder`. For affected records, this policy simulates withholding in delivery metadata, including the DAT path, Native Withheld flag and Production Manifest count. Attachment child rows retain their native path and NO flag. The original synthetic Native File remains under NATIVES even when the path is omitted or references PLACEHOLDER. No physical replacement or redaction is performed.
 - **REQ-146**: Redacted Production mode shall add redaction reason Metadata to the Load File via `REDACTION_REASON` column.
 - **REQ-147**: Redacted Production mode shall record redaction counts, withheld Native File counts, and reason distributions in the Production Manifest.
 - **REQ-148**: Post-generation validation shall verify that redacted image and text references point to existing files on disk, and that `NATIVE_WITHHELD` values are `YES` or `NO`.
@@ -878,7 +878,7 @@ This section pins the public CLI contract for each rolling, supplemental, and co
 
 ### CLI Help Text Contract
 
-`HelpTextGenerator.Show()` emits complete usage instructions, required arguments, optional arguments, and option groups to `Console.Error` upon missing required arguments or invalid CLI invocations. As an immutable CLI contract participant, its emitted options and constraints shall agree with the active `CliModule` implementations, `CrossCuttingRules`, and the README Arguments Quick Reference (tested by `HelpTextGeneratorTests`).
+`HelpTextGenerator.Show()` emits complete usage instructions, required arguments, optional arguments, and option groups to `Console.Error` when invoked without arguments. Unknown options, missing required values in a nonempty invocation and invalid combinations produce focused diagnostics on standard error. These failures return exit code 1. As an immutable CLI contract participant, its emitted options and constraints shall agree with the active `CliModule` implementations, `CrossCuttingRules`, and the README Arguments Quick Reference (tested by `HelpTextGeneratorTests`).
 
 ### Rolling Production Set Contracts
 
