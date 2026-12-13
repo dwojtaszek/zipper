@@ -7,6 +7,7 @@ using Zipper.Validation;
 
 namespace Zipper.Tests;
 
+[Collection("ConsoleTests")]
 public sealed class EsiProtocolAndAuditTests : TempDirectoryTestBase
 {
     [Theory]

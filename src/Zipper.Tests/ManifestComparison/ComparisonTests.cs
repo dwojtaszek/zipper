@@ -4,6 +4,7 @@ using Zipper.Config;
 
 namespace Zipper.Tests;
 
+[Collection("ConsoleTests")]
 public class ComparisonTests
 {
     private string CreateTempProductionSet(
