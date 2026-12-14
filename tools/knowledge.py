@@ -10,6 +10,7 @@ from importlib import import_module
 from pathlib import Path
 
 FILE_PREFIX = "file:"
+MODEL_PREFIX = "model:"
 LAYER_PREFIX = "layer:"
 RATCHET = "tool:ratchet"
 WORKFLOW_PREFIX = "workflow:"
@@ -84,7 +85,7 @@ def ratchet_rules():
 def _tla_models():
     for tla in sorted((ROOT / "specs/formal").glob("*.tla")):
         path = tla.relative_to(ROOT).as_posix()
-        model = "model:" + tla.stem
+        model = MODEL_PREFIX + tla.stem
         yield "tool:everystate", "checks", model, "specs/formal/run-formal-checks.sh"
         for source in re.findall(r"src/[\w/]+\.cs", read(path)):
             yield model, "models", FILE_PREFIX + source, path
@@ -98,13 +99,13 @@ def _tla_models():
 def _spock_claim_names(kind, label, text, stem, path):
     for block in re.findall(rf"{kind}\s*=\s*\[([^\]]+)\]", text):
         for name in re.findall(r"(?:State::)?(\w+)", block):
-            yield "model:" + stem, "checks", f"{label}:" + stem + "/" + name, path
+            yield MODEL_PREFIX + stem, "checks", f"{label}:" + stem + "/" + name, path
 
 
 def _spock_models():
     for spec in sorted((ROOT / "specs/formal").glob("*.spock")):
         path = spec.relative_to(ROOT).as_posix()
-        model = "model:" + spec.stem
+        model = MODEL_PREFIX + spec.stem
         text = read(path)
         yield "tool:spock", "checks", model, "specs/formal/run-formal-checks.sh"
         mapped = re.findall(r"Source map:\s+(\S+)", text)
