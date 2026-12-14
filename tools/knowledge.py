@@ -81,7 +81,7 @@ def ratchet_rules():
                 yield rule, "has_" + field, field + ":" + match[1], path
 
 
-def formal_models():
+def _tla_models():
     for tla in sorted((ROOT / "specs/formal").glob("*.tla")):
         path = tla.relative_to(ROOT).as_posix()
         model = "model:" + tla.stem
@@ -93,6 +93,33 @@ def formal_models():
             for invariant in line.split():
                 yield model, "checks", "invariant:" + tla.stem + "/" + invariant, cfg
         yield model, "negative_control", FILE_PREFIX + path[:-4] + "_mutant.cfg", path
+
+
+def _spock_claim_names(kind, label, text, stem, path):
+    for block in re.findall(rf"{kind}\s*=\s*\[([^\]]+)\]", text):
+        for name in re.findall(r"(?:State::)?(\w+)", block):
+            yield "model:" + stem, "checks", f"{label}:" + stem + "/" + name, path
+
+
+def _spock_models():
+    for spec in sorted((ROOT / "specs/formal").glob("*.spock")):
+        path = spec.relative_to(ROOT).as_posix()
+        model = "model:" + spec.stem
+        text = read(path)
+        yield "tool:spock", "checks", model, "specs/formal/run-formal-checks.sh"
+        mapped = re.findall(r"Source map:\s+(\S+)", text)
+        mapped += re.findall(r"src/[\w/]+\.cs", text)
+        for source in dict.fromkeys(mapped):
+            yield model, "models", FILE_PREFIX + source, path
+        yield from _spock_claim_names("invariants", "invariant", text, spec.stem, path)
+        yield from _spock_claim_names("properties", "property", text, spec.stem, path)
+        if re.search(r"expect\s*=\s*(?:invariant|property)\(", text):
+            yield model, "negative_control", FILE_PREFIX + path, path
+
+
+def formal_models():
+    yield from _tla_models()
+    yield from _spock_models()
 
 
 def quality():
@@ -176,6 +203,7 @@ def workflow_steps(job, body, source):
             "dotnet format",
             "ratchet",
             "everystate",
+            "spock",
             "ruff",
             "actionlint",
         ):
@@ -273,6 +301,7 @@ def graph():
                     edges.add((target, "runs", LAYER_PREFIX + layer, source))
     for topic, command in (
         ("tool:everystate", "./dev.sh formal"),
+        ("tool:spock", "./dev.sh formal"),
         (RATCHET, "ratchet test"),
         (RATCHET, "ratchet check --staged"),
         (ROSLYN, "dotnet build"),

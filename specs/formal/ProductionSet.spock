@@ -1,0 +1,77 @@
+// ProductionSetOrchestrator: ValidationFailedException keeps created zips;
+// other faults roll them back.
+// Source map: src/ProductionSetOrchestrator.cs
+type Phase = | Building | Ready | RolledBack | ValidationFailed
+
+const AllowIoFault: Bool;
+const AllowValidationFault: Bool;
+const SkipRollback: Bool;
+
+struct State {
+    phase: Phase,
+    created: Nat,
+    rolled_back: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State { phase: Phase::Building, created: 0, rolled_back: false }
+    }
+
+    action create_zip(self) -> State {
+        require self.phase == Phase::Building && self.created < 2;
+        Self { ..self, created: self.created + 1 }
+    }
+
+    action succeed(self) -> State {
+        require self.phase == Phase::Building && self.created > 0;
+        Self { ..self, phase: Phase::Ready }
+    }
+
+    action validation_fail(self) -> State {
+        require AllowValidationFault && self.phase == Phase::Building;
+        Self { ..self, phase: Phase::ValidationFailed }
+    }
+
+    action io_fail(self) -> State {
+        require AllowIoFault && self.phase == Phase::Building && self.created > 0;
+        if SkipRollback {
+            Self { ..self, phase: Phase::RolledBack, rolled_back: false }
+        } else {
+            Self { ..self, phase: Phase::RolledBack, created: 0, rolled_back: true }
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.create_zip(),
+            self.succeed(),
+            self.validation_fail(),
+            self.io_fail(),
+            { require self.phase != Phase::Building; self },
+        }
+    }
+
+    fn validation_keeps_zips(self) -> Bool {
+        self.phase != Phase::ValidationFailed || !self.rolled_back
+    }
+    fn io_rolls_back(self) -> Bool {
+        self.phase != Phase::RolledBack || (self.created == 0 && self.rolled_back)
+    }
+}
+
+model rolling {
+    const AllowIoFault = true;
+    const AllowValidationFault = true;
+    const SkipRollback = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::validation_keeps_zips, State::io_rolls_back];
+    deadlock = false;
+}
+
+model io_without_rollback {
+    ..rolling;
+    const SkipRollback = true;
+    expect = invariant(State::io_rolls_back);
+}

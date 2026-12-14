@@ -87,8 +87,7 @@ def references(root, nodes, links):
             yield f"orphan formal configuration {cfg.name}"
     for node in nodes["invariant"]:
         model, name = node[10:].split("/")
-        body = (root / f"specs/formal/{model}.tla").read_text(encoding="utf-8")
-        if not re.search(rf"^{re.escape(name)}\s*==", body, re.M):
+        if not invariant_defined(root, model, name):
             yield f"{node} missing definition"
     for node in nodes["rule"]:
         for field, allowed in (
@@ -98,6 +97,18 @@ def references(root, nodes, links):
             values = links[node, "has_" + field]
             if len(values) != 1 or values.isdisjoint(allowed):
                 yield f"{node} invalid {field}"
+
+
+def invariant_defined(root, model, name):
+    tla = root / f"specs/formal/{model}.tla"
+    if tla.is_file() and re.search(
+        rf"^{re.escape(name)}\s*==", tla.read_text(encoding="utf-8"), re.M
+    ):
+        return True
+    spock = root / f"specs/formal/{model}.spock"
+    return spock.is_file() and bool(
+        re.search(rf"fn {re.escape(name)}\b", spock.read_text(encoding="utf-8"))
+    )
 
 
 def git(root, *args):
