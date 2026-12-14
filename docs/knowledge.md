@@ -78,7 +78,7 @@ For example, the following edge comes from a model comment.
 | [Test layers](contributing.md#choosing-a-test-layer), [traceability](../tests/req-traceability.tsv) | A layer `checks` a purpose and has an `example`. A requirement has `unit`, `e2e` or `exemption` evidence. A test or case is located via `in_file`. The TSV's unit category spans multiple test layers. |
 | [Workflows](../.github/workflows), [local commands](../dev.sh) | A workflow `declares` jobs and a job `declares` ordered steps or `calls` a workflow. Steps can have `uses`, `mentions` and `runs` links to tools, scripts and test layers. `local_check` suggests a related command. |
 | [Ratchet](../.ratchet/checks.yaml), [Roslyn](../Directory.Build.props) | Ratchet `defines` rules with `has_kind`, `has_level` and `has_scope`. Roslyn `includes` packages and analyzer files. An analyzer `reports` diagnostics. |
-| [Formal checks](../specs/formal/README.md) | Everystate `checks` models. Each model `models` source files, `checks` configured invariants and has a `negative_control` mutant configuration. |
+| [Formal checks](../specs/formal/README.md) | Everystate `checks` TLA+ models. Spock `checks` `.spock` models. Each model `models` source files, `checks` configured invariants or properties and has a `negative_control` mutant configuration. |
 
 The **semantic layer** is the lookup command. It prefers a case-insensitive
 exact ID or value, then searches substrings. It follows selected links in both

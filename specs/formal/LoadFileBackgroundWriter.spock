@@ -1,0 +1,216 @@
+// LoadFileEmitter bounded SingleReader background write channel.
+// Source map: src/LoadFiles/LoadFileEmitter.cs (FlushActiveBufferAsync,
+// DrainWriteChannelAsync, EmitStreamingSyncUtf8BodyAsync finally).
+const N: Nat;
+const QueueCap: Nat;
+const AllowProducerFault: Bool;
+const AllowWriterFault: Bool;
+const AllowCancel: Bool;
+const ProducerDrainsBeforeAwait: Bool;
+
+type Producer = | Running | Done | Canceled | Faulted
+type Writer = | Running | Done | Faulted
+type Surface = | None | Ok | Faulted | Canceled | Writer
+
+struct State {
+    enqueued: Nat,
+    queue_len: Nat,
+    queue_closed: Bool,
+    abort_writes: Bool,
+    rented: Nat,
+    returned: Nat,
+    written: Nat,
+    producer: Producer,
+    writer: Writer,
+    writer_error: Bool,
+    producer_read_while_writer_active: Bool,
+    surfaced: Surface,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            enqueued: 0,
+            queue_len: 0,
+            queue_closed: false,
+            abort_writes: false,
+            rented: 0,
+            returned: 0,
+            written: 0,
+            producer: Producer::Running,
+            writer: Writer::Running,
+            writer_error: false,
+            producer_read_while_writer_active: false,
+            surfaced: Surface::None,
+        }
+    }
+
+    action producer_enqueue(self) -> State {
+        require self.producer == Producer::Running && !self.queue_closed && self.enqueued < N && self.queue_len < QueueCap;
+        Self {
+            ..self,
+            enqueued: self.enqueued + 1,
+            queue_len: self.queue_len + 1,
+            rented: self.rented + 1,
+        }
+    }
+
+    action producer_observe_closed(self) -> State {
+        require self.producer == Producer::Running && self.queue_closed && self.writer_error;
+        Self { ..self, producer: Producer::Done }
+    }
+
+    action producer_complete(self) -> State {
+        require self.producer == Producer::Running && !self.queue_closed && self.enqueued == N;
+        Self { ..self, producer: Producer::Done, queue_closed: true }
+    }
+
+    action producer_cancel(self) -> State {
+        require AllowCancel && self.producer == Producer::Running;
+        Self { ..self, producer: Producer::Canceled, abort_writes: true, queue_closed: true }
+    }
+
+    action producer_fault(self) -> State {
+        require AllowProducerFault && self.producer == Producer::Running;
+        Self { ..self, producer: Producer::Faulted, abort_writes: true, queue_closed: true }
+    }
+
+    action producer_drain_reader(self) -> State {
+        require ProducerDrainsBeforeAwait;
+        require self.producer == Producer::Canceled || self.producer == Producer::Faulted;
+        require self.queue_len > 0;
+        Self {
+            ..self,
+            queue_len: self.queue_len - 1,
+            returned: self.returned + 1,
+            producer_read_while_writer_active: self.writer == Writer::Running || self.producer_read_while_writer_active,
+        }
+    }
+
+    action writer_consume(self) -> State {
+        require self.writer == Writer::Running && self.queue_len > 0;
+        Self {
+            ..self,
+            queue_len: self.queue_len - 1,
+            returned: self.returned + 1,
+            written: if self.abort_writes { self.written } else { self.written + 1 },
+        }
+    }
+
+    action writer_finish(self) -> State {
+        require self.writer == Writer::Running && self.queue_closed && self.queue_len == 0;
+        Self { ..self, writer: Writer::Done }
+    }
+
+    action writer_fault(self) -> State {
+        require AllowWriterFault && self.writer == Writer::Running && self.queue_len > 0 && !self.abort_writes;
+        Self {
+            ..self,
+            writer: Writer::Faulted,
+            writer_error: true,
+            queue_closed: true,
+            returned: self.returned + self.queue_len,
+            queue_len: 0,
+        }
+    }
+
+    action coordinator_finish(self) -> State {
+        require self.producer != Producer::Running && self.writer != Writer::Running && self.surfaced == Surface::None;
+        let next_surface = match self.producer {
+            Producer::Faulted => Surface::Faulted,
+            Producer::Canceled => Surface::Canceled,
+            Producer::Done => if self.writer == Writer::Faulted { Surface::Writer } else { Surface::Ok },
+            Producer::Running => Surface::None,
+        };
+        Self { ..self, surfaced: next_surface }
+    }
+
+    action next(self) -> State {
+        any {
+            self.producer_enqueue(),
+            self.producer_observe_closed(),
+            self.producer_complete(),
+            self.producer_cancel(),
+            self.producer_fault(),
+            self.producer_drain_reader(),
+            self.writer_consume(),
+            self.writer_finish(),
+            self.writer_fault(),
+            self.coordinator_finish(),
+            { require self.surfaced != Surface::None; self },
+        }
+    }
+
+    fn queue_bounds(self) -> Bool { self.queue_len <= QueueCap }
+    fn single_reader(self) -> Bool { !self.producer_read_while_writer_active }
+    fn no_buffer_leak(self) -> Bool {
+        self.returned <= self.rented
+            && (self.surfaced == Surface::None || (self.returned == self.rented && self.queue_len == 0))
+    }
+    fn clean_finish(self) -> Bool {
+        self.surfaced != Surface::Ok || (self.written == N && self.queue_closed && self.queue_len == 0)
+    }
+    fn writer_fault_surfaces(self) -> Bool {
+        !(self.surfaced != Surface::None && self.writer_error && self.producer == Producer::Done)
+            || self.surfaced == Surface::Writer
+    }
+    fn producer_fault_preserved(self) -> Bool {
+        !(self.surfaced != Surface::None && (self.producer == Producer::Faulted || self.producer == Producer::Canceled))
+            || self.surfaced == self.producer_as_surface()
+    }
+    fn producer_as_surface(self) -> Surface {
+        match self.producer {
+            Producer::Faulted => Surface::Faulted,
+            Producer::Canceled => Surface::Canceled,
+            Producer::Done => Surface::Ok,
+            Producer::Running => Surface::None,
+        }
+    }
+
+    fn both_stopped(self) -> Bool {
+        self.producer != Producer::Running && self.writer != Writer::Running && self.surfaced == Surface::None
+    }
+    fn is_surfaced(self) -> Bool { self.surfaced != Surface::None }
+    fn eventually_surfaces() -> Temporal { eventually(|s: State| s.is_surfaced()) }
+    fn coordinator_prompt() -> Temporal {
+        within(1) { leads_to(State::both_stopped, State::is_surfaced) }
+    }
+}
+
+model bounded {
+    const N = 2;
+    const QueueCap = 2;
+    const AllowProducerFault = true;
+    const AllowWriterFault = true;
+    const AllowCancel = true;
+    const ProducerDrainsBeforeAwait = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::queue_bounds,
+        State::single_reader,
+        State::no_buffer_leak,
+        State::clean_finish,
+        State::writer_fault_surfaces,
+        State::producer_fault_preserved,
+    ];
+    deadlock = false;
+}
+
+model drain_reader {
+    ..bounded;
+    const ProducerDrainsBeforeAwait = true;
+    expect = invariant(State::single_reader);
+}
+
+model finishes {
+    ..bounded;
+    properties = [State::eventually_surfaces];
+    fairness = [weakly_fair(|s: State| s.next())];
+    deadlock = false;
+}
+
+model coordinator_deadline {
+    ..bounded;
+    properties = [State::coordinator_prompt];
+}

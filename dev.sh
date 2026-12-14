@@ -31,7 +31,7 @@ Commands:
   e2e         Run E2E smoke suite (--full runs full tests/run-tests.sh suite)
   mutation    Run Roslyn incremental mutation smoke (tests/run-mutation-smoke.sh)
   stryker     Run targeted Stryker mutation test (./dev.sh stryker <src-relative-file> [test-filter])
-  formal      Run TLA+ formal model checks (specs/formal/run-formal-checks.sh)
+  formal      Run TLA+ and Spock formal model checks (specs/formal/run-formal-checks.sh)
   lint        Run dotnet format verification, shell/Python lint, and E2E script parity validation
   sonar       Query SonarCloud quality gate and open issues for a PR (./dev.sh sonar <PR>)
   hooks       Install/sync local Git hooks (setup-hook.sh)
@@ -447,7 +447,7 @@ run_check() {
 
     if [[ "$need_formal" -eq 1 ]]; then
         if command -v everystate >/dev/null 2>&1 || command -v npx >/dev/null 2>&1; then
-            run_step "Run formal model checks (everystate)" bash specs/formal/run-formal-checks.sh
+            run_step "Run formal model checks" bash specs/formal/run-formal-checks.sh
         else
             echo "Warning: neither everystate nor npx found on PATH; skipping local formal model checks." >&2
         fi
@@ -535,7 +535,7 @@ PY
         fi
         ;;
     formal)
-        run_step "Run formal model checks (everystate)" bash specs/formal/run-formal-checks.sh
+        run_step "Run formal model checks" bash specs/formal/run-formal-checks.sh
         ;;
     lint)
         run_step "Verify code formatting" dotnet format --verify-no-changes zipper.sln
@@ -588,7 +588,7 @@ PY
         run_step "Run unit + property tests" dotnet test src/Zipper.Tests/Zipper.Tests.csproj --no-build -c Release
         run_step "Run Roslyn analyzer tests" dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj --no-build -c Release
         if command -v everystate >/dev/null 2>&1 || command -v npx >/dev/null 2>&1; then
-            run_step "Run formal model checks (everystate)" bash specs/formal/run-formal-checks.sh
+            run_step "Run formal model checks" bash specs/formal/run-formal-checks.sh
         else
             echo "Warning: neither everystate nor npx found on PATH; skipping local formal model checks." >&2
         fi

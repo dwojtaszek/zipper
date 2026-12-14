@@ -1,0 +1,70 @@
+// Release-intent recovery in .github/scripts/release.py:
+// reserved → sealed → completed. A completed intent must have been sealed.
+// Source map: .github/scripts/release.py
+const AllowSkipSeal: Bool;
+
+type Phase = | Reserved | Sealed | Completed
+
+struct State {
+    phase: Phase,
+    was_sealed: Bool,
+}
+
+impl State {
+    action init() -> State { State { phase: Phase::Reserved, was_sealed: false } }
+
+    action seal(self) -> State {
+        require self.phase == Phase::Reserved;
+        State { phase: Phase::Sealed, was_sealed: true }
+    }
+
+    action complete(self) -> State {
+        require self.phase == Phase::Sealed || (AllowSkipSeal && self.phase == Phase::Reserved);
+        Self { ..self, phase: Phase::Completed }
+    }
+
+    action next(self) -> State {
+        any {
+            self.seal(),
+            self.complete(),
+            { require self.phase == Phase::Completed; self },
+        }
+    }
+
+    fn sealed(self) -> Bool { self.phase == Phase::Sealed }
+    fn completed(self) -> Bool { self.phase == Phase::Completed }
+    fn seal_before_complete(self) -> Bool {
+        self.phase != Phase::Completed || self.was_sealed
+    }
+    fn seal_precedes_complete() -> Temporal {
+        always(State::completed ==> once(State::sealed))
+    }
+}
+
+model recovered {
+    const AllowSkipSeal = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::seal_before_complete];
+    deadlock = false;
+}
+
+model recovered_once {
+    const AllowSkipSeal = false;
+    init = State::init;
+    next = State::next;
+    properties = [State::seal_precedes_complete];
+    deadlock = false;
+}
+
+model skip_seal {
+    ..recovered;
+    const AllowSkipSeal = true;
+    expect = invariant(State::seal_before_complete);
+}
+
+model skip_seal_once {
+    ..recovered_once;
+    const AllowSkipSeal = true;
+    expect = property(State::seal_precedes_complete);
+}
