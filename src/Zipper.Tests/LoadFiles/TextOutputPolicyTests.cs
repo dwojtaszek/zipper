@@ -24,9 +24,16 @@ public class TextOutputPolicyTests
         };
     }
 
+    [Fact]
+    public void Constructor_NullRequest_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new TextOutputPolicy(null!, LoadFileFormat.Dat, WriterMode.Standard, hasChaos: false));
+    }
+
     [Theory]
     [InlineData("ANSI", "ASCII", "ASCII")]
     [InlineData("ANSI", "漢Āé😀", "?Aé??")]
+    [InlineData("ANSI", "A漢", "A?")]
     [InlineData("ASCII", "漢Āé😀", "?????")]
     [InlineData("UTF-8", "漢Āé😀", "漢Āé😀")]
     [InlineData("UTF-16", "漢Āé😀", "漢Āé😀")]
@@ -71,6 +78,15 @@ public class TextOutputPolicyTests
         var policy = new TextOutputPolicy(req, LoadFileFormat.Dat, WriterMode.LoadfileOnly, hasChaos: false);
 
         Assert.Equal("\n", policy.EndOfLine);
+    }
+
+    [Fact]
+    public void Dat_StandardMode_LoadfileOnlyFlag_ConfiguredNewLine()
+    {
+        var req = Req(LoadFileFormat.Dat, eol: "CR");
+        req.LoadfileOnly = true;
+        var policy = new TextOutputPolicy(req, LoadFileFormat.Dat, WriterMode.Standard, hasChaos: false);
+        Assert.Equal("\r", policy.EndOfLine);
     }
 
     [Fact]

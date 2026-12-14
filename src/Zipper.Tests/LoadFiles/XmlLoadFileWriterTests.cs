@@ -66,6 +66,26 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
     }
 
     [Fact]
+    public async Task WriteAsync_LoadfileOnly_UsesConfiguredCarriageReturnEndOfLine()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { OutputPath = this.TempDir, FileCount = 1, FileType = "pdf" },
+            LoadFile = new LoadFileConfig { Encoding = "UTF-8" },
+            Delimiters = new DelimiterConfig { EndOfLine = "CR" },
+            Metadata = new MetadataConfig { WithMetadata = false },
+            LoadfileOnly = true
+        };
+        var writer = new XmlLoadFileWriter();
+        using var stream = new MemoryStream();
+        await writer.WriteAsync(stream, request, this.CreateTestFileData());
+
+        string content = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Contains("\r", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WriteAsync_XmlLoadFileWriter_ProducesValidXmlOutput()
     {
         var request = new FileGenerationRequest
@@ -105,6 +125,7 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
         var document = root.Element("Batch")?.Element("Document");
         Assert.NotNull(document);
         Assert.Equal("DOC00000001", document.Attribute("DocID")?.Value);
+        Assert.Null(root.Element("Batch")?.Element("Relationships"));
 
         var nativeFile = document.Element("Files")?.Element("File")?.Element("ExternalFile");
         Assert.NotNull(nativeFile);
@@ -339,6 +360,7 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
 
         string content = System.Text.Encoding.UTF8.GetString(stream.ToArray());
         Assert.Contains("<Root", content, StringComparison.Ordinal);
+        Assert.Equal(1, content.AsSpan().Count("<Root".AsSpan()));
         Assert.True(stream.Length > 0);
     }
 
@@ -516,6 +538,18 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
         Assert.Equal("DOC00000001", secondChildTags["PARENTDOCID"]);
         Assert.Equal("folder/1_attachment.txt", childTags["ExtractedTextPath"]);
         Assert.Equal("folder/1_attachment_A002.txt", secondChildTags["ExtractedTextPath"]);
+
+        static string NativePath(XElement document) =>
+            document.Element("Files")!.Elements("File").Single(f => f.Attribute("FileType")?.Value == "Native")
+                .Element("ExternalFile")!.Attribute("FilePath")!.Value;
+        static string TextPath(XElement document) =>
+            document.Element("Files")!.Elements("File").Single(f => f.Attribute("FileType")?.Value == "Text")
+                .Element("ExternalFile")!.Attribute("FilePath")!.Value;
+
+        Assert.Equal("folder/1_attachment.pdf", NativePath(childDoc));
+        Assert.Equal("folder/1_attachment.jpg", NativePath(secondChildDoc));
+        Assert.Equal("folder/1_attachment.txt", TextPath(childDoc));
+        Assert.Equal("folder/1_attachment_A002.txt", TextPath(secondChildDoc));
 
         // Check Relationships section
         var relationships = root.Element("Batch")?.Element("Relationships")?.Elements("Relationship").ToList();
@@ -795,8 +829,11 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
         Assert.Equal("250", parentTags["FileSize"]);
         Assert.NotEmpty(parentTags["To"]);
         Assert.NotEmpty(parentTags["From"]);
+        Assert.NotEmpty(parentTags["CC"]);
+        Assert.NotEmpty(parentTags["Subject"]);
         Assert.NotEmpty(parentTags["SentDate"]);
         Assert.NotEmpty(parentTags["Attachment"]);
+        Assert.Equal("PROD0001", parentTags["BatesNumber"]);
 
         Assert.Equal(string.Empty, childTags["DateSent"]);
         Assert.Equal(string.Empty, childTags["Author"]);
@@ -973,6 +1010,42 @@ public class XmlLoadFileWriterTests : TempDirectoryTestBase
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => writer.WriteAsync(stream, request, files));
         Assert.Contains("spooled.pdf", ex.Message, StringComparison.Ordinal);
         Assert.Contains("MD5", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WriteAsync_WithEmptyAttachmentAndZeroDeclaredLength_HashesEmptyPayload()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { OutputPath = this.TempDir, FileCount = 1, FileType = "eml" },
+            LoadFile = new LoadFileConfig { Encoding = "UTF-8" },
+            Metadata = new MetadataConfig { WithFamilies = true, Seed = 1 },
+            Hash = new HashConfig
+            {
+                Mode = HashMode.Actual,
+                Algorithms = new HashSet<Config.HashAlgorithm> { Config.HashAlgorithm.MD5 },
+            },
+        };
+
+        var files = new List<FileData>
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FolderNumber = 1, FileName = "mail.eml", FilePathInZip = "f/mail.eml" },
+                DataLength = 100,
+                Hash = "h",
+                AttachmentPayloads = [("empty.bin", Array.Empty<byte>())],
+                AttachmentMetadata = [new FileAttachmentMetadata("empty.bin", 0)],
+            },
+        };
+
+        var writer = new XmlLoadFileWriter();
+        using var stream = new MemoryStream();
+        await writer.WriteAsync(stream, request, files);
+        stream.Position = 0;
+        var childHash = XDocument.Load(stream).Root!.Element("Batch")!.Elements("Document").ElementAt(1)
+            .Element("Files")!.Element("File")!.Element("ExternalFile")!.Attribute("Hash")!.Value;
+        Assert.Equal("d41d8cd98f00b204e9800998ecf8427e", childHash);
     }
 
     private static readonly string Edrm12XsdSchema = @"<?xml version=""1.0"" encoding=""utf-8""?>
