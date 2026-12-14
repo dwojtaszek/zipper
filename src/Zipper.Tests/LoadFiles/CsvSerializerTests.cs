@@ -14,6 +14,10 @@ public class CsvSerializerTests
     [InlineData("RenderRecord_FieldWithCarriageReturn_Quoted", "a\rb", "\"a\rb\"")]
     [InlineData("RenderRecord_MixedDelimitersAndQuotes_AllEscaped", "Smith, \"John\"\nNew", "\"Smith, \"\"John\"\"\nNew\"")]
     [InlineData("RenderRecord_EmptyField_EmitsNothing", "", "")]
+    [InlineData("RenderRecord_LeadingComma_Quoted", ",leading", "\",leading\"")]
+    [InlineData("RenderRecord_LeadingQuote_Quoted", "\"leading", "\"\"\"leading\"")]
+    [InlineData("RenderRecord_LeadingLf_Quoted", "\nleading", "\"\nleading\"")]
+    [InlineData("RenderRecord_LeadingCr_Quoted", "\rleading", "\"\rleading\"")]
     public void RenderRecord_EscapingRules(string scenario, string input, string expected)
     {
         var serializer = new CsvSerializer();
@@ -152,6 +156,13 @@ public class CsvSerializerTests
         var unicodeRecord = new LoadFileRecord { Columns = new List<string> { "A" }, Values = new[] { "caf\u00e9" } };
         Assert.False(serializer.TryRenderRecordUtf8(unicodeRecord, buf, out int writtenUni));
         Assert.Equal(0, writtenUni);
+
+        // Exact field fill: pos + field.Length == len must succeed (kills >= len)
+        var exactFieldRecord = new LoadFileRecord { Columns = new List<string> { "A" }, Values = new[] { "ab" } };
+        Span<byte> exactField = stackalloc byte[2];
+        Assert.True(serializer.TryRenderRecordUtf8(exactFieldRecord, exactField, out int writtenExactField));
+        Assert.Equal(2, writtenExactField);
+        Assert.Equal("ab", System.Text.Encoding.UTF8.GetString(exactField));
     }
 
     [Fact]
