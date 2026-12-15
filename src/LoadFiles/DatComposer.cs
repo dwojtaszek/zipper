@@ -33,7 +33,7 @@ internal sealed class DatComposer : ILoadFileComposer
         this.mode = mode;
         bool isAdversarialValuesScenario = request.Chaos.ChaosMode
             && ChaosScenarios.GeneratesAdversarialValues(request.Chaos.ChaosScenario);
-        long recordCount = request.Output.FileCount;
+        long recordCount = request.SelectedRecordCount;
         if (isAdversarialValuesScenario && mode == WriterMode.LoadfileOnly && request.SourceRecords is null)
         {
             // Reuse the same deterministic count when the Audit File is generated.

@@ -73,11 +73,10 @@ internal sealed class OptComposer : ILoadFileComposer
             : null;
 
         bool hasPageRange = this.request.Tiff.PageRange.HasValue;
-        long fileCount = this.request.Output.FileCount;
-        for (long i = 1; i <= fileCount; i++)
+        foreach (long i in this.request.EnumerateRecordIndexes())
         {
             string batesNumber = this.batesSequence is not null
-                ? this.batesSequence.Next().ToString()
+                ? this.batesSequence.Format(i - 1).ToString()
                 : $"IMG{i:D8}";
 
             int pageCount = hasPageRange

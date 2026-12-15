@@ -22,6 +22,13 @@ public sealed record OutputConfig
 
     public long FileCount { get; init; }
 
+    /// <summary>
+    /// Optional original 1-based record indexes to emit. Null means every record from 1 through
+    /// <see cref="FileCount"/>. Used by <c>--record-indexes</c> so bisection keeps Bates Numbers
+    /// and Source Record identity after compaction.
+    /// </summary>
+    public IReadOnlyList<long>? RecordIndexes { get; init; }
+
     public string FileType { get; init; } = "pdf";
 
     /// <summary>

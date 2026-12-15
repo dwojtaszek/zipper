@@ -10,39 +10,69 @@ internal static class BisectCliWorkflow
 {
     private const int DefaultTimeoutSeconds = 30;
     private const int DefaultMaxSteps = 64;
+    internal const int MaxTimeoutSeconds = int.MaxValue / 1000;
+
+    private enum ProbeOutcome
+    {
+        TargetFailed,
+        TargetPassed,
+        GenerationFailed,
+    }
 
     internal static async Task<int> RunAsync(string[] args)
     {
-        if (!TryParseArgs(args, out var command, out var timeoutSeconds, out var maxSteps, out var baseArgs, out var initialCount, out var error))
+        if (!TryParseArgs(args, out var command, out var timeoutSeconds, out var maxSteps, out var baseArgs, out _, out var error))
         {
             await Console.Error.WriteLineAsync($"Error: {error}").ConfigureAwait(false);
             return 1;
         }
 
-        Task<bool> ProbeAsync(IReadOnlyList<string> candidateArgs) =>
-            RunProbeAsync(candidateArgs, command!, timeoutSeconds);
+        var validationArgs = ReplaceOutputPath(baseArgs, Path.Combine(Directory.GetCurrentDirectory(), $".zipper-bisect-validate-{Guid.NewGuid():N}"));
+        var request = Cli.Pipeline.Build(validationArgs.ToArray());
+        if (request is null)
+        {
+            await Console.Error.WriteLineAsync("Error: Initial generation request is invalid.").ConfigureAwait(false);
+            return 1;
+        }
 
-        if (!await ProbeAsync(baseArgs).ConfigureAwait(false))
+        int initialCount = request.Output.FileCount > int.MaxValue
+            ? int.MaxValue
+            : (int)request.Output.FileCount;
+
+        async Task<ProbeOutcome> ProbeAsync(IReadOnlyList<string> candidateArgs) =>
+            await RunProbeOutcomeAsync(candidateArgs, command!, timeoutSeconds).ConfigureAwait(false);
+
+        async Task<bool> FailedAsync(IReadOnlyList<string> candidateArgs) =>
+            await ProbeAsync(candidateArgs).ConfigureAwait(false) == ProbeOutcome.TargetFailed;
+
+        var initialOutcome = await ProbeAsync(baseArgs).ConfigureAwait(false);
+        if (initialOutcome == ProbeOutcome.GenerationFailed)
+        {
+            await Console.Error.WriteLineAsync("Error: Initial generation failed before the target command ran.").ConfigureAwait(false);
+            return 1;
+        }
+
+        if (initialOutcome != ProbeOutcome.TargetFailed)
         {
             await Console.Error.WriteLineAsync("Error: Initial run did not reproduce a failure (target command exited 0).").ConfigureAwait(false);
             return 1;
         }
 
-        var indices = Enumerable.Range(1, initialCount).ToList();
+        var indices = Enumerable.Range(1, initialCount).Select(i => (long)i).ToList();
         var (minimal, stepsUsed) = await DdminReducer.ReduceAsync(
             indices,
-            subset => ProbeAsync(WithCount(baseArgs, subset.Count)),
+            subset => FailedAsync(WithRecordIndexes(baseArgs, subset)),
             maxSteps).ConfigureAwait(false);
 
-        var minimalArgs = WithCount(baseArgs, minimal.Count);
+        var minimalArgs = WithRecordIndexes(baseArgs, minimal);
         List<string> stripped;
         (minimalArgs, stripped, stepsUsed) = await DdminReducer.StripOptionalFlagsAsync(
             minimalArgs,
-            ProbeAsync,
+            FailedAsync,
             maxSteps,
             stepsUsed).ConfigureAwait(false);
 
-        if (!await VerifyConsistentAsync(() => ProbeAsync(minimalArgs)).ConfigureAwait(false))
+        if (!await VerifyConsistentAsync(() => FailedAsync(minimalArgs)).ConfigureAwait(false))
         {
             await Console.Error.WriteLineAsync("Error: Flaky predicate detected — minimal reproducer did not fail consistently across two verification runs.").ConfigureAwait(false);
             return 2;
@@ -100,9 +130,9 @@ internal static class BisectCliWorkflow
             }
             else if (string.Equals(arg, "--bisect-timeout", StringComparison.OrdinalIgnoreCase))
             {
-                if (i + 1 >= args.Length || !int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out timeoutSeconds) || timeoutSeconds <= 0)
+                if (i + 1 >= args.Length || !int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out timeoutSeconds) || timeoutSeconds <= 0 || timeoutSeconds > MaxTimeoutSeconds)
                 {
-                    error = "--bisect-timeout requires a positive integer (seconds).";
+                    error = $"--bisect-timeout requires a positive integer (seconds) no greater than {MaxTimeoutSeconds}.";
                     return false;
                 }
             }
@@ -147,16 +177,16 @@ internal static class BisectCliWorkflow
         return true;
     }
 
-    internal static List<string> WithCount(IReadOnlyList<string> args, int count)
+    internal static List<string> WithRecordIndexes(IReadOnlyList<string> args, IReadOnlyList<long> indexes)
     {
         var result = new List<string>(args.Count + 2);
         bool replaced = false;
         for (int i = 0; i < args.Count; i++)
         {
-            if (string.Equals(args[i], "--count", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
+            if (string.Equals(args[i], "--record-indexes", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
             {
-                result.Add("--count");
-                result.Add(count.ToString(CultureInfo.InvariantCulture));
+                result.Add("--record-indexes");
+                result.Add(string.Join(',', indexes));
                 i++;
                 replaced = true;
             }
@@ -168,14 +198,17 @@ internal static class BisectCliWorkflow
 
         if (!replaced)
         {
-            result.Add("--count");
-            result.Add(count.ToString(CultureInfo.InvariantCulture));
+            result.Add("--record-indexes");
+            result.Add(string.Join(',', indexes));
         }
 
         return result;
     }
 
     internal static async Task<bool> RunProbeAsync(IReadOnlyList<string> generationArgs, string command, int timeoutSeconds)
+        => await RunProbeOutcomeAsync(generationArgs, command, timeoutSeconds).ConfigureAwait(false) == ProbeOutcome.TargetFailed;
+
+    private static async Task<ProbeOutcome> RunProbeOutcomeAsync(IReadOnlyList<string> generationArgs, string command, int timeoutSeconds)
     {
         string tempDir = Path.Combine(Directory.GetCurrentDirectory(), $".zipper-bisect-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -185,10 +218,12 @@ internal static class BisectCliWorkflow
             int genExit = await Program.Main(probeArgs.ToArray()).ConfigureAwait(false);
             if (genExit != 0)
             {
-                return false;
+                return ProbeOutcome.GenerationFailed;
             }
 
-            return ExecuteTargetCommand(command, tempDir, timeoutSeconds);
+            return ExecuteTargetCommand(command, tempDir, timeoutSeconds)
+                ? ProbeOutcome.TargetFailed
+                : ProbeOutcome.TargetPassed;
         }
         finally
         {

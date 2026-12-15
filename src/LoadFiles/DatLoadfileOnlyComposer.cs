@@ -55,11 +55,11 @@ internal sealed class DatLoadfileOnlyComposer
         var random = this.request.Metadata.Seed.HasValue ? new Random(this.request.Metadata.Seed.Value + 1) : new Random();
 #pragma warning restore S2245
 
-        for (long i = 1; i <= this.request.Output.FileCount; i++)
+        foreach (long i in this.request.EnumerateRecordIndexes())
         {
             bool recordIsEml = string.Equals(this.request.Output.ResolveFileType(i), "eml", StringComparison.Ordinal);
             var parentId = this.batesSequence is not null
-                ? this.batesSequence.Next().ToString()
+                ? this.batesSequence.Format(i - 1).ToString()
                 : $"DOC{i:D8}";
 
             bool hasAttachment = FamilyPlan.HasAttachment(this.request, i);

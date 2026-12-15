@@ -46,6 +46,8 @@ public sealed record ProductionConfig
     public SourcePathMode SourcePathMode { get; init; } = SourcePathMode.Bates;
 
     public string? EsiProtocol { get; init; }
+
+    internal Zipper.Protocols.EsiProtocolProfile? EsiProtocolProfile { get; init; }
 }
 
 

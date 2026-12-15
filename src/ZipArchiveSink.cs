@@ -281,7 +281,20 @@ internal class ZipArchiveSink : IArchiveSink
         Dictionary<long, FileData> outOfOrderBuffer,
         CancellationToken cancellationToken)
     {
-        long nextExpectedIndex = 1;
+        var selectedIndexes = context.Request.Output.RecordIndexes is { Count: > 0 } indexes ? indexes : null;
+        int selectedPos = 0;
+        long nextExpectedIndex = selectedIndexes is null ? 1 : selectedIndexes[0];
+
+        long AdvanceExpectedIndex()
+        {
+            if (selectedIndexes is null)
+            {
+                return nextExpectedIndex + 1;
+            }
+
+            selectedPos++;
+            return selectedPos < selectedIndexes.Count ? selectedIndexes[selectedPos] : long.MaxValue;
+        }
 
         while (await fileDataReader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -290,12 +303,12 @@ internal class ZipArchiveSink : IArchiveSink
                 if (incomingFileData.WorkItem.Index == nextExpectedIndex)
                 {
                     await ProcessFileDataAsync(context, incomingFileData, cancellationToken).ConfigureAwait(false);
-                    nextExpectedIndex++;
+                    nextExpectedIndex = AdvanceExpectedIndex();
 
                     while (outOfOrderBuffer.Remove(nextExpectedIndex, out var buffered))
                     {
                         await ProcessFileDataAsync(context, buffered, cancellationToken).ConfigureAwait(false);
-                        nextExpectedIndex++;
+                        nextExpectedIndex = AdvanceExpectedIndex();
                     }
                 }
                 else

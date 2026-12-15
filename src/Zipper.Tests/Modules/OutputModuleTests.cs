@@ -498,4 +498,28 @@ public class OutputModuleTests
         Assert.True(TryBuild(new[] { "--type", "pdf", "--count", "10", "--output-path", Directory.GetCurrentDirectory() }, out var config));
         Assert.Equal(ZipCompressionMethod.Deflate, config.CompressionMethod);
     }
+
+    [Fact]
+    public void TryApply_RecordIndexes_InvalidValue_ReturnsFalse()
+    {
+        var error = CaptureError(() => Assert.False(new OutputModule().TryApply("--record-indexes", "1,zero")));
+        Assert.Contains("--record-indexes '1,zero' must be a comma-separated list of positive integers.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryBuild_RecordIndexes_OutOfRange_Fails()
+    {
+        var error = CaptureError(() =>
+        {
+            Assert.False(TryBuild(new[] { "--type", "pdf", "--count", "2", "--output-path", Directory.GetCurrentDirectory(), "--record-indexes", "1,3" }, out _));
+        });
+        Assert.Contains("Error: --record-indexes values must be between 1 and 2.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryBuild_RecordIndexes_DedupesAndSorts()
+    {
+        Assert.True(TryBuild(new[] { "--type", "pdf", "--count", "4", "--output-path", Directory.GetCurrentDirectory(), "--record-indexes", "4, 2,2,1" }, out var config));
+        Assert.Equal([1L, 2L, 4L], config.RecordIndexes);
+    }
 }

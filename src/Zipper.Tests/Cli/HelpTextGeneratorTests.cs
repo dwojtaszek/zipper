@@ -57,6 +57,8 @@ public class HelpTextGeneratorTests
         Assert.Contains("TIFF Options:", stderr, StringComparison.Ordinal);
         Assert.Contains("Column Profile Options:", stderr, StringComparison.Ordinal);
         Assert.Contains("Utility Options:", stderr, StringComparison.Ordinal);
+        Assert.Contains("--record-indexes <list>", stderr, StringComparison.Ordinal);
+        Assert.Contains("--bisect-timeout <sec>", stderr, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -237,11 +237,19 @@ internal static class LoadFileOnlyGenerator
             : new Random();
 #pragma warning restore S2245
 
-        var shells = new List<FileData>(sourceRecords.Count);
+        var selected = request.Output.RecordIndexes is { Count: > 0 } indexes
+            ? indexes.ToHashSet()
+            : null;
+        var shells = new List<FileData>(selected?.Count ?? sourceRecords.Count);
         long index = 0;
         foreach (var row in sourceRecords)
         {
             index++;
+            if (selected is not null && !selected.Contains(index))
+            {
+                continue;
+            }
+
             var workItem = row.ToWorkItem(index);
             var pageCount = request.Tiff.PageRange.HasValue
                 ? TiffMultiPageGenerator.GetPageCount(request.Tiff.PageRange, request.Metadata.Seed, index)
@@ -279,7 +287,9 @@ internal static class LoadFileOnlyGenerator
             : Random.Shared.Next();
 #pragma warning restore S2245
 
-        public int Count => (int)Math.Min(request.Output.FileCount, int.MaxValue);
+        public int Count => request.Output.RecordIndexes is { Count: > 0 } selected
+            ? selected.Count
+            : (int)Math.Min(request.Output.FileCount, int.MaxValue);
 
         public FileData this[int index] => throw new NotSupportedException("SyntheticShellList only supports sequential enumeration.");
 
@@ -301,7 +311,7 @@ internal static class LoadFileOnlyGenerator
 
             bool hasPageRange = request.Tiff.PageRange.HasValue;
             bool hashEnabled = request.Hash.IsEnabled && request.Hash.Mode == Config.HashMode.Simulated;
-            for (long index = 1; index <= output.FileCount; index++)
+            foreach (long index in request.EnumerateRecordIndexes())
             {
                 var fileType = output.ResolveFileType(index);
                 var folderNumber = Distributions.GetFolderNumber(index, output.FileCount, output.Folders, request.LoadFile.Distribution);

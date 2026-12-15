@@ -7,8 +7,7 @@ using Zipper.Validation;
 
 namespace Zipper.Tests;
 
-[Collection("ConsoleTests")]
-public sealed class EsiProtocolAndAuditTests : TempDirectoryTestBase
+public sealed class EsiProtocolAndAuditTests : WorkingDirectoryTestBase
 {
     [Theory]
     [InlineData(true, "7zz.exe")]
@@ -168,5 +167,69 @@ public sealed class EsiProtocolAndAuditTests : TempDirectoryTestBase
 
         File.WriteAllText(Path.Combine(dir, "NATIVES", "VOL001", "bad space.txt"), "nope");
         Assert.Equal(1, await Program.Main(["--audit-production", dir, "--esi-protocol", "sec-2026"]));
+    }
+
+    [Theory]
+    [InlineData("ANSI")]
+    [InlineData("UTF-16")]
+    public async Task Pipeline_RejectsDatEncodingIncompatibleWithSec2026Bom(string encoding)
+    {
+        var output = Path.Combine(this.TempDir, $"esi-{encoding}");
+        var (_, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--type", "pdf",
+                "--count", "2",
+                "--bates-prefix", "TEST",
+                "--encoding", encoding,
+                "--esi-protocol", "sec-2026",
+                "--output-path", output]));
+        Assert.False(Directory.Exists(output));
+        Assert.Contains("UTF-8 DAT BOM", stderr, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Pipeline_AllowsUtf8AliasAndNoProtocolAnsi()
+    {
+        var utf8Out = Path.Combine(this.TempDir, "esi-utf8");
+        var (utf8Exit, _, utf8Err) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--type", "pdf",
+                "--count", "1",
+                "--bates-prefix", "TEST",
+                "--encoding", "utf-8",
+                "--esi-protocol", "sec-2026",
+                "--output-path", utf8Out]));
+        Assert.Equal(0, utf8Exit);
+        Assert.Empty(utf8Err);
+        Assert.Equal(0, await Program.Main(["--audit-production", utf8Out, "--esi-protocol", "sec-2026"]));
+
+        var custom = Path.Combine(this.TempDir, "opt-out.json");
+        await File.WriteAllTextAsync(custom, """{"id":"opt-out","maxFilesPerFolder":5000,"requireDatBom":false}""");
+        var customOut = Path.Combine(this.TempDir, "esi-custom");
+        var (customExit, _, customErr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--type", "pdf",
+                "--count", "1",
+                "--bates-prefix", "TEST",
+                "--encoding", "ANSI",
+                "--esi-protocol-file", custom,
+                "--output-path", customOut]));
+        Assert.Equal(0, customExit);
+        Assert.Empty(customErr);
+
+        var ansiOut = Path.Combine(this.TempDir, "no-protocol-ansi");
+        var (ansiExit, _, ansiErr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--type", "pdf",
+                "--count", "1",
+                "--bates-prefix", "TEST",
+                "--encoding", "ANSI",
+                "--output-path", ansiOut]));
+        Assert.Equal(0, ansiExit);
+        Assert.Empty(ansiErr);
     }
 }

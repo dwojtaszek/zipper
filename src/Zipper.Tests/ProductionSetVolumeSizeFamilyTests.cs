@@ -249,4 +249,154 @@ public sealed class ProductionSetVolumeSizeFamilyTests : TempDirectoryTestBase
         Assert.Equal(lastVolume, allocator.CurrentVolumeIndex);
         Assert.All(countsByVolume.Values, count => Assert.InRange(count, 1, volumeSize));
     }
+
+    [Fact]
+    public async Task GenerateAsync_VolumeCluster2_TargetsOnlyVol002TiffFiles()
+    {
+        var workDir = Path.Combine(this.TempDir, "volume-cluster");
+        Directory.CreateDirectory(workDir);
+
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                FileCount = 20,
+                FileType = "tiff",
+                OutputPath = workDir,
+            },
+            Bates = new BatesNumberConfig
+            {
+                Prefix = "TEST",
+                Start = 1,
+                Digits = 8,
+            },
+            Metadata = new MetadataConfig { Seed = 42 },
+            Chaos = new ChaosConfig
+            {
+                ChaosMode = true,
+                ChaosAmount = "100%",
+                ChaosTypes = "tiff-dimension-lie",
+                ChaosCluster = "volume:2",
+            },
+            Production = new ProductionConfig
+            {
+                ProductionSet = true,
+                ProductionId = "V",
+                VolumeSize = 5,
+            },
+        };
+
+        var result = await ProductionSetOrchestrator.GenerateAsync(
+            request, new ProductionFileMaterializer(), new HashComputer(), CancellationToken.None);
+
+        string sidecar = Path.Combine(Path.GetDirectoryName(result.DatFilePath)!, "loadfile_properties.json");
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(sidecar));
+        var recordIds = doc.RootElement.GetProperty("chaosMode").GetProperty("injectedAnomalies")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("recordID").GetString())
+            .Where(id => !string.IsNullOrEmpty(id))
+            .Select(id => id!)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(["TEST00000006", "TEST00000007", "TEST00000008", "TEST00000009", "TEST00000010"], recordIds);
+
+        var dat = await File.ReadAllTextAsync(result.DatFilePath);
+        Assert.Contains("VOL002", dat, StringComparison.Ordinal);
+        Assert.All(recordIds, id => Assert.Contains(id, dat, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_VolumeWithNoEligibleTiff_EmitsZeroTiffAnomalies()
+    {
+        var workDir = Path.Combine(this.TempDir, "volume-empty-tiff");
+        Directory.CreateDirectory(workDir);
+
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                FileCount = 6,
+                FileType = "pdf",
+                FileTypeRatios = [new FileTypeRatio { Type = "pdf", Weight = 5 }, new FileTypeRatio { Type = "tiff", Weight = 1 }],
+                FileTypePlan = new FileTypePlan(
+                    [new FileTypeRatio { Type = "pdf", Weight = 5 }, new FileTypeRatio { Type = "tiff", Weight = 1 }],
+                    6),
+                OutputPath = workDir,
+            },
+            Bates = new BatesNumberConfig { Prefix = "MIX", Start = 1, Digits = 8 },
+            Metadata = new MetadataConfig { Seed = 42, WithFamilies = true },
+            LoadFile = new LoadFileConfig { AttachmentRate = 100 },
+            Chaos = new ChaosConfig
+            {
+                ChaosMode = true,
+                ChaosAmount = "100%",
+                ChaosTypes = "tiff-dimension-lie",
+                ChaosCluster = "volume:1",
+            },
+            Production = new ProductionConfig
+            {
+                ProductionSet = true,
+                ProductionId = "M",
+                VolumeSize = 2,
+            },
+        };
+
+        var result = await ProductionSetOrchestrator.GenerateAsync(
+            request, new ProductionFileMaterializer(), new HashComputer(), CancellationToken.None);
+        string sidecar = Path.Combine(Path.GetDirectoryName(result.DatFilePath)!, "loadfile_properties.json");
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(sidecar));
+        Assert.Equal(0, doc.RootElement.GetProperty("chaosMode").GetProperty("totalAnomalies").GetInt32());
+    }
+
+    [Fact]
+    public async Task GenerateAsync_RecordIndexesInVolume2_KeepsOriginalVolumeAndTiffAnomaly()
+    {
+        var workDir = Path.Combine(this.TempDir, "volume-replay");
+        Directory.CreateDirectory(workDir);
+
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                FileCount = 20,
+                FileType = "tiff",
+                OutputPath = workDir,
+                RecordIndexes = [6L],
+            },
+            Bates = new BatesNumberConfig { Prefix = "TEST", Start = 1, Digits = 8 },
+            Metadata = new MetadataConfig { Seed = 42 },
+            Chaos = new ChaosConfig
+            {
+                ChaosMode = true,
+                ChaosAmount = "100%",
+                ChaosTypes = "tiff-dimension-lie",
+                ChaosCluster = "volume:2",
+            },
+            Production = new ProductionConfig
+            {
+                ProductionSet = true,
+                ProductionId = "R",
+                VolumeSize = 5,
+            },
+        };
+
+        var result = await ProductionSetOrchestrator.GenerateAsync(
+            request, new ProductionFileMaterializer(), new HashComputer(), CancellationToken.None);
+
+        string sidecar = Path.Combine(Path.GetDirectoryName(result.DatFilePath)!, "loadfile_properties.json");
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(sidecar));
+        var recordIds = doc.RootElement.GetProperty("chaosMode").GetProperty("injectedAnomalies")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("recordID").GetString())
+            .Where(id => !string.IsNullOrEmpty(id))
+            .Select(id => id!)
+            .ToArray();
+        Assert.Equal(["TEST00000006"], recordIds);
+
+        var dat = await File.ReadAllTextAsync(result.DatFilePath);
+        Assert.Contains("VOL002", dat, StringComparison.Ordinal);
+        Assert.Contains("TEST00000006", dat, StringComparison.Ordinal);
+        Assert.DoesNotContain("TEST00000001", dat, StringComparison.Ordinal);
+        Assert.DoesNotContain("TEST00000007", dat, StringComparison.Ordinal);
+    }
 }
