@@ -163,13 +163,10 @@ public sealed class BisectTests
     [Fact]
     public async Task BisectCliWorkflow_RunAsync_PreservesOriginalRecordIdentityForPlantedBatesFailure()
     {
-        string predicate = OperatingSystem.IsWindows()
-            ? "python -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('TEST00000003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\""
-            : "python3 -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('TEST00000003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\"";
-
+        using var predicate = TokenPresentPredicate.Create("TEST00000003");
         var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
             BisectCliWorkflow.RunAsync([
-                "--bisect-cmd", predicate,
+                "--bisect-cmd", predicate.Command,
                 "--loadfile-only",
                 "--type", "pdf",
                 "--count", "4",
@@ -213,13 +210,10 @@ public sealed class BisectTests
     [Fact]
     public async Task BisectCliWorkflow_RunAsync_StandardModePreservesOriginalRecordIdentity()
     {
-        string predicate = OperatingSystem.IsWindows()
-            ? "python -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('TEST00000003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\""
-            : "python3 -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('TEST00000003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\"";
-
+        using var predicate = TokenPresentPredicate.Create("TEST00000003");
         var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
             BisectCliWorkflow.RunAsync([
-                "--bisect-cmd", predicate,
+                "--bisect-cmd", predicate.Command,
                 "--type", "pdf",
                 "--count", "4",
                 "--seed", "42",
@@ -237,13 +231,10 @@ public sealed class BisectTests
     [Fact]
     public async Task BisectCliWorkflow_RunAsync_StartsFromExistingRecordIndexes()
     {
-        string predicate = OperatingSystem.IsWindows()
-            ? "python -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('TEST00000003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\""
-            : "python3 -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('TEST00000003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\"";
-
+        using var predicate = TokenPresentPredicate.Create("TEST00000003");
         var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
             BisectCliWorkflow.RunAsync([
-                "--bisect-cmd", predicate,
+                "--bisect-cmd", predicate.Command,
                 "--loadfile-only",
                 "--type", "pdf",
                 "--count", "4",
@@ -323,15 +314,13 @@ public sealed class BisectTests
         Directory.CreateDirectory(csvDir);
         string csvPath = Path.Combine(csvDir, "rows.csv");
         await File.WriteAllTextAsync(csvPath, "FilePath,FileType,Bates Number\na.pdf,pdf,SRC0001\nb.pdf,pdf,SRC0002\nc.pdf,pdf,SRC0003\nd.pdf,pdf,SRC0004\n");
-        string predicate = OperatingSystem.IsWindows()
-            ? "python -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('SRC0003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\""
-            : "python3 -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('SRC0003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\"";
+        using var predicate = TokenPresentPredicate.Create("SRC0003");
 
         try
         {
             var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
                 BisectCliWorkflow.RunAsync([
-                    "--bisect-cmd", predicate,
+                    "--bisect-cmd", predicate.Command,
                     "--loadfile-only",
                     "--input-csv", csvPath,
                     "--bates-prefix", "SRC",
@@ -384,5 +373,45 @@ public sealed class BisectTests
         Assert.Equal(1, genExit);
         Assert.Contains("generation", genErr, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("target command exited 0", genErr, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Nested <c>python -c "..."</c> quotes break <c>cmd.exe /c</c> when the command is one
+    /// <see cref="System.Diagnostics.ProcessStartInfo.ArgumentList"/> entry (Windows CI).
+    /// </summary>
+    private sealed class TokenPresentPredicate : IDisposable
+    {
+        public string Command { get; }
+
+        private readonly string _scriptPath;
+
+        private TokenPresentPredicate(string command, string scriptPath)
+        {
+            this.Command = command;
+            this._scriptPath = scriptPath;
+        }
+
+        public static TokenPresentPredicate Create(string token)
+        {
+            string scriptPath = Path.Combine(
+                Path.GetDirectoryName(typeof(BisectTests).Assembly.Location)!,
+                $"zipper-bisect-{Guid.NewGuid():N}.py");
+            File.WriteAllText(
+                scriptPath,
+                "import os, pathlib, sys\n"
+                + "needle = sys.argv[1]\n"
+                + "root = os.environ['ZIPPER_BISECT_PATH']\n"
+                + "sys.exit(1 if any(needle in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\n");
+            string python = OperatingSystem.IsWindows() ? "python" : "python3";
+            return new TokenPresentPredicate($"{python} {scriptPath} {token}", scriptPath);
+        }
+
+        public void Dispose()
+        {
+            if (File.Exists(this._scriptPath))
+            {
+                File.Delete(this._scriptPath);
+            }
+        }
     }
 }
