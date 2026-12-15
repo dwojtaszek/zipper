@@ -245,6 +245,132 @@ public class LoadFileEmitterTests
         }
     }
 
+    [Theory]
+    [InlineData("LF", "\n")]
+    [InlineData("lf", "\n")]
+    [InlineData("CR", "\r")]
+    [InlineData("cr", "\r")]
+    [InlineData("CRLF", "\r\n")]
+    [InlineData("crlf", "\r\n")]
+    [InlineData("unknown", "\r\n")]
+    public void GetEolString_KnownAndUnknownSpecifiers_MapToControlChars(string specifier, string expected)
+        => Assert.Equal(expected, LoadFileEmitter.GetEolString(specifier));
+
+    [Fact]
+    public void GetEolString_NullSpecifier_DefaultsToCrLf()
+        => Assert.Equal("\r\n", LoadFileEmitter.GetEolString(null!));
+
+    [Fact]
+    public async Task EmitAsync_NegativeTrailingEmptyRows_Throws()
+    {
+        using var ms = new MemoryStream();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            LoadFileEmitter.EmitAsync(
+                ms,
+                new FakeSerializer(),
+                Array.Empty<string>(),
+                Array.Empty<LoadFileRecord>(),
+                NoBom,
+                "\n",
+                chaosEngine: null,
+                trailingEmptyRows: -1));
+    }
+
+    [Fact]
+    public async Task EmitRenderedLinesAsync_NullArguments_Throw()
+    {
+        using var ms = new MemoryStream();
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            LoadFileEmitter.EmitRenderedLinesAsync(null!, Array.Empty<string>(), NoBom, "\n"));
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            LoadFileEmitter.EmitRenderedLinesAsync(ms, null!, NoBom, "\n"));
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            LoadFileEmitter.EmitRenderedLinesAsync(ms, Array.Empty<string>(), null!, "\n"));
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            LoadFileEmitter.EmitRenderedLinesAsync(ms, Array.Empty<string>(), NoBom, null!));
+    }
+
+    [Fact]
+    public async Task NoChaos_Utf16_WritesRecordsWithConfiguredEol()
+    {
+        using var ms = new MemoryStream();
+        var utf16 = new UnicodeEncoding(bigEndian: false, byteOrderMark: false);
+        var records = new[] { Rec("1", ("A", "x")), Rec("2", ("A", "y")) };
+
+        await LoadFileEmitter.EmitAsync(
+            ms,
+            new FakeSerializer(),
+            new[] { "A" },
+            records,
+            utf16,
+            "\n",
+            chaosEngine: null);
+
+        Assert.Equal("A\nx\ny\n", utf16.GetString(ms.ToArray()));
+    }
+
+    [Fact]
+    public async Task NoChaos_NonMemoryStream_FlushesLongRowsAndTrailingEmptyRows()
+    {
+        using var inner = new MemoryStream();
+        await using var stream = new ForwardingStream(inner);
+        var records = new[] { Rec("1", ("A", new string('Z', 20_000))) };
+
+        await LoadFileEmitter.EmitAsync(
+            stream,
+            new FakeSerializer(),
+            new[] { "A" },
+            records,
+            NoBom,
+            "\n",
+            chaosEngine: null,
+            trailingEmptyRows: 2);
+
+        Assert.Equal("A\n" + new string('Z', 20_000) + "\n\n\n", NoBom.GetString(inner.ToArray()));
+    }
+
+    [Fact]
+    public async Task Chaos_FullAmount_InterceptsLinesAndWritesTrailingEmptyRows()
+    {
+        var records = new[] { Rec("1", ("A", "plain")) };
+        var header = new[] { "A" };
+        ChaosEngine Chaos() => new(2, "100%", "csv-embedded-newline", LoadFileFormat.Csv, ",", "\"", "\n", seed: 1);
+
+        using var plain = new MemoryStream();
+        await LoadFileEmitter.EmitAsync(plain, new FakeSerializer(), header, records, NoBom, "\n", chaosEngine: null, trailingEmptyRows: 0);
+
+        var chaosZero = Chaos();
+        using var zero = new MemoryStream();
+        await LoadFileEmitter.EmitAsync(zero, new FakeSerializer(), header, records, NoBom, "\n", chaosZero, trailingEmptyRows: 0);
+
+        var chaosTwo = Chaos();
+        using var two = new MemoryStream();
+        await LoadFileEmitter.EmitAsync(two, new FakeSerializer(), header, records, NoBom, "\n", chaosTwo, trailingEmptyRows: 2);
+
+        byte[] zeroBytes = zero.ToArray();
+        byte[] twoBytes = two.ToArray();
+        Assert.NotEmpty(chaosZero.Anomalies);
+        Assert.NotEqual(plain.ToArray(), zeroBytes);
+        Assert.Equal(zeroBytes.Concat(NoBom.GetBytes("\n\n")).ToArray(), twoBytes);
+    }
+
+    private sealed class ForwardingStream(Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => inner.CanWrite;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+        public override void Flush() => inner.Flush();
+        public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void SetLength(long value) => inner.SetLength(value);
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+            => inner.WriteAsync(buffer, cancellationToken);
+    }
+
     private sealed class FaultingFileStream(string path, int failAfterWriteCalls)
         : FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: false)
     {
