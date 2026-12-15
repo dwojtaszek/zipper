@@ -158,7 +158,7 @@ public class ParallelFileGenerator
 
             Action<FileData> onItemCommitted = fileData =>
             {
-                orderingWindow.OnItemCommitted(fileData.WorkItem.Index);
+                orderingWindow.OnItemCommitted(fileData.WorkItem.PipelineOrder);
             };
 
             // Start the consumer task to write the archive concurrently. The anomaly provider is read by the
@@ -462,6 +462,7 @@ public class ParallelFileGenerator
                 // Source-Driven Generation: paths, File Types, and record identity come from
                 // Source Records; the distribution algorithm and folder numbering do not apply.
                 long sourceIndex = 0;
+                long orderIndex = 0;
                 foreach (var row in sourceRecords)
                 {
                     sourceIndex++;
@@ -470,7 +471,10 @@ public class ParallelFileGenerator
                         continue;
                     }
 
-                    await writer.WriteAsync(row.ToWorkItem(sourceIndex), cancellationToken).ConfigureAwait(false);
+                    orderIndex++;
+                    var workItem = row.ToWorkItem(sourceIndex);
+                    workItem.OrderIndex = orderIndex;
+                    await writer.WriteAsync(workItem, cancellationToken).ConfigureAwait(false);
                 }
 
                 writer.TryComplete();
@@ -502,7 +506,7 @@ public class ParallelFileGenerator
 
     private async ValueTask ProcessSingleWorkItemAsync(WorkerContext context, FileWorkItem workItem, CancellationToken token)
     {
-        var permitTask = context.OrderingWindow.WaitForPermitAsync(workItem.Index, token);
+        var permitTask = context.OrderingWindow.WaitForPermitAsync(workItem.PipelineOrder, token);
         if (!permitTask.IsCompletedSuccessfully)
         {
             await permitTask.ConfigureAwait(false);
@@ -672,6 +676,7 @@ public class ParallelFileGenerator
             return new FileWorkItem
             {
                 Index = i,
+                OrderIndex = claimPosition,
                 FolderNumber = folderNumber,
                 FolderName = folderName,
                 FileName = fileName,
@@ -910,6 +915,11 @@ internal record FileWorkItem
     private string? folderPrefix;
 
     public long Index { get; set; }
+
+    /// <summary>1-based position in the emit sequence. Used by the in-flight window; <see cref="Index"/> stays the original record identity.</summary>
+    public long OrderIndex { get; set; }
+
+    public long PipelineOrder => this.OrderIndex > 0 ? this.OrderIndex : this.Index;
 
     public int FolderNumber { get; set; }
 

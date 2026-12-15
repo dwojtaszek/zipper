@@ -1036,6 +1036,8 @@ REQ-255	unit	BisectTests.DdminReducer_ShrinksSinglePlantedFailureIn1000ItemsTo1M
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_PreservesOriginalRecordIdentityForPlantedBatesFailure	Keep original Bates Numbers on ddmin replay
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_SourceCsvKeepsOriginalBatesOnReplaySubset	Keep source Bates Numbers on ddmin subset
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StandardModePreservesOriginalRecordIdentity	Keep original Bates Numbers in Standard Mode ddmin
+REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StartsFromExistingRecordIndexes	Shrink only the original --record-indexes selection
+REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
 REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
 REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices
 REQ-255	unit	OutputModuleTests.TryApply_RecordIndexes_InvalidValue_ReturnsFalse	Reject non-integer --record-indexes

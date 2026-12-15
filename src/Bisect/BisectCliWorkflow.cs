@@ -58,7 +58,9 @@ internal static class BisectCliWorkflow
             return 1;
         }
 
-        var indices = Enumerable.Range(1, initialCount).Select(i => (long)i).ToList();
+        var indices = request.Output.RecordIndexes is { Count: > 0 } selected
+            ? selected.ToList()
+            : Enumerable.Range(1, initialCount).Select(i => (long)i).ToList();
         var (minimal, stepsUsed) = await DdminReducer.ReduceAsync(
             indices,
             subset => FailedAsync(WithRecordIndexes(baseArgs, subset)),
@@ -78,7 +80,7 @@ internal static class BisectCliWorkflow
             return 2;
         }
 
-        Console.WriteLine($"Bisection complete: {initialCount} -> {minimal.Count} record(s) in {stepsUsed} step(s).");
+        Console.WriteLine($"Bisection complete: {indices.Count} -> {minimal.Count} record(s) in {stepsUsed} step(s).");
         if (stripped.Count > 0)
         {
             Console.WriteLine($"Stripped flags: {string.Join(", ", stripped)}");

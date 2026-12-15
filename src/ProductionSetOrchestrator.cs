@@ -922,6 +922,7 @@ internal static class ProductionSetOrchestrator
         IFileMaterializer materializer,
         CancellationToken cancellationToken)
     {
+        // shortcut: sparse --record-indexes inventories fail full-set validators; bisect probes need a successful generate.
         if (materializer.ShouldValidate && request.Output.RecordIndexes is not { Count: > 0 })
         {
             var reportPath = Path.Combine(productionPath, "_validation_report.json");

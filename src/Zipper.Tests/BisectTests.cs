@@ -235,6 +235,58 @@ public sealed class BisectTests
     }
 
     [Fact]
+    public async Task BisectCliWorkflow_RunAsync_StartsFromExistingRecordIndexes()
+    {
+        string predicate = OperatingSystem.IsWindows()
+            ? "python -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('TEST00000003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\""
+            : "python3 -c \"import os,pathlib,sys; root=os.environ['ZIPPER_BISECT_PATH']; sys.exit(1 if any('TEST00000003' in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\"";
+
+        var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            BisectCliWorkflow.RunAsync([
+                "--bisect-cmd", predicate,
+                "--loadfile-only",
+                "--type", "pdf",
+                "--count", "4",
+                "--record-indexes", "3,4",
+                "--seed", "42",
+                "--bates-prefix", "TEST",
+                "--folders", "1",
+                "--bisect-max-steps", "16",
+                "--bisect-timeout", "30"]));
+
+        Assert.True(exit == 0, stderr + stdout);
+        Assert.Contains("2 -> 1 record(s)", stdout, StringComparison.Ordinal);
+        Assert.Contains("--record-indexes 3", stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("--record-indexes 1", stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall()
+    {
+        string replayDir = Path.Combine(Directory.GetCurrentDirectory(), $"zipper-sparse-high-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(replayDir);
+        try
+        {
+            Assert.Equal(0, await Program.Main([
+                "--type", "pdf",
+                "--count", "80",
+                "--record-indexes", "80",
+                "--seed", "42",
+                "--bates-prefix", "TEST",
+                "--folders", "1",
+                "--output-path", replayDir]));
+            string dat = Assert.Single(Directory.GetFiles(replayDir, "*.dat", SearchOption.AllDirectories));
+            string text = await File.ReadAllTextAsync(dat);
+            Assert.Contains("TEST00000080", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("TEST00000001", text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(replayDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates()
     {
         string replayDir = Path.Combine(Directory.GetCurrentDirectory(), $"zipper-opt-indexes-{Guid.NewGuid():N}");
