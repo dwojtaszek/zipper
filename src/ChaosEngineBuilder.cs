@@ -52,6 +52,17 @@ internal static class ChaosEngineBuilder
         string chaosColDelim = format == LoadFileFormat.Opt ? "," : request.Delimiters.ColumnDelimiter ?? "\u0014";
         string chaosQuoteDelim = format == LoadFileFormat.Opt ? string.Empty : request.Delimiters.QuoteDelimiter ?? "\u00fe";
 
+        string? cluster = request.Chaos.ChaosCluster;
+        int? sliceSize = request.Production.ProductionSet ? request.Production.VolumeSize : null;
+        IReadOnlyList<long>? eligibleLines = null;
+        if (CustodianIdentity.TryGetClusterNumber(cluster, out int lineCustodian))
+        {
+            CustodianIdentity.EnsureSeededForCluster(request);
+            cluster = null;
+            sliceSize = null;
+            eligibleLines = EligibleCustodianLines(request, lineCustodian);
+        }
+
         return new ChaosEngine(
             totalLines,
             resolvedAmount,
@@ -64,8 +75,23 @@ internal static class ChaosEngineBuilder
             GetDateColumnNames(request),
             format == LoadFileFormat.Dat ? request.SourcePaths : null,
             GetDateColumnIndexes(request),
-            request.Chaos.ChaosCluster,
-            request.Production.ProductionSet ? request.Production.VolumeSize : null);
+            cluster,
+            sliceSize,
+            eligibleLines);
+    }
+
+    private static List<long> EligibleCustodianLines(FileGenerationRequest request, int custodianNumber)
+    {
+        var lines = new List<long>();
+        for (long index = 1; index <= request.Output.FileCount; index++)
+        {
+            if (CustodianIdentity.NumberFor(request, index) == custodianNumber)
+            {
+                lines.Add(index);
+            }
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -107,10 +133,19 @@ internal static class ChaosEngineBuilder
         var sourceRecords = request.SourceRecords;
         if (sourceRecords is null && output.FileTypePlan is null)
         {
-            // One File Type for every work item: sample all of them, or none.
-            return IsFileType(output.FileTypeLower, fileType)
-                ? BuildForWorkItems(request, output.FileCount, itemIndexes: null, workItemTypes)
-                : null;
+            if (!IsFileType(output.FileTypeLower, fileType))
+            {
+                return null;
+            }
+
+            if (CustodianIdentity.TryGetClusterNumber(request.Chaos.ChaosCluster, out int soleTypeCustodian))
+            {
+                var soleTypeIndexes = EligibleIndexes(
+                    request, output.FileCount, _ => fileType, fileType, clusterCustodian: true, soleTypeCustodian);
+                return BuildForWorkItems(request, soleTypeIndexes.Count, soleTypeIndexes, workItemTypes, clusterOverride: null);
+            }
+
+            return BuildForWorkItems(request, output.FileCount, itemIndexes: null, workItemTypes);
         }
 
         // Source Records carry their own File Type; an empty one falls back to the request-level type.
@@ -120,16 +155,30 @@ internal static class ChaosEngineBuilder
                 ? output.FileTypeLower
                 : sourceRecords[(int)(index - 1)].FileType;
 
+        bool clusterCustodian = CustodianIdentity.TryGetClusterNumber(request.Chaos.ChaosCluster, out int custodianNumber);
+        var indexes = EligibleIndexes(request, output.FileCount, FileTypeAt, fileType, clusterCustodian, custodianNumber);
+        return BuildForWorkItems(request, indexes.Count, indexes, workItemTypes, clusterOverride: clusterCustodian ? null : "");
+    }
+
+    private static List<long> EligibleIndexes(
+        FileGenerationRequest request,
+        long fileCount,
+        Func<long, string> fileTypeAt,
+        string fileType,
+        bool clusterCustodian,
+        int custodianNumber)
+    {
         var indexes = new List<long>();
-        for (long index = 1; index <= output.FileCount; index++)
+        for (long index = 1; index <= fileCount; index++)
         {
-            if (IsFileType(FileTypeAt(index), fileType))
+            if (IsFileType(fileTypeAt(index), fileType)
+                && (!clusterCustodian || CustodianIdentity.NumberFor(request, index) == custodianNumber))
             {
                 indexes.Add(index);
             }
         }
 
-        return BuildForWorkItems(request, indexes.Count, indexes, workItemTypes);
+        return indexes;
     }
 
     private static ChaosEngine? BuildForProductionWorkItems(
@@ -147,6 +196,17 @@ internal static class ChaosEngineBuilder
         {
             var volumeIndexes = ProductionSetOrchestrator.EligibleWorkItemIndexesInVolume(request, plans, volumeNumber, fileType);
             return BuildForWorkItems(request, volumeIndexes.Count, volumeIndexes, workItemTypes, clusterOverride: null);
+        }
+
+        if (CustodianIdentity.TryGetClusterNumber(request.Chaos.ChaosCluster, out int custodianNumber))
+        {
+            CustodianIdentity.EnsureSeededForCluster(request);
+            var custodianIndexes = plans
+                .Where(plan => IsFileType(plan.FileType, fileType)
+                    && CustodianIdentity.NumberFor(request, plan.Index + 1) == custodianNumber)
+                .Select(plan => plan.Index + 1)
+                .ToList();
+            return BuildForWorkItems(request, custodianIndexes.Count, custodianIndexes, workItemTypes, clusterOverride: null);
         }
 
         // Production plans are 0-based; work item indexes are 1-based.

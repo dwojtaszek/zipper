@@ -126,6 +126,7 @@ def verify_case(root, fixture):
                 verify_claim(key, seed, files)
         except Exception as error:  # ZIP, CSV, date, and XML parsers raise different errors for malformed inputs.
             raise ValueError(f'{key} claim failed: {error}') from error
+    return key
 
 
 def verify(root):
@@ -138,14 +139,22 @@ def verify(root):
             require(match, 'unexpected output entry')
             (sidecars if match[2] else folders).add(match[1])
     require(folders and folders == sidecars, 'missing fixture pair')
+    keys = []
     for fixture in sorted(folders):
-        verify_case(root, fixture)
+        keys.append(verify_case(root, fixture))
+    require(len(keys) == len(set(keys)), 'duplicate Case Key')
+    return keys
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
+    parser.add_argument('--print-keys', action='store_true',
+                        help='Print verified Case Keys, one per line, after the directory passes.')
+    args = parser.parse_args()
     try:
-        verify(parser.parse_args().directory)
+        keys = verify(args.directory)
+        if args.print_keys:
+            print('\n'.join(keys))
     except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired) as error:
         sys.exit(f'Conformance verification failed: {error}')

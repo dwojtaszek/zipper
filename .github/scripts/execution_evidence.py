@@ -68,12 +68,45 @@ def bash_executable():
 
 def inventory(scope):
     if scope == 'conformance':
-        source = Path('src/Conformance/ConformanceCliWorkflow.cs').read_text(encoding='utf-8')
-        return re.findall(r'^\s*\["([\w-]+)"\] = ', source, re.MULTILINE)
+        return list(conformance_catalog())
     if scope not in ('sh', 'bat'):
         raise SystemExit(f'Unknown execution scope: {scope}')
     return ['reader/7zip'] + subprocess.check_output(
         [bash_executable(), 'tests/validate-e2e-parity.sh', '--inventory', scope], text=True).splitlines()
+
+
+def _quoted_keys(text):
+    return re.findall(r'"([\w-]+)"', text)
+
+
+def conformance_catalog():
+    workflow = Path('src/Conformance/ConformanceCliWorkflow.cs').read_text(encoding='utf-8')
+    smoke = re.search(r'private const string CaseKey = "([\w-]+)"', workflow)
+    catalog = {}
+    for suite, rhs in re.findall(r'^\s*\["([\w-]+)"\] = (.+)$', workflow, re.MULTILINE):
+        rhs = rhs.rstrip(',').strip()
+        if rhs.endswith('.Keys'):
+            type_name = rhs.split('.', 1)[0]
+            source = next(Path('src/Conformance').rglob(f'{type_name}.cs'))
+            body = re.search(r'static readonly string\[\] Keys\s*=\s*\[(.*?)\];',
+                             source.read_text(encoding='utf-8'), re.S)
+            catalog[suite] = _quoted_keys(body.group(1) if body else '')
+        elif 'CaseKey' in rhs:
+            catalog[suite] = [smoke.group(1)] if smoke else []
+        else:
+            catalog[suite] = _quoted_keys(rhs)
+    return catalog
+
+
+def reconcile_conformance_keys(keys_dir):
+    catalog = conformance_catalog()
+    if not catalog:
+        raise SystemExit('conformance: empty Case Key catalog')
+    for suite, expected in catalog.items():
+        report = Path(keys_dir, f'{suite}.keys')
+        if not report.is_file():
+            raise SystemExit(f'{suite}: missing Case Key evidence {report}')
+        reconcile(f'{suite} Case Keys', expected, report.read_text(encoding='utf-8-sig').splitlines())
 
 
 if __name__ == '__main__':
@@ -97,3 +130,5 @@ if __name__ == '__main__':
                 else:
                     raise SystemExit(f'Unknown reader disposition: {disposition}')
         reconcile(group, inventory(group), passed, skips, optional=['reader/7zip'])
+        if group == 'conformance' and len(sys.argv) > 3:
+            reconcile_conformance_keys(sys.argv[3])

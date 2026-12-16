@@ -222,127 +222,125 @@ internal sealed class EmailThreadPlan
         int plannedCount = 0;
         while (plannedCount < batchLength)
         {
-            long threadStartOrdinal = startEmailOrdinal + plannedCount;
-            int threadId = checked((int)threadStartOrdinal);
-            long startIdx = this.GetFileIndex(threadStartOrdinal);
-
-            int roll = random.Next(100);
-            int length = roll switch
-            {
-                < 25 => 1,
-                < 65 => 2,
-                < 85 => 3,
-                < 95 => 4,
-                _ => 5,
-            };
-            length = Math.Min(length, batchLength - plannedCount);
-
-            var category = EmailFactory.GetRandomCategory(random);
-            var templates = EmailFactory.GetTemplatesForCategory(category);
-            var baseTemplate = templates[random.Next(templates.Count)];
-
-            int rootSenderIndex = (int)startIdx;
-            int rootRecipientIndex = (int)startIdx;
-
-            string rootSubject = EmailFactory.GenerateSubject(baseTemplate.Subject, rootRecipientIndex, rootSenderIndex, random, this.referenceDate);
-            string rootBody = EmailFactory.GenerateBody(baseTemplate.Body, rootRecipientIndex, rootSenderIndex, random, this.referenceDate);
-            DateTime rootSentDate = EmailFactory.GenerateSentDate(category, random, this.referenceDate);
-            string? rootCc = EmailFactory.GenerateCcAddresses(category, rootRecipientIndex, random);
-            bool rootIsHighPriority = EmailFactory.ShouldBeHighPriority(category, random);
-            bool rootRequestReadReceipt = EmailFactory.ShouldRequestReadReceipt(category, random);
-            string? rootReplyTo = EmailFactory.GenerateReplyToAddress(rootSenderIndex, category, random);
-
-            string rootDocId = this.FormatDocId(startIdx);
-            string rootMsgId = FormatMessageId(startIdx, threadId, rootSenderIndex);
-
-            var rootNode = new EmailThreadNode
-            {
-                Index = startIdx,
-                RootIndex = startIdx,
-                ParentIndex = null,
-                ThreadDocId = rootDocId,
-                ThreadParentDocId = string.Empty,
-                MessageId = rootMsgId,
-                InReplyTo = null,
-                References = null,
-                IsInclusive = length == 1,
-                SenderIndex = rootSenderIndex,
-                RecipientIndex = rootRecipientIndex,
-                Cc = rootCc,
-                Subject = rootSubject,
-                Body = rootBody,
-                SentDate = rootSentDate,
-                IsHighPriority = rootIsHighPriority,
-                RequestReadReceipt = rootRequestReadReceipt,
-                ReplyTo = rootReplyTo,
-            };
-
-            var threadNodes = new List<EmailThreadNode>(length) { rootNode };
-
-            for (int m = 1; m < length; m++)
-            {
-                long currentIndex = this.GetFileIndex(threadStartOrdinal + m);
-
-                int parentOffset = this.forkRealism && m == 2
-                    ? 0
-                    : (m == 1 ? 0 : (random.Next(100) < 75 ? (m - 1) : random.Next(0, m)));
-                var parent = threadNodes[parentOffset];
-
-                bool isForward = random.Next(100) < 15;
-                int senderIdx = parent.RecipientIndex;
-                int recipientIdx = isForward ? (int)currentIndex + 10 : parent.SenderIndex;
-
-                string subject = isForward ? $"FW: {rootSubject}" : $"Re: {rootSubject}";
-                string body = isForward ? BuildForwardBody(parent, random) : BuildReplyBody(parent, random);
-                if (this.forkRealism && !isForward)
-                {
-                    string quoted = parent.Body.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n> ", StringComparison.Ordinal);
-                    body = $"{body}\r\n\r\nOn {parent.SentDate:R}, /O=CORP/OU=EXCHANGE/CN=USER{parent.SenderIndex} wrote:\r\n> {quoted}";
-                }
-                DateTime sentDate = threadNodes[^1].SentDate.AddMinutes(random.Next(15, 1440));
-
-                string childMsgId = FormatMessageId(currentIndex, threadId, senderIdx);
-                string inReplyTo = parent.MessageId;
-                string references = string.IsNullOrEmpty(parent.References)
-                    ? parent.MessageId
-                    : $"{parent.References} {parent.MessageId}";
-
-                var childNode = new EmailThreadNode
-                {
-                    Index = currentIndex,
-                    RootIndex = startIdx,
-                    ParentIndex = parent.Index,
-                    ThreadDocId = rootDocId,
-                    ThreadParentDocId = this.FormatDocId(parent.Index),
-                    MessageId = childMsgId,
-                    InReplyTo = inReplyTo,
-                    References = references,
-                    IsInclusive = true,
-                    SenderIndex = senderIdx,
-                    RecipientIndex = recipientIdx,
-                    Cc = EmailFactory.GenerateCcAddresses(category, recipientIdx, random),
-                    Subject = subject,
-                    Body = body,
-                    SentDate = sentDate,
-                    IsHighPriority = EmailFactory.ShouldBeHighPriority(category, random),
-                    RequestReadReceipt = EmailFactory.ShouldRequestReadReceipt(category, random),
-                    ReplyTo = EmailFactory.GenerateReplyToAddress(senderIdx, category, random),
-                };
-
-                threadNodes.Add(childNode);
-            }
-
-            var parentIndices = new HashSet<long>(threadNodes.Where(n => n.ParentIndex.HasValue).Select(n => n.ParentIndex!.Value));
-            foreach (var node in threadNodes)
-            {
-                node.IsInclusive = !parentIndices.Contains(node.Index);
-                batchNodes.Add(node);
-            }
-
+            int remaining = batchLength - plannedCount;
+            int length = ThreadLength(random.Next(100), remaining, this.forkRealism && plannedCount == 0 && batchLength >= 3);
+            batchNodes.AddRange(this.PlanThread(startEmailOrdinal + plannedCount, length, random));
             plannedCount += length;
         }
 
         return batchNodes;
+    }
+
+    private static int ThreadLength(int roll, int remaining, bool reserveFork)
+    {
+        int length = roll switch
+        {
+            < 25 => 1,
+            < 65 => 2,
+            < 85 => 3,
+            < 95 => 4,
+            _ => 5,
+        };
+        length = Math.Min(length, remaining);
+        return reserveFork ? Math.Max(length, 3) : length;
+    }
+
+    private List<EmailThreadNode> PlanThread(long threadStartOrdinal, int length, Random random)
+    {
+        int threadId = checked((int)threadStartOrdinal);
+        long startIdx = this.GetFileIndex(threadStartOrdinal);
+        var category = EmailFactory.GetRandomCategory(random);
+        var templates = EmailFactory.GetTemplatesForCategory(category);
+        var baseTemplate = templates[random.Next(templates.Count)];
+        int rootSenderIndex = (int)startIdx;
+        int rootRecipientIndex = (int)startIdx;
+        string rootSubject = EmailFactory.GenerateSubject(baseTemplate.Subject, rootRecipientIndex, rootSenderIndex, random, this.referenceDate);
+        var rootNode = new EmailThreadNode
+        {
+            Index = startIdx,
+            RootIndex = startIdx,
+            ParentIndex = null,
+            ThreadDocId = this.FormatDocId(startIdx),
+            ThreadParentDocId = string.Empty,
+            MessageId = FormatMessageId(startIdx, threadId, rootSenderIndex),
+            InReplyTo = null,
+            References = null,
+            IsInclusive = length == 1,
+            SenderIndex = rootSenderIndex,
+            RecipientIndex = rootRecipientIndex,
+            Cc = EmailFactory.GenerateCcAddresses(category, rootRecipientIndex, random),
+            Subject = rootSubject,
+            Body = EmailFactory.GenerateBody(baseTemplate.Body, rootRecipientIndex, rootSenderIndex, random, this.referenceDate),
+            SentDate = EmailFactory.GenerateSentDate(category, random, this.referenceDate),
+            IsHighPriority = EmailFactory.ShouldBeHighPriority(category, random),
+            RequestReadReceipt = EmailFactory.ShouldRequestReadReceipt(category, random),
+            ReplyTo = EmailFactory.GenerateReplyToAddress(rootSenderIndex, category, random),
+        };
+
+        var threadNodes = new List<EmailThreadNode>(length) { rootNode };
+        for (int m = 1; m < length; m++)
+        {
+            threadNodes.Add(this.PlanReply(threadNodes, threadStartOrdinal, startIdx, threadId, m, rootSubject, category, random));
+        }
+
+        var parentIndices = new HashSet<long>(threadNodes.Where(n => n.ParentIndex.HasValue).Select(n => n.ParentIndex!.Value));
+        foreach (var node in threadNodes)
+        {
+            node.IsInclusive = !parentIndices.Contains(node.Index);
+        }
+
+        return threadNodes;
+    }
+
+    private EmailThreadNode PlanReply(
+        List<EmailThreadNode> threadNodes,
+        long threadStartOrdinal,
+        long startIdx,
+        int threadId,
+        int m,
+        string rootSubject,
+        EmailCategory category,
+        Random random)
+    {
+        long currentIndex = this.GetFileIndex(threadStartOrdinal + m);
+        int parentOffset = this.forkRealism && m == 2
+            ? 0
+            : (m == 1 ? 0 : (random.Next(100) < 75 ? (m - 1) : random.Next(0, m)));
+        var parent = threadNodes[parentOffset];
+        bool isForward = random.Next(100) < 15;
+        int senderIdx = parent.RecipientIndex;
+        int recipientIdx = isForward ? (int)currentIndex + 10 : parent.SenderIndex;
+        string body = isForward ? BuildForwardBody(parent, random) : BuildReplyBody(parent, random);
+        if (this.forkRealism && !isForward)
+        {
+            string quoted = parent.Body.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n> ", StringComparison.Ordinal);
+            body = $"{body}\r\n\r\nOn {parent.SentDate:R}, /O=CORP/OU=EXCHANGE/CN=USER{parent.SenderIndex} wrote:\r\n> {quoted}";
+        }
+
+        string references = string.IsNullOrEmpty(parent.References)
+            ? parent.MessageId
+            : $"{parent.References} {parent.MessageId}";
+        return new EmailThreadNode
+        {
+            Index = currentIndex,
+            RootIndex = startIdx,
+            ParentIndex = parent.Index,
+            ThreadDocId = threadNodes[0].ThreadDocId,
+            ThreadParentDocId = this.FormatDocId(parent.Index),
+            MessageId = FormatMessageId(currentIndex, threadId, senderIdx),
+            InReplyTo = parent.MessageId,
+            References = references,
+            IsInclusive = true,
+            SenderIndex = senderIdx,
+            RecipientIndex = recipientIdx,
+            Cc = EmailFactory.GenerateCcAddresses(category, recipientIdx, random),
+            Subject = isForward ? $"FW: {rootSubject}" : $"Re: {rootSubject}",
+            Body = body,
+            SentDate = threadNodes[^1].SentDate.AddMinutes(random.Next(15, 1440)),
+            IsHighPriority = EmailFactory.ShouldBeHighPriority(category, random),
+            RequestReadReceipt = EmailFactory.ShouldRequestReadReceipt(category, random),
+            ReplyTo = EmailFactory.GenerateReplyToAddress(senderIdx, category, random),
+        };
     }
 
     private long GetEmailOrdinal(long fileIndex)

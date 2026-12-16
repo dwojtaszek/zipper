@@ -10,7 +10,7 @@ namespace Zipper.Validation;
 /// </summary>
 internal static class EsiProtocolValidator
 {
-    private static readonly string[] DeliveryFolders = ["IMAGES", "TEXT", "NATIVES"];
+    private static readonly string[] DeliveryFolders = ["IMAGES", "TEXT", "NATIVES", "ORIGINALS"];
 
     internal static ProductionSetValidationReport AuditDirectory(string directoryPath, EsiProtocolProfile? profile, IEnumerable<string>? readerCandidates = null)
     {
@@ -71,19 +71,31 @@ internal static class EsiProtocolValidator
 
     private static void CheckFilenamePolicy(string root, EsiProtocolProfile profile, ProductionSetValidationReport report)
     {
-        var regex = new Regex(profile.FilenamePattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        var regex = new Regex(profile.FilenamePattern, RegexOptions.CultureInvariant, EsiProtocolProfile.FilenamePatternTimeout);
         bool violated = false;
 
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
         {
             string name = Path.GetFileName(file);
-            if (!regex.IsMatch(name))
+            string relative = Path.GetRelativePath(root, file);
+            try
+            {
+                if (!regex.IsMatch(name))
+                {
+                    violated = true;
+                    AddError(
+                        report,
+                        "ESI_FILENAME_POLICY",
+                        $"Filename '{relative}' violates {profile.Id} pattern '{profile.FilenamePattern}'.");
+                }
+            }
+            catch (RegexMatchTimeoutException)
             {
                 violated = true;
                 AddError(
                     report,
                     "ESI_FILENAME_POLICY",
-                    $"Filename '{Path.GetRelativePath(root, file)}' violates {profile.Id} pattern '{profile.FilenamePattern}'.");
+                    $"Filename '{relative}' timed out matching {profile.Id} pattern '{profile.FilenamePattern}'.");
             }
         }
 

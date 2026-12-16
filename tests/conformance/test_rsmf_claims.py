@@ -33,9 +33,17 @@ def _make_rsmf(manifest, extra_entries=None, event_count=None):
         f'Content-Disposition: attachment; filename="rsmf.zip"\r\n'
         f'Content-Transfer-Encoding: base64\r\n\r\n{b64}\r\n--b1--\r\n'
     )
+    return {'message.rsmf': eml.encode('utf-8'), 'family.dat': _family_dat([
+        ['RSMF0001', 'RSMF0001', 'RSMF0001', '', 'message.rsmf'],
+    ])}
+
+
+def _family_dat(rows):
     header = '\xfeDOCID\xfe\x14\xfeBEGATTACH\xfe\x14\xfeENDATTACH\xfe\x14\xfePARENTDOCID\xfe\x14\xfePATH\xfe'
-    row = '\xfeRSMF0001\xfe\x14\xfeRSMF0001\xfe\x14\xfeRSMF0001\xfe\x14\xfe\xfe\x14\xfemessage.rsmf\xfe'
-    return {'message.rsmf': eml.encode('utf-8'), 'family.dat': f'{header}\r\n{row}\r\n'.encode('utf-8-sig')}
+    encoded = [header]
+    for row in rows:
+        encoded.append('\xfe' + '\xfe\x14\xfe'.join(row) + '\xfe')
+    return ('\r\n'.join(encoded) + '\r\n').encode('utf-8-sig')
 
 
 class RsmfClaimsTests(unittest.TestCase):
@@ -48,47 +56,100 @@ class RsmfClaimsTests(unittest.TestCase):
         }
 
     def test_valid_manifest_passes(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'edits': [{'participant': 'P1', 'timestamp': '2024-01-01T09:10:00Z'}, {'participant': 'P1', 'timestamp': '2024-01-01T09:05:00Z'}]}])
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'timestamp': '2024-01-01T09:15:00Z', 'edits': [{'participant': 'P1', 'timestamp': '2024-01-01T09:10:00Z'}, {'participant': 'P1', 'timestamp': '2024-01-01T09:05:00Z'}]}])
         verify_rsmf('rsmf-valid-slack', 42, _make_rsmf(manifest), {'valid': True, 'eventCount': 1, 'defect': 'none'})
 
     def test_dangling_attachment_detected(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'attachments': [{'id': 'missing.bin'}]}])
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'timestamp': '2024-01-01T09:15:00Z', 'attachments': [{'id': 'missing.bin'}]}])
         verify_rsmf('rsmf-dangling-attachment', 42, _make_rsmf(manifest), {'valid': False, 'eventCount': 1, 'defect': 'dangling-attachment'})
 
     def test_orphan_zip_entry_detected(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1'}])
-        verify_rsmf('rsmf-orphan-zip-entry', 42, _make_rsmf(manifest, {'orphan.bin': b'x'}), {'valid': False, 'eventCount': 1, 'defect': 'orphan-zip-entry'})
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'timestamp': '2024-01-01T09:15:00Z'}])
+        files = _make_rsmf(manifest, {'orphan.bin': b'x'})
+        files['family.dat'] = _family_dat([
+            ['RSMF0001', 'RSMF0001', 'RSMF0001-01', '', 'message.rsmf'],
+            ['RSMF0001-01', 'RSMF0001', 'RSMF0001-01', 'RSMF0001', 'message.rsmf!/rsmf.zip!/orphan.bin'],
+        ])
+        verify_rsmf('rsmf-orphan-zip-entry', 42, files, {'valid': False, 'eventCount': 1, 'defect': 'orphan-zip-entry'})
 
     def test_unsorted_edits_detected(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'edits': [{'timestamp': '2024-01-01T09:05:00Z'}, {'timestamp': '2024-01-01T09:10:00Z'}]}])
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'timestamp': '2024-01-01T09:15:00Z', 'edits': [{'timestamp': '2024-01-01T09:05:00Z'}, {'timestamp': '2024-01-01T09:10:00Z'}]}])
         verify_rsmf('rsmf-unsorted-edits', 42, _make_rsmf(manifest), {'valid': False, 'eventCount': 1, 'defect': 'unsorted-edits'})
 
     def test_missing_participant_detected(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P999'}])
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P999', 'timestamp': '2024-01-01T09:15:00Z'}])
         verify_rsmf('rsmf-missing-participant', 42, _make_rsmf(manifest), {'valid': False, 'eventCount': 1, 'defect': 'missing-participant'})
 
     def test_valid_case_with_defect_fails(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P999'}])
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P999', 'timestamp': '2024-01-01T09:15:00Z'}])
         files = _make_rsmf(manifest)
         with self.assertRaisesRegex(ValueError, 'unexpected defects'):
             verify_rsmf('rsmf-valid-slack', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
 
 
     def test_header_only_family_dat_fails(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1'}])
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'timestamp': '2024-01-01T09:15:00Z'}])
         files = _make_rsmf(manifest)
         files['family.dat'] = '\xfeDOCID\xfe\x14\xfePATH\xfe\r\n'.encode('utf-8-sig')
         with self.assertRaisesRegex(ValueError, 'at least one family row'):
             verify_rsmf('rsmf-valid-slack', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
 
     def test_ragged_family_dat_row_fails(self):
-        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1'}])
+        manifest = self._base_manifest([{'id': 'E1', 'participant': 'P1', 'timestamp': '2024-01-01T09:15:00Z'}])
         files = _make_rsmf(manifest)
         header = '\xfeDOCID\xfe\x14\xfeBEGATTACH\xfe\x14\xfeENDATTACH\xfe\x14\xfePARENTDOCID\xfe\x14\xfePATH\xfe'
         extra_col_row = '\xfeRSMF0001\xfe\x14\xfeRSMF0001\xfe\x14\xfeRSMF0001\xfe\x14\xfe\xfe\x14\xfemessage.rsmf\xfe\x14\xfeEXTRA\xfe'
         files['family.dat'] = f'{header}\r\n{extra_col_row}\r\n'.encode('utf-8-sig')
         with self.assertRaisesRegex(ValueError, 'ragged DAT row'):
             verify_rsmf('rsmf-valid-slack', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
+
+    def _sms_files(self):
+        manifest = self._base_manifest([
+            {'id': 'E1', 'participant': 'P1', 'timestamp': '2024-01-01T09:15:00Z', 'attachments': [{'id': 'photo.txt'}]},
+        ])
+        files = _make_rsmf(manifest, {'photo.txt': b'img'})
+        files['family.dat'] = _family_dat([
+            ['RSMF0001', 'RSMF0001', 'RSMF0001-01', '', 'message.rsmf'],
+            ['RSMF0001-01', 'RSMF0001', 'RSMF0001-01', 'RSMF0001', 'message.rsmf!/rsmf.zip!/photo.txt'],
+        ])
+        return files
+
+    def test_sms_attachments_family_inventory_passes(self):
+        verify_rsmf('rsmf-valid-sms-attachments', 42, self._sms_files(), {'valid': True, 'eventCount': 1, 'defect': 'none'})
+
+    def test_omitted_child_row_fails(self):
+        files = self._sms_files()
+        files['family.dat'] = _family_dat([['RSMF0001', 'RSMF0001', 'RSMF0001-01', '', 'message.rsmf']])
+        with self.assertRaisesRegex(ValueError, 'DAT family inventory mismatch'):
+            verify_rsmf('rsmf-valid-sms-attachments', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
+
+    def test_invented_child_path_fails(self):
+        files = self._sms_files()
+        files['family.dat'] = _family_dat([
+            ['RSMF0001', 'RSMF0001', 'RSMF0001-01', '', 'message.rsmf'],
+            ['RSMF0001-01', 'RSMF0001', 'RSMF0001-01', 'RSMF0001', 'message.rsmf!/rsmf.zip!/missing.txt'],
+        ])
+        with self.assertRaisesRegex(ValueError, 'dangling DAT path'):
+            verify_rsmf('rsmf-valid-sms-attachments', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
+
+    def test_duplicate_child_identity_fails(self):
+        files = self._sms_files()
+        files['family.dat'] = _family_dat([
+            ['RSMF0001', 'RSMF0001', 'RSMF0001-01', '', 'message.rsmf'],
+            ['RSMF0001-01', 'RSMF0001', 'RSMF0001-01', 'RSMF0001', 'message.rsmf!/rsmf.zip!/photo.txt'],
+            ['RSMF0001-01', 'RSMF0001', 'RSMF0001-01', 'RSMF0001', 'message.rsmf!/rsmf.zip!/photo.txt'],
+        ])
+        with self.assertRaisesRegex(ValueError, 'duplicate child identity'):
+            verify_rsmf('rsmf-valid-sms-attachments', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
+
+    def test_reversed_envelope_dates_fail(self):
+        files = self._sms_files()
+        files['message.rsmf'] = files['message.rsmf'].replace(
+            b'X-RSMF-EndDate: 2024-01-01T10:30:00Z',
+            b'X-RSMF-EndDate: 1999-01-01T00:00:00Z',
+        )
+        with self.assertRaisesRegex(ValueError, 'EndDate precedes'):
+            verify_rsmf('rsmf-valid-sms-attachments', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
 
 
 if __name__ == '__main__':

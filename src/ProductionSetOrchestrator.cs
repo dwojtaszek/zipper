@@ -265,6 +265,11 @@ internal static class ProductionSetOrchestrator
         // Plan document layout (no I/O)
         var plans = ProductionSetPlanner.Plan(request);
         onPlansGenerated(plans.Count);
+        ProductionSetPlanner.ThrowIfOriginalsExceedFolderCap(request, plans);
+        if (CustodianIdentity.TryGetClusterNumber(request.Chaos.ChaosCluster, out _))
+        {
+            CustodianIdentity.EnsureSeededForCluster(request);
+        }
 
         // Run supplemental validation before any output is created
         Validation.SupplementalValidationReport? supplementalReport = null;

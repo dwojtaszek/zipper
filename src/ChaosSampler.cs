@@ -4,15 +4,44 @@ internal class ChaosSampler
 {
     private readonly HashSet<long> targetLines;
 
-    public ChaosSampler(long totalLines, string? chaosAmount, Random random, string? chaosCluster = null, int? clusterSliceSize = null)
+    public ChaosSampler(
+        long totalLines,
+        string? chaosAmount,
+        Random random,
+        string? chaosCluster = null,
+        int? clusterSliceSize = null,
+        IReadOnlyList<long>? eligibleLines = null)
     {
         ValidateTotalLines(totalLines);
+        if (eligibleLines is not null)
+        {
+            this.targetLines = SampleEligible(eligibleLines, chaosAmount, random);
+            return;
+        }
 
         int targetCount = ParseChaosAmount(chaosAmount, (int)totalLines);
         this.targetLines = string.IsNullOrWhiteSpace(chaosCluster)
             || string.Equals(chaosCluster.Trim(), "uniform", StringComparison.OrdinalIgnoreCase)
             ? SelectTargetLines((int)totalLines, targetCount, random)
             : SelectClusteredTargetLines((int)totalLines, targetCount, random, chaosCluster, clusterSliceSize);
+    }
+
+    private static HashSet<long> SampleEligible(IReadOnlyList<long> eligibleLines, string? chaosAmount, Random random)
+    {
+        if (eligibleLines.Count == 0)
+        {
+            return [];
+        }
+
+        int targetCount = ParseChaosAmount(chaosAmount, eligibleLines.Count);
+        var local = SelectTargetLines(eligibleLines.Count, Math.Min(targetCount, eligibleLines.Count), random);
+        var shifted = new HashSet<long>(local.Count);
+        foreach (long offset in local)
+        {
+            shifted.Add(eligibleLines[(int)offset - 1]);
+        }
+
+        return shifted;
     }
 
     internal static void ValidateTotalLines(long totalLines)
