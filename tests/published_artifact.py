@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import platform
 from pathlib import Path
 import struct
 import subprocess
@@ -76,16 +77,19 @@ def accept():
         assert run("--version").split()[1] == "v" + version
         run("--not-a-zipper-option", success=False)
         standard = root / "standard"
-        run("--type", "pdf", "--count", "3", "--seed", "42", "--output-path", standard,
-            "--load-file-format", "csv", "--with-text")
+        standard_args = ["--type", "pdf", "--count", "3", "--seed", "42", "--load-file-format", "csv", "--with-text"]
+        run(*standard_args, "--output-path", standard)
         archives = list(standard.glob("*.zip"))
         assert len(archives) == 1
         with zipfile.ZipFile(archives[0]) as archive:
             assert archive.testzip() is None
-            pdfs = [name for name in archive.namelist() if name.endswith(".pdf")]
+            names = archive.namelist()
+            pdfs = [name for name in names if name.endswith(".pdf")]
+            txts = [name for name in names if name.endswith(".txt")]
             assert len(pdfs) == 3
             assert all(archive.read(name).startswith(b"%PDF") for name in pdfs)
-            assert len([n for n in archive.namelist() if n.endswith(".txt")]) == 3
+            assert len(txts) == 3
+            standard_entries = [[name, hashlib.sha256(archive.read(name)).hexdigest()] for name in names]
         def rows(path, dat=False):
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 result = list(csv.DictReader(stream, **({"delimiter": "\x14", "quotechar": "þ"} if dat else {})))
@@ -96,6 +100,18 @@ def accept():
             return result
         records = rows(next(standard.glob("*.csv")))
         assert {r["FILE PATH"].replace("\\", "/") for r in records} == set(pdfs)
+        assert {r["EXTRACTED TEXT"].replace("\\", "/") for r in records} == set(txts)
+        standard_evidence = {
+            "seed": 42,
+            "args": standard_args,
+            "os": platform.platform(),
+            "reader": "zipfile " + platform.python_version(),
+            "entries": standard_entries,
+            "rows": [
+                [row["CONTROL NUMBER"], row["FILE PATH"].replace("\\", "/"), row["EXTRACTED TEXT"].replace("\\", "/")]
+                for row in records
+            ],
+        }
         loadonly = root / "loadonly"
         run("--loadfile-only", "--type", "pdf", "--count", "3", "--seed", "42",
             "--load-file-format", "dat", "--output-path", loadonly)
@@ -131,7 +147,7 @@ def accept():
         assert {r[2] for r in opt} == {r["IMAGE_PATH"] for r in dat}
         assert digest(binary) == original_hash, "Executable changed during acceptance"
     record = {"file": binary.name, "sha256": original_hash, "version": version,
-              "source_sha": sha, "metadata": info,
+              "source_sha": sha, "metadata": info, "standard": standard_evidence,
               "checks": ["version", "invalid-invocation", "Standard", "Loadfile-Only", "Production Set"]}
     path = binary.parent / "acceptance.json"
     path.write_text(json.dumps(record, indent=2) + "\n")
