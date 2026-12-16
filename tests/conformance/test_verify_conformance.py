@@ -39,6 +39,31 @@ class SmokeVerifierTests(unittest.TestCase):
     def test_known_answer(self):
         self.check(valid=True)
 
+    def test_print_keys_after_success_and_rejects_duplicate_case_key(self):
+        result = subprocess.run(
+            [sys.executable, Path(__file__).with_name('verify-conformance.py'), '--print-keys', self.root],
+            capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.decode().splitlines(), ['smoke-text'])
+
+        other_sample = b'Conformance smoke seed: 1\n'
+        other_digest = hashlib.sha256(
+            f"sample.txt\ttext\t{len(other_sample)}\t{hashlib.sha256(other_sample).hexdigest()}\n".encode()
+        ).hexdigest()
+        other_fixture = 'cfc-' + hashlib.sha256(
+            f"smoke-text\n1\n1\n1\n{other_digest}\n".encode()
+        ).hexdigest()
+        other_folder = self.root / other_fixture
+        other_folder.mkdir()
+        (other_folder / 'sample.txt').write_bytes(other_sample)
+        other_case = dict(self.case, fixtureId=other_fixture, seed=1,
+                          artifacts=[dict(path='sample.txt', type='text', sizeBytes=len(other_sample),
+                                          sha256=hashlib.sha256(other_sample).hexdigest())],
+                          claims=[dict(id='smoke-size', category='sizeBytes', subject='sample.txt',
+                                       expected=len(other_sample), disposition='checked')])
+        (self.root / f'{other_fixture}.json').write_text(json.dumps(other_case), encoding='utf-8')
+        self.check(reason='duplicate Case Key')
+
     def test_nested_suite_inventory_and_claim_binding(self):
         key = 'metamorphic-source-paths'
         path = '東京/record.txt'

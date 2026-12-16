@@ -264,6 +264,187 @@ public class ChaosEngineBuilderTests
     }
 
     [Fact]
+    public void Build_CustodianCluster_DefaultDatTypes_SkipHeaderAndUseRecordLines()
+    {
+        var request = CustodianClusterRequest(seed: 42, fileCount: 4, chaosTypes: "mixed-delimiters");
+        int target = CustodianIdentity.NumberFor(request, 1);
+        request.Chaos = request.Chaos with { ChaosCluster = $"custodian:{target}" };
+        var engine = ChaosEngineBuilder.Build(request, 5, LoadFileFormat.Dat);
+        Assert.NotNull(engine);
+        Assert.False(engine.ShouldIntercept(1));
+        for (long index = 1; index <= 4; index++)
+        {
+            Assert.Equal(
+                CustodianIdentity.NumberFor(request, index) == target,
+                engine.ShouldIntercept(index + 1));
+        }
+    }
+
+    [Fact]
+    public void Build_CustodianCluster_CsvTypes_SkipHeaderAndUseRecordLines()
+    {
+        var request = CustodianClusterRequest(seed: 42, fileCount: 4, chaosTypes: "csv-embedded-newline");
+        int target = CustodianIdentity.NumberFor(request, 1);
+        request.Chaos = request.Chaos with { ChaosCluster = $"custodian:{target}" };
+        var engine = ChaosEngineBuilder.Build(request, 5, LoadFileFormat.Csv);
+        Assert.NotNull(engine);
+        Assert.False(engine.ShouldIntercept(1));
+        for (long index = 1; index <= 4; index++)
+        {
+            Assert.Equal(
+                CustodianIdentity.NumberFor(request, index) == target,
+                engine.ShouldIntercept(index + 1));
+        }
+    }
+
+    [Fact]
+    public void Build_CustodianCluster_DatRecordOnlyTypes_MapWorkItemIndexes()
+    {
+        var request = CustodianClusterRequest(seed: 42, fileCount: 4, chaosTypes: "path-pointer");
+        int target = CustodianIdentity.NumberFor(request, 1);
+        request.Chaos = request.Chaos with { ChaosCluster = $"custodian:{target}" };
+        var engine = ChaosEngineBuilder.Build(request, 5, LoadFileFormat.Dat);
+        Assert.NotNull(engine);
+        Assert.False(engine.ShouldIntercept(1));
+        for (long index = 1; index <= 4; index++)
+        {
+            Assert.Equal(
+                CustodianIdentity.NumberFor(request, index) == target,
+                engine.ShouldIntercept(index + 1));
+        }
+    }
+
+    [Fact]
+    public void Build_CustodianCluster_RecordIndexes_UseCompactedDatLines()
+    {
+        var request = CustodianClusterRequest(seed: 42, fileCount: 4, chaosTypes: "mixed-delimiters");
+        request.Output = request.Output with { RecordIndexes = [2L] };
+        int target = CustodianIdentity.NumberFor(request, 2);
+        request.Chaos = request.Chaos with { ChaosCluster = $"custodian:{target}", ChaosAmount = "100%" };
+        var engine = ChaosEngineBuilder.Build(request, 2, LoadFileFormat.Dat);
+        Assert.NotNull(engine);
+        Assert.False(engine.ShouldIntercept(1));
+        Assert.True(engine.ShouldIntercept(2));
+    }
+
+    [Fact]
+    public void Build_CustodianCluster_ComposedMultiAttachment_ShiftsLaterParentLines()
+    {
+        var request = CustodianClusterRequest(seed: 42, fileCount: 2, chaosTypes: "mixed-delimiters");
+        request.Output = request.Output with { FileType = "eml" };
+        request.Metadata = request.Metadata with { WithFamilies = true };
+        int target = CustodianIdentity.NumberFor(request, 2);
+        request.Chaos = request.Chaos with { ChaosCluster = $"custodian:{target}", ChaosAmount = "100%" };
+        var composed = new[]
+        {
+            new FileData
+            {
+                WorkItem = new FileWorkItem { Index = 1, FileType = "eml" },
+                AttachmentMetadata =
+                [
+                    new FileAttachmentMetadata("a.pdf", 1),
+                    new FileAttachmentMetadata("b.pdf", 1),
+                ],
+            },
+            new FileData { WorkItem = new FileWorkItem { Index = 2, FileType = "eml" } },
+        };
+        var engine = ChaosEngineBuilder.Build(request, 5, LoadFileFormat.Dat, composed);
+        Assert.NotNull(engine);
+        Assert.False(engine.ShouldIntercept(1));
+        Assert.False(engine.ShouldIntercept(2));
+        Assert.False(engine.ShouldIntercept(3));
+        Assert.False(engine.ShouldIntercept(4));
+        Assert.True(engine.ShouldIntercept(5));
+    }
+
+    [Fact]
+    public void BuildForStandardTiff_RecordIndexes_SamplesOnlySelectedWorkItems()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = 4, FileType = "tiff", RecordIndexes = [2L] },
+            Chaos = new ChaosConfig { ChaosMode = true, ChaosAmount = "100%", ChaosTypes = "tiff-dimension-lie" },
+            Metadata = new MetadataConfig { Seed = 42 },
+        };
+        var engine = ChaosEngineBuilder.BuildForStandardTiff(request);
+        Assert.NotNull(engine);
+        for (long index = 1; index <= 4; index++)
+        {
+            var content = TiffContent();
+            var item = new FileWorkItem { Index = index, FileType = "tiff", FileName = $"{index:D8}.tiff" };
+            var result = engine!.ApplyTiffChaos(item, content);
+            if (index == 2)
+            {
+                Assert.False(content.Content.AsSpan().SequenceEqual(result.Content));
+            }
+            else
+            {
+                Assert.Same(content, result);
+            }
+        }
+
+        Assert.Single(engine!.Anomalies);
+    }
+
+    [Fact]
+    public void BuildForProductionTiff_CustodianCluster_SkipsUnselectedRecordIndexes()
+    {
+        var request = CustodianClusterRequest(seed: 42, fileCount: 4, chaosTypes: "tiff-dimension-lie");
+        request.Output = request.Output with { FileType = "tiff", RecordIndexes = [2L] };
+        int target = CustodianIdentity.NumberFor(request, 2);
+        request.Chaos = request.Chaos with { ChaosCluster = $"custodian:{target}", ChaosAmount = "100%" };
+        var plans = Enumerable.Range(0, 4)
+            .Select(i => new ProductionNativeFilePlan
+            {
+                Index = i,
+                VolumeIndex = 1,
+                VolumeName = "VOL001",
+                BatesNumber = $"TEST{i + 1:D8}",
+                FileType = "tiff",
+                NativeRelPath = $"NATIVES/VOL001/TEST{i + 1:D8}.tif",
+                TextRelPath = $"TEXT/VOL001/TEST{i + 1:D8}.txt",
+                ImageRelPath = $"IMAGES/VOL001/TEST{i + 1:D8}.tif",
+            })
+            .ToList();
+        var engine = ChaosEngineBuilder.BuildForProductionTiff(request, plans);
+        Assert.NotNull(engine);
+        foreach (var plan in plans)
+        {
+            var content = TiffContent();
+            var item = new FileWorkItem { Index = plan.Index + 1, FileType = "tiff", FileName = $"{plan.Index + 1:D8}.tiff" };
+            var result = engine!.ApplyTiffChaos(item, content);
+            if (plan.Index + 1 == 2)
+            {
+                Assert.False(content.Content.AsSpan().SequenceEqual(result.Content));
+            }
+            else
+            {
+                Assert.Same(content, result);
+            }
+        }
+
+        Assert.Single(engine!.Anomalies);
+    }
+
+    private static FileGenerationRequest CustodianClusterRequest(int seed, int fileCount, string chaosTypes)
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = fileCount, FileType = "pdf" },
+            Production = new ProductionConfig { ProductionSet = true },
+        };
+        request.Metadata = request.Metadata with { Seed = seed, CustodianCountOverride = 10 };
+        request.Chaos = request.Chaos with
+        {
+            ChaosMode = true,
+            ChaosAmount = "100%",
+            ChaosTypes = chaosTypes,
+            ChaosCluster = "custodian:1",
+        };
+        return request;
+    }
+
+    [Fact]
     public void Build_WithScenario_ResolvesTypesAndAmountFromScenario()
     {
         // Arrange

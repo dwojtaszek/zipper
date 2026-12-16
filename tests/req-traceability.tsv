@@ -1040,6 +1040,23 @@ REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StartsFromExistingRecordInde
 REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
 REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
 REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices
+REQ-246	unit	ChaosClusterAndForkThreadingTests.GenerateAsync_CustodianCluster1_TargetsSeededCustodianRecords	custodian:N selects realized Production DAT Custodian records
+REQ-246	unit	ChaosClusterAndForkThreadingTests.GenerateAsync_AbsentCustodian_EmitsZeroAnomalies	Absent Custodian injects nothing
+REQ-246	unit	ChaosClusterAndForkThreadingTests.GenerateAsync_UnseededCustodianCluster_MatchesDeliveredDat	Unseeded custodian cluster matches delivered DAT
+REQ-246	unit	ChaosEngineBuilderTests.Build_CustodianCluster_DefaultDatTypes_SkipHeaderAndUseRecordLines	Default DAT custodian cluster skips the header line
+REQ-246	unit	ChaosEngineBuilderTests.Build_CustodianCluster_CsvTypes_SkipHeaderAndUseRecordLines	CSV custodian cluster skips the header line
+REQ-246	unit	ChaosEngineBuilderTests.Build_CustodianCluster_DatRecordOnlyTypes_MapWorkItemIndexes	Record-only DAT custodian cluster uses work-item indexes
+REQ-246	unit	ChaosEngineBuilderTests.Build_CustodianCluster_RecordIndexes_UseCompactedDatLines	Sparse --record-indexes uses compacted DAT line numbers
+REQ-246	unit	ChaosEngineBuilderTests.BuildForProductionTiff_CustodianCluster_SkipsUnselectedRecordIndexes	Production TIFF custodian cluster skips unselected records
+REQ-246	unit	ChaosEngineBuilderTests.Build_CustodianCluster_ComposedMultiAttachment_ShiftsLaterParentLines	Multi-attachment DAT rows shift later Custodian line numbers
+REQ-246	unit	ChaosEngineBuilderTests.BuildForStandardTiff_RecordIndexes_SamplesOnlySelectedWorkItems	Standard TIFF chaos samples only --record-indexes work items
+REQ-247	unit	ChaosClusterAndForkThreadingTests.EmailThreadPlan_ForkRealism_Count5_HasForkedParent	Guarantee a real fork at count 5
+REQ-247	unit	ChaosClusterAndForkThreadingTests.EmailThreadPlan_ForkRealism_Count2_IsLinearThread	Count 2 stays a linear thread
+REQ-247	unit	ChaosClusterAndForkThreadingTests.EmailThreadPlan_ForkRealism_MixedTypes_ForksOnEmailRecords	Fork eligibility follows Email records
+REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_FlagsOriginalsFolderCap	Audit ORIGINALS folder cap
+REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_OriginalsSameFolder_RejectsOverCapBeforeWrite	Reject over-cap ORIGINALS before write
+REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_OriginalsSameFolder_RecordIndexesUnderCap_Succeeds	Sparse --record-indexes ORIGINALS counts against folder cap
+REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_SourcePathModes_HonorFolderCap	bates, preserve, and originals honor folder cap
 REQ-255	unit	OutputModuleTests.TryApply_RecordIndexes_InvalidValue_ReturnsFalse	Reject non-integer --record-indexes
 REQ-255	unit	OutputModuleTests.TryBuild_RecordIndexes_OutOfRange_Fails	Reject --record-indexes above FileCount
 REQ-255	unit	OutputModuleTests.TryBuild_RecordIndexes_DedupesAndSorts	Dedupe and sort --record-indexes
@@ -1053,7 +1070,12 @@ REQ-258	unit	EsiProtocolAndAuditTests.ProductionModule_AppliesSec2026DefaultVolu
 REQ-259	unit	EsiProtocolAndAuditTests.AuditProductionCliWorkflow_ReturnsZeroOnCompliantAndOneOnFailure	Audit external Production Set via --audit-production
 REQ-260	unit	EsiProtocolAndAuditTests.AuditDirectory_WithZipAndNoInstalledReader_ReportsUnavailable	Record unavailable 7-Zip reader
 REQ-260	e2e	test-argument-interactions.sh	Verify native 7-Zip success and damaged ZIP rejection
-REQ-261	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_FlagsFolderCapSpaceFilenameAndMissingBom	Flag folder cap, filename policy, and missing DAT BOM
+REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolProfile_RejectsMalformedAndNullFilenamePattern	Reject malformed and null ESI filenamePattern
+REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_RejectsMalformedFilenamePatternBeforeWritingOutput	Reject invalid ESI filenamePattern before generation
+REQ-257	unit	EsiProtocolAndAuditTests.AuditProductionCliWorkflow_RejectsMalformedFilenamePattern	Reject invalid ESI filenamePattern on --audit-production
+REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_ReportsNonmatchingFilenameAndPassesMatchingPattern	Audit valid matching and nonmatching filename patterns
+REQ-261	unit	EsiProtocolAndAuditTests.Pipeline_NoEsiProtocol_KeepsDefaultVolumeSizeAndStableValidationReportV2	No-protocol VolumeSize 5000 and Validation Report v2 bytes
+REQ-259	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_FlagsFolderCapSpaceFilenameAndMissingBom	Flag folder cap, filename policy, and missing DAT BOM
 REQ-266	e2e	conformance/test_container_claims.py	Expand four bounded container cases
 REQ-267	e2e	conformance/test_container_claims.py	Reconcile Password Bank outcomes and DAT families
 REQ-268	e2e	conformance/test_genai_claims.py	Verify four GenAI conformance cases

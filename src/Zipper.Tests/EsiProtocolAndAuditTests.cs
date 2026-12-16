@@ -1,5 +1,7 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 using Zipper.Cli.Modules;
 using Zipper.Protocols;
@@ -231,5 +233,189 @@ public sealed class EsiProtocolAndAuditTests : WorkingDirectoryTestBase
                 "--output-path", ansiOut]));
         Assert.Equal(0, ansiExit);
         Assert.Empty(ansiErr);
+    }
+
+    [Fact]
+    public void EsiProtocolProfile_RejectsMalformedAndNullFilenamePattern()
+    {
+        string malformed = Path.Combine(this.TempDir, "malformed.json");
+        File.WriteAllText(malformed, """{"id":"custom","filenamePattern":"["}""");
+        Assert.False(EsiProtocolProfile.TryResolve(null, malformed, out _, out var malformedError));
+        Assert.Contains("filenamePattern", malformedError, StringComparison.OrdinalIgnoreCase);
+
+        string nullPattern = Path.Combine(this.TempDir, "null-pattern.json");
+        File.WriteAllText(nullPattern, """{"id":"custom","filenamePattern":null}""");
+        Assert.False(EsiProtocolProfile.TryResolve(null, nullPattern, out _, out var nullError));
+        Assert.Contains("filenamePattern", nullError, StringComparison.OrdinalIgnoreCase);
+
+        string omitted = Path.Combine(this.TempDir, "omitted.json");
+        File.WriteAllText(omitted, """{"id":"custom","maxFilesPerFolder":2000}""");
+        Assert.True(EsiProtocolProfile.TryResolve(null, omitted, out var profile, out _));
+        Assert.Equal("^[A-Za-z0-9_.\\-]+$", profile!.FilenamePattern);
+    }
+
+    [Fact]
+    public async Task Pipeline_RejectsMalformedFilenamePatternBeforeWritingOutput()
+    {
+        string protocol = Path.Combine(this.TempDir, "bad-pattern.json");
+        await File.WriteAllTextAsync(protocol, """{"id":"custom","filenamePattern":"["}""");
+        string output = Path.Combine(this.TempDir, "esi-bad-pattern");
+        var (exit, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--type", "pdf",
+                "--count", "2",
+                "--bates-prefix", "TEST",
+                "--esi-protocol-file", protocol,
+                "--output-path", output]));
+        Assert.Equal(1, exit);
+        Assert.False(Directory.Exists(output));
+        Assert.Contains("filenamePattern", stderr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AuditProductionCliWorkflow_RejectsMalformedFilenamePattern()
+    {
+        var dir = Path.Combine(this.TempDir, "audit-bad-pattern");
+        Directory.CreateDirectory(Path.Combine(dir, "NATIVES", "VOL001"));
+        File.WriteAllText(Path.Combine(dir, "NATIVES", "VOL001", "DOC_001.txt"), "ok");
+        string protocol = Path.Combine(this.TempDir, "audit-bad.json");
+        await File.WriteAllTextAsync(protocol, """{"id":"custom","filenamePattern":"["}""");
+        var (exit, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main(["--audit-production", dir, "--esi-protocol-file", protocol]));
+        Assert.Equal(1, exit);
+        Assert.Contains("filenamePattern", stderr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void EsiProtocolValidator_ReportsNonmatchingFilenameAndPassesMatchingPattern()
+    {
+        var dir = Path.Combine(this.TempDir, "pattern-audit");
+        Directory.CreateDirectory(Path.Combine(dir, "NATIVES", "VOL001"));
+        File.WriteAllText(Path.Combine(dir, "NATIVES", "VOL001", "DOC_001.txt"), "ok");
+        File.WriteAllBytes(Path.Combine(dir, "load.dat"), Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes("DOCID\r\n")).ToArray());
+
+        var digitsOnly = EsiProtocolProfile.Sec2026 with { FilenamePattern = "^[0-9]+$" };
+        var mismatch = EsiProtocolValidator.AuditDirectory(dir, digitsOnly);
+        Assert.Equal("failed", mismatch.Status);
+        Assert.Contains(mismatch.Findings, f => f.Code == "ESI_FILENAME_POLICY");
+
+        var matching = EsiProtocolProfile.Sec2026 with { FilenamePattern = "^[A-Za-z0-9_.\\-]+$" };
+        var ok = EsiProtocolValidator.AuditDirectory(dir, matching);
+        Assert.Equal("passed", ok.Status);
+        Assert.Equal("checked", ok.Checks["filename-policy"]);
+    }
+
+    [Fact]
+    public async Task Pipeline_NoEsiProtocol_KeepsDefaultVolumeSizeAndStableValidationReportV2()
+    {
+        var module = new ProductionModule();
+        Assert.True(module.TryApply("--production-set", null));
+        Assert.True(module.TryBuild(out var config));
+        Assert.Equal(5000, config.VolumeSize);
+        Assert.Null(config.EsiProtocol);
+
+        string output = Path.Combine(this.TempDir, "no-esi");
+        Assert.Equal(0, await Program.Main([
+            "--production-set",
+            "--type", "pdf",
+            "--count", "2",
+            "--seed", "42",
+            "--production-id", "P01",
+            "--bates-prefix", "TEST",
+            "--output-path", output]));
+
+        string report = Assert.Single(Directory.GetFiles(output, "_validation_report.json", SearchOption.AllDirectories));
+        using (var doc = JsonDocument.Parse(await File.ReadAllTextAsync(report)))
+        {
+            Assert.Equal("passed", doc.RootElement.GetProperty("status").GetString());
+            Assert.False(doc.RootElement.TryGetProperty("protocolId", out _));
+        }
+
+        // JsonSerializer WriteIndented uses Environment.NewLine; hash the LF form so Windows CRLF matches Linux.
+        string normalized = (await File.ReadAllTextAsync(report)).Replace("\r\n", "\n", StringComparison.Ordinal);
+        string sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
+        Assert.Equal("6E143D2D3F3D932603E5184A7E74ACC63065C8182A796A7BD50CAFABD29227F6", sha);
+    }
+
+    [Fact]
+    public void EsiProtocolValidator_FlagsOriginalsFolderCap()
+    {
+        var dir = Path.Combine(this.TempDir, "originals-cap");
+        Directory.CreateDirectory(Path.Combine(dir, "ORIGINALS", "mail"));
+        File.WriteAllText(Path.Combine(dir, "ORIGINALS", "mail", "a.pdf"), "a");
+        File.WriteAllText(Path.Combine(dir, "ORIGINALS", "mail", "b.pdf"), "b");
+        var report = EsiProtocolValidator.AuditDirectory(dir, EsiProtocolProfile.Sec2026 with { MaxFilesPerFolder = 1 });
+        Assert.Equal("failed", report.Status);
+        Assert.Contains(report.Findings, f => f.Code == "ESI_FOLDER_CAP");
+    }
+
+    [Theory]
+    [InlineData("bates")]
+    [InlineData("preserve")]
+    [InlineData("originals")]
+    public async Task Pipeline_SourcePathModes_HonorFolderCap(string mode)
+    {
+        string csv = Path.Combine(this.TempDir, $"src-{mode}.csv");
+        await File.WriteAllTextAsync(csv, mode == "originals"
+            ? "FilePath,FileType\nmail/a.pdf,pdf\nnotes/b.pdf,pdf\n"
+            : "FilePath,FileType\nmail/a.pdf,pdf\nmail/b.pdf,pdf\n");
+        string protocol = Path.Combine(this.TempDir, $"cap-{mode}.json");
+        await File.WriteAllTextAsync(protocol, """{"id":"cap1","maxFilesPerFolder":1}""");
+        string output = Path.Combine(this.TempDir, $"out-{mode}");
+        var (exit, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--input-csv", csv,
+                "--source-path-mode", mode,
+                "--bates-prefix", "TEST",
+                "--esi-protocol-file", protocol,
+                "--output-path", output]));
+        Assert.Equal(0, exit);
+        Assert.Empty(stderr);
+        Assert.Equal(0, await Program.Main(["--audit-production", Directory.GetDirectories(output)[0], "--esi-protocol-file", protocol]));
+    }
+
+    [Fact]
+    public async Task Pipeline_OriginalsSameFolder_RejectsOverCapBeforeWrite()
+    {
+        string csv = Path.Combine(this.TempDir, "same-folder.csv");
+        await File.WriteAllTextAsync(csv, "FilePath,FileType\nmail/a.pdf,pdf\nmail/b.pdf,pdf\n");
+        string protocol = Path.Combine(this.TempDir, "cap1.json");
+        await File.WriteAllTextAsync(protocol, """{"id":"cap1","maxFilesPerFolder":1}""");
+        string output = Path.Combine(this.TempDir, "over-cap");
+        var (exit, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--input-csv", csv,
+                "--source-path-mode", "originals",
+                "--bates-prefix", "TEST",
+                "--esi-protocol-file", protocol,
+                "--output-path", output]));
+        Assert.Equal(1, exit);
+        Assert.Contains("limit 1", stderr, StringComparison.Ordinal);
+        Assert.True(!Directory.Exists(output) || Directory.GetDirectories(output).Length == 0);
+    }
+
+    [Fact]
+    public async Task Pipeline_OriginalsSameFolder_RecordIndexesUnderCap_Succeeds()
+    {
+        string csv = Path.Combine(this.TempDir, "sparse-folder.csv");
+        await File.WriteAllTextAsync(csv, "FilePath,FileType\nmail/a.pdf,pdf\nmail/b.pdf,pdf\n");
+        string protocol = Path.Combine(this.TempDir, "cap1-sparse.json");
+        await File.WriteAllTextAsync(protocol, """{"id":"cap1","maxFilesPerFolder":1}""");
+        string output = Path.Combine(this.TempDir, "under-cap");
+        var (exit, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--input-csv", csv,
+                "--source-path-mode", "originals",
+                "--bates-prefix", "TEST",
+                "--record-indexes", "1",
+                "--esi-protocol-file", protocol,
+                "--output-path", output]));
+        Assert.Equal(0, exit);
+        Assert.Empty(stderr);
+        Assert.Equal(0, await Program.Main(["--audit-production", Directory.GetDirectories(output)[0], "--esi-protocol-file", protocol]));
     }
 }

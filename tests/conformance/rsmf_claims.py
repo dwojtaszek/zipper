@@ -3,6 +3,7 @@
 import io
 import json
 import zipfile
+from datetime import datetime
 from email import policy
 from email.parser import BytesParser
 
@@ -77,12 +78,56 @@ def verify_rsmf(key, seed, files, expected):
     dat_rows = dat(files['family.dat'])
     require(len(dat_rows) >= 1, 'RSMF family.dat must contain header and at least one family row')
     require(dat_rows[0].get('PATH') == 'message.rsmf', 'RSMF family.dat first row must reference message.rsmf')
+    _reconcile_family_inventory(dat_rows, names)
+    _check_envelope_dates(message, manifest['events'])
 
     defects = _detect_defects(manifest, names)
     if expected['valid']:
         require(expected['defect'] == 'none' and not defects, f'unexpected defects in valid case {key}: {defects}')
-        parent_id = dat_rows[0].get('DOCID', '')
-        for child in dat_rows[1:]:
-            require(child.get('PARENTDOCID') == parent_id, 'RSMF child row PARENTDOCID mismatch')
     else:
         require(expected['defect'] in defects, f'expected defect {expected["defect"]} not found in {defects}')
+
+
+def _parse_aware(value, label):
+    require(value, f'missing {label}')
+    try:
+        parsed = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    except ValueError as exc:
+        raise ValueError(f'invalid {label}') from exc
+    require(parsed.tzinfo is not None, f'{label} must be timezone-aware')
+    return parsed
+
+
+def _check_envelope_dates(message, events):
+    begin = _parse_aware(message['X-RSMF-BeginDate'], 'X-RSMF-BeginDate')
+    end = _parse_aware(message['X-RSMF-EndDate'], 'X-RSMF-EndDate')
+    require(begin <= end, 'X-RSMF-EndDate precedes X-RSMF-BeginDate')
+    for event in events:
+        stamp = event.get('timestamp')
+        if stamp is None:
+            continue
+        instant = _parse_aware(stamp, 'event timestamp')
+        require(begin <= instant <= end, f'event timestamp {stamp} outside envelope')
+
+
+def _reconcile_family_inventory(dat_rows, zip_names):
+    root = dat_rows[0]
+    parent_id = root.get('DOCID', '')
+    require(parent_id, 'missing RSMF root DOCID')
+    identities = [row.get('DOCID', '') for row in dat_rows]
+    require(all(identities), 'missing child identity')
+    require(len(identities) == len(set(identities)), 'duplicate child identity')
+    payload = {name for name in zip_names if name != 'rsmf_manifest.json'}
+    members = []
+    prefix = 'message.rsmf!/rsmf.zip!/'
+    for child in dat_rows[1:]:
+        require(child.get('PARENTDOCID') == parent_id, 'RSMF child row PARENTDOCID mismatch')
+        require(child.get('BEGATTACH') == root.get('BEGATTACH'), 'RSMF child BEGATTACH mismatch')
+        require(child.get('ENDATTACH') == root.get('ENDATTACH'), 'RSMF child ENDATTACH mismatch')
+        path = child.get('PATH', '')
+        require(path.startswith(prefix), 'RSMF child DAT path must reference nested zip member')
+        member = path[len(prefix):]
+        require(member in payload, f'dangling DAT path {path}')
+        members.append(member)
+    require(len(members) == len(set(members)), 'duplicate child identity')
+    require(set(members) == payload, 'DAT family inventory mismatch with zip members')

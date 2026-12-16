@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Zipper.Protocols;
 
@@ -77,31 +78,66 @@ public sealed record EsiProtocolProfile
 
         if (!string.IsNullOrWhiteSpace(filePath))
         {
-            if (!File.Exists(filePath))
-            {
-                error = $"ESI protocol file not found: '{filePath}'.";
-                return false;
-            }
-
-            try
-            {
-                var loaded = JsonSerializer.Deserialize<EsiProtocolProfile>(File.ReadAllText(filePath));
-                if (loaded is null || string.IsNullOrWhiteSpace(loaded.Id) || loaded.MaxFilesPerFolder <= 0)
-                {
-                    error = $"Invalid ESI protocol file '{filePath}': requires non-empty 'id' and positive 'maxFilesPerFolder'.";
-                    return false;
-                }
-
-                profile = loaded;
-                return true;
-            }
-            catch (JsonException ex)
-            {
-                error = $"Failed to parse ESI protocol file '{filePath}': {ex.Message}";
-                return false;
-            }
+            return TryLoadCustomFile(filePath, out profile, out error);
         }
 
         return true;
+    }
+
+    private static bool TryLoadCustomFile(string filePath, out EsiProtocolProfile? profile, out string? error)
+    {
+        profile = null;
+        error = null;
+        if (!File.Exists(filePath))
+        {
+            error = $"ESI protocol file not found: '{filePath}'.";
+            return false;
+        }
+
+        try
+        {
+            var loaded = JsonSerializer.Deserialize<EsiProtocolProfile>(File.ReadAllText(filePath));
+            if (loaded is null || string.IsNullOrWhiteSpace(loaded.Id) || loaded.MaxFilesPerFolder <= 0)
+            {
+                error = $"Invalid ESI protocol file '{filePath}': requires non-empty 'id' and positive 'maxFilesPerFolder'.";
+                return false;
+            }
+
+            if (!TryValidateFilenamePattern(loaded.FilenamePattern, out error))
+            {
+                return false;
+            }
+
+            profile = loaded;
+            return true;
+        }
+        catch (JsonException ex)
+        {
+            error = $"Failed to parse ESI protocol file '{filePath}': {ex.Message}";
+            return false;
+        }
+    }
+
+    internal static readonly TimeSpan FilenamePatternTimeout = TimeSpan.FromSeconds(1);
+
+    internal static bool TryValidateFilenamePattern(string? pattern, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(pattern))
+        {
+            error = "ESI protocol 'filenamePattern' must be a non-empty regular expression.";
+            return false;
+        }
+
+        try
+        {
+            _ = new Regex(pattern, RegexOptions.CultureInvariant, FilenamePatternTimeout);
+            return true;
+        }
+        catch (ArgumentException ex)
+        {
+            error = $"ESI protocol 'filenamePattern' is not a valid regular expression: {ex.Message}";
+            return false;
+        }
     }
 }

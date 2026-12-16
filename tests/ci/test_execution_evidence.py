@@ -36,6 +36,45 @@ class ExecutionEvidenceTests(unittest.TestCase):
         self.check('conformance', "missing: ['genai']")
         self.assertIn('missing 1', self.summary.read_text())
 
+    def write_keys(self, suite, keys):
+        path = Path(self.report.parent, f'{suite}.keys')
+        path.write_text('\n'.join(keys) + ('\n' if keys else ''))
+        return path
+
+    def check_keys(self, error=None):
+        catalog = MODULE['conformance_catalog']()
+        self.report.write_text('\n'.join(catalog))
+        result = subprocess.run(
+            [sys.executable, str(GATE), 'conformance', str(self.report), str(self.report.parent)],
+            cwd=ROOT, env=dict(os.environ, GITHUB_STEP_SUMMARY=str(self.summary)),
+            capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, int(error is not None), result.stdout + result.stderr)
+        if error:
+            self.assertIn(error, result.stderr)
+
+    def test_full_rsmf_suite_keys_pass_and_partial_selection_fails_gate(self):
+        catalog = MODULE['conformance_catalog']()
+        self.assertEqual(catalog['smoke'], ['smoke-text'])
+        self.assertEqual(len(catalog['rsmf']), 7)
+        self.assertIn('rsmf-valid-slack', catalog['rsmf'])
+        for suite, keys in catalog.items():
+            self.write_keys(suite, keys)
+        self.check_keys()
+        self.write_keys('rsmf', ['rsmf-valid-slack'])
+        self.check_keys("missing: ['rsmf-dangling-attachment'")
+
+    def test_duplicate_unexpected_and_missing_key_evidence_fail(self):
+        catalog = MODULE['conformance_catalog']()
+        for suite, keys in catalog.items():
+            self.write_keys(suite, keys)
+        self.write_keys('rsmf', catalog['rsmf'] + catalog['rsmf'][:1])
+        self.check_keys('duplicate:')
+        self.write_keys('rsmf', catalog['rsmf'] + ['rsmf-not-a-case'])
+        self.check_keys("unexpected: ['rsmf-not-a-case']")
+        self.write_keys('rsmf', catalog['rsmf'])
+        Path(self.report.parent, 'cloud.keys').unlink()
+        self.check_keys('missing Case Key evidence')
+
     def test_missing_evidence(self):
         self.check('sh', 'missing execution report')
         with self.assertRaisesRegex(SystemExit, 'empty discovery'):

@@ -142,4 +142,39 @@ internal static class ProductionSetPlanner
             ? Path.Combine(["NATIVES", volName, .. parts[..^1], $"{batesNumber}.{nativeExt}"])
             : Path.Combine("NATIVES", volName, $"{batesNumber}.{nativeExt}");
     }
+
+    internal static void ThrowIfOriginalsExceedFolderCap(
+        FileGenerationRequest request,
+        IReadOnlyList<ProductionNativeFilePlan> plans)
+    {
+        var profile = request.Production.EsiProtocolProfile;
+        if (profile is null || request.Production.SourcePathMode != Config.SourcePathMode.Originals)
+        {
+            return;
+        }
+
+        var selected = request.Output.RecordIndexes is { Count: > 0 }
+            ? request.Output.RecordIndexes.ToHashSet()
+            : null;
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var plan in plans)
+        {
+            if (selected is not null && !selected.Contains(plan.Index + 1))
+            {
+                continue;
+            }
+
+            string parent = Path.GetDirectoryName(plan.NativeRelPath) ?? string.Empty;
+            counts[parent] = counts.GetValueOrDefault(parent) + 1;
+        }
+
+        foreach (var (folder, fileCount) in counts)
+        {
+            if (fileCount > profile.MaxFilesPerFolder)
+            {
+                throw new InvalidOperationException(
+                    $"Folder '{folder}' has {fileCount} files (limit {profile.MaxFilesPerFolder} for {profile.Id}).");
+            }
+        }
+    }
 }

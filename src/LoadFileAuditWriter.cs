@@ -156,7 +156,7 @@ internal static class LoadFileAuditWriter
         }
 
         var (_, totalLines) = ComputeRecordCounts(request, composedRecords, format);
-        return ChaosEngineBuilder.Build(request, totalLines, format);
+        return ChaosEngineBuilder.Build(request, totalLines, format, composedRecords);
     }
 
     internal static (long TotalRecords, long TotalLines) ComputeRecordCounts(

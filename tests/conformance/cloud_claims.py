@@ -44,6 +44,31 @@ def _evaluate_purview_links(html, files):
     return extracted, dropped
 
 
+def _reconcile_cloud_family(rows, files, expected):
+    roots = [row for row in rows if row.get('PATH') == 'message.eml']
+    require(len(roots) == 1, 'cloud family.dat must contain exactly one message.eml root')
+    root = roots[0]
+    require(root.get('CUSTODIAN') == expected['messageCustodian'], 'messageCustodian mismatch in CUSTODIAN column')
+    require(root.get('STORAGE_OWNER') == expected['storageOwner'], 'storageOwner mismatch in STORAGE_OWNER column')
+    parent_id = root.get('DOCID', '')
+    require(parent_id, 'missing cloud root DOCID')
+    identities = [row.get('DOCID', '') for row in rows]
+    require(all(identities), 'missing cloud identity')
+    require(len(identities) == len(set(identities)), 'duplicate cloud identity')
+    children = [row for row in rows if row is not root]
+    artifacts = {name for name in files if name.startswith('CLOUD_OBJECTS/')}
+    child_paths = []
+    for child in children:
+        require(child.get('PARENTDOCID') == parent_id, 'cloud child PARENTDOCID mismatch')
+        require(child.get('BEGATTACH') == root.get('BEGATTACH'), 'cloud child BEGATTACH mismatch')
+        require(child.get('ENDATTACH') == root.get('ENDATTACH'), 'cloud child ENDATTACH mismatch')
+        path = child.get('PATH', '')
+        require(path in artifacts, f'cloud child PATH {path} is not a cloud object')
+        child_paths.append(path)
+    require(len(child_paths) == len(set(child_paths)), 'duplicate cloud identity')
+    require(set(child_paths) == artifacts, 'cloud DAT inventory mismatch with CLOUD_OBJECTS')
+
+
 def verify_cloud(key, seed, files, expected):
     require('message.eml' in files and 'family.dat' in files, 'missing cloud fixture files')
     message = BytesParser(policy=policy.default).parsebytes(files['message.eml'])
@@ -66,5 +91,4 @@ def verify_cloud(key, seed, files, expected):
 
     rows = dat(files['family.dat'])
     require(len(rows) >= 1, 'cloud family.dat must contain header and at least one data row')
-    require(any(r.get('CUSTODIAN') == expected['messageCustodian'] for r in rows), 'messageCustodian mismatch in CUSTODIAN column')
-    require(any(r.get('STORAGE_OWNER') == expected['storageOwner'] for r in rows), 'storageOwner mismatch in STORAGE_OWNER column')
+    _reconcile_cloud_family(rows, files, expected)

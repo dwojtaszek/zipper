@@ -468,13 +468,10 @@ jobs:
           for suite in smoke metamorphic paradox containers rsmf cloud genai; do
             echo "Verifying $suite"
             src/bin/Release/net10.0/Zipper --conformance-suite "$suite" --output-path "$output/$suite"
-            python3 tests/conformance/verify-conformance.py "$output/$suite"
+            python3 tests/conformance/verify-conformance.py --print-keys "$output/$suite" > "$output/$suite.keys"
             echo "$suite" >> "$output/verified.txt"
           done
-          python3 .github/scripts/execution_evidence.py conformance "$output/verified.txt"
-          for key in genai-copilot-citation-family genai-chatgpt-enterprise-connectors genai-loop-raw-vs-html genai-privilege-spillage-purge-10-cap; do
-            grep -rq "$key" "$output/genai" || { echo "Missing GenAI Case Key: $key" >&2; exit 1; }
-          done
+          python3 .github/scripts/execution_evidence.py conformance "$output/verified.txt" "$output"
 
       - name: Run Conformance Verifier Tests (Linux)
         if: runner.os == 'Linux'

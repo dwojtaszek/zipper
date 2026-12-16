@@ -75,7 +75,7 @@ internal static class HelpTextGenerator
                                        DAT record anomalies are opt-in; full-chaos enables all types for the selected format
                                        OPT opt-encoding is opt-in; full-chaos enables it
               --chaos-scenario <name>  Predefined scenario; conflicts with --chaos-types; adversarial-values emits valid DAT values
-              --chaos-cluster <mode>   Cluster anomalies: uniform (default), tail:<1-100>, custodian:<n>, or volume:<n> (--production-set)
+              --chaos-cluster <mode>   Cluster anomalies: uniform (default), tail:<1-100>, custodian:<n> (Production DAT Custodian or Standard Folder Number), or volume:<n> (--production-set)
               --chaos-list             List available chaos scenarios and exit
 
             Production Set Options:

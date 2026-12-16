@@ -1,11 +1,13 @@
+using System.Text.Json;
 using Xunit;
 using Zipper.Cli.Modules;
 using Zipper.Config;
 using Zipper.Emails;
+using Zipper.Tests.TestHelpers;
 
 namespace Zipper.Tests;
 
-public sealed class ChaosClusterAndForkThreadingTests
+public sealed class ChaosClusterAndForkThreadingTests : TempDirectoryTestBase
 {
     [Fact]
     public void ChaosSampler_TailCluster_ConcentratesTargetsInTailSlice()
@@ -95,5 +97,159 @@ public sealed class ChaosClusterAndForkThreadingTests
 
         Assert.True(nodes.Count(n => n.IsInclusive) >= 2);
         Assert.Contains(nodes, n => n.Body.Contains("/O=CORP/OU=EXCHANGE/CN=USER", StringComparison.Ordinal) && n.Body.Contains("\r\n> ", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void EmailThreadPlan_ForkRealism_Count5_HasForkedParent(int seed)
+    {
+        var nodes = PlanForkNodes(fileCount: 5, seed, "eml");
+        Assert.True(nodes.Count(n => n.IsInclusive) >= 2);
+        Assert.Contains(
+            nodes.Where(n => n.ParentIndex.HasValue).GroupBy(n => n.ParentIndex!.Value),
+            group => group.Count() >= 2);
+    }
+
+    [Fact]
+    public void EmailThreadPlan_ForkRealism_Count2_IsLinearThread()
+    {
+        var nodes = PlanForkNodes(fileCount: 2, seed: 1, "eml");
+        Assert.Equal(2, nodes.Count);
+        Assert.Equal(1, nodes.Count(n => n.IsInclusive));
+    }
+
+    [Fact]
+    public void EmailThreadPlan_ForkRealism_MixedTypes_ForksOnEmailRecords()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                FileCount = 5,
+                FileType = "pdf",
+                FileTypeRatios = [new FileTypeRatio { Type = "pdf", Weight = 2 }, new FileTypeRatio { Type = "eml", Weight = 3 }],
+                FileTypePlan = new FileTypePlan(
+                    [new FileTypeRatio { Type = "pdf", Weight = 2 }, new FileTypeRatio { Type = "eml", Weight = 3 }],
+                    5),
+                OutputPath = "out",
+            },
+            Metadata = new MetadataConfig { Seed = 1, WithThreading = true, ThreadRealism = "forks" },
+        };
+
+        var plan = new EmailThreadPlan(request);
+        var nodes = Enumerable.Range(3, 3).Select(i => plan.GetNode(i)).ToList();
+        Assert.Equal(3, nodes.Count);
+        Assert.Contains(
+            nodes.Where(n => n.ParentIndex.HasValue).GroupBy(n => n.ParentIndex!.Value),
+            group => group.Count() >= 2);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_CustodianCluster1_TargetsSeededCustodianRecords()
+    {
+        var result = await GenerateTiffChaosAsync("custodian:1", seed: 42);
+        var recordIds = AnomalyRecordIds(result.DatFilePath);
+        Assert.Equal(["TEST00000016", "TEST00000018"], recordIds);
+        Assert.All(recordIds, id => Assert.Equal("Custodian 1", DatCustodian(result.DatFilePath, id)));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_AbsentCustodian_EmitsZeroAnomalies()
+    {
+        var result = await GenerateTiffChaosAsync("custodian:99", seed: 42);
+        string sidecar = Path.Combine(Path.GetDirectoryName(result.DatFilePath)!, "loadfile_properties.json");
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(sidecar));
+        Assert.Equal(0, doc.RootElement.GetProperty("chaosMode").GetProperty("totalAnomalies").GetInt32());
+    }
+
+    [Fact]
+    public async Task GenerateAsync_UnseededCustodianCluster_MatchesDeliveredDat()
+    {
+        var result = await GenerateTiffChaosAsync("custodian:1", seed: null);
+        var recordIds = AnomalyRecordIds(result.DatFilePath);
+        Assert.All(recordIds, id => Assert.Equal("Custodian 1", DatCustodian(result.DatFilePath, id)));
+        Assert.Equal(DatRecordIdsWithCustodian(result.DatFilePath, "Custodian 1"), recordIds);
+    }
+
+    private static List<EmailThreadNode> PlanForkNodes(int fileCount, int seed, string fileType)
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = fileCount, FileType = fileType, OutputPath = "out" },
+            Metadata = new MetadataConfig { Seed = seed, WithThreading = true, ThreadRealism = "forks" },
+        };
+        var plan = new EmailThreadPlan(request);
+        return Enumerable.Range(1, fileCount).Select(i => plan.GetNode(i)).ToList();
+    }
+
+    private async Task<ProductionSetResult> GenerateTiffChaosAsync(string cluster, int? seed)
+    {
+        var workDir = Path.Combine(this.TempDir, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(workDir);
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = 20, FileType = "tiff", OutputPath = workDir },
+            Bates = new BatesNumberConfig { Prefix = "TEST", Start = 1, Digits = 8 },
+            Metadata = new MetadataConfig { Seed = seed },
+            Chaos = new ChaosConfig
+            {
+                ChaosMode = true,
+                ChaosAmount = "100%",
+                ChaosTypes = "tiff-dimension-lie",
+                ChaosCluster = cluster,
+            },
+            Production = new ProductionConfig { ProductionSet = true, ProductionId = "C", VolumeSize = 20 },
+        };
+        return await ProductionSetOrchestrator.GenerateAsync(
+            request, new ProductionFileMaterializer(), new HashComputer(), CancellationToken.None);
+    }
+
+    private static string[] AnomalyRecordIds(string datPath)
+    {
+        string sidecar = Path.Combine(Path.GetDirectoryName(datPath)!, "loadfile_properties.json");
+        using var doc = JsonDocument.Parse(File.ReadAllText(sidecar));
+        return doc.RootElement.GetProperty("chaosMode").GetProperty("injectedAnomalies")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("recordID").GetString())
+            .Where(id => !string.IsNullOrEmpty(id))
+            .Select(id => id!)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static string DatCustodian(string datPath, string recordId)
+    {
+        string dat = File.ReadAllText(datPath);
+        var lines = dat.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        var header = DelimitedTestParser.ParseLine(lines[0], '\u0014', '\u00fe');
+        int idIdx = header.FindIndex(h => h.Equals("DOCID", StringComparison.OrdinalIgnoreCase));
+        int custodianIdx = header.FindIndex(h => h.Equals("CUSTODIAN", StringComparison.OrdinalIgnoreCase));
+        foreach (var line in lines.Skip(1))
+        {
+            var fields = DelimitedTestParser.ParseLine(line, '\u0014', '\u00fe');
+            if (fields[idIdx] == recordId)
+            {
+                return fields[custodianIdx];
+            }
+        }
+
+        throw new InvalidOperationException($"Record {recordId} missing from DAT.");
+    }
+
+    private static string[] DatRecordIdsWithCustodian(string datPath, string custodian)
+    {
+        string dat = File.ReadAllText(datPath);
+        var lines = dat.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        var header = DelimitedTestParser.ParseLine(lines[0], '\u0014', '\u00fe');
+        int idIdx = header.FindIndex(h => h.Equals("DOCID", StringComparison.OrdinalIgnoreCase));
+        int custodianIdx = header.FindIndex(h => h.Equals("CUSTODIAN", StringComparison.OrdinalIgnoreCase));
+        return lines.Skip(1)
+            .Select(line => DelimitedTestParser.ParseLine(line, '\u0014', '\u00fe'))
+            .Where(fields => fields[custodianIdx] == custodian)
+            .Select(fields => fields[idIdx])
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
     }
 }
