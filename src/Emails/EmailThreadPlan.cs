@@ -280,7 +280,7 @@ internal sealed class EmailThreadPlan
         var threadNodes = new List<EmailThreadNode>(length) { rootNode };
         for (int m = 1; m < length; m++)
         {
-            threadNodes.Add(this.PlanReply(threadNodes, threadStartOrdinal, startIdx, threadId, m, rootSubject, category, random));
+            threadNodes.Add(this.PlanReply(threadNodes, threadStartOrdinal, threadId, m, category, random));
         }
 
         var parentIndices = new HashSet<long>(threadNodes.Where(n => n.ParentIndex.HasValue).Select(n => n.ParentIndex!.Value));
@@ -295,13 +295,12 @@ internal sealed class EmailThreadPlan
     private EmailThreadNode PlanReply(
         List<EmailThreadNode> threadNodes,
         long threadStartOrdinal,
-        long startIdx,
         int threadId,
         int m,
-        string rootSubject,
         EmailCategory category,
         Random random)
     {
+        var root = threadNodes[0];
         long currentIndex = this.GetFileIndex(threadStartOrdinal + m);
         int parentOffset = this.forkRealism && m == 2
             ? 0
@@ -323,7 +322,7 @@ internal sealed class EmailThreadPlan
         return new EmailThreadNode
         {
             Index = currentIndex,
-            RootIndex = startIdx,
+            RootIndex = root.Index,
             ParentIndex = parent.Index,
             ThreadDocId = threadNodes[0].ThreadDocId,
             ThreadParentDocId = this.FormatDocId(parent.Index),
@@ -334,7 +333,7 @@ internal sealed class EmailThreadPlan
             SenderIndex = senderIdx,
             RecipientIndex = recipientIdx,
             Cc = EmailFactory.GenerateCcAddresses(category, recipientIdx, random),
-            Subject = isForward ? $"FW: {rootSubject}" : $"Re: {rootSubject}",
+            Subject = isForward ? $"FW: {root.Subject}" : $"Re: {root.Subject}",
             Body = body,
             SentDate = threadNodes[^1].SentDate.AddMinutes(random.Next(15, 1440)),
             IsHighPriority = EmailFactory.ShouldBeHighPriority(category, random),
