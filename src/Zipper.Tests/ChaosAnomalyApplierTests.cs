@@ -876,9 +876,10 @@ public class OptAnomalyApplierTests
 
         string result = applier.Apply(1, line, "IMG001", "opt-boundary", anomalies);
 
-        Assert.NotEqual(line, result);
-        Assert.Single(anomalies);
-        Assert.Equal("opt-boundary", anomalies[0].ErrorType);
+        Assert.Equal("IMG001,VOL001,IMAGES\\IMG001.tif,,,,3", result);
+        var anomaly = Assert.Single(anomalies);
+        Assert.Equal("opt-boundary", anomaly.ErrorType);
+        Assert.Contains("Column 4", anomaly.Description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -902,24 +903,29 @@ public class OptAnomalyApplierTests
         var anomalies = new List<ChaosAnomaly>();
         const string line = "IMG001,VOL001,IMAGES\\IMG001.tif,Y,,,3";
 
-        // We can't control the random choice, but add case always changes
-        // Run multiple times to catch add case
         bool sawAdd = false;
+        bool sawRemove = false;
         for (int seed = 0; seed < 20; seed++)
         {
             var testApplier = new OptAnomalyApplier(new Random(seed));
             var testAnomalies = new List<ChaosAnomaly>();
             string result = testApplier.Apply(1, line, "IMG001", "opt-columns", testAnomalies);
+            var anomaly = Assert.Single(testAnomalies);
+            Assert.Equal("opt-columns", anomaly.ErrorType);
 
             if (result.Count(c => c == ',') > line.Count(c => c == ','))
             {
                 sawAdd = true;
-                Assert.Single(testAnomalies);
-                Assert.Equal("opt-columns", testAnomalies[0].ErrorType);
-                break;
+                Assert.Contains("Added an extra comma", anomaly.Description, StringComparison.Ordinal);
+            }
+            else
+            {
+                sawRemove = true;
+                Assert.Contains("Removed a comma", anomaly.Description, StringComparison.Ordinal);
             }
         }
         Assert.True(sawAdd);
+        Assert.True(sawRemove);
     }
 
     [Fact]
@@ -956,9 +962,9 @@ public class OptAnomalyApplierTests
 
         string result = applier.Apply(1, line, "IMG001", "opt-pagecount", anomalies);
 
-        Assert.NotEqual(line, result);
-        Assert.Single(anomalies);
-        Assert.Equal("opt-pagecount", anomalies[0].ErrorType);
+        Assert.StartsWith("IMG001,VOL001,IMAGES\\IMG001.tif,Y,,,", result, StringComparison.Ordinal);
+        Assert.Contains(result[(line.LastIndexOf(',') + 1)..], new[] { "ABC", "-1" });
+        Assert.Equal("opt-pagecount", Assert.Single(anomalies).ErrorType);
     }
 
     [Fact]
@@ -983,10 +989,8 @@ public class OptAnomalyApplierTests
 
         string result = applier.Apply(1, line, "IMG001", "opt-path", anomalies);
 
-        Assert.NotEqual(line, result);
-        Assert.Contains("invalid", result, StringComparison.Ordinal);
-        Assert.Single(anomalies);
-        Assert.Equal("opt-path", anomalies[0].ErrorType);
+        Assert.Equal("IMG001,VOL001,IMAGES\\..\\..\\invalid\\path.tif,Y,,,3", result);
+        Assert.Equal("opt-path", Assert.Single(anomalies).ErrorType);
     }
 
     [Fact]
@@ -1026,9 +1030,141 @@ public class OptAnomalyApplierTests
 
         string result = applier.Apply(1, line, "IMG001", "opt-batesnumber", anomalies);
 
-        // Current behavior: returns empty string (changed)
-        Assert.NotEqual(line, result);
+        Assert.Equal(string.Empty, result);
         Assert.Single(anomalies);
+    }
+
+    [Fact]
+    public void Apply_UnknownType_ReturnsUnchangedLine_AndDoesNotRecordAnomaly()
+    {
+        var applier = new OptAnomalyApplier(new Random(42));
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "IMG001,VOL001,IMAGES\\IMG001.tif,Y,,,3";
+
+        string result = applier.Apply(1, line, "IMG001", "no-such-type", anomalies);
+
+        Assert.Equal(line, result);
+        Assert.Empty(anomalies);
+    }
+
+    [Fact]
+    public void Apply_OptBoundary_ExactlyFourFields_FlipsYToEmpty()
+    {
+        var applier = new OptAnomalyApplier(new Random(42));
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "IMG001,VOL001,IMAGES\\IMG001.tif,Y";
+
+        string result = applier.Apply(1, line, "IMG001", "opt-boundary", anomalies);
+
+        Assert.Equal("IMG001,VOL001,IMAGES\\IMG001.tif,", result);
+        Assert.Single(anomalies);
+    }
+
+    [Fact]
+    public void Apply_OptBoundary_NonYFlag_BecomesY()
+    {
+        var applier = new OptAnomalyApplier(new Random(42));
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "IMG001,VOL001,IMAGES\\IMG001.tif,,,,3";
+
+        string result = applier.Apply(1, line, "IMG001", "opt-boundary", anomalies);
+
+        Assert.Equal("IMG001,VOL001,IMAGES\\IMG001.tif,Y,,,3", result);
+        Assert.Single(anomalies);
+    }
+
+    [Fact]
+    public void Apply_OptColumns_LeadingComma_RemoveStillDropsIt()
+    {
+        const string line = ",VOL001,IMAGES\\a.tif,Y,,,3";
+        bool sawRemove = false;
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var applier = new OptAnomalyApplier(new Random(seed));
+            var anomalies = new List<ChaosAnomaly>();
+            string result = applier.Apply(1, line, "IMG001", "opt-columns", anomalies);
+            if (result.Count(c => c == ',') < line.Count(c => c == ','))
+            {
+                sawRemove = true;
+                Assert.Equal("VOL001,IMAGES\\a.tif,Y,,,3", result);
+                Assert.Single(anomalies);
+                break;
+            }
+        }
+
+        Assert.True(sawRemove);
+    }
+
+    [Fact]
+    public void Apply_OptPagecount_UsesBothInvalidValues_AndKeepsPrefix()
+    {
+        const string line = "IMG001,VOL001,IMAGES\\IMG001.tif,Y,,,3";
+        var values = new HashSet<string>();
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var applier = new OptAnomalyApplier(new Random(seed));
+            var anomalies = new List<ChaosAnomaly>();
+            string result = applier.Apply(1, line, "IMG001", "opt-pagecount", anomalies);
+            Assert.StartsWith("IMG001,VOL001,IMAGES\\IMG001.tif,Y,,,", result, StringComparison.Ordinal);
+            values.Add(result[(line.LastIndexOf(',') + 1)..]);
+            Assert.Single(anomalies);
+        }
+
+        Assert.Contains("ABC", values);
+        Assert.Contains("-1", values);
+    }
+
+    [Fact]
+    public void Apply_OptPagecount_CommaAtIndexZero_CorruptsOnlyAfterComma()
+    {
+        var applier = new OptAnomalyApplier(new Random(42));
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = ",3";
+
+        string result = applier.Apply(1, line, "IMG001", "opt-pagecount", anomalies);
+
+        Assert.StartsWith(",", result, StringComparison.Ordinal);
+        Assert.Contains(result[1..], new[] { "ABC", "-1" });
+        Assert.Single(anomalies);
+    }
+
+    [Fact]
+    public void Apply_OptPath_ExactlyThreeFields_CorruptsPath()
+    {
+        var applier = new OptAnomalyApplier(new Random(42));
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "IMG001,VOL001,IMAGES\\IMG001.tif";
+
+        string result = applier.Apply(1, line, "IMG001", "opt-path", anomalies);
+
+        Assert.Equal("IMG001,VOL001,IMAGES\\..\\..\\invalid\\path.tif", result);
+        Assert.Single(anomalies);
+    }
+
+    [Fact]
+    public void Apply_OptBatesNumber_LeadingComma_LeavesLineUnchanged()
+    {
+        var applier = new OptAnomalyApplier(new Random(42));
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = ",VOL001,IMAGES\\IMG001.tif,Y,,,3";
+
+        string result = applier.Apply(1, line, "IMG001", "opt-batesnumber", anomalies);
+
+        Assert.Equal(line, result);
+        Assert.Empty(anomalies);
+    }
+
+    [Fact]
+    public void GetEncodingAnomaly_IncludesReaderEncodingWebName()
+    {
+        var applier = new OptAnomalyApplier(new Random(42));
+        _ = applier.Apply(5, "IMG001,VOL001,IMAGES\\a.tif,Y,,,3", "IMG001", "opt-encoding", []);
+        var anomalies = new List<ChaosAnomaly>();
+
+        byte[]? bytes = applier.GetEncodingAnomaly(5, 6, System.Text.Encoding.Latin1, anomalies);
+
+        Assert.Equal(System.Text.Encoding.UTF8.GetPreamble(), bytes);
+        Assert.Contains(System.Text.Encoding.Latin1.WebName, Assert.Single(anomalies).Description, StringComparison.Ordinal);
     }
 }
 
