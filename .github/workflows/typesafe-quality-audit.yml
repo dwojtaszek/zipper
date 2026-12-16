@@ -111,6 +111,7 @@ jobs:
         if: steps.secret.outputs.available == 'true'
         run: |
           dotnet test src/Zipper.Tests/Zipper.Tests.csproj \
+            -c Release \
             --collect:"XPlat Code Coverage" \
             --results-directory results/coverage \
             -- DataCollectionRunParameters=CoverageFormats=Cobertura

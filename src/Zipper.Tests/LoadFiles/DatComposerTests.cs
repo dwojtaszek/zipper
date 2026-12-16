@@ -174,6 +174,136 @@ public class DatComposerTests
         Assert.False(string.IsNullOrEmpty(record.Values[0]));
     }
 
+    [Fact]
+    public void ProductionSet_ComposesProductionHeadersAndRows()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = 1, FileType = "pdf" },
+            Metadata = new MetadataConfig { Seed = 42 },
+            Bates = new BatesNumberConfig { Prefix = "PROD", Start = 1, Digits = 8 },
+            Production = new ProductionConfig { ProductionSet = true },
+        };
+        var files = new[] { SampleFileData(1) };
+        var composer = new DatComposer(request, WriterMode.ProductionSet);
+
+        Assert.Contains("DOCID", composer.HeaderColumns);
+        Assert.Contains("BATES_NUMBER", composer.HeaderColumns);
+        var row = Assert.Single(composer.Compose(files));
+        Assert.Equal(composer.HeaderColumns.Count, row.Values.Count);
+        Assert.Equal("PROD00000001", row.Values[composer.HeaderColumns.ToList().IndexOf("BATES_NUMBER")]);
+    }
+
+    [Fact]
+    public void StandardMode_ComposeClonesBuffersWhileComposeForStreamingReusesBuffer()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = 2, FileType = "pdf" },
+            Metadata = new MetadataConfig { Seed = 42 },
+        };
+        var files = new[] { SampleFileData(1), SampleFileData(2) };
+        var composer = new DatComposer(request, WriterMode.Standard);
+
+        var buffered = composer.Compose(files).ToList();
+        Assert.Equal(2, buffered.Count);
+        Assert.NotSame(buffered[0].Values, buffered[1].Values);
+        Assert.NotEqual(buffered[0].Values[0], buffered[1].Values[0]);
+
+        var streamedRefs = new List<IReadOnlyList<string>>();
+        var streamedControls = new List<string>();
+        foreach (var row in composer.ComposeForStreaming(files))
+        {
+            streamedRefs.Add(row.Values);
+            streamedControls.Add(row.Values[0]);
+        }
+
+        Assert.Equal(2, streamedRefs.Count);
+        Assert.Same(streamedRefs[0], streamedRefs[1]);
+        Assert.Equal(buffered.Select(r => r.Values[0]), streamedControls);
+    }
+
+    [Fact]
+    public void StandardMode_AdversarialValues_PreservesPrefixRowsAndReplacesTailArrayValues()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = 5, FileType = "pdf" },
+            Metadata = new MetadataConfig { Seed = 42, WithMetadata = true },
+            Chaos = new ChaosConfig
+            {
+                ChaosMode = true,
+                ChaosAmount = "40%",
+                ChaosScenario = "adversarial-values",
+            },
+        };
+        var files = Enumerable.Range(1, 5).Select(i => SampleFileData(i)).ToList();
+        var composer = new DatComposer(request, WriterMode.Standard);
+        int authorIndex = composer.HeaderColumns.ToList().IndexOf("Author");
+        Assert.True(authorIndex >= 0);
+
+        var rows = composer.Compose(files).ToList();
+        Assert.Equal(5, rows.Count);
+        Assert.All(rows, row => Assert.IsType<string[]>(row.Values));
+        var authors = rows.Select(row => row.Values[authorIndex]).ToList();
+        var untouched = authors.Where(v => v.StartsWith("Author ", StringComparison.Ordinal)).ToList();
+        var targeted = authors.Where(v => !v.StartsWith("Author ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, untouched.Count);
+        Assert.Equal(2, targeted.Count);
+        Assert.All(targeted, IsAdversarialTail);
+    }
+
+    [Fact]
+    public void LoadfileOnly_ColumnProfileAdversarialValues_WithNoEligibleColumnAndNullSourceMetadata_Throws()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = 2, FileType = "pdf" },
+            Metadata = new MetadataConfig
+            {
+                Seed = 42,
+                ColumnProfile = new ColumnProfile
+                {
+                    Name = "no-text-column",
+                    Settings = new ProfileSettings { EmptyValuePercentage = 0 },
+                    Columns =
+                    [
+                        new ColumnDefinition { Name = "DOCID", Type = "identifier", Required = true },
+                        new ColumnDefinition { Name = "CREATED", Type = "date", Required = true },
+                    ],
+                },
+            },
+            SourceRecords =
+            [
+                new SourceRecord { RelativePath = "a.pdf", FileType = "pdf", Metadata = null },
+            ],
+            Chaos = new ChaosConfig
+            {
+                ChaosMode = true,
+                ChaosAmount = "100%",
+                ChaosScenario = "adversarial-values",
+            },
+        };
+        var composer = new DatComposer(request, WriterMode.LoadfileOnly);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => composer.Compose([]).ToList());
+        Assert.Contains("eligible DAT value column", ex.Message, StringComparison.Ordinal);
+    }
+
+    private static FileData SampleFileData(int index) => new()
+    {
+        WorkItem = new FileWorkItem
+        {
+            Index = index,
+            FolderNumber = 1,
+            FolderName = "001",
+            FileName = $"doc_{index:D4}.pdf",
+            FilePathInZip = $"001/doc_{index:D4}.pdf",
+            FileType = "pdf",
+        },
+        DataLength = 128,
+    };
+
     private static FileGenerationRequest AdversarialLoadfileRequest() => new()
     {
         Output = new OutputConfig { FileCount = 2, FileType = "eml" },
