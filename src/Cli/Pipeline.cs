@@ -133,6 +133,13 @@ public static class Pipeline
             return null;
         }
 
+        if (production.EsiProtocolProfile is { RequireDatBom: true }
+            && EncodingHelper.GetEncodingOrDefault(resolvedLoadFile.Encoding).CodePage != System.Text.Encoding.UTF8.CodePage)
+        {
+            Console.Error.WriteLine($"Error: --encoding '{resolvedLoadFile.Encoding}' is incompatible with {production.EsiProtocolProfile.Id} UTF-8 DAT BOM requirement.");
+            return null;
+        }
+
         if (bates is not null)
         {
             // Loadfile-Only OPT rows number pages from --tiff-pages for synthetic runs and for source-driven TIFF runs; a source-driven

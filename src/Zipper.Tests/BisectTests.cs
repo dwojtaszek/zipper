@@ -135,4 +135,283 @@ public sealed class BisectTests
         Assert.Equal(1, await BisectCliWorkflow.RunAsync(["--bisect-cmd", passCmd, "--count", "2", "--type", "pdf", "--folders", "1"]));
         Assert.Equal(1, await BisectCliWorkflow.RunAsync(["--bisect-cmd"]));
     }
+
+    [Fact]
+    public void BisectCliWorkflow_TryParseArgs_RejectsTimeoutThatOverflowsMillisecondWait()
+    {
+        Assert.False(BisectCliWorkflow.TryParseArgs(
+            ["--bisect-cmd", "exit 1", "--bisect-timeout", "2147484", "--count", "1", "--type", "pdf"],
+            out _,
+            out _,
+            out _,
+            out _,
+            out _,
+            out var overflowError));
+        Assert.Contains("--bisect-timeout", overflowError, StringComparison.Ordinal);
+
+        Assert.True(BisectCliWorkflow.TryParseArgs(
+            ["--bisect-cmd", "exit 1", "--bisect-timeout", "2147483", "--count", "1", "--type", "pdf"],
+            out _,
+            out var timeout,
+            out _,
+            out _,
+            out _,
+            out _));
+        Assert.Equal(2147483, timeout);
+    }
+
+    [Fact]
+    public async Task BisectCliWorkflow_RunAsync_PreservesOriginalRecordIdentityForPlantedBatesFailure()
+    {
+        using var predicate = TokenPresentPredicate.Create("TEST00000003");
+        var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            BisectCliWorkflow.RunAsync([
+                "--bisect-cmd", predicate.Command,
+                "--loadfile-only",
+                "--type", "pdf",
+                "--count", "4",
+                "--seed", "42",
+                "--bates-prefix", "TEST",
+                "--folders", "1",
+                "--bisect-max-steps", "32",
+                "--bisect-timeout", "30"]));
+
+        Assert.True(exit == 0, stderr + stdout);
+        Assert.Empty(stderr);
+        Assert.Contains("4 -> 1 record(s)", stdout, StringComparison.Ordinal);
+        Assert.Contains("--record-indexes 3", stdout, StringComparison.Ordinal);
+
+        string replayDir = Path.Combine(Directory.GetCurrentDirectory(), $"zipper-bisect-replay-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(replayDir);
+        try
+        {
+            Assert.Equal(0, await Program.Main([
+                "--loadfile-only",
+                "--type", "pdf",
+                "--count", "4",
+                "--seed", "42",
+                "--bates-prefix", "TEST",
+                "--folders", "1",
+                "--record-indexes", "3",
+                "--output-path", replayDir]));
+            string dat = Assert.Single(Directory.GetFiles(replayDir, "*.dat", SearchOption.AllDirectories));
+            string text = await File.ReadAllTextAsync(dat);
+            Assert.Contains("TEST00000003", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("TEST00000001", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("TEST00000002", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("TEST00000004", text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(replayDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task BisectCliWorkflow_RunAsync_StandardModePreservesOriginalRecordIdentity()
+    {
+        using var predicate = TokenPresentPredicate.Create("TEST00000003");
+        var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            BisectCliWorkflow.RunAsync([
+                "--bisect-cmd", predicate.Command,
+                "--type", "pdf",
+                "--count", "4",
+                "--seed", "42",
+                "--bates-prefix", "TEST",
+                "--folders", "1",
+                "--bisect-max-steps", "32",
+                "--bisect-timeout", "30"]));
+
+        Assert.True(exit == 0, stderr + stdout);
+        Assert.Empty(stderr);
+        Assert.Contains("4 -> 1 record(s)", stdout, StringComparison.Ordinal);
+        Assert.Contains("--record-indexes 3", stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BisectCliWorkflow_RunAsync_StartsFromExistingRecordIndexes()
+    {
+        using var predicate = TokenPresentPredicate.Create("TEST00000003");
+        var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            BisectCliWorkflow.RunAsync([
+                "--bisect-cmd", predicate.Command,
+                "--loadfile-only",
+                "--type", "pdf",
+                "--count", "4",
+                "--record-indexes", "3,4",
+                "--seed", "42",
+                "--bates-prefix", "TEST",
+                "--folders", "1",
+                "--bisect-max-steps", "16",
+                "--bisect-timeout", "30"]));
+
+        Assert.True(exit == 0, stderr + stdout);
+        Assert.Contains("2 -> 1 record(s)", stdout, StringComparison.Ordinal);
+        Assert.Contains("--record-indexes 3", stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("--record-indexes 1", stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall()
+    {
+        string replayDir = Path.Combine(Directory.GetCurrentDirectory(), $"zipper-sparse-high-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(replayDir);
+        try
+        {
+            Assert.Equal(0, await Program.Main([
+                "--type", "pdf",
+                "--count", "80",
+                "--record-indexes", "80",
+                "--seed", "42",
+                "--bates-prefix", "TEST",
+                "--folders", "1",
+                "--output-path", replayDir]));
+            string dat = Assert.Single(Directory.GetFiles(replayDir, "*.dat", SearchOption.AllDirectories));
+            string text = await File.ReadAllTextAsync(dat);
+            Assert.Contains("TEST00000080", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("TEST00000001", text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(replayDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates()
+    {
+        string replayDir = Path.Combine(Directory.GetCurrentDirectory(), $"zipper-opt-indexes-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(replayDir);
+        try
+        {
+            Assert.Equal(0, await Program.Main([
+                "--loadfile-only",
+                "--loadfile-format", "opt",
+                "--type", "pdf",
+                "--count", "4",
+                "--seed", "42",
+                "--bates-prefix", "TEST",
+                "--folders", "1",
+                "--record-indexes", "3",
+                "--output-path", replayDir]));
+            string opt = Assert.Single(Directory.GetFiles(replayDir, "*.opt", SearchOption.AllDirectories));
+            string text = await File.ReadAllTextAsync(opt);
+            Assert.Contains("TEST00000003", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("TEST00000001", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("TEST00000002", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("TEST00000004", text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(replayDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task BisectCliWorkflow_RunAsync_SourceCsvKeepsOriginalBatesOnReplaySubset()
+    {
+        string csvDir = Path.Combine(Directory.GetCurrentDirectory(), $"zipper-bisect-csv-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(csvDir);
+        string csvPath = Path.Combine(csvDir, "rows.csv");
+        await File.WriteAllTextAsync(csvPath, "FilePath,FileType,Bates Number\na.pdf,pdf,SRC0001\nb.pdf,pdf,SRC0002\nc.pdf,pdf,SRC0003\nd.pdf,pdf,SRC0004\n");
+        using var predicate = TokenPresentPredicate.Create("SRC0003");
+
+        try
+        {
+            var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+                BisectCliWorkflow.RunAsync([
+                    "--bisect-cmd", predicate.Command,
+                    "--loadfile-only",
+                    "--input-csv", csvPath,
+                    "--bates-prefix", "SRC",
+                    "--bisect-max-steps", "32",
+                    "--bisect-timeout", "30"]));
+
+            Assert.True(exit == 0, stderr + stdout);
+            Assert.Empty(stderr);
+            Assert.Contains("4 -> 1 record(s)", stdout, StringComparison.Ordinal);
+            Assert.Contains("--record-indexes 3", stdout, StringComparison.Ordinal);
+
+            string replayDir = Path.Combine(Directory.GetCurrentDirectory(), $"zipper-bisect-csv-replay-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(replayDir);
+            try
+            {
+                Assert.Equal(0, await Program.Main([
+                    "--loadfile-only",
+                    "--input-csv", csvPath,
+                    "--bates-prefix", "SRC",
+                    "--record-indexes", "3",
+                    "--output-path", replayDir]));
+                string dat = Assert.Single(Directory.GetFiles(replayDir, "*.dat", SearchOption.AllDirectories));
+                string text = await File.ReadAllTextAsync(dat);
+                Assert.Contains("SRC0003", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("SRC0001", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("SRC0002", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("SRC0004", text, StringComparison.Ordinal);
+            }
+            finally
+            {
+                Directory.Delete(replayDir, recursive: true);
+            }
+        }
+        finally
+        {
+            Directory.Delete(csvDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task BisectCliWorkflow_RunAsync_DistinguishesGenerationFailureFromTargetExitZero()
+    {
+        var (passExit, _, passErr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            BisectCliWorkflow.RunAsync(["--bisect-cmd", OperatingSystem.IsWindows() ? "exit /b 0" : "exit 0", "--count", "2", "--type", "pdf", "--loadfile-only"]));
+        Assert.Equal(1, passExit);
+        Assert.Contains("target command exited 0", passErr, StringComparison.Ordinal);
+
+        var (genExit, _, genErr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            BisectCliWorkflow.RunAsync(["--bisect-cmd", OperatingSystem.IsWindows() ? "exit /b 1" : "exit 1", "--count", "2", "--type", "pdf", "--loadfile-only", "--hash-mode", "actual"]));
+        Assert.Equal(1, genExit);
+        Assert.Contains("generation", genErr, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("target command exited 0", genErr, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Nested <c>python -c "..."</c> quotes break <c>cmd.exe /c</c> when the command is one
+    /// <see cref="System.Diagnostics.ProcessStartInfo.ArgumentList"/> entry (Windows CI).
+    /// </summary>
+    private sealed class TokenPresentPredicate : IDisposable
+    {
+        public string Command { get; }
+
+        private readonly string _scriptPath;
+
+        private TokenPresentPredicate(string command, string scriptPath)
+        {
+            this.Command = command;
+            this._scriptPath = scriptPath;
+        }
+
+        public static TokenPresentPredicate Create(string token)
+        {
+            string scriptPath = Path.Combine(
+                Path.GetDirectoryName(typeof(BisectTests).Assembly.Location)!,
+                $"zipper-bisect-{Guid.NewGuid():N}.py");
+            File.WriteAllText(
+                scriptPath,
+                "import os, pathlib, sys\n"
+                + "needle = sys.argv[1]\n"
+                + "root = os.environ['ZIPPER_BISECT_PATH']\n"
+                + "sys.exit(1 if any(needle in p.read_text(errors='ignore') for p in pathlib.Path(root).rglob('*') if p.is_file()) else 0)\n");
+            string python = OperatingSystem.IsWindows() ? "python" : "python3";
+            return new TokenPresentPredicate($"{python} {scriptPath} {token}", scriptPath);
+        }
+
+        public void Dispose()
+        {
+            if (File.Exists(this._scriptPath))
+            {
+                File.Delete(this._scriptPath);
+            }
+        }
+    }
 }

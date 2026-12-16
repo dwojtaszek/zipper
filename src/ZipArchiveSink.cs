@@ -281,21 +281,20 @@ internal class ZipArchiveSink : IArchiveSink
         Dictionary<long, FileData> outOfOrderBuffer,
         CancellationToken cancellationToken)
     {
-        long nextExpectedIndex = 1;
-
+        var expected = new ExpectedIndexWalker(context.Request.Output.RecordIndexes);
         while (await fileDataReader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
         {
             while (fileDataReader.TryRead(out var incomingFileData))
             {
-                if (incomingFileData.WorkItem.Index == nextExpectedIndex)
+                if (incomingFileData.WorkItem.Index == expected.Next)
                 {
                     await ProcessFileDataAsync(context, incomingFileData, cancellationToken).ConfigureAwait(false);
-                    nextExpectedIndex++;
+                    expected.Advance();
 
-                    while (outOfOrderBuffer.Remove(nextExpectedIndex, out var buffered))
+                    while (outOfOrderBuffer.Remove(expected.Next, out var buffered))
                     {
                         await ProcessFileDataAsync(context, buffered, cancellationToken).ConfigureAwait(false);
-                        nextExpectedIndex++;
+                        expected.Advance();
                     }
                 }
                 else
@@ -308,7 +307,34 @@ internal class ZipArchiveSink : IArchiveSink
         if (outOfOrderBuffer.Count > 0)
         {
             throw new InvalidOperationException(
-                $"Archive stream ended with {outOfOrderBuffer.Count} out-of-order item(s) waiting for index {nextExpectedIndex}.");
+                $"Archive stream ended with {outOfOrderBuffer.Count} out-of-order item(s) waiting for index {expected.Next}.");
+        }
+    }
+
+    private sealed class ExpectedIndexWalker
+    {
+        private readonly IReadOnlyList<long>? _selected;
+        private int _selectedPos;
+
+        public ExpectedIndexWalker(IReadOnlyList<long>? recordIndexes)
+        {
+            _selected = recordIndexes is { Count: > 0 } ? recordIndexes : null;
+            _selectedPos = 0;
+            this.Next = _selected is null ? 1 : _selected[0];
+        }
+
+        public long Next { get; private set; }
+
+        public void Advance()
+        {
+            if (_selected is null)
+            {
+                this.Next++;
+                return;
+            }
+
+            _selectedPos++;
+            this.Next = _selectedPos < _selected.Count ? _selected[_selectedPos] : long.MaxValue;
         }
     }
 

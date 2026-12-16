@@ -26,6 +26,30 @@ public sealed class FileGenerationRequest
 
     public bool LoadfileOnly { get; set; }
 
+    /// <summary>
+    /// Yields the original 1-based record indexes this request should emit.
+    /// </summary>
+    internal IEnumerable<long> EnumerateRecordIndexes()
+    {
+        if (this.Output.RecordIndexes is { Count: > 0 } selected)
+        {
+            return selected;
+        }
+
+        return EnumerateAllRecordIndexes();
+    }
+
+    internal long SelectedRecordCount =>
+        this.Output.RecordIndexes is { Count: > 0 } selected ? selected.Count : this.Output.FileCount;
+
+    private IEnumerable<long> EnumerateAllRecordIndexes()
+    {
+        for (long i = 1; i <= this.Output.FileCount; i++)
+        {
+            yield return i;
+        }
+    }
+
     /// <summary>Cached synthetic Document Family child count shared by DAT composition and Audit File generation.</summary>
     internal long? SimulatedFamilyChildCount { get; set; }
 

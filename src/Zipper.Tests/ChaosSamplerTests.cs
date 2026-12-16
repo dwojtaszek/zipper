@@ -144,6 +144,13 @@ public class ChaosSamplerTests
     }
 
     [Fact]
+    public void Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow()
+    {
+        var sampler = new ChaosSampler(20, "100%", new Random(1), "volume:2", clusterSliceSize: 5);
+        Assert.Equal([6L, 7L, 8L, 9L, 10L], sampler.TargetLines.OrderBy(line => line).ToArray());
+    }
+
+    [Fact]
     public void ParseChaosAmount_LongPercentage_UsesExactFractionBeforeTruncating()
     {
         Assert.Equal(894_174_264L, ChaosSampler.ParseChaosAmount("33.3%", 2_685_208_000L));

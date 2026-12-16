@@ -315,6 +315,7 @@ public sealed class ProductionModule : CliModule
             ProductionZip = _productionZip,
             VolumeSize = _volumeSize ?? resolvedProtocol?.MaxFilesPerFolder ?? 5000,
             EsiProtocol = resolvedProtocol?.Id,
+            EsiProtocolProfile = resolvedProtocol,
             SupplementalProduction = _supplementalProduction,
             PriorManifests = !string.IsNullOrEmpty(_priorManifests)
                 ? _priorManifests.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)

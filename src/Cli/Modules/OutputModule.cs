@@ -3,7 +3,7 @@ using Zipper.Config;
 
 namespace Zipper.Cli.Modules;
 
-/// <summary>Owns the output flags (--type/--types/--count/--output-path/--folders/--with-text/--distribution/--encoding/--target-zip-size/--include-load-file): parse, validate, and build OutputConfig.</summary>
+/// <summary>Owns the output flags (--type/--types/--count/--output-path/--folders/--with-text/--distribution/--encoding/--target-zip-size/--include-load-file/--record-indexes): parse, validate, and build OutputConfig.</summary>
 public sealed class OutputModule : CliModule
 {
     private string? _fileType;
@@ -18,12 +18,13 @@ public sealed class OutputModule : CliModule
     private string? _targetZipSize;
     private bool _includeLoadFile;
     private string? _compression;
+    private IReadOnlyList<long>? _recordIndexes;
 
     public override IReadOnlyCollection<string> OwnedFlags { get; } = new[]
     {
         "--type", "--types", "--count", "--output-path", "--folders", "--with-text",
         "--distribution", "--encoding", "--target-zip-size", "--include-load-file",
-        "--compression", "--explain-request",
+        "--compression", "--explain-request", "--record-indexes",
     };
 
     public bool ExplainRequest { get; private set; }
@@ -126,6 +127,18 @@ public sealed class OutputModule : CliModule
                 }
                 _compression = value;
                 return true;
+            case "--record-indexes":
+                if (value is null)
+                {
+                    Console.Error.WriteLine("Error: --record-indexes requires a value.");
+                    return false;
+                }
+                if (!TryParseRecordIndexes(value, out _recordIndexes, out var indexError))
+                {
+                    Console.Error.WriteLine($"Error: {indexError}");
+                    return false;
+                }
+                return true;
             default:
                 Console.Error.WriteLine($"Error: Unknown argument or unconsumed value '{flag}'");
                 return false;
@@ -173,10 +186,18 @@ public sealed class OutputModule : CliModule
 
         var (fileType, fileTypeRatios, fileTypePlan) = this.ResolveFileType(parsedRatios);
 
+        long fileCount = sourceRecords is not null ? sourceRecords.Count : _count!.Value;
+        if (_recordIndexes is not null && _recordIndexes.Any(index => index > fileCount))
+        {
+            Console.Error.WriteLine($"Error: --record-indexes values must be between 1 and {fileCount}.");
+            config = default!;
+            return false;
+        }
+
         config = new OutputConfig
         {
             OutputPath = outputPath,
-            FileCount = sourceRecords is not null ? sourceRecords.Count : _count!.Value,
+            FileCount = fileCount,
             FileType = sourceRecords is not null ? sourceRecords[0].FileType : fileType,
             FileTypeRatios = fileTypeRatios,
             FileTypePlan = fileTypePlan,
@@ -189,7 +210,41 @@ public sealed class OutputModule : CliModule
             TargetZipSize = parsedSize,
             IncludeLoadFile = _includeLoadFile,
             CompressionMethod = compressionMethod,
+            RecordIndexes = _recordIndexes,
         };
+        return true;
+    }
+
+    internal static bool TryParseRecordIndexes(string value, out IReadOnlyList<long>? indexes, out string error)
+    {
+        indexes = null;
+        error = string.Empty;
+        var parsed = new List<long>();
+        var seen = new HashSet<long>();
+        foreach (var part in value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!long.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out long index) || index < 1)
+            {
+                error = $"--record-indexes '{value}' must be a comma-separated list of positive integers.";
+                return false;
+            }
+
+            if (!seen.Add(index))
+            {
+                continue;
+            }
+
+            parsed.Add(index);
+        }
+
+        if (parsed.Count == 0)
+        {
+            error = "--record-indexes requires at least one positive integer.";
+            return false;
+        }
+
+        parsed.Sort();
+        indexes = parsed;
         return true;
     }
 

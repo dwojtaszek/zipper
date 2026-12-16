@@ -72,7 +72,8 @@ internal class ChaosEngine
         IReadOnlyCollection<string>? dateColumnNames = null,
         IReadOnlySet<string>? sourceFilePaths = null,
         IReadOnlySet<int>? dateColumnIndexes = null,
-        string? chaosCluster = null)
+        string? chaosCluster = null,
+        int? clusterSliceSize = null)
     {
         this.format = format;
         this.totalLines = totalLines;
@@ -95,7 +96,7 @@ internal class ChaosEngine
         this.noDatRecords = this.hasDatRecordOnlyTypes && totalLines == 1;
         ChaosSampler.ValidateTotalLines(totalLines);
         long targetableLines = GetTargetableLines(totalLines, this.onlyOptEncoding, this.onlyCsvBom, this.hasDatRecordOnlyTypes);
-        this.sampler = new ChaosSampler(targetableLines, chaosAmount, random, chaosCluster);
+        this.sampler = new ChaosSampler(targetableLines, chaosAmount, random, chaosCluster, clusterSliceSize);
 
         // If quote-delim is "none", disable quote-dropping chaos types
         if (string.IsNullOrEmpty(quoteDelimiter))

@@ -1027,11 +1027,28 @@ REQ-263	e2e	conformance/test_rsmf_claims.py	Verify four RSMF structural Chaos de
 REQ-264	e2e	conformance/test_cloud_claims.py	Verify nine Purview cloud-pointer cliff-edge cases
 REQ-265	e2e	conformance/test_cloud_claims.py	Verify cloud link counts, v1/v2 drift, and custodian claims
 REQ-246	unit	ChaosClusterAndForkThreadingTests.ChaosSampler_TailCluster_ConcentratesTargetsInTailSlice	Cluster Chaos targets into tail/custodian/volume slices
+REQ-246	unit	ProductionSetVolumeSizeFamilyTests.GenerateAsync_VolumeCluster2_TargetsOnlyVol002TiffFiles	volume:N uses VolumeAllocator membership
+REQ-246	unit	ProductionSetVolumeSizeFamilyTests.GenerateAsync_VolumeWithNoEligibleTiff_EmitsZeroTiffAnomalies	volume:N with no matching type injects nothing
+REQ-246	unit	ProductionSetVolumeSizeFamilyTests.GenerateAsync_RecordIndexesInVolume2_KeepsOriginalVolumeAndTiffAnomaly	--record-indexes keeps original Volume membership and Chaos targets
 REQ-247	unit	ChaosClusterAndForkThreadingTests.EmailThreadPlan_ForkRealism_EmitsQuotedBodiesAndMultipleInclusiveLeaves	Emit quoted fork bodies and multi-leaf inclusive threads
 REQ-254	unit	BisectTests.BisectCliWorkflow_TryParseArgs_ValidatesFlagsAndDefaults	Validate --bisect-cmd short-circuit flags
 REQ-255	unit	BisectTests.DdminReducer_ShrinksSinglePlantedFailureIn1000ItemsTo1Minimal	Shrink failing run to 1-minimal via ddmin
+REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_PreservesOriginalRecordIdentityForPlantedBatesFailure	Keep original Bates Numbers on ddmin replay
+REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_SourceCsvKeepsOriginalBatesOnReplaySubset	Keep source Bates Numbers on ddmin subset
+REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StandardModePreservesOriginalRecordIdentity	Keep original Bates Numbers in Standard Mode ddmin
+REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StartsFromExistingRecordIndexes	Shrink only the original --record-indexes selection
+REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
+REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
+REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices
+REQ-255	unit	OutputModuleTests.TryApply_RecordIndexes_InvalidValue_ReturnsFalse	Reject non-integer --record-indexes
+REQ-255	unit	OutputModuleTests.TryBuild_RecordIndexes_OutOfRange_Fails	Reject --record-indexes above FileCount
+REQ-255	unit	OutputModuleTests.TryBuild_RecordIndexes_DedupesAndSorts	Dedupe and sort --record-indexes
 REQ-256	unit	BisectTests.BisectCliWorkflow_ExecuteTargetCommand_PassesEnvVarAndHandlesExitCodes	Pass ZIPPER_BISECT_PATH and handle exit codes
+REQ-256	unit	BisectTests.BisectCliWorkflow_TryParseArgs_RejectsTimeoutThatOverflowsMillisecondWait	Reject --bisect-timeout above 2147483
+REQ-256	unit	BisectTests.BisectCliWorkflow_RunAsync_DistinguishesGenerationFailureFromTargetExitZero	Distinguish generation fail from target exit 0
 REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolProfile_ResolvesBuiltInAndRejectsUnknown	Resolve sec-2026 and doj-atr protocol contracts
+REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_RejectsDatEncodingIncompatibleWithSec2026Bom	Reject ANSI/UTF-16 when RequireDatBom
+REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_AllowsUtf8AliasAndNoProtocolAnsi	UTF-8 alias and no-protocol ANSI pass
 REQ-258	unit	EsiProtocolAndAuditTests.ProductionModule_AppliesSec2026DefaultVolumeSizeAndRejectsConflict	Apply sec-2026 VolumeSize default and reject conflicts
 REQ-259	unit	EsiProtocolAndAuditTests.AuditProductionCliWorkflow_ReturnsZeroOnCompliantAndOneOnFailure	Audit external Production Set via --audit-production
 REQ-260	unit	EsiProtocolAndAuditTests.AuditDirectory_WithZipAndNoInstalledReader_ReportsUnavailable	Record unavailable 7-Zip reader
@@ -1040,7 +1057,9 @@ REQ-261	unit	EsiProtocolAndAuditTests.EsiProtocolValidator_FlagsFolderCapSpaceFi
 REQ-266	e2e	conformance/test_container_claims.py	Expand four bounded container cases
 REQ-267	e2e	conformance/test_container_claims.py	Reconcile Password Bank outcomes and DAT families
 REQ-268	e2e	conformance/test_genai_claims.py	Verify four GenAI conformance cases
+REQ-268	e2e	conformance/test_genai_claims.py	Require exactly one interaction.zip plus interaction.json
 REQ-269	e2e	conformance/test_genai_claims.py	Verify AI item classes, citations, and >10-item spillage claims
+REQ-269	e2e	conformance/test_genai_claims.py	Reconcile promptId/itemClass/appName/citedDocIds against DAT and headers
 REQ-270	unit	ArchiveResourceCaseTests.Build_QuotedOverlapDeflate_ChainsDistinctHeadersOntoOneKernel	Quoted-overlap DEFLATE fixture
 REQ-270	e2e	archive-tests/test_verify_fixtures.py	Independent quoted-overlap DEFLATE walk
 REQ-270	e2e	test-archive-test-suites.sh	Published zip-bomb-quoted-overlap-deflate fixture

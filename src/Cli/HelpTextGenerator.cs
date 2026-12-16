@@ -130,6 +130,7 @@ internal static class HelpTextGenerator
               --bisect-cmd <cmd>       Shrink a failing run via ddmin (passes candidate dir via ZIPPER_BISECT_PATH)
               --bisect-timeout <sec>   Per-probe timeout in seconds (default: 30)
               --bisect-max-steps <n>   Maximum ddmin probe steps (default: 64)
+              --record-indexes <list>  Emit the original 1-based record indexes (comma-separated) without renumbering Bates Numbers
 
             ESI Protocol & Audit Options:
               --esi-protocol <id>        Apply regulatory ESI protocol profile (sec-2026, doj-atr) with --production-set

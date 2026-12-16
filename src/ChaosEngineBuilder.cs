@@ -64,7 +64,8 @@ internal static class ChaosEngineBuilder
             GetDateColumnNames(request),
             format == LoadFileFormat.Dat ? request.SourcePaths : null,
             GetDateColumnIndexes(request),
-            request.Chaos.ChaosCluster);
+            request.Chaos.ChaosCluster,
+            request.Production.ProductionSet ? request.Production.VolumeSize : null);
     }
 
     /// <summary>
@@ -142,16 +143,47 @@ internal static class ChaosEngineBuilder
             return null;
         }
 
+        if (TryGetVolumeNumber(request.Chaos.ChaosCluster, out int volumeNumber))
+        {
+            var volumeIndexes = ProductionSetOrchestrator.EligibleWorkItemIndexesInVolume(request, plans, volumeNumber, fileType);
+            return BuildForWorkItems(request, volumeIndexes.Count, volumeIndexes, workItemTypes, clusterOverride: null);
+        }
+
         // Production plans are 0-based; work item indexes are 1-based.
         var indexes = plans.Where(plan => IsFileType(plan.FileType, fileType)).Select(plan => plan.Index + 1).ToList();
-        return BuildForWorkItems(request, indexes.Count, indexes.Count == plans.Count ? null : indexes, workItemTypes);
+        return BuildForWorkItems(request, indexes.Count, indexes, workItemTypes);
+    }
+
+    private static bool TryGetVolumeNumber(string? chaosCluster, out int volumeNumber)
+    {
+        volumeNumber = 0;
+        if (string.IsNullOrWhiteSpace(chaosCluster))
+        {
+            return false;
+        }
+
+        string trimmed = chaosCluster.Trim();
+        int sep = trimmed.IndexOf(':', StringComparison.Ordinal);
+        if (sep <= 0)
+        {
+            return false;
+        }
+
+        if (!string.Equals(trimmed[..sep], "volume", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return int.TryParse(trimmed[(sep + 1)..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out volumeNumber)
+            && volumeNumber > 0;
     }
 
     private static ChaosEngine? BuildForWorkItems(
         FileGenerationRequest request,
         long totalItems,
         IReadOnlyList<long>? itemIndexes,
-        IReadOnlyList<string> workItemTypes)
+        IReadOnlyList<string> workItemTypes,
+        string? clusterOverride = "")
     {
         if (totalItems <= 0)
         {
@@ -164,6 +196,7 @@ internal static class ChaosEngineBuilder
             return null;
         }
 
+        string? cluster = clusterOverride == "" ? request.Chaos.ChaosCluster : clusterOverride;
         return new ChaosEngine(
             totalItems,
             request.Chaos.ChaosAmount,
@@ -172,7 +205,7 @@ internal static class ChaosEngineBuilder
             request.Metadata.Seed,
             itemIndexes,
             request.Bates is null ? null : BatesSequence.FromConfig(request.Bates),
-            request.Chaos.ChaosCluster);
+            cluster);
     }
 
     private static bool IsFileType(string? fileType, string expected) =>

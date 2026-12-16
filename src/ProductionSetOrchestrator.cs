@@ -444,6 +444,32 @@ internal static class ProductionSetOrchestrator
         }
     }
 
+    internal static IReadOnlyList<long> EligibleWorkItemIndexesInVolume(
+        FileGenerationRequest request,
+        IReadOnlyList<ProductionNativeFilePlan> plans,
+        int volumeNumber,
+        string fileType)
+    {
+        var allocator = new VolumeAllocator(request.Production.VolumeSize);
+        var indexes = new List<long>();
+        foreach (var plan in plans)
+        {
+            bool materializeChildren = request.Metadata.WithFamilies
+                && string.Equals(plan.FileType, "eml", StringComparison.Ordinal);
+            int childCount = materializeChildren && LoadFiles.FamilyPlan.HasAttachment(request, plan.Index + 1)
+                ? 1
+                : 0;
+            var (parentVolume, _) = allocator.AllocateFamily(childCount);
+            if (parentVolume == volumeNumber
+                && string.Equals(plan.FileType, fileType, StringComparison.OrdinalIgnoreCase))
+            {
+                indexes.Add(plan.Index + 1);
+            }
+        }
+
+        return indexes;
+    }
+
     private static async Task<(List<FileData> FileDataList, int VolumeCount)> GenerateVolumeFilesAsync(
         string productionPath,
         FileGenerationRequest request,
@@ -462,7 +488,8 @@ internal static class ProductionSetOrchestrator
         var random = request.Metadata.Seed.HasValue ? new Random(request.Metadata.Seed.Value) : new Random();
 #pragma warning restore S2245
 
-        var fileDataList = new List<FileData>(plans.Count);
+        var selected = request.Output.RecordIndexes is { Count: > 0 } indexes ? indexes.ToHashSet() : null;
+        var fileDataList = new List<FileData>(selected?.Count ?? plans.Count);
         var allocator = new VolumeAllocator(request.Production.VolumeSize);
         var createdNativeSubdirs = new HashSet<string>(StringComparer.Ordinal);
         int maxCreatedVolume = precreatedVolumeCount;
@@ -472,6 +499,17 @@ internal static class ProductionSetOrchestrator
             cancellationToken.ThrowIfCancellationRequested();
 
             var plan = plans[i];
+            if (selected is not null && !selected.Contains(plan.Index + 1))
+            {
+                bool materializeChildren = request.Metadata.WithFamilies
+                    && string.Equals(plan.FileType, "eml", StringComparison.Ordinal);
+                int childCount = materializeChildren && LoadFiles.FamilyPlan.HasAttachment(request, plan.Index + 1)
+                    ? 1
+                    : 0;
+                allocator.AllocateFamily(childCount);
+                continue;
+            }
+
             var (fileData, newMaxCreatedVolume) = await GenerateDocumentFilesAsync(
                 productionPath,
                 request,
@@ -531,6 +569,9 @@ internal static class ProductionSetOrchestrator
             SourceMetadata = request.SourceRecords?[(int)plan.Index].Metadata,
         };
         var generated = fileGenerators[plan.FileType].Generate(workItem, request);
+        var cleanAttachments = generated.GetAttachments();
+        bool materializeChildren = request.Metadata.WithFamilies && string.Equals(plan.FileType, "eml", StringComparison.Ordinal);
+        var (parentVolumeIndex, childVolumeIndices) = allocator.AllocateFamily(materializeChildren ? cleanAttachments.Count : 0);
         if (emailChaosEngine is not null)
         {
             generated = emailChaosEngine.ApplyEmailChaos(workItem, generated);
@@ -541,9 +582,7 @@ internal static class ProductionSetOrchestrator
             generated = tiffChaosEngine.ApplyTiffChaos(workItem, generated);
         }
         var nativeContent = generated.Content;
-        var attachments = generated.GetAttachments();
-        bool materializeChildren = request.Metadata.WithFamilies && string.Equals(plan.FileType, "eml", StringComparison.Ordinal);
-        var (parentVolumeIndex, childVolumeIndices) = allocator.AllocateFamily(materializeChildren ? attachments.Count : 0);
+        var attachments = cleanAttachments;
 
         int highestNeededVolume = childVolumeIndices.Length > 0 ? childVolumeIndices[^1] : parentVolumeIndex;
         while (maxCreatedVolume < highestNeededVolume)
@@ -883,56 +922,59 @@ internal static class ProductionSetOrchestrator
         IFileMaterializer materializer,
         CancellationToken cancellationToken)
     {
-        if (materializer.ShouldValidate)
+        // shortcut: sparse --record-indexes inventories fail full-set validators; bisect probes need a successful generate.
+        if (!materializer.ShouldValidate || request.Output.RecordIndexes is { Count: > 0 })
         {
-            var reportPath = Path.Combine(productionPath, "_validation_report.json");
-            var context = new Validation.ValidationContext
-            {
-                ProductionSetPath = productionPath,
-                LoadFiles = new Dictionary<string, string>
-                {
-                    ["dat"] = Path.Combine(productionPath, "DATA", "loadfile.dat"),
-                    ["opt"] = Path.Combine(productionPath, "DATA", "loadfile.opt"),
-                },
-                Request = request,
-                ProductionEvidence = fileDataList,
-                // Cross-format chaos deliberately breaks DAT↔OPT structure, so its report
-                // findings are expected; Native File chaos keeps the structural contract.
-                IsChaosMode = ChaosScenarios.IsCrossFormatChaos(request.Chaos.ChaosMode, request.Chaos.ChaosScenario),
-                ValidateChaosExpectations = request.Chaos.ChaosMode,
-            };
-            try
-            {
-                Validation.ValidationOrchestrator.RunAfterGeneration(context);
-            }
-            catch (InvalidOperationException exception)
-            {
-                if (context.ProductionSetReport is { } failedReport)
-                {
-                    if (failedReport.Status != "failed")
-                    {
-                        failedReport.Status = "failed";
-                        failedReport.ErrorCount++;
-                        failedReport.Findings.Add(Validation.ValidationReportFinding.Error(
-                            "PostGeneration", productionPath, exception.Message));
-                    }
-                    var failedJson = System.Text.Json.JsonSerializer.Serialize(failedReport, ValidationReportSerializerOptions);
-                    try
-                    {
-                        await materializer.WriteTextAsync(reportPath, failedJson, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (Exception writeException) when (writeException is IOException or UnauthorizedAccessException or OperationCanceledException)
-                    {
-                        throw new Validation.ValidationFailedException("Production Set validation failed; could not save the failed Validation Report.", writeException);
-                    }
-                }
-                // Keep failed Production Sets for inspection, matching structural validation failures.
-                throw new Validation.ValidationFailedException("Production Set validation failed. See '_validation_report.json' for details.", exception);
-            }
-
-            var reportJson = System.Text.Json.JsonSerializer.Serialize(context.ProductionSetReport, ValidationReportSerializerOptions);
-            await materializer.WriteTextAsync(reportPath, reportJson, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+            return;
         }
+
+        var reportPath = Path.Combine(productionPath, "_validation_report.json");
+        var context = new Validation.ValidationContext
+        {
+            ProductionSetPath = productionPath,
+            LoadFiles = new Dictionary<string, string>
+            {
+                ["dat"] = Path.Combine(productionPath, "DATA", "loadfile.dat"),
+                ["opt"] = Path.Combine(productionPath, "DATA", "loadfile.opt"),
+            },
+            Request = request,
+            ProductionEvidence = fileDataList,
+            // Cross-format chaos deliberately breaks DAT↔OPT structure, so its report
+            // findings are expected; Native File chaos keeps the structural contract.
+            IsChaosMode = ChaosScenarios.IsCrossFormatChaos(request.Chaos.ChaosMode, request.Chaos.ChaosScenario),
+            ValidateChaosExpectations = request.Chaos.ChaosMode,
+        };
+        try
+        {
+            Validation.ValidationOrchestrator.RunAfterGeneration(context);
+        }
+        catch (InvalidOperationException exception)
+        {
+            if (context.ProductionSetReport is { } failedReport)
+            {
+                if (failedReport.Status != "failed")
+                {
+                    failedReport.Status = "failed";
+                    failedReport.ErrorCount++;
+                    failedReport.Findings.Add(Validation.ValidationReportFinding.Error(
+                        "PostGeneration", productionPath, exception.Message));
+                }
+                var failedJson = System.Text.Json.JsonSerializer.Serialize(failedReport, ValidationReportSerializerOptions);
+                try
+                {
+                    await materializer.WriteTextAsync(reportPath, failedJson, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception writeException) when (writeException is IOException or UnauthorizedAccessException or OperationCanceledException)
+                {
+                    throw new Validation.ValidationFailedException("Production Set validation failed; could not save the failed Validation Report.", writeException);
+                }
+            }
+            // Keep failed Production Sets for inspection, matching structural validation failures.
+            throw new Validation.ValidationFailedException("Production Set validation failed. See '_validation_report.json' for details.", exception);
+        }
+
+        var reportJson = System.Text.Json.JsonSerializer.Serialize(context.ProductionSetReport, ValidationReportSerializerOptions);
+        await materializer.WriteTextAsync(reportPath, reportJson, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<string?> CreateZipArchiveAsync(

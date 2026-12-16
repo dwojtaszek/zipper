@@ -158,7 +158,7 @@ public class ParallelFileGenerator
 
             Action<FileData> onItemCommitted = fileData =>
             {
-                orderingWindow.OnItemCommitted(fileData.WorkItem.Index);
+                orderingWindow.OnItemCommitted(fileData.WorkItem.PipelineOrder);
             };
 
             // Start the consumer task to write the archive concurrently. The anomaly provider is read by the
@@ -187,7 +187,11 @@ public class ParallelFileGenerator
             ChannelWriter<FileWorkItem>? workChannelWriter = null;
             if (request.SourceRecords is { } sourceRecords)
             {
-                (workChannelReader, workChannelWriter) = CreateSourceWorkChannel(sourceRecords, request.Output.Concurrency, pipelineCts.Token);
+                (workChannelReader, workChannelWriter) = CreateSourceWorkChannel(
+                    sourceRecords,
+                    request.Output.Concurrency,
+                    pipelineCts.Token,
+                    request.Output.RecordIndexes);
             }
 
             try
@@ -318,7 +322,7 @@ public class ParallelFileGenerator
                     ZipFilePath = zipFilePath ?? string.Empty,
                     LoadFilePath = actualLoadFilePath ?? string.Empty,
                     ArchiveEntryPaths = (this.archiveSink as ZipArchiveSink)?.LastArchiveEntryPaths,
-                    FilesGenerated = request.Output.FileCount,
+                    FilesGenerated = request.SelectedRecordCount,
                     GenerationTime = TimeSpan.FromMilliseconds(performanceMetrics.ElapsedMilliseconds),
                     FilesPerSecond = performanceMetrics.FilesPerSecond,
                     ActualZipSize = actualZipSize,
@@ -440,7 +444,8 @@ public class ParallelFileGenerator
     private static (ChannelReader<FileWorkItem> Reader, ChannelWriter<FileWorkItem> Writer) CreateSourceWorkChannel(
         IReadOnlyList<SourceInput.SourceRecord> sourceRecords,
         int concurrency,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<long>? recordIndexes)
     {
         var channel = Channel.CreateBounded<FileWorkItem>(new BoundedChannelOptions(Math.Max(concurrency * 32, 256))
         {
@@ -448,6 +453,7 @@ public class ParallelFileGenerator
             SingleWriter = true,
         });
         var writer = channel.Writer;
+        var selected = recordIndexes is { Count: > 0 } indexes ? indexes.ToHashSet() : null;
 
         _ = Task.Run(async () =>
         {
@@ -456,10 +462,19 @@ public class ParallelFileGenerator
                 // Source-Driven Generation: paths, File Types, and record identity come from
                 // Source Records; the distribution algorithm and folder numbering do not apply.
                 long sourceIndex = 0;
+                long orderIndex = 0;
                 foreach (var row in sourceRecords)
                 {
                     sourceIndex++;
-                    await writer.WriteAsync(row.ToWorkItem(sourceIndex), cancellationToken).ConfigureAwait(false);
+                    if (selected is not null && !selected.Contains(sourceIndex))
+                    {
+                        continue;
+                    }
+
+                    orderIndex++;
+                    var workItem = row.ToWorkItem(sourceIndex);
+                    workItem.OrderIndex = orderIndex;
+                    await writer.WriteAsync(workItem, cancellationToken).ConfigureAwait(false);
                 }
 
                 writer.TryComplete();
@@ -491,7 +506,7 @@ public class ParallelFileGenerator
 
     private async ValueTask ProcessSingleWorkItemAsync(WorkerContext context, FileWorkItem workItem, CancellationToken token)
     {
-        var permitTask = context.OrderingWindow.WaitForPermitAsync(workItem.Index, token);
+        var permitTask = context.OrderingWindow.WaitForPermitAsync(workItem.PipelineOrder, token);
         if (!permitTask.IsCompletedSuccessfully)
         {
             await permitTask.ConfigureAwait(false);
@@ -597,6 +612,8 @@ public class ParallelFileGenerator
         private readonly OutputConfig output;
         private readonly DistributionType distribution;
         private readonly long fileCount;
+        private readonly long claimCount;
+        private readonly IReadOnlyList<long>? selectedIndexes;
         private readonly int folders;
         private readonly int batchSize;
         private readonly string[]? folderCache;
@@ -608,6 +625,8 @@ public class ParallelFileGenerator
             this.output = output;
             this.distribution = distribution;
             this.fileCount = output.FileCount;
+            this.selectedIndexes = output.RecordIndexes is { Count: > 0 } indexes ? indexes : null;
+            this.claimCount = this.selectedIndexes?.Count ?? this.fileCount;
             this.folders = output.Folders;
             this.batchSize = Math.Max(1, batchSize);
             this.folderCache = BuildFolderCache(this.folders);
@@ -625,18 +644,19 @@ public class ParallelFileGenerator
         {
             long claimedEnd = Interlocked.Add(ref this.nextIndex, this.batchSize);
             start = claimedEnd - this.batchSize + 1;
-            if (start > this.fileCount)
+            if (start > this.claimCount)
             {
                 end = 0;
                 return false;
             }
 
-            end = Math.Min(claimedEnd, this.fileCount);
+            end = Math.Min(claimedEnd, this.claimCount);
             return true;
         }
 
-        public FileWorkItem CreateWorkItem(long i)
+        public FileWorkItem CreateWorkItem(long claimPosition)
         {
+            long i = this.selectedIndexes is null ? claimPosition : this.selectedIndexes[(int)claimPosition - 1];
             var fileType = this.output.ResolveFileType(i);
             var folderNumber = Distributions.GetFolderNumber(i, this.fileCount, this.folders, this.distribution);
             string folderName;
@@ -656,6 +676,7 @@ public class ParallelFileGenerator
             return new FileWorkItem
             {
                 Index = i,
+                OrderIndex = claimPosition,
                 FolderNumber = folderNumber,
                 FolderName = folderName,
                 FileName = fileName,
@@ -894,6 +915,11 @@ internal record FileWorkItem
     private string? folderPrefix;
 
     public long Index { get; set; }
+
+    /// <summary>1-based position in the emit sequence. Used by the in-flight window; <see cref="Index"/> stays the original record identity.</summary>
+    public long OrderIndex { get; set; }
+
+    public long PipelineOrder => this.OrderIndex > 0 ? this.OrderIndex : this.Index;
 
     public int FolderNumber { get; set; }
 

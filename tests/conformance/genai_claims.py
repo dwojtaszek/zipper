@@ -2,6 +2,8 @@
 
 import csv
 import io
+import json
+import zipfile
 from collections import Counter
 from email import policy
 from email.parser import BytesParser
@@ -68,6 +70,14 @@ def verify_genai(key, seed, files, expected):
             item_class = 'IPM.SkypeTeams.Message.CloudAIApp.SaaS.ChatGPT'
         require(msg['X-AI-Item-Class'] == item_class, f'X-AI-Item-Class mismatch in {name}')
         require(msg['X-AI-Cited-DocIds'] in expected['citedDocIds'], f'unlinked citation in {name}')
+        payload = read_interaction_payload(msg, name)
+        require(payload['promptId'] == row['AI_PROMPT_ID'] == msg['X-AI-Prompt-Id'], f'promptId mismatch in {name}')
+        require(payload['itemClass'] == row['AI_ITEM_CLASS'] == msg['X-AI-Item-Class'], f'itemClass mismatch in {name}')
+        require(payload['appName'] == row['AI_APP_NAME'] == msg['X-AI-App-Name'], f'appName mismatch in {name}')
+        cited = payload['citedDocIds']
+        require(isinstance(cited, list) and cited, f'citedDocIds missing in {name}')
+        require(all(isinstance(doc_id, str) and doc_id in grounding for doc_id in cited), f'unlinked payload citation in {name}')
+        require(msg['X-AI-Cited-DocIds'] in cited, f'envelope citation missing from payload in {name}')
         mailbox_counts[(msg['To'] or '').strip().lower()] += 1
 
     if key == 'genai-loop-raw-vs-html':
@@ -79,3 +89,28 @@ def verify_genai(key, seed, files, expected):
         require(expected['exceedsPurgeCap'] is True, 'exceedsPurgeCap must be true')
     else:
         require(expected['spilledCount'] == 0 and expected['exceedsPurgeCap'] is False, 'non-spillage case should not exceed purge cap')
+
+
+def read_interaction_payload(msg, name):
+    attachments = [part for part in msg.walk() if (part.get_filename() or '') == 'interaction.zip']
+    require(len(attachments) == 1, f'interaction.zip count for {name}')
+    data = attachments[0].get_payload(decode=True)
+    require(data, f'empty interaction.zip in {name}')
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            members = archive.namelist()
+            require(members.count('interaction.json') == 1, f'interaction.json member in {name}')
+            raw = archive.read('interaction.json')
+    except zipfile.BadZipFile as error:
+        raise ValueError(f'invalid interaction.zip in {name}') from error
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise ValueError(f'malformed interaction.json in {name}') from error
+    require(isinstance(payload, dict), f'interaction.json object in {name}')
+    for field in ('promptId', 'itemClass', 'appName', 'citedDocIds'):
+        require(field in payload, f'{field} missing in {name}')
+    require(isinstance(payload['promptId'], str) and payload['promptId'].strip(), f'promptId type in {name}')
+    require(isinstance(payload['itemClass'], str) and payload['itemClass'].strip(), f'itemClass type in {name}')
+    require(isinstance(payload['appName'], str) and payload['appName'].strip(), f'appName type in {name}')
+    return payload

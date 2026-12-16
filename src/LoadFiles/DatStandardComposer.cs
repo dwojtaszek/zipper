@@ -499,7 +499,7 @@ internal sealed class DatStandardComposer
             ? new LoadFileRecord { Columns = this.headerColumns, Values = reusableRowValues!, RecordId = string.Empty }
             : null;
 
-        for (long i = 1; i <= this.request.Output.FileCount; i++)
+        foreach (long i in this.request.EnumerateRecordIndexes())
         {
             var folderNum = (int)((i - 1) % 50) + 1;
             string folderStr = folderNames[folderNum];

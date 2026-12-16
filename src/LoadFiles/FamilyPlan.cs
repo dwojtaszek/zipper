@@ -107,11 +107,11 @@ internal static class FamilyPlan
 
         if (request.LoadFile.AttachmentRate >= 100)
         {
-            return Math.Max(0, request.Output.FileCount);
+            return Math.Max(0, request.SelectedRecordCount);
         }
 
         long childCount = 0;
-        for (long i = 1; i <= request.Output.FileCount; i++)
+        foreach (long i in request.EnumerateRecordIndexes())
         {
             if (HasAttachment(request, i))
             {

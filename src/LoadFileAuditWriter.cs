@@ -198,7 +198,7 @@ internal static class LoadFileAuditWriter
         var random = request.Metadata.Seed.HasValue ? new Random(request.Metadata.Seed.Value + 1) : new Random();
 #pragma warning restore S2245
         bool withFamilies = request.Metadata.WithFamilies && request.Output.IsEml && request.LoadFile.AttachmentRate > 0;
-        for (long i = 1; i <= request.Output.FileCount; i++)
+        foreach (long i in request.EnumerateRecordIndexes())
         {
             int pageCount = request.Tiff.PageRange.HasValue
                 ? TiffMultiPageGenerator.GetPageCount(request.Tiff.PageRange, request.Metadata.Seed, i)
@@ -214,13 +214,19 @@ internal static class LoadFileAuditWriter
 
     private static long SimulateNonOptRecordCount(FileGenerationRequest request)
     {
+        long parentCount = request.SelectedRecordCount;
         if (request.Metadata.WithFamilies && request.Output.IsEml && request.LoadFile.AttachmentRate > 0)
         {
             long childCount = request.SimulatedFamilyChildCount
                 ?? LoadFiles.FamilyPlan.GetSimulatedChildCount(request);
-            return request.Output.FileCount + childCount;
+            if (request.Output.RecordIndexes is { Count: > 0 })
+            {
+                childCount = request.EnumerateRecordIndexes().Count(i => LoadFiles.FamilyPlan.HasAttachment(request, i));
+            }
+
+            return parentCount + childCount;
         }
-        return request.Output.FileCount;
+        return parentCount;
     }
 
     private static long ComputeOptRecordCount(FileGenerationRequest request, IReadOnlyCollection<FileData> composedRecords)
