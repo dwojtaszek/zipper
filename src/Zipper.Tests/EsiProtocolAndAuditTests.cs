@@ -332,7 +332,9 @@ public sealed class EsiProtocolAndAuditTests : WorkingDirectoryTestBase
             Assert.False(doc.RootElement.TryGetProperty("protocolId", out _));
         }
 
-        string sha = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(report)));
+        // JsonSerializer WriteIndented uses Environment.NewLine; hash the LF form so Windows CRLF matches Linux.
+        string normalized = (await File.ReadAllTextAsync(report)).Replace("\r\n", "\n", StringComparison.Ordinal);
+        string sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
         Assert.Equal("6E143D2D3F3D932603E5184A7E74ACC63065C8182A796A7BD50CAFABD29227F6", sha);
     }
 
