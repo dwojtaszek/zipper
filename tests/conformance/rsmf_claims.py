@@ -115,6 +115,7 @@ def _reconcile_family_inventory(dat_rows, zip_names):
     parent_id = root.get('DOCID', '')
     require(parent_id, 'missing RSMF root DOCID')
     identities = [row.get('DOCID', '') for row in dat_rows]
+    require(all(identities), 'missing child identity')
     require(len(identities) == len(set(identities)), 'duplicate child identity')
     payload = {name for name in zip_names if name != 'rsmf_manifest.json'}
     members = []

@@ -281,6 +281,23 @@ public class ChaosEngineBuilderTests
     }
 
     [Fact]
+    public void Build_CustodianCluster_CsvTypes_SkipHeaderAndUseRecordLines()
+    {
+        var request = CustodianClusterRequest(seed: 42, fileCount: 4, chaosTypes: "csv-embedded-newline");
+        int target = CustodianIdentity.NumberFor(request, 1);
+        request.Chaos = request.Chaos with { ChaosCluster = $"custodian:{target}" };
+        var engine = ChaosEngineBuilder.Build(request, 5, LoadFileFormat.Csv);
+        Assert.NotNull(engine);
+        Assert.False(engine.ShouldIntercept(1));
+        for (long index = 1; index <= 4; index++)
+        {
+            Assert.Equal(
+                CustodianIdentity.NumberFor(request, index) == target,
+                engine.ShouldIntercept(index + 1));
+        }
+    }
+
+    [Fact]
     public void Build_CustodianCluster_DatRecordOnlyTypes_MapWorkItemIndexes()
     {
         var request = CustodianClusterRequest(seed: 42, fileCount: 4, chaosTypes: "path-pointer");

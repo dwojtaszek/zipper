@@ -53,6 +53,7 @@ def _reconcile_cloud_family(rows, files, expected):
     parent_id = root.get('DOCID', '')
     require(parent_id, 'missing cloud root DOCID')
     identities = [row.get('DOCID', '') for row in rows]
+    require(all(identities), 'missing cloud identity')
     require(len(identities) == len(set(identities)), 'duplicate cloud identity')
     children = [row for row in rows if row is not root]
     artifacts = {name for name in files if name.startswith('CLOUD_OBJECTS/')}

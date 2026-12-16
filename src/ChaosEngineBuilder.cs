@@ -104,7 +104,8 @@ internal static class ChaosEngineBuilder
                 recordRow++;
                 if (match)
                 {
-                    lines.Add(datRecordCoordinates || format != LoadFileFormat.Dat ? recordRow : recordRow + 1);
+                    bool headerInclusive = format is LoadFileFormat.Dat or LoadFileFormat.Csv or LoadFileFormat.Concordance;
+                    lines.Add(datRecordCoordinates || !headerInclusive ? recordRow : recordRow + 1);
                 }
             }
         }

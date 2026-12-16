@@ -132,6 +132,15 @@ class RsmfClaimsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'dangling DAT path'):
             verify_rsmf('rsmf-valid-sms-attachments', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
 
+    def test_empty_child_identity_fails(self):
+        files = self._sms_files()
+        files['family.dat'] = _family_dat([
+            ['RSMF0001', 'RSMF0001', 'RSMF0001-01', '', 'message.rsmf'],
+            ['', 'RSMF0001', 'RSMF0001-01', 'RSMF0001', 'message.rsmf!/rsmf.zip!/photo.txt'],
+        ])
+        with self.assertRaisesRegex(ValueError, 'missing child identity'):
+            verify_rsmf('rsmf-valid-sms-attachments', 42, files, {'valid': True, 'eventCount': 1, 'defect': 'none'})
+
     def test_duplicate_child_identity_fails(self):
         files = self._sms_files()
         files['family.dat'] = _family_dat([

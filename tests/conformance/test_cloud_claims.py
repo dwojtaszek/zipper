@@ -101,6 +101,23 @@ class CloudClaimsTests(unittest.TestCase):
                 'v1Sha256': '', 'v2Sha256': '', 'messageCustodian': 'bob@example.invalid', 'storageOwner': 'alice@example.invalid',
             })
 
+    def test_empty_child_identity_fails(self):
+        header = '\xfeDOCID\xfe\x14\xfeBEGATTACH\xfe\x14\xfeENDATTACH\xfe\x14\xfePARENTDOCID\xfe\x14\xfeCUSTODIAN\xfe\x14\xfeSTORAGE_OWNER\xfe\x14\xfePATH\xfe'
+        rows = [
+            '\xfeCLD0001\xfe\x14\xfeCLD0001\xfe\x14\xfeCLD0001-01\xfe\x14\xfe\xfe\x14\xfebob@example.invalid\xfe\x14\xfealice@example.invalid\xfe\x14\xfemessage.eml\xfe',
+            '\xfe\xfe\x14\xfeCLD0001\xfe\x14\xfeCLD0001-01\xfe\x14\xfeCLD0001\xfe\x14\xfebob@example.invalid\xfe\x14\xfealice@example.invalid\xfe\x14\xfeCLOUD_OBJECTS/doc_v1.txt\xfe',
+        ]
+        files = {
+            'message.eml': _eml('<a href="https://contoso.sharepoint.com/a">a</a>'),
+            'family.dat': (header + '\r\n' + '\r\n'.join(rows) + '\r\n').encode('utf-8-sig'),
+            'CLOUD_OBJECTS/doc_v1.txt': b'x',
+        }
+        with self.assertRaisesRegex(ValueError, 'missing cloud identity'):
+            verify_cloud('cloud-three-party-custodian', 42, files, {
+                'extractedLinks': 1, 'droppedLinks': 0, 'reason': 'three-party',
+                'v1Sha256': '', 'v2Sha256': '', 'messageCustodian': 'bob@example.invalid', 'storageOwner': 'alice@example.invalid',
+            })
+
     def test_detached_child_parent_fails(self):
         header = '\xfeDOCID\xfe\x14\xfeBEGATTACH\xfe\x14\xfeENDATTACH\xfe\x14\xfePARENTDOCID\xfe\x14\xfeCUSTODIAN\xfe\x14\xfeSTORAGE_OWNER\xfe\x14\xfePATH\xfe'
         rows = [
