@@ -153,9 +153,17 @@ internal static class ProductionSetPlanner
             return;
         }
 
+        var selected = request.Output.RecordIndexes is { Count: > 0 }
+            ? request.Output.RecordIndexes.ToHashSet()
+            : null;
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var plan in plans)
         {
+            if (selected is not null && !selected.Contains(plan.Index + 1))
+            {
+                continue;
+            }
+
             string parent = Path.GetDirectoryName(plan.NativeRelPath) ?? string.Empty;
             counts[parent] = counts.GetValueOrDefault(parent) + 1;
         }

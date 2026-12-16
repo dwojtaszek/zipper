@@ -394,4 +394,26 @@ public sealed class EsiProtocolAndAuditTests : WorkingDirectoryTestBase
         Assert.Contains("limit 1", stderr, StringComparison.Ordinal);
         Assert.True(!Directory.Exists(output) || Directory.GetDirectories(output).Length == 0);
     }
+
+    [Fact]
+    public async Task Pipeline_OriginalsSameFolder_RecordIndexesUnderCap_Succeeds()
+    {
+        string csv = Path.Combine(this.TempDir, "sparse-folder.csv");
+        await File.WriteAllTextAsync(csv, "FilePath,FileType\nmail/a.pdf,pdf\nmail/b.pdf,pdf\n");
+        string protocol = Path.Combine(this.TempDir, "cap1-sparse.json");
+        await File.WriteAllTextAsync(protocol, """{"id":"cap1","maxFilesPerFolder":1}""");
+        string output = Path.Combine(this.TempDir, "under-cap");
+        var (exit, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main([
+                "--production-set",
+                "--input-csv", csv,
+                "--source-path-mode", "originals",
+                "--bates-prefix", "TEST",
+                "--record-indexes", "1",
+                "--esi-protocol-file", protocol,
+                "--output-path", output]));
+        Assert.Equal(0, exit);
+        Assert.Empty(stderr);
+        Assert.Equal(0, await Program.Main(["--audit-production", Directory.GetDirectories(output)[0], "--esi-protocol-file", protocol]));
+    }
 }

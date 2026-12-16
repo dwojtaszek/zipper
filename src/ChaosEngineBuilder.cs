@@ -19,7 +19,11 @@ internal static class ChaosEngineBuilder
     /// <param name="totalLines">Total line count used by the engine (including header if applicable).</param>
     /// <param name="format">The load file format being written.</param>
     /// <returns>A configured <see cref="ChaosEngine"/>, or <c>null</c> when chaos is not enabled.</returns>
-    internal static ChaosEngine? Build(FileGenerationRequest request, long totalLines, LoadFileFormat format)
+    internal static ChaosEngine? Build(
+        FileGenerationRequest request,
+        long totalLines,
+        LoadFileFormat format,
+        IReadOnlyCollection<FileData>? composedRecords = null)
     {
         if (!request.Chaos.ChaosMode)
         {
@@ -60,7 +64,7 @@ internal static class ChaosEngineBuilder
             CustodianIdentity.EnsureSeededForCluster(request);
             cluster = null;
             sliceSize = null;
-            eligibleLines = EligibleCustodianLines(request, lineCustodian);
+            eligibleLines = EligibleCustodianLines(request, lineCustodian, format, resolvedTypes, composedRecords);
         }
 
         return new ChaosEngine(
@@ -80,18 +84,77 @@ internal static class ChaosEngineBuilder
             eligibleLines);
     }
 
-    private static List<long> EligibleCustodianLines(FileGenerationRequest request, int custodianNumber)
+    private static List<long> EligibleCustodianLines(
+        FileGenerationRequest request,
+        int custodianNumber,
+        LoadFileFormat format,
+        string? chaosTypes,
+        IReadOnlyCollection<FileData>? composedRecords)
     {
+        bool datRecordCoordinates = UsesDatRecordLineCoordinates(format, chaosTypes);
+        var childCounts = ChildCountsByIndex(request, composedRecords);
         var lines = new List<long>();
-        for (long index = 1; index <= request.Output.FileCount; index++)
+        long recordRow = 0;
+        foreach (long index in request.EnumerateRecordIndexes())
         {
-            if (CustodianIdentity.NumberFor(request, index) == custodianNumber)
+            int rows = FamilyRowCount(request, index, childCounts);
+            bool match = CustodianIdentity.NumberFor(request, index) == custodianNumber;
+            for (int i = 0; i < rows; i++)
             {
-                lines.Add(index);
+                recordRow++;
+                if (match)
+                {
+                    lines.Add(datRecordCoordinates || format != LoadFileFormat.Dat ? recordRow : recordRow + 1);
+                }
             }
         }
 
         return lines;
+    }
+
+    private static bool UsesDatRecordLineCoordinates(LoadFileFormat format, string? chaosTypes)
+    {
+        if (format != LoadFileFormat.Dat)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(chaosTypes))
+        {
+            return chaosTypes is not null;
+        }
+
+        return chaosTypes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Any(type => ChaosAnomalyTypes.DatRecordOnly.Contains(type, StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static IReadOnlyDictionary<long, int>? ChildCountsByIndex(
+        FileGenerationRequest request,
+        IReadOnlyCollection<FileData>? composedRecords)
+    {
+        if (composedRecords is not { Count: > 0 } || !request.Metadata.WithFamilies)
+        {
+            return null;
+        }
+
+        return composedRecords.ToDictionary(
+            file => file.WorkItem.Index,
+            file => string.Equals(file.WorkItem.EffectiveFileType(request), "eml", StringComparison.Ordinal)
+                ? file.GetAttachmentMetadata().Count
+                : 0);
+    }
+
+    private static int FamilyRowCount(
+        FileGenerationRequest request,
+        long index,
+        IReadOnlyDictionary<long, int>? childCounts)
+    {
+        if (childCounts is not null)
+        {
+            return 1 + childCounts.GetValueOrDefault(index);
+        }
+
+        return 1 + (LoadFiles.FamilyPlan.HasAttachment(request, index) ? 1 : 0);
     }
 
     /// <summary>
@@ -138,14 +201,15 @@ internal static class ChaosEngineBuilder
                 return null;
             }
 
-            if (CustodianIdentity.TryGetClusterNumber(request.Chaos.ChaosCluster, out int soleTypeCustodian))
-            {
-                var soleTypeIndexes = EligibleIndexes(
-                    request, output.FileCount, _ => fileType, fileType, clusterCustodian: true, soleTypeCustodian);
-                return BuildForWorkItems(request, soleTypeIndexes.Count, soleTypeIndexes, workItemTypes, clusterOverride: null);
-            }
-
-            return BuildForWorkItems(request, output.FileCount, itemIndexes: null, workItemTypes);
+            bool soleCluster = CustodianIdentity.TryGetClusterNumber(request.Chaos.ChaosCluster, out int soleTypeCustodian);
+            var soleTypeIndexes = EligibleIndexes(
+                request, output.FileCount, _ => fileType, fileType, soleCluster, soleTypeCustodian);
+            return BuildForWorkItems(
+                request,
+                soleTypeIndexes.Count,
+                soleTypeIndexes,
+                workItemTypes,
+                clusterOverride: soleCluster ? null : "");
         }
 
         // Source Records carry their own File Type; an empty one falls back to the request-level type.
@@ -171,7 +235,8 @@ internal static class ChaosEngineBuilder
         var indexes = new List<long>();
         for (long index = 1; index <= fileCount; index++)
         {
-            if (IsFileType(fileTypeAt(index), fileType)
+            if (IsSelectedIndex(request, index)
+                && IsFileType(fileTypeAt(index), fileType)
                 && (!clusterCustodian || CustodianIdentity.NumberFor(request, index) == custodianNumber))
             {
                 indexes.Add(index);
@@ -194,7 +259,9 @@ internal static class ChaosEngineBuilder
 
         if (TryGetVolumeNumber(request.Chaos.ChaosCluster, out int volumeNumber))
         {
-            var volumeIndexes = ProductionSetOrchestrator.EligibleWorkItemIndexesInVolume(request, plans, volumeNumber, fileType);
+            var volumeIndexes = ProductionSetOrchestrator.EligibleWorkItemIndexesInVolume(request, plans, volumeNumber, fileType)
+                .Where(index => IsSelectedIndex(request, index))
+                .ToList();
             return BuildForWorkItems(request, volumeIndexes.Count, volumeIndexes, workItemTypes, clusterOverride: null);
         }
 
@@ -202,7 +269,8 @@ internal static class ChaosEngineBuilder
         {
             CustodianIdentity.EnsureSeededForCluster(request);
             var custodianIndexes = plans
-                .Where(plan => IsFileType(plan.FileType, fileType)
+                .Where(plan => IsSelectedIndex(request, plan.Index + 1)
+                    && IsFileType(plan.FileType, fileType)
                     && CustodianIdentity.NumberFor(request, plan.Index + 1) == custodianNumber)
                 .Select(plan => plan.Index + 1)
                 .ToList();
@@ -210,7 +278,10 @@ internal static class ChaosEngineBuilder
         }
 
         // Production plans are 0-based; work item indexes are 1-based.
-        var indexes = plans.Where(plan => IsFileType(plan.FileType, fileType)).Select(plan => plan.Index + 1).ToList();
+        var indexes = plans
+            .Where(plan => IsSelectedIndex(request, plan.Index + 1) && IsFileType(plan.FileType, fileType))
+            .Select(plan => plan.Index + 1)
+            .ToList();
         return BuildForWorkItems(request, indexes.Count, indexes, workItemTypes);
     }
 
@@ -267,6 +338,9 @@ internal static class ChaosEngineBuilder
             request.Bates is null ? null : BatesSequence.FromConfig(request.Bates),
             cluster);
     }
+
+    private static bool IsSelectedIndex(FileGenerationRequest request, long workItemIndex) =>
+        request.Output.RecordIndexes is not { Count: > 0 } selected || selected.Contains(workItemIndex);
 
     private static bool IsFileType(string? fileType, string expected) =>
         string.Equals(fileType, expected, StringComparison.OrdinalIgnoreCase);

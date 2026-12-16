@@ -47,8 +47,11 @@ class SmokeVerifierTests(unittest.TestCase):
         self.assertEqual(result.stdout.decode().splitlines(), ['smoke-text'])
 
         other_sample = b'Conformance smoke seed: 1\n'
+        other_digest = hashlib.sha256(
+            f"sample.txt\ttext\t{len(other_sample)}\t{hashlib.sha256(other_sample).hexdigest()}\n".encode()
+        ).hexdigest()
         other_fixture = 'cfc-' + hashlib.sha256(
-            f"smoke-text\n1\n1\n1\n{hashlib.sha256(f'sample.txt\ttext\t{len(other_sample)}\t{hashlib.sha256(other_sample).hexdigest()}\n'.encode()).hexdigest()}\n".encode()
+            f"smoke-text\n1\n1\n1\n{other_digest}\n".encode()
         ).hexdigest()
         other_folder = self.root / other_fixture
         other_folder.mkdir()
