@@ -187,14 +187,11 @@ public sealed class OutputModule : CliModule
         var (fileType, fileTypeRatios, fileTypePlan) = this.ResolveFileType(parsedRatios);
 
         long fileCount = sourceRecords is not null ? sourceRecords.Count : _count!.Value;
-        if (_recordIndexes is not null)
+        if (_recordIndexes is not null && _recordIndexes.Any(index => index > fileCount))
         {
-            if (_recordIndexes.Any(index => index > fileCount))
-            {
-                Console.Error.WriteLine($"Error: --record-indexes values must be between 1 and {fileCount}.");
-                config = default!;
-                return false;
-            }
+            Console.Error.WriteLine($"Error: --record-indexes values must be between 1 and {fileCount}.");
+            config = default!;
+            return false;
         }
 
         config = new OutputConfig

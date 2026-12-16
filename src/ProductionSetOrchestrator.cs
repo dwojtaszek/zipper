@@ -923,56 +923,58 @@ internal static class ProductionSetOrchestrator
         CancellationToken cancellationToken)
     {
         // shortcut: sparse --record-indexes inventories fail full-set validators; bisect probes need a successful generate.
-        if (materializer.ShouldValidate && request.Output.RecordIndexes is not { Count: > 0 })
+        if (!materializer.ShouldValidate || request.Output.RecordIndexes is { Count: > 0 })
         {
-            var reportPath = Path.Combine(productionPath, "_validation_report.json");
-            var context = new Validation.ValidationContext
-            {
-                ProductionSetPath = productionPath,
-                LoadFiles = new Dictionary<string, string>
-                {
-                    ["dat"] = Path.Combine(productionPath, "DATA", "loadfile.dat"),
-                    ["opt"] = Path.Combine(productionPath, "DATA", "loadfile.opt"),
-                },
-                Request = request,
-                ProductionEvidence = fileDataList,
-                // Cross-format chaos deliberately breaks DAT↔OPT structure, so its report
-                // findings are expected; Native File chaos keeps the structural contract.
-                IsChaosMode = ChaosScenarios.IsCrossFormatChaos(request.Chaos.ChaosMode, request.Chaos.ChaosScenario),
-                ValidateChaosExpectations = request.Chaos.ChaosMode,
-            };
-            try
-            {
-                Validation.ValidationOrchestrator.RunAfterGeneration(context);
-            }
-            catch (InvalidOperationException exception)
-            {
-                if (context.ProductionSetReport is { } failedReport)
-                {
-                    if (failedReport.Status != "failed")
-                    {
-                        failedReport.Status = "failed";
-                        failedReport.ErrorCount++;
-                        failedReport.Findings.Add(Validation.ValidationReportFinding.Error(
-                            "PostGeneration", productionPath, exception.Message));
-                    }
-                    var failedJson = System.Text.Json.JsonSerializer.Serialize(failedReport, ValidationReportSerializerOptions);
-                    try
-                    {
-                        await materializer.WriteTextAsync(reportPath, failedJson, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (Exception writeException) when (writeException is IOException or UnauthorizedAccessException or OperationCanceledException)
-                    {
-                        throw new Validation.ValidationFailedException("Production Set validation failed; could not save the failed Validation Report.", writeException);
-                    }
-                }
-                // Keep failed Production Sets for inspection, matching structural validation failures.
-                throw new Validation.ValidationFailedException("Production Set validation failed. See '_validation_report.json' for details.", exception);
-            }
-
-            var reportJson = System.Text.Json.JsonSerializer.Serialize(context.ProductionSetReport, ValidationReportSerializerOptions);
-            await materializer.WriteTextAsync(reportPath, reportJson, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+            return;
         }
+
+        var reportPath = Path.Combine(productionPath, "_validation_report.json");
+        var context = new Validation.ValidationContext
+        {
+            ProductionSetPath = productionPath,
+            LoadFiles = new Dictionary<string, string>
+            {
+                ["dat"] = Path.Combine(productionPath, "DATA", "loadfile.dat"),
+                ["opt"] = Path.Combine(productionPath, "DATA", "loadfile.opt"),
+            },
+            Request = request,
+            ProductionEvidence = fileDataList,
+            // Cross-format chaos deliberately breaks DAT↔OPT structure, so its report
+            // findings are expected; Native File chaos keeps the structural contract.
+            IsChaosMode = ChaosScenarios.IsCrossFormatChaos(request.Chaos.ChaosMode, request.Chaos.ChaosScenario),
+            ValidateChaosExpectations = request.Chaos.ChaosMode,
+        };
+        try
+        {
+            Validation.ValidationOrchestrator.RunAfterGeneration(context);
+        }
+        catch (InvalidOperationException exception)
+        {
+            if (context.ProductionSetReport is { } failedReport)
+            {
+                if (failedReport.Status != "failed")
+                {
+                    failedReport.Status = "failed";
+                    failedReport.ErrorCount++;
+                    failedReport.Findings.Add(Validation.ValidationReportFinding.Error(
+                        "PostGeneration", productionPath, exception.Message));
+                }
+                var failedJson = System.Text.Json.JsonSerializer.Serialize(failedReport, ValidationReportSerializerOptions);
+                try
+                {
+                    await materializer.WriteTextAsync(reportPath, failedJson, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception writeException) when (writeException is IOException or UnauthorizedAccessException or OperationCanceledException)
+                {
+                    throw new Validation.ValidationFailedException("Production Set validation failed; could not save the failed Validation Report.", writeException);
+                }
+            }
+            // Keep failed Production Sets for inspection, matching structural validation failures.
+            throw new Validation.ValidationFailedException("Production Set validation failed. See '_validation_report.json' for details.", exception);
+        }
+
+        var reportJson = System.Text.Json.JsonSerializer.Serialize(context.ProductionSetReport, ValidationReportSerializerOptions);
+        await materializer.WriteTextAsync(reportPath, reportJson, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<string?> CreateZipArchiveAsync(

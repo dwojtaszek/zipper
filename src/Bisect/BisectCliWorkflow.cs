@@ -123,16 +123,15 @@ internal static class BisectCliWorkflow
             string arg = args[i];
             if (string.Equals(arg, "--bisect-cmd", StringComparison.OrdinalIgnoreCase))
             {
-                if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+                if (!TryReadNextArg(args, ref i, out command) || string.IsNullOrWhiteSpace(command))
                 {
                     error = "--bisect-cmd requires a command value.";
                     return false;
                 }
-                command = args[++i];
             }
             else if (string.Equals(arg, "--bisect-timeout", StringComparison.OrdinalIgnoreCase))
             {
-                if (i + 1 >= args.Length || !int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out timeoutSeconds) || timeoutSeconds <= 0 || timeoutSeconds > MaxTimeoutSeconds)
+                if (!TryReadBoundedInt(args, ref i, MaxTimeoutSeconds, out timeoutSeconds))
                 {
                     error = $"--bisect-timeout requires a positive integer (seconds) no greater than {MaxTimeoutSeconds}.";
                     return false;
@@ -140,7 +139,7 @@ internal static class BisectCliWorkflow
             }
             else if (string.Equals(arg, "--bisect-max-steps", StringComparison.OrdinalIgnoreCase))
             {
-                if (i + 1 >= args.Length || !int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out maxSteps) || maxSteps <= 0)
+                if (!TryReadBoundedInt(args, ref i, int.MaxValue, out maxSteps))
                 {
                     error = "--bisect-max-steps requires a positive integer.";
                     return false;
@@ -177,6 +176,28 @@ internal static class BisectCliWorkflow
         }
 
         return true;
+    }
+
+    private static bool TryReadNextArg(string[] args, ref int i, out string? token)
+    {
+        if (i + 1 >= args.Length)
+        {
+            token = null;
+            return false;
+        }
+
+        token = args[i + 1];
+        i++;
+        return true;
+    }
+
+    private static bool TryReadBoundedInt(string[] args, ref int i, int maxInclusive, out int value)
+    {
+        value = 0;
+        return TryReadNextArg(args, ref i, out var token)
+            && int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out value)
+            && value > 0
+            && value <= maxInclusive;
     }
 
     internal static List<string> WithRecordIndexes(IReadOnlyList<string> args, IReadOnlyList<long> indexes)
