@@ -249,6 +249,26 @@ REQ-097	unit	DatAnomalyApplierTests.Apply_DateFormat_WithoutDateColumn_ReturnsUn
 REQ-097	unit	DatAnomalyApplierTests.Apply_NullByte_InsertsUnsupportedControls_AndRecordsColumn	null-byte inserts unsupported controls and audits the Column
 REQ-097	unit	DatAnomalyApplierTests.Apply_FieldAnomalies_WithoutEligibleColumn_ReturnUnchangedLine_AndDoNotRecordAnomaly	field-length and null-byte are no-ops when no eligible field Column exists
 REQ-097	unit	DatAnomalyApplierTests.Apply_TrailingEmpties_AppendsLongEmptyTail_AndRecordsAnomaly	trailing-empties adds audited trailing empty columns
+REQ-097	unit	DatAnomalyApplierTests.Apply_UnknownType_ReturnsUnchangedLine_AndDoesNotRecordAnomaly	unknown DAT chaos types leave the line unchanged
+REQ-097	unit	DatAnomalyApplierTests.Apply_Quotes_DropsLastQuote_AndRecordsAsciiDelimiterInDescription	quotes drops the last quote delimiter and audits ascii:N
+REQ-097	unit	DatAnomalyApplierTests.Apply_Quotes_WithMultiCharacterQuote_ReportsStringDelimiter	quotes reports a multi-character quote delimiter as string:'…'
+REQ-097	unit	DatAnomalyApplierTests.Apply_MixedDelimiters_EmptyColumnDelimiter_ReturnsUnchangedLine	mixed-delimiters is a no-op when the column delimiter is empty
+REQ-097	unit	DatAnomalyApplierTests.Apply_MixedDelimiters_ReplacesOneDelimiterWithCommaTabOrPipe	mixed-delimiters replaces one Concordance delimiter with comma, tab, or pipe
+REQ-097	unit	DatAnomalyApplierTests.Apply_Eol_WithoutQuoteDelimiter_InsertsAtMidpoint_AndRecordsUnknownColumn	eol without a quote delimiter inserts at the midpoint
+REQ-097	unit	DatAnomalyApplierTests.Apply_TrailingEmpties_EmptyDelimiter_ReturnsUnchangedLine	trailing-empties is a no-op when the column delimiter is empty
+REQ-097	unit	DatAnomalyApplierTests.Apply_TrailingEmpties_EmptyColumns_RecordsGenericTrailingColumn	trailing-empties with no Columns uses a generic audit Column
+REQ-097	unit	DatAnomalyApplierTests.Apply_PathPointer_ColumnEndingWithPath_IsTreatedAsPathColumn	path-pointer treats a Column whose name ends with PATH as a path Column
+REQ-097	unit	DatAnomalyApplierTests.Apply_PathPointer_DotInDirectoryWithoutExtension_KeepsDirectoryName	path-pointer keeps a dotted directory name when the File Path has no extension
+REQ-097	unit	DatAnomalyApplierTests.Apply_PathPointer_BareNameWithoutSeparatorOrExtension_AppendsMissingSuffix	path-pointer appends _MISSING to a bare File Path name
+REQ-097	unit	DatAnomalyApplierTests.Apply_PathPointer_PathWithoutExtension_AppendsMissingSuffix	path-pointer appends _MISSING when the File Path has no extension
+REQ-097	unit	DatAnomalyApplierTests.Apply_PathPointer_WhenMissingExtensionlessCandidatesCollide_EmptiesPath	path-pointer empties an extensionless File Path after bounded collisions
+REQ-097	unit	DatAnomalyApplierTests.Apply_PathPointer_EmptyDirectorySourceCollision_EmptiesPathAfterBoundedAttempts	path-pointer empties a root NativePath after bounded collisions
+REQ-097	unit	DatAnomalyApplierTests.Apply_PathPointer_ColumnBeyondValueCount_ReturnsUnchangedLine	path-pointer ignores a File Path Column past the value count
+REQ-097	unit	DatAnomalyApplierTests.Apply_PathPointer_WithoutSerializer_ReturnsUnchangedLine	path-pointer is a no-op without a serializer
+REQ-097	unit	DatAnomalyApplierTests.Apply_FieldLength_SkipsFileSizeAndPageCount_AndMutatesAuthor	field-length skips File Size and Page Count
+REQ-097	unit	DatAnomalyApplierTests.Apply_FieldLength_WhenValueAlreadyOversized_UsesAlternateCharacter	field-length uses an alternate fill character when the value is already oversized
+REQ-097	unit	DatAnomalyApplierTests.Apply_DateFormat_UsesDateColumnIndexes_AndSkipsMatchingMalformedValue	date-format uses date Column indexes and skips a matching malformed value
+REQ-097	unit	DatAnomalyApplierTests.GetEncodingAnomaly_Utf16AndLatin1_InjectDistinctInvalidBytes	encoding injects UTF-16 and Latin-1 invalid bytes
 REQ-097	unit	ChaosEngineTests.DatRecordAnomalies_OnlyInterceptDataRecords_AndAuditTheColumn	ChaosEngine record anomaly targeting and Column audit
 REQ-097	unit	ChaosEngineTests.DatRecordAnomalies_HeaderOnlyFile_DoesNotInterceptHeader	Record-only DAT anomalies do not target a header without records
 REQ-097	unit	ChaosEngineTests.DatDefaultAnomalies_PreservePreviouslyEnabledTypes	Default Chaos Engine output type set is preserved

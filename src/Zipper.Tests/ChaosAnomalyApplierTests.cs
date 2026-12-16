@@ -71,9 +71,15 @@ public class DatAnomalyApplierTests
             if (result != line)
             {
                 if (result.Count(c => c == '\u0014') > line.Count(c => c == '\u0014'))
+                {
                     sawAdd = true;
+                    Assert.Contains("Added an extra column delimiter", testAnomalies[0].Description, StringComparison.Ordinal);
+                }
                 else
+                {
                     sawRemove = true;
+                    Assert.Contains("Removed a column delimiter", testAnomalies[0].Description, StringComparison.Ordinal);
+                }
 
                 Assert.Single(testAnomalies);
                 Assert.Equal("columns", testAnomalies[0].ErrorType);
@@ -447,8 +453,389 @@ public class DatAnomalyApplierTests
         // Anomaly is recorded in GetEncodingAnomaly
         var bytes = applier.GetEncodingAnomaly(1, 2, System.Text.Encoding.UTF8, anomalies);
         Assert.NotNull(bytes);
+        Assert.Equal(new byte[] { 0xFE, 0xFF }, bytes);
         Assert.Single(anomalies);
         Assert.Equal("encoding", anomalies[0].ErrorType);
+        Assert.Equal("Boundary 1-2", anomalies[0].LineNumber);
+        Assert.Contains("UTF-8", anomalies[0].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(applier.GetEncodingAnomaly(1, 2, System.Text.Encoding.UTF8, anomalies));
+    }
+
+    [Fact]
+    public void Apply_UnknownType_ReturnsUnchangedLine_AndDoesNotRecordAnomaly()
+    {
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "Value1|Value2";
+
+        string result = applier.Apply(1, line, "DOC001", "no-such-type", anomalies);
+
+        Assert.Equal(line, result);
+        Assert.Empty(anomalies);
+    }
+
+    [Fact]
+    public void Apply_Quotes_DropsLastQuote_AndRecordsAsciiDelimiterInDescription()
+    {
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "\"a\"|\"b\"";
+
+        string result = applier.Apply(1, line, "DOC001", "quotes", anomalies);
+
+        Assert.Equal("\"a\"|\"b", result);
+        var anomaly = Assert.Single(anomalies);
+        Assert.Equal("quotes", anomaly.ErrorType);
+        Assert.Equal("Column 2", anomaly.Column);
+        Assert.Contains("ascii:34", anomaly.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Apply_Quotes_WithMultiCharacterQuote_ReportsStringDelimiter()
+    {
+        var applier = new DatAnomalyApplier(new Random(42), "|", ">>", "\r\n");
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = ">>a>>|>>b>>";
+
+        string result = applier.Apply(1, line, "DOC001", "quotes", anomalies);
+
+        Assert.Equal(">>a>>|>>b", result);
+        var anomaly = Assert.Single(anomalies);
+        Assert.Equal("Column 2", anomaly.Column);
+        Assert.Contains("string:'>>'", anomaly.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Apply_MixedDelimiters_EmptyColumnDelimiter_ReturnsUnchangedLine()
+    {
+        var applier = new DatAnomalyApplier(new Random(42), string.Empty, "\"", "\r\n");
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "a,b|c";
+
+        string result = applier.Apply(1, line, "DOC001", "mixed-delimiters", anomalies);
+
+        Assert.Equal(line, result);
+        Assert.Empty(anomalies);
+    }
+
+    [Fact]
+    public void Apply_MixedDelimiters_ReplacesOneDelimiterWithCommaTabOrPipe()
+    {
+        var applier = new DatAnomalyApplier(new Random(42), "\u0014", "\u00fe", "\r\n");
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "a\u0014b\u0014c";
+
+        string result = applier.Apply(1, line, "DOC001", "mixed-delimiters", anomalies);
+
+        Assert.Equal(1, result.Count(c => c == '\u0014'));
+        Assert.Equal(1, result.Count(c => c is ',' or '\t' or '|'));
+        Assert.Equal("mixed-delimiters", Assert.Single(anomalies).ErrorType);
+    }
+
+    [Fact]
+    public void Apply_Eol_WithoutQuoteDelimiter_InsertsAtMidpoint_AndRecordsUnknownColumn()
+    {
+        var applier = new DatAnomalyApplier(new Random(42), "|", string.Empty, "\r\n");
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "Value1|Value2";
+
+        string result = applier.Apply(1, line, "DOC001", "eol", anomalies);
+
+        Assert.Equal("Value1\r\n|Value2", result);
+        var anomaly = Assert.Single(anomalies);
+        Assert.Equal("eol", anomaly.ErrorType);
+        Assert.Equal("Unknown", anomaly.Column);
+    }
+
+    [Fact]
+    public void Apply_TrailingEmpties_EmptyDelimiter_ReturnsUnchangedLine()
+    {
+        var record = CreateRecord();
+        var applier = new DatAnomalyApplier(new Random(42), string.Empty, "\"", "\r\n");
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "a|b";
+
+        string result = applier.Apply(2, line, record.RecordId, "trailing-empties", anomalies, record);
+
+        Assert.Equal(line, result);
+        Assert.Empty(anomalies);
+    }
+
+    [Fact]
+    public void Apply_TrailingEmpties_EmptyColumns_RecordsGenericTrailingColumn()
+    {
+        var record = new LoadFileRecord
+        {
+            Columns = [],
+            Values = [],
+            RecordId = "DOC00000001",
+        };
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+        var anomalies = new List<ChaosAnomaly>();
+        const string line = "orphan";
+
+        string result = applier.Apply(2, line, record.RecordId, "trailing-empties", anomalies, record);
+
+        Assert.Equal(line + new string('|', 4096), result);
+        var anomaly = Assert.Single(anomalies);
+        Assert.Equal("Trailing empty columns", anomaly.Column);
+    }
+
+    [Fact]
+    public void Apply_PathPointer_ColumnEndingWithPath_IsTreatedAsPathColumn()
+    {
+        var record = new LoadFileRecord
+        {
+            Columns = ["CustodianPath"],
+            Values = ["NATIVES\\001\\DOC00000001.pdf"],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "path-pointer", anomalies, record, Serializer);
+
+        Assert.EndsWith("_MISSING.pdf", Assert.Single(DatLineParser.Parse(result, '|', '"')), StringComparison.Ordinal);
+        Assert.Equal("CustodianPath", Assert.Single(anomalies).Column);
+    }
+
+    [Fact]
+    public void Apply_PathPointer_DotInDirectoryWithoutExtension_KeepsDirectoryName()
+    {
+        var record = new LoadFileRecord
+        {
+            Columns = ["File Path"],
+            Values = ["folder.old/doc"],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "path-pointer", anomalies, record, Serializer);
+
+        Assert.Equal("folder.old/doc_MISSING", Assert.Single(DatLineParser.Parse(result, '|', '"')));
+        Assert.Single(anomalies);
+    }
+
+    [Fact]
+    public void Apply_PathPointer_BareNameWithoutSeparatorOrExtension_AppendsMissingSuffix()
+    {
+        var record = new LoadFileRecord
+        {
+            Columns = ["File Path"],
+            Values = ["doc"],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "path-pointer", anomalies, record, Serializer);
+
+        Assert.Equal("doc_MISSING", Assert.Single(DatLineParser.Parse(result, '|', '"')));
+        Assert.Single(anomalies);
+    }
+
+    [Fact]
+    public void Apply_PathPointer_PathWithoutExtension_AppendsMissingSuffix()
+    {
+        var record = new LoadFileRecord
+        {
+            Columns = ["File Path"],
+            Values = ["folder/doc"],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "path-pointer", anomalies, record, Serializer);
+
+        Assert.Equal("folder/doc_MISSING", Assert.Single(DatLineParser.Parse(result, '|', '"')));
+        Assert.Equal("File Path", Assert.Single(anomalies).Column);
+    }
+
+    [Fact]
+    public void Apply_PathPointer_WhenMissingExtensionlessCandidatesCollide_EmptiesPath()
+    {
+        var sourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "folder/doc.pdf",
+            "folder/doc_MISSING.pdf",
+        };
+        for (int collisionIndex = 1; collisionIndex <= 64; collisionIndex++)
+        {
+            sourcePaths.Add($"folder/doc_MISSING_{collisionIndex}.pdf");
+        }
+
+        var record = new LoadFileRecord
+        {
+            Columns = ["File Path"],
+            Values = ["folder/doc"],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(
+            new Random(42),
+            "|",
+            "\"",
+            "\r\n",
+            sourceFilePaths: sourcePaths);
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "path-pointer", anomalies, record, Serializer);
+
+        Assert.Equal(string.Empty, Assert.Single(DatLineParser.Parse(result, '|', '"')));
+        Assert.Single(anomalies);
+    }
+
+    [Fact]
+    public void Apply_PathPointer_EmptyDirectorySourceCollision_EmptiesPathAfterBoundedAttempts()
+    {
+        var sourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "doc.pdf",
+            "doc_MISSING.pdf",
+        };
+        for (int collisionIndex = 1; collisionIndex <= 64; collisionIndex++)
+        {
+            sourcePaths.Add($"doc_MISSING_{collisionIndex}.pdf");
+        }
+
+        var record = new LoadFileRecord
+        {
+            Columns = ["NativePath"],
+            Values = ["doc.pdf"],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(
+            new Random(42),
+            "|",
+            "\"",
+            "\r\n",
+            sourceFilePaths: sourcePaths);
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "path-pointer", anomalies, record, Serializer);
+
+        Assert.Equal(string.Empty, Assert.Single(DatLineParser.Parse(result, '|', '"')));
+        Assert.Equal("NativePath", Assert.Single(anomalies).Column);
+    }
+
+    [Fact]
+    public void Apply_PathPointer_ColumnBeyondValueCount_ReturnsUnchangedLine()
+    {
+        var record = new LoadFileRecord
+        {
+            Columns = ["Author", "File Path"],
+            Values = ["Jane Doe"],
+            RecordId = "DOC00000001",
+        };
+        string line = Serializer.RenderRecord(record);
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+
+        string result = applier.Apply(2, line, record.RecordId, "path-pointer", anomalies, record, Serializer);
+
+        Assert.Equal(line, result);
+        Assert.Empty(anomalies);
+    }
+
+    [Fact]
+    public void Apply_PathPointer_WithoutSerializer_ReturnsUnchangedLine()
+    {
+        var record = CreateRecord();
+        string line = Serializer.RenderRecord(record);
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+
+        string result = applier.Apply(2, line, record.RecordId, "path-pointer", anomalies, record);
+
+        Assert.Equal(line, result);
+        Assert.Empty(anomalies);
+    }
+
+    [Fact]
+    public void Apply_FieldLength_SkipsFileSizeAndPageCount_AndMutatesAuthor()
+    {
+        var record = new LoadFileRecord
+        {
+            Columns = ["Control Number", "File Path", "Date Created", "File Size", "Page Count", "Author"],
+            Values = ["DOC00000001", "NATIVES\\a.pdf", "2024-01-15", "12", "3", "Jane Doe"],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n", ["Date Created"]);
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "field-length", anomalies, record, Serializer);
+
+        var fields = DatLineParser.Parse(result, '|', '"');
+        Assert.Equal("12", fields[3]);
+        Assert.Equal("3", fields[4]);
+        Assert.True(fields[5].Length > 32_767);
+        Assert.Equal("Author", Assert.Single(anomalies).Column);
+    }
+
+    [Fact]
+    public void Apply_FieldLength_WhenValueAlreadyOversized_UsesAlternateCharacter()
+    {
+        string oversized = new('A', 32_768);
+        var record = new LoadFileRecord
+        {
+            Columns = ["Author"],
+            Values = [oversized],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "field-length", anomalies, record, Serializer);
+
+        var field = Assert.Single(DatLineParser.Parse(result, '|', '"'));
+        Assert.Equal(32_768, field.Length);
+        Assert.Equal('B', field[0]);
+        Assert.Equal("Author", Assert.Single(anomalies).Column);
+    }
+
+    [Fact]
+    public void Apply_DateFormat_UsesDateColumnIndexes_AndSkipsMatchingMalformedValue()
+    {
+        var record = new LoadFileRecord
+        {
+            Columns = ["Author", "Created"],
+            Values = ["Jane Doe", "00/00/0000"],
+            RecordId = "DOC00000001",
+        };
+        var anomalies = new List<ChaosAnomaly>();
+        var applier = new DatAnomalyApplier(
+            new Random(42),
+            "|",
+            "\"",
+            "\r\n",
+            dateColumnIndexes: new HashSet<int> { 1 });
+
+        string result = applier.Apply(2, Serializer.RenderRecord(record), record.RecordId, "date-format", anomalies, record, Serializer);
+
+        var fields = DatLineParser.Parse(result, '|', '"');
+        Assert.Equal("Jane Doe", fields[0]);
+        Assert.Contains(fields[1], new[] { "2018-01-15 a.m.", "2018-044-09" });
+        Assert.NotEqual("00/00/0000", fields[1]);
+        Assert.Equal("Created", Assert.Single(anomalies).Column);
+    }
+
+    [Fact]
+    public void GetEncodingAnomaly_Utf16AndLatin1_InjectDistinctInvalidBytes()
+    {
+        var applier = new DatAnomalyApplier(new Random(42), "|", "\"", "\r\n");
+        _ = applier.Apply(3, "a|b", "DOC001", "encoding", []);
+        _ = applier.Apply(4, "a|b", "DOC001", "encoding", []);
+
+        var utf16 = new List<ChaosAnomaly>();
+        Assert.Equal(new byte[] { 0x00, 0xD8 }, applier.GetEncodingAnomaly(3, 4, System.Text.Encoding.Unicode, utf16));
+        Assert.Contains("Unicode", Assert.Single(utf16).Description, StringComparison.OrdinalIgnoreCase);
+
+        var latin1 = new List<ChaosAnomaly>();
+        Assert.Equal(new byte[] { 0x81, 0x8D, 0x8F }, applier.GetEncodingAnomaly(4, 5, System.Text.Encoding.Latin1, latin1));
+        Assert.Contains("Western European", Assert.Single(latin1).Description, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Null(applier.GetEncodingAnomaly(99, 100, System.Text.Encoding.UTF8, []));
     }
 }
 
