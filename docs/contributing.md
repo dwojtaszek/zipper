@@ -70,6 +70,9 @@ For a significant test change, explain the escaping defect, nearest existing ass
 |---|---|---|---|
 | A missing GenAI interaction row passes when the DAT digest is valid | Fixture integrity checks verify the bytes | Remove the row, refresh the digest and require a relationship error from the independent verifier | Zero. Reuse existing generated output. |
 | A real interrupt never reaches generation | [CancellationTests](../src/Zipper.Tests/CancellationTests.cs) verifies cleanup with a token | Require the existing subprocess test to send the signal, observe exit 130 and check the remaining files | Zero on a hit. At most two retries after verified clean misses. |
+| `--chaos-cluster volume:2` corrupts Native Files in `VOL001` instead of finalized `VOL002` (confirmed incident #1688 / PR #1691) | [ChaosClusterAndForkThreadingTests](../src/Zipper.Tests/ChaosClusterAndForkThreadingTests.cs) checked synthetic ordinal partitions | Integration tests in [ProductionSetVolumeSizeFamilyTests](../src/Zipper.Tests/ProductionSetVolumeSizeFamilyTests.cs) asserting exact Chaos sidecar `recordID` values (`TEST00000006`–`TEST00000010`), emitted DAT `VOL002` presence, and zero anomalies on an eligible-empty Volume | Zero process E2E calls. Runs in-process with `dotnet test`. |
+
+When linking an escaped regression to a detection layer, cite a confirmed incident and report missing history as `unavailable`. Do not infer escape rates from issue titles or edit the bot-managed quality backlog.
 
 Before adding another invocation, check the existing assertion and where CI runs it. Preserve independent checks that catch different defects. Choose PR, nightly or weekly execution based on cost after choosing the layer.
 
