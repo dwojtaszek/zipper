@@ -275,6 +275,15 @@ REQ-097	unit	ChaosEngineTests.DatDefaultAnomalies_PreservePreviouslyEnabledTypes
 REQ-097	unit	ChaosScenarioTests.ChaosScenario_RealisticImportFailures_GeneratesAllAuditedAnomalies	realistic-import-failures runs all five DAT anomaly types through Loadfile-Only Mode
 REQ-098	unit	ChaosAnomalyTypesTests.Opt_ContainsExpectedTypes	OPT chaos anomaly types
 REQ-098	unit	ChaosAndComparisonPropertyTests.OptAnomalyApplier_Apply_ShouldMutateOptLineAndRecordAnomalyMetadata	Property: OptAnomalyApplier mutates OPT line and records anomaly metadata
+REQ-098	unit	OptAnomalyApplierTests.Apply_UnknownType_ReturnsUnchangedLine_AndDoesNotRecordAnomaly	unknown OPT chaos types leave the line unchanged
+REQ-098	unit	OptAnomalyApplierTests.Apply_OptBoundary_ExactlyFourFields_FlipsYToEmpty	opt-boundary flips Y on a 4-field OPT line
+REQ-098	unit	OptAnomalyApplierTests.Apply_OptBoundary_NonYFlag_BecomesY	opt-boundary sets a non-Y flag to Y
+REQ-098	unit	OptAnomalyApplierTests.Apply_OptColumns_LeadingComma_RemoveStillDropsIt	opt-columns still removes a leading comma
+REQ-098	unit	OptAnomalyApplierTests.Apply_OptPagecount_UsesBothInvalidValues_AndKeepsPrefix	opt-pagecount uses ABC and -1 and keeps the prefix
+REQ-098	unit	OptAnomalyApplierTests.Apply_OptPagecount_CommaAtIndexZero_CorruptsOnlyAfterComma	opt-pagecount corrupts after a comma at index 0
+REQ-098	unit	OptAnomalyApplierTests.Apply_OptPath_ExactlyThreeFields_CorruptsPath	opt-path corrupts Column 3 on a 3-field OPT line
+REQ-098	unit	OptAnomalyApplierTests.Apply_OptBatesNumber_LeadingComma_LeavesLineUnchanged	opt-batesnumber is a no-op when Bates Number is already empty
+REQ-098	unit	OptAnomalyApplierTests.GetEncodingAnomaly_IncludesReaderEncodingWebName	opt-encoding names the reader encoding in the audit
 REQ-227	unit	ChaosAnomalyTypesTests.Csv_ContainsExpectedFormatSpecificTypes	CSV RFC 4180 chaos anomaly types
 REQ-227	unit	CsvAnomalyApplierTests.Apply_CsvQuoteEscape_WhenFieldHasDoubledQuote_ProducesUnbalancedQuote_AndRecordsAnomaly	csv-quote-escape breaks doubled-quote escaping
 REQ-227	unit	CsvAnomalyApplierTests.Apply_CsvEmbeddedNewline_InjectsRawNewlineInsideQuotedField_AndRecordsAnomaly	csv-embedded-newline injects a raw newline in a quoted field
