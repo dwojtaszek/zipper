@@ -82,14 +82,16 @@ class StrykerContractTests(unittest.TestCase):
                                 "id": 1,
                                 "mutatorName": "String mutation",
                                 "description": "empty string changed",
-                                "location": {"start": {"line": 15, "column": 10}, "end": {"line": 15, "column": 20}},
+                                # Lines 39/42 fall inside GetContentTypeForExtension; keep
+                                # them there when ContentTypeHelper.cs is refactored.
+                                "location": {"start": {"line": 39, "column": 10}, "end": {"line": 39, "column": 20}},
                                 "status": "Survived",
                             },
                             {
                                 "id": 2,
                                 "mutatorName": "Equality",
                                 "description": "== changed to !=",
-                                "location": {"start": {"line": 16, "column": 5}, "end": {"line": 16, "column": 10}},
+                                "location": {"start": {"line": 42, "column": 5}, "end": {"line": 42, "column": 10}},
                                 "status": "Killed",
                             },
                         ],
