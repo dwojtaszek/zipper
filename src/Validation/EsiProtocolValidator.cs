@@ -71,7 +71,7 @@ internal static class EsiProtocolValidator
 
     private static void CheckFilenamePolicy(string root, EsiProtocolProfile profile, ProductionSetValidationReport report)
     {
-        var regex = new Regex(profile.FilenamePattern, RegexOptions.CultureInvariant, EsiProtocolProfile.FilenamePatternTimeout);
+        var regex = profile.GetCompiledFilenameRegex();
         bool violated = false;
 
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))

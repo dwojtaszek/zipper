@@ -62,11 +62,10 @@ public sealed class SealedDomainTypeAnalyzer : ZipperAnalyzerBase
 
     private static bool IsDomainType(string typeName)
     {
-        var upper = typeName.ToUpperInvariant();
-        return upper.Contains("CONFIG")
-            || upper.Contains("PLAN")
-            || upper.Contains("REQUEST")
-            || upper.Contains("RESULT")
-            || upper.Contains("MODE");
+        return typeName.IndexOf("CONFIG", StringComparison.OrdinalIgnoreCase) >= 0
+            || typeName.IndexOf("PLAN", StringComparison.OrdinalIgnoreCase) >= 0
+            || typeName.IndexOf("REQUEST", StringComparison.OrdinalIgnoreCase) >= 0
+            || typeName.IndexOf("RESULT", StringComparison.OrdinalIgnoreCase) >= 0
+            || typeName.IndexOf("MODE", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 }

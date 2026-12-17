@@ -19,6 +19,14 @@ internal static class LoremIpsum
         "deserunt", "mollit", "anim", "id", "est", "laborum",
     };
 
+    private static readonly string[] CapitalizedWords = Array.ConvertAll(
+        Words,
+        static word => string.Create(word.Length, word, static (span, src) =>
+        {
+            span[0] = char.ToUpperInvariant(src[0]);
+            src.AsSpan(1).CopyTo(span[1..]);
+        }));
+
     /// <summary>
     /// Gets a paragraph of Lorem ipsum text.
     /// </summary>
@@ -27,7 +35,7 @@ internal static class LoremIpsum
     public static string GetParagraph(Random random)
     {
         var sentenceCount = random.Next(3, 7);
-        var sb = new StringBuilder();
+        var sb = new StringBuilder(sentenceCount * 110);
 
         for (int i = 0; i < sentenceCount; i++)
         {
@@ -49,7 +57,7 @@ internal static class LoremIpsum
     /// <returns>A sentence.</returns>
     public static string GetSentence(Random random)
     {
-        var sb = new StringBuilder();
+        var sb = new StringBuilder(140);
         AppendSentence(sb, random);
         return sb.ToString();
     }
@@ -64,19 +72,8 @@ internal static class LoremIpsum
                 sb.Append(' ');
             }
 
-            var word = Words[random.Next(Words.Length)];
-            if (i == 0)
-            {
-                sb.Append(char.ToUpperInvariant(word[0]));
-                if (word.Length > 1)
-                {
-                    sb.Append(word, 1, word.Length - 1);
-                }
-            }
-            else
-            {
-                sb.Append(word);
-            }
+            int wordIdx = random.Next(Words.Length);
+            sb.Append(i == 0 ? CapitalizedWords[wordIdx] : Words[wordIdx]);
         }
 
         sb.Append('.');

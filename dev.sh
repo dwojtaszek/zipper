@@ -32,7 +32,8 @@ Commands:
   mutation    Run Roslyn incremental mutation smoke (tests/run-mutation-smoke.sh)
   stryker     Run targeted Stryker mutation test (./dev.sh stryker <src-relative-file> [test-filter])
   formal      Run TLA+ and Spock formal model checks (specs/formal/run-formal-checks.sh)
-  lint        Run dotnet format verification, shell/Python lint, and E2E script parity validation
+  lint        Run dotnet format verification, shell/Python/workflow lint, and E2E script parity validation
+  coverage    Run Release unit tests with XPlat coverage and enforce the per-file coverage floor
   sonar       Query SonarCloud quality gate and open issues for a PR (./dev.sh sonar <PR>)
   hooks       Install/sync local Git hooks (setup-hook.sh)
   all         Run all required pre-PR gates (build once, lint, unit/analyzer tests, mutation, E2E smoke)
@@ -49,7 +50,7 @@ EOF
 
 if [[ $# -gt 0 ]]; then
     case "$1" in
-        check|test|e2e|mutation|stryker|formal|lint|sonar|hooks|all|help|-h|--help)
+        check|test|e2e|mutation|stryker|formal|lint|coverage|sonar|hooks|all|help|-h|--help)
             COMMAND="$1"
             shift
             ;;
@@ -221,6 +222,19 @@ run_check() {
         return 0
     fi
 
+    # Cheap contract gates the CI `lint` job runs unconditionally. Running
+    # them on every local change keeps local-green/CI-red divergence (the
+    # post-push babysit loop) from starting here.
+    if [[ -f tests/check-repo-hygiene.sh ]]; then
+        run_step "Check repo hygiene (oversized files, swallowed output)" bash tests/check-repo-hygiene.sh
+    fi
+    if [[ -f tests/validate-req-traceability.sh ]]; then
+        run_step "Validate requirement traceability" bash tests/validate-req-traceability.sh --strict
+    fi
+    if [[ -f tools/typesafe-audit/checks/requirements/prechecks.py ]] && git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+        run_step "Check immutable requirement IDs" python3 tools/typesafe-audit/checks/requirements/prechecks.py origin/main
+    fi
+
     local need_build=0
     local need_format=0
     local need_unit_tests=0
@@ -235,6 +249,7 @@ run_check() {
     local need_typesafe_audit=0
     local need_python_lint=0
     local need_shell_lint=0
+    local need_workflow_lint=0
     local need_complexity=0
     local specific_e2e_scripts=()
 
@@ -305,6 +320,9 @@ run_check() {
             .github/workflows/*|.github/scripts/*|.github/actions/*|tools/*|tests/ci/*|tests/perf/*)
                 need_ci_tests=1
                 need_docs_drift=1
+                if [[ "$file" == .github/workflows/* ]]; then
+                    need_workflow_lint=1
+                fi
                 if [[ "$file" == tools/typesafe-audit/* || "$file" == .github/workflows/typesafe-*.yml ]]; then
                     need_typesafe_audit=1
                 fi
@@ -401,9 +419,17 @@ run_check() {
 
     if [[ "$need_shell_lint" -eq 1 ]]; then
         if command -v shellcheck >/dev/null 2>&1; then
-            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
+            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh tests/check-repo-hygiene.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
         else
             echo "Warning: shellcheck not found on PATH; skipping local shell lint." >&2
+        fi
+    fi
+
+    if [[ "$need_workflow_lint" -eq 1 ]]; then
+        if command -v actionlint >/dev/null 2>&1; then
+            run_step "Run workflow lint (actionlint)" actionlint
+        else
+            echo "Warning: actionlint not found on PATH; skipping local workflow lint." >&2
         fi
     fi
 
@@ -546,10 +572,20 @@ PY
             echo "Warning: ruff not found on PATH; skipping local Python lint." >&2
         fi
         if command -v shellcheck >/dev/null 2>&1; then
-            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
+            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh tests/check-repo-hygiene.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
         else
             echo "Warning: shellcheck not found on PATH; skipping local shell lint." >&2
         fi
+        if command -v actionlint >/dev/null 2>&1; then
+            run_step "Run workflow lint (actionlint)" actionlint
+        else
+            echo "Warning: actionlint not found on PATH; skipping local workflow lint." >&2
+        fi
+        ;;
+    coverage)
+        ensure_release_build
+        run_step "Run unit tests with XPlat coverage" dotnet test src/Zipper.Tests/Zipper.Tests.csproj --no-build -c Release --collect:"XPlat Code Coverage" --results-directory ./TestResults ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+        run_step "Enforce per-file coverage floor (50%)" python3 .github/actions/coverage-gate/check-per-file-coverage.py --reports "TestResults/*/coverage.cobertura.xml" --min-coverage 50 --min-lines 20
         ;;
     sonar)
         if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -565,19 +601,33 @@ PY
         run_step "Validate knowledge graph" python3 tools/knowledge.py --check
         run_step "Validate E2E .sh/.bat parity" bash tests/validate-e2e-parity.sh --strict
         run_step "Validate build properties contract" bash tests/test-ci-build-props.sh
+        run_step "Check repo hygiene (oversized files, swallowed output)" bash tests/check-repo-hygiene.sh
+        run_step "Validate requirement traceability" bash tests/validate-req-traceability.sh --strict
+        if git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+            run_step "Check immutable requirement IDs" python3 tools/typesafe-audit/checks/requirements/prechecks.py origin/main
+        else
+            run_step "Check immutable requirement IDs" python3 tools/typesafe-audit/checks/requirements/prechecks.py main
+        fi
         run_step "Run CI workflow contract tests" python3 -m unittest discover -s tests/ci -p "test_*.py"
+        run_step "Run golden helper and runner tests" python3 -m unittest discover -s tests/goldens/lib/_test -p 'test_*.py'
         run_step "Run zipper-runner tests" python3 -m unittest discover -s .zipper-runner/tests -p "test_*.py"
         run_step "Run workflow artifact handling check" bash tests/test-artifact-handling.sh
         run_step "Run coverage gate action tests" bash .github/actions/coverage-gate/test-coverage-gate.sh
+        run_step "Validate candidate Git hooks" python3 .github/scripts/validate-hooks.py
         if command -v ruff >/dev/null 2>&1; then
             run_step "Run Python lint (ruff)" ruff check
         else
             echo "Warning: ruff not found on PATH; skipping local Python lint." >&2
         fi
         if command -v shellcheck >/dev/null 2>&1; then
-            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
+            run_step "Run shell lint (shellcheck)" shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh tests/check-repo-hygiene.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
         else
             echo "Warning: shellcheck not found on PATH; skipping local shell lint." >&2
+        fi
+        if command -v actionlint >/dev/null 2>&1; then
+            run_step "Run workflow lint (actionlint)" actionlint
+        else
+            echo "Warning: actionlint not found on PATH; skipping local workflow lint." >&2
         fi
         if [[ -f .github/scripts/check-complexity.py ]]; then
             run_step "Check diff complexity" python3 .github/scripts/check-complexity.py --base "$BASE_REF"

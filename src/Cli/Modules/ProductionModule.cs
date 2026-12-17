@@ -233,8 +233,9 @@ public sealed class ProductionModule : CliModule
                 return false;
             }
 
-            var policy = _withheldNativePolicy.ToLowerInvariant();
-            if (policy != "keep-native" && policy != "omit-native-path" && policy != "replace-with-placeholder")
+            if (!_withheldNativePolicy.Equals("keep-native", StringComparison.OrdinalIgnoreCase)
+                && !_withheldNativePolicy.Equals("omit-native-path", StringComparison.OrdinalIgnoreCase)
+                && !_withheldNativePolicy.Equals("replace-with-placeholder", StringComparison.OrdinalIgnoreCase))
             {
                 Console.Error.WriteLine("Error: --withheld-native-policy must be 'keep-native', 'omit-native-path', or 'replace-with-placeholder'.");
                 config = default!;
@@ -250,15 +251,14 @@ public sealed class ProductionModule : CliModule
 
         if (_productionSet)
         {
-            if (!string.IsNullOrEmpty(_sourcePathMode))
+            if (!string.IsNullOrEmpty(_sourcePathMode)
+                && !_sourcePathMode.Equals("bates", StringComparison.OrdinalIgnoreCase)
+                && !_sourcePathMode.Equals("preserve", StringComparison.OrdinalIgnoreCase)
+                && !_sourcePathMode.Equals("originals", StringComparison.OrdinalIgnoreCase))
             {
-                var pathMode = _sourcePathMode.ToLowerInvariant();
-                if (pathMode is not ("bates" or "preserve" or "originals"))
-                {
-                    Console.Error.WriteLine("Error: --source-path-mode must be 'bates', 'preserve', or 'originals'.");
-                    config = default!;
-                    return false;
-                }
+                Console.Error.WriteLine("Error: --source-path-mode must be 'bates', 'preserve', or 'originals'.");
+                config = default!;
+                return false;
             }
 
             prodIds ??= GenerateProductionIds(_productionId, _rollingCount);
@@ -323,21 +323,54 @@ public sealed class ProductionModule : CliModule
             SupplementalGapPolicy = _supplementalGapPolicy ?? "reject",
             ProductionId = _productionId,
             RollingCount = _rollingCount,
-            RollingBatesMode = _rollingBatesMode.ToLowerInvariant() switch
-            {
-                "restart" => Zipper.Config.RollingBatesMode.Restart,
-                _ => Zipper.Config.RollingBatesMode.Continuous,
-            },
+            RollingBatesMode = _rollingBatesMode.Equals("restart", StringComparison.OrdinalIgnoreCase)
+                ? Zipper.Config.RollingBatesMode.Restart
+                : Zipper.Config.RollingBatesMode.Continuous,
             RedactedProduction = _redactedProduction,
-            WithheldNativePolicy = _withheldNativePolicy?.ToLowerInvariant() ?? "keep-native",
-            SourcePathMode = _sourcePathMode?.ToLowerInvariant() switch
-            {
-                "preserve" => Zipper.Config.SourcePathMode.PreserveSubdirs,
-                "originals" => Zipper.Config.SourcePathMode.Originals,
-                _ => Zipper.Config.SourcePathMode.Bates,
-            },
+            WithheldNativePolicy = ResolveWithheldNativePolicy(_withheldNativePolicy),
+            SourcePathMode = ResolveSourcePathMode(_sourcePathMode),
         };
         return true;
+    }
+
+    private static string ResolveWithheldNativePolicy(string? policy)
+    {
+        if (policy is null || policy.Equals("keep-native", StringComparison.OrdinalIgnoreCase))
+        {
+            return "keep-native";
+        }
+
+        if (policy.Equals("omit-native-path", StringComparison.OrdinalIgnoreCase))
+        {
+            return "omit-native-path";
+        }
+
+        if (policy.Equals("replace-with-placeholder", StringComparison.OrdinalIgnoreCase))
+        {
+            return "replace-with-placeholder";
+        }
+
+        return policy.ToLowerInvariant();
+    }
+
+    private static Zipper.Config.SourcePathMode ResolveSourcePathMode(string? mode)
+    {
+        if (mode is null)
+        {
+            return Zipper.Config.SourcePathMode.Bates;
+        }
+
+        if (mode.Equals("preserve", StringComparison.OrdinalIgnoreCase))
+        {
+            return Zipper.Config.SourcePathMode.PreserveSubdirs;
+        }
+
+        if (mode.Equals("originals", StringComparison.OrdinalIgnoreCase))
+        {
+            return Zipper.Config.SourcePathMode.Originals;
+        }
+
+        return Zipper.Config.SourcePathMode.Bates;
     }
 
     private bool TryValidateRollingOptions()
@@ -348,8 +381,8 @@ public sealed class ProductionModule : CliModule
             return false;
         }
 
-        var rollingMode = _rollingBatesMode.ToLowerInvariant();
-        if (rollingMode != "continuous" && rollingMode != "restart")
+        if (!_rollingBatesMode.Equals("continuous", StringComparison.OrdinalIgnoreCase)
+            && !_rollingBatesMode.Equals("restart", StringComparison.OrdinalIgnoreCase))
         {
             Console.Error.WriteLine("Error: --rolling-bates-mode must be 'continuous' or 'restart'.");
             return false;

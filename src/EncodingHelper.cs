@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text;
 
 namespace Zipper;
@@ -9,6 +10,21 @@ internal static class EncodingHelper
 {
     internal const string SupportedNames = "UTF-8, UTF-16, UTF-16LE, UNICODE, ANSI, WINDOWS-1252, WESTERN EUROPEAN (WINDOWS), ASCII";
 
+    private static readonly Encoding? Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252);
+
+    private static readonly FrozenDictionary<string, Encoding?> EncodingsByName =
+        new Dictionary<string, Encoding?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["UTF-8"] = Encoding.UTF8,
+            ["ANSI"] = Windows1252,
+            ["UTF-16"] = Encoding.Unicode,
+            ["UTF-16LE"] = Encoding.Unicode,
+            ["UNICODE"] = Encoding.Unicode,
+            ["WINDOWS-1252"] = Windows1252,
+            ["WESTERN EUROPEAN (WINDOWS)"] = Windows1252,
+            ["ASCII"] = Encoding.ASCII,
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Gets an Encoding instance from an encoding name.
     /// </summary>
@@ -16,18 +32,12 @@ internal static class EncodingHelper
     /// <returns>Encoding instance or null if not found.</returns>
     public static Encoding? GetEncoding(string? encodingName)
     {
-        return encodingName?.ToUpperInvariant() switch
+        if (encodingName is null)
         {
-            "UTF-8" => Encoding.UTF8,
-            "ANSI" => CodePagesEncodingProvider.Instance.GetEncoding(1252),
-            "UTF-16" => Encoding.Unicode,
-            "UTF-16LE" => Encoding.Unicode,
-            "UNICODE" => Encoding.Unicode,
-            "WINDOWS-1252" => CodePagesEncodingProvider.Instance.GetEncoding(1252),
-            "WESTERN EUROPEAN (WINDOWS)" => CodePagesEncodingProvider.Instance.GetEncoding(1252),
-            "ASCII" => Encoding.ASCII,
-            _ => null,
-        };
+            return null;
+        }
+
+        return EncodingsByName.TryGetValue(encodingName, out var encoding) ? encoding : null;
     }
 
     /// <summary>

@@ -73,7 +73,7 @@ jobs:
           args: check
       - name: Lint shell scripts
         shell: bash
-        run: shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
+        run: shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh tests/check-repo-hygiene.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
       - if: ${{ !inputs.runner_only && !inputs.scripts_only }}
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -95,33 +95,11 @@ jobs:
       - name: Run formal model checks (everystate + spock)
         shell: bash
         run: bash specs/formal/run-formal-checks.sh
-      - name: Check for oversized files
+      # Single source with dev.sh and the pre-push hook: a push that passes
+      # locally must not be able to fail this CI step.
+      - name: Check repo hygiene (oversized files, swallowed output)
         shell: bash
-        run: |
-          set -euo pipefail
-          MAX_BYTES=$((500 * 1024))  # 500 KB
-          oversized=$(find src -type f -size +${MAX_BYTES}c -not -name '*.json' -not -name '*.dat' -not -name '*.opt' 2>/dev/null || true)
-          if [[ -n "$oversized" ]]; then
-            echo "ERROR: Files exceeding ${MAX_BYTES} bytes found:" >&2
-            echo "$oversized" >&2
-            exit 1
-          fi
-          echo "No oversized files detected (limit: ${MAX_BYTES} bytes)."
-
-      - name: Check no swallowed test output (#973)
-        shell: bash
-        run: |
-          set -euo pipefail
-          # unittest and runner.py output must never go to /dev/null —
-          # #973 needed an extra PR (#974) just to read the traceback.
-          # Tee to a log and cat on failure instead.
-          swallowed=$(grep -rnE '(python3? -m unittest|runner\.py)[^|]*([12]?>>?|&>>?) */dev/null' tests/ tools/ .github/ 2>/dev/null || true)
-          if [[ -n "$swallowed" ]]; then
-            echo "ERROR: swallowed test output detected (tee to a log instead):" >&2
-            echo "$swallowed" >&2
-            exit 1
-          fi
-          echo "No swallowed test output detected."
+        run: bash tests/check-repo-hygiene.sh
 
   # `.zipper-runner/tests/` exercises the autonomous runner at its CLI,
   # subprocess, and Git boundaries. Running it here (instead of inside the .NET

@@ -27,6 +27,21 @@ class MyComposer
     }
 
     [Fact]
+    public async Task DirectStreamWriteByteInComposer_ReportsDiagnostic()
+    {
+        const string source = @"
+class MyComposer
+{
+    public void WriteByteDirectly(System.IO.Stream stream)
+    {
+        {|ZIP001:stream.WriteByte|}(0x41);
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public async Task DirectTextWriterWriteInEmitter_NoDiagnostic()
     {
         const string source = @"

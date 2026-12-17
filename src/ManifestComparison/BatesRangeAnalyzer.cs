@@ -131,8 +131,10 @@ internal static class BatesRangeAnalyzer
         foreach (var kvp in parsed)
         {
             var prefix = kvp.Key;
-            var items = kvp.Value.OrderBy(i => i.Value).ToList();
+            var items = kvp.Value;
             if (items.Count <= 1) continue;
+
+            items.Sort(static (a, b) => a.Value.CompareTo(b.Value));
 
             for (int i = 0; i < items.Count - 1; i++)
             {
@@ -182,35 +184,44 @@ internal static class BatesRangeAnalyzer
         foreach (var kvp in parsed)
         {
             var prefix = kvp.Key;
-            var items = kvp.Value.OrderBy(i => i.Value).Select(i => i.Value).Distinct().ToList();
-            if (items.Count == 0) continue;
+            var rawItems = kvp.Value;
+            if (rawItems.Count == 0) continue;
 
-            long start = items[0];
-            long last = items[0];
-            int digits = kvp.Value[0].Digits;
+            int digits = rawItems[0].Digits;
+            string format = $"D{digits}";
+            rawItems.Sort(static (a, b) => a.Value.CompareTo(b.Value));
 
-            for (int i = 1; i < items.Count; i++)
+            long start = rawItems[0].Value;
+            long last = start;
+
+            for (int i = 1; i < rawItems.Count; i++)
             {
-                if (items[i] == last + 1)
+                long val = rawItems[i].Value;
+                if (val == last)
                 {
-                    last = items[i];
+                    continue;
+                }
+
+                if (val == last + 1)
+                {
+                    last = val;
                 }
                 else
                 {
                     merged.Add(new BatesRangeReport
                     {
-                        Start = FormatBates(start, prefix, digits),
-                        End = FormatBates(last, prefix, digits)
+                        Start = FormatBatesWithFormat(start, prefix, format),
+                        End = FormatBatesWithFormat(last, prefix, format)
                     });
-                    start = items[i];
-                    last = items[i];
+                    start = val;
+                    last = val;
                 }
             }
 
             merged.Add(new BatesRangeReport
             {
-                Start = FormatBates(start, prefix, digits),
-                End = FormatBates(last, prefix, digits)
+                Start = FormatBatesWithFormat(start, prefix, format),
+                End = FormatBatesWithFormat(last, prefix, format)
             });
         }
 
@@ -230,16 +241,25 @@ internal static class BatesRangeAnalyzer
             idx--;
         }
 
-        prefix = bates.Substring(0, idx + 1);
-        string numPart = bates.Substring(idx + 1);
-        if (numPart.Length == 0) return false;
+        ReadOnlySpan<char> numSpan = bates.AsSpan(idx + 1);
+        if (numSpan.IsEmpty)
+        {
+            prefix = bates;
+            return false;
+        }
 
-        digits = numPart.Length;
-        return long.TryParse(numPart, System.Globalization.CultureInfo.InvariantCulture, out num);
+        prefix = idx + 1 == 0 ? string.Empty : bates[..(idx + 1)];
+        digits = numSpan.Length;
+        return long.TryParse(numSpan, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out num);
     }
 
     public static string FormatBates(long value, string prefix, int digits)
     {
-        return $"{prefix}{value.ToString($"D{digits}", System.Globalization.CultureInfo.InvariantCulture)}";
+        return FormatBatesWithFormat(value, prefix, $"D{digits}");
+    }
+
+    private static string FormatBatesWithFormat(long value, string prefix, string format)
+    {
+        return string.Concat(prefix, value.ToString(format, System.Globalization.CultureInfo.InvariantCulture));
     }
 }

@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Zipper.Utils;
 
@@ -9,7 +7,7 @@ namespace Zipper.Utils;
 /// </summary>
 internal static class NamingConventionHelper
 {
-    private static readonly ConcurrentDictionary<(string Name, string? Convention), string> Cache = new();
+    private static readonly ConcurrentDictionary<(string Name, string Convention), string> Cache = new();
     private const int MaxStackallocThreshold = 256;
 
     /// <summary>
@@ -25,7 +23,11 @@ internal static class NamingConventionHelper
             return name;
         }
 
-        var normalizedConvention = convention?.Trim().ToUpperInvariant();
+        var normalizedConvention = NormalizeConvention(convention);
+        if (normalizedConvention is null)
+        {
+            return name;
+        }
 
         return Cache.GetOrAdd((name, normalizedConvention), key =>
             key.Convention switch
@@ -34,8 +36,23 @@ internal static class NamingConventionHelper
                 "UPPERCASE" => key.Name.ToUpperInvariant(),
                 "PASCALCASE" => ToPascalCase(key.Name),
                 "SNAKE_CASE" => ToSnakeCase(key.Name),
-                _ => key.Name, // Default to preserving original casing if no valid convention is specified
+                _ => key.Name,
             });
+    }
+
+    private static string? NormalizeConvention(string? convention)
+    {
+        if (string.IsNullOrWhiteSpace(convention))
+        {
+            return null;
+        }
+
+        var trimmed = convention.AsSpan().Trim();
+        if (trimmed.Equals("LOWERCASE", StringComparison.OrdinalIgnoreCase)) return "LOWERCASE";
+        if (trimmed.Equals("UPPERCASE", StringComparison.OrdinalIgnoreCase)) return "UPPERCASE";
+        if (trimmed.Equals("PASCALCASE", StringComparison.OrdinalIgnoreCase)) return "PASCALCASE";
+        if (trimmed.Equals("SNAKE_CASE", StringComparison.OrdinalIgnoreCase)) return "SNAKE_CASE";
+        return null;
     }
 
     internal static string ToPascalCase(string name)
@@ -45,60 +62,33 @@ internal static class NamingConventionHelper
             return name;
         }
 
-        var timeout = TimeSpan.FromSeconds(1);
+        var src = name.AsSpan();
+        Span<char> buffer = src.Length <= MaxStackallocThreshold
+            ? stackalloc char[src.Length]
+            : new char[src.Length];
 
-        // First, normalize by inserting spaces before uppercase letters (if not already there)
-        // e.g., "DocID" -> "Doc ID", "CustodianName" -> "Custodian Name"
-        var normalized = Regex.Replace(name, @"([a-z0-9])([A-Z])", "$1 $2", RegexOptions.None, timeout);
-        normalized = Regex.Replace(normalized, @"([A-Z])([A-Z][a-z])", "$1 $2", RegexOptions.None, timeout);
+        int written = 0;
+        bool atWordStart = true;
 
-        var words = Regex.Split(normalized, @"[\s_-]+", RegexOptions.None, timeout);
-        int maxTailLen = GetMaxTailLength(words);
-
-        Span<char> buffer = maxTailLen <= MaxStackallocThreshold ? stackalloc char[maxTailLen] : new char[maxTailLen];
-
-        var sb = new StringBuilder();
-        foreach (var word in words)
+        for (int i = 0; i < src.Length; i++)
         {
-            if (word.Length > 0)
+            char c = src[i];
+            if (IsWordSeparator(c))
             {
-                sb.Append(char.ToUpperInvariant(word[0]));
-                if (word.Length > 1)
-                {
-                    AppendWordTail(sb, word, buffer);
-                }
+                atWordStart = true;
+                continue;
             }
-        }
 
-        return sb.ToString();
-    }
-
-    private static int GetMaxTailLength(string[] words)
-    {
-        int maxTailLen = 0;
-        foreach (var word in words)
-        {
-            if (word.Length - 1 > maxTailLen)
+            if (!atWordStart && IsCamelBoundary(src, i))
             {
-                maxTailLen = word.Length - 1;
+                atWordStart = true;
             }
-        }
-        return maxTailLen;
-    }
 
-    private static void AppendWordTail(StringBuilder sb, string word, Span<char> buffer)
-    {
-        var tail = word.AsSpan(1);
-        var slice = buffer[..tail.Length];
-        int charsWritten = tail.ToLowerInvariant(slice);
-        if (charsWritten < 0)
-        {
-            sb.Append(word.Substring(1).ToLowerInvariant());
+            buffer[written++] = atWordStart ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c);
+            atWordStart = false;
         }
-        else
-        {
-            sb.Append(slice[..charsWritten]);
-        }
+
+        return new string(buffer[..written]);
     }
 
     private static string ToSnakeCase(string name)
@@ -108,13 +98,65 @@ internal static class NamingConventionHelper
             return name;
         }
 
-        var timeout = TimeSpan.FromSeconds(1);
+        var src = name.AsSpan();
+        // Worst case: every character gets a preceding underscore (2x length).
+        int maxLen = src.Length * 2;
+        Span<char> buffer = maxLen <= MaxStackallocThreshold
+            ? stackalloc char[maxLen]
+            : new char[maxLen];
 
-        // Handle "DocID" -> "doc_id", "CustodianName" -> "custodian_name"
-        var result = Regex.Replace(name, @"([a-z0-9])([A-Z])", "$1_$2", RegexOptions.None, timeout);
-        result = Regex.Replace(result, @"([A-Z])([A-Z][a-z])", "$1_$2", RegexOptions.None, timeout);
+        int written = 0;
+        bool prevWasSeparator = false;
 
-        // Convert to lowercase and collapse consecutive spaces, hyphens, and underscores into a single underscore
-        return Regex.Replace(result.ToLowerInvariant(), @"[\s_-]+", "_", RegexOptions.None, timeout);
+        for (int i = 0; i < src.Length; i++)
+        {
+            char c = src[i];
+            if (IsWordSeparator(c))
+            {
+                if (!prevWasSeparator)
+                {
+                    buffer[written++] = '_';
+                    prevWasSeparator = true;
+                }
+
+                continue;
+            }
+
+            if (!prevWasSeparator && written > 0 && IsCamelBoundary(src, i))
+            {
+                buffer[written++] = '_';
+            }
+
+            buffer[written++] = char.ToLowerInvariant(c);
+            prevWasSeparator = false;
+        }
+
+        return new string(buffer[..written]);
+    }
+
+    private static bool IsWordSeparator(char c) => c == '_' || c == '-' || char.IsWhiteSpace(c);
+
+    private static bool IsCamelBoundary(ReadOnlySpan<char> src, int index)
+    {
+        if (index <= 0)
+        {
+            return false;
+        }
+
+        char prev = src[index - 1];
+        char curr = src[index];
+        if (!char.IsAsciiLetterUpper(curr))
+        {
+            return false;
+        }
+
+        if (char.IsAsciiLetterLower(prev) || char.IsAsciiDigit(prev))
+        {
+            return true;
+        }
+
+        return char.IsAsciiLetterUpper(prev)
+            && index + 1 < src.Length
+            && char.IsAsciiLetterLower(src[index + 1]);
     }
 }

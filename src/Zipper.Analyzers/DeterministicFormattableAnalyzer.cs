@@ -53,7 +53,8 @@ public sealed class DeterministicFormattableAnalyzer : ZipperAnalyzerBase
             return;
         }
 
-        if (invocation.ArgumentList.Arguments.Count != 0)
+        int argCount = invocation.ArgumentList.Arguments.Count;
+        if (argCount > 1)
         {
             return;
         }
@@ -72,6 +73,17 @@ public sealed class DeterministicFormattableAnalyzer : ZipperAnalyzerBase
         var containing = method.ContainingType;
         if (containing is null || !containing.IsValueType)
         {
+            return;
+        }
+
+        if (argCount == 1)
+        {
+            if (method.Parameters.Length != 1 || method.Parameters[0].Type.SpecialType != SpecialType.System_String)
+            {
+                return;
+            }
+
+            context.ReportDiagnostic(Diagnostic.Create(ToStringRule, invocation.GetLocation(), "ToString(string)"));
             return;
         }
 

@@ -67,15 +67,24 @@ internal sealed class OfficeFileGenerator : IFileGenerator
     /// <exception cref="System.ArgumentException">Thrown when file type is not a supported Office format.</exception>
     public static byte[] GenerateContent(string fileType, FileWorkItem workItem)
     {
-        return fileType.ToLowerInvariant() switch
+        if (fileType.Equals("docx", System.StringComparison.OrdinalIgnoreCase))
         {
-            "docx" => GenerateDocx(workItem),
-            "xlsx" => GenerateXlsx(workItem),
+            return GenerateDocx(workItem);
+        }
+
+        if (fileType.Equals("xlsx", System.StringComparison.OrdinalIgnoreCase))
+        {
+            return GenerateXlsx(workItem);
+        }
+
+        if (fileType.Equals("pptx", System.StringComparison.OrdinalIgnoreCase))
+        {
 #pragma warning disable MA0025 // PPTX is an explicit stub; callers must use DOCX or XLSX
-            "pptx" => throw new System.NotImplementedException("PPTX generation is not yet implemented. Please use DOCX or XLSX formats."),
+            throw new System.NotImplementedException("PPTX generation is not yet implemented. Please use DOCX or XLSX formats.");
 #pragma warning restore MA0025
-            _ => throw new System.ArgumentException($"Unsupported Office format: {fileType}"),
-        };
+        }
+
+        throw new System.ArgumentException($"Unsupported Office format: {fileType}");
     }
 
     /// <summary>
@@ -99,47 +108,25 @@ internal sealed class OfficeFileGenerator : IFileGenerator
 
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, false))
         {
-            var contentTypes = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
-                "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
-                "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
-                "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-wordprocessingml.document.main+xml\"/>" +
-                "</Types>";
-
             var contentTypesEntry = archive.CreateEntry("[Content_Types].xml");
             contentTypesEntry.LastWriteTime = FixedTimestamp;
             using (var contentTypesStream = contentTypesEntry.Open())
             {
-                var contentTypesBytes = System.Text.Encoding.UTF8.GetBytes(contentTypes);
-                contentTypesStream.Write(contentTypesBytes, 0, contentTypesBytes.Length);
+                contentTypesStream.Write("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-wordprocessingml.document.main+xml\"/></Types>"u8);
             }
-
-            var rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-                "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"/word/document.xml\"/>" +
-                "</Relationships>";
 
             var relsEntry = archive.CreateEntry("_rels/.rels");
             relsEntry.LastWriteTime = FixedTimestamp;
             using (var relsStream = relsEntry.Open())
             {
-                var relsBytes = System.Text.Encoding.UTF8.GetBytes(rels);
-                relsStream.Write(relsBytes, 0, relsBytes.Length);
+                relsStream.Write("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"/word/document.xml\"/></Relationships>"u8);
             }
-
-            var documentXml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
-                "<w:body>" +
-                "<w:p><w:r><w:t>This is a sample document for eDiscovery testing.</w:t></w:r></w:p>" +
-                "</w:body>" +
-                "</w:document>";
 
             var documentEntry = archive.CreateEntry("word/document.xml");
             documentEntry.LastWriteTime = FixedTimestamp;
             using (var documentStream = documentEntry.Open())
             {
-                var documentBytes = System.Text.Encoding.UTF8.GetBytes(documentXml);
-                documentStream.Write(documentBytes, 0, documentBytes.Length);
+                documentStream.Write("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>This is a sample document for eDiscovery testing.</w:t></w:r></w:p></w:body></w:document>"u8);
             }
         }
 
@@ -170,35 +157,6 @@ internal sealed class OfficeFileGenerator : IFileGenerator
         using var outStream = new MemoryStream();
         using (var outArchive = new ZipArchive(outStream, ZipArchiveMode.Create, leaveOpen: true))
         {
-            var staticCoreXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
-                "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" " +
-                "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" " +
-                "xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">" +
-                "<dc:creator>Zipper</dc:creator><cp:lastModifiedBy>Zipper</cp:lastModifiedBy>" +
-                "<dcterms:created xsi:type=\"dcterms:W3CDTF\">2024-01-01T00:00:00Z</dcterms:created>" +
-                "<dcterms:modified xsi:type=\"dcterms:W3CDTF\">2024-01-01T00:00:00Z</dcterms:modified>" +
-                "</cp:coreProperties>";
-
-            var staticRelsXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
-                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-                "<Relationship Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"/xl/workbook.xml\" Id=\"rId1\" />" +
-                "<Relationship Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"/docProps/app.xml\" Id=\"rId2\" />" +
-                "<Relationship Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"/docProps/core.xml\" Id=\"rId3\" />" +
-                "</Relationships>";
-
-            var staticContentTypes = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
-                "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
-                "<Default Extension=\"xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\" />" +
-                "<Default Extension=\"psmdcp\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\" />" +
-                "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\" />" +
-                "<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\" />" +
-                "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\" />" +
-                "<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\" />" +
-                "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\" />" +
-                "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\" />" +
-                "<Override PartName=\"/xl/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\" />" +
-                "</Types>";
-
             foreach (var entry in inArchive.Entries)
             {
                 if (entry.FullName.StartsWith("package/services/metadata/core-properties/", StringComparison.Ordinal))
@@ -212,13 +170,11 @@ internal sealed class OfficeFileGenerator : IFileGenerator
                 using var destStream = newEntry.Open();
                 if (entry.FullName == "_rels/.rels")
                 {
-                    var bytes = System.Text.Encoding.UTF8.GetBytes(staticRelsXml);
-                    destStream.Write(bytes, 0, bytes.Length);
+                    destStream.Write("<?xml version=\"1.0\" encoding=\"utf-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"/xl/workbook.xml\" Id=\"rId1\" /><Relationship Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"/docProps/app.xml\" Id=\"rId2\" /><Relationship Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/metadata/core-properties\" Target=\"/docProps/core.xml\" Id=\"rId3\" /></Relationships>"u8);
                 }
                 else if (entry.FullName == "[Content_Types].xml")
                 {
-                    var bytes = System.Text.Encoding.UTF8.GetBytes(staticContentTypes);
-                    destStream.Write(bytes, 0, bytes.Length);
+                    destStream.Write("<?xml version=\"1.0\" encoding=\"utf-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\" /><Default Extension=\"psmdcp\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\" /><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\" /><Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\" /><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\" /><Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\" /><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\" /><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\" /><Override PartName=\"/xl/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\" /></Types>"u8);
                 }
                 else
                 {
@@ -231,8 +187,7 @@ internal sealed class OfficeFileGenerator : IFileGenerator
             coreEntry.LastWriteTime = FixedTimestamp;
             using (var destStream = coreEntry.Open())
             {
-                var bytes = System.Text.Encoding.UTF8.GetBytes(staticCoreXml);
-                destStream.Write(bytes, 0, bytes.Length);
+                destStream.Write("<?xml version=\"1.0\" encoding=\"utf-8\"?><cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:creator>Zipper</dc:creator><cp:lastModifiedBy>Zipper</cp:lastModifiedBy><dcterms:created xsi:type=\"dcterms:W3CDTF\">2024-01-01T00:00:00Z</dcterms:created><dcterms:modified xsi:type=\"dcterms:W3CDTF\">2024-01-01T00:00:00Z</dcterms:modified></cp:coreProperties>"u8);
             }
         }
 

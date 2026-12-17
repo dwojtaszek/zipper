@@ -51,12 +51,12 @@ internal sealed class SourceRecordIntake
         string fileType;
         if (fileTypeText is null)
         {
-            var extension = Path.GetExtension(relativePath).ToLowerInvariant();
+            var extension = Path.GetExtension(relativePath);
             if (!SourceFileTypeMap.TryFromExtension(extension, out fileType))
             {
                 error = extension.Length == 0
                     ? $"Directory template file '{relativePath}' has no extension; the File Type cannot be inferred."
-                    : $"Directory template file '{relativePath}' has unsupported extension '{extension}'. Supported: {SourceFileTypeMap.SupportedExtensionsDisplay}.";
+                    : $"Directory template file '{relativePath}' has unsupported extension '{extension.ToLowerInvariant()}'. Supported: {SourceFileTypeMap.SupportedExtensionsDisplay}.";
                 return false;
             }
         }
@@ -75,11 +75,11 @@ internal sealed class SourceRecordIntake
                 return false;
             }
 
-            var pathExtension = Path.GetExtension(relativePath).ToLowerInvariant();
+            var pathExtension = Path.GetExtension(relativePath);
             if (!SourceFileTypeMap.TryFromExtension(pathExtension, out var pathType)
                 || !string.Equals(pathType, fileType, StringComparison.Ordinal))
             {
-                error = $"{rowContext}: FilePath extension '{pathExtension}' does not match FileType '{fileType}'.";
+                error = $"{rowContext}: FilePath extension '{pathExtension.ToLowerInvariant()}' does not match FileType '{fileType}'.";
                 return false;
             }
         }
@@ -252,7 +252,39 @@ internal sealed class SourceRecordIntake
     }
 
     private static string NormalizeHeader(string name)
-        => name.Trim().ToLowerInvariant().Replace(" ", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal);
+    {
+        ReadOnlySpan<char> span = name.AsSpan().Trim();
+        if (span.IsEmpty)
+        {
+            return string.Empty;
+        }
+
+        char[]? rented = span.Length > 128 ? System.Buffers.ArrayPool<char>.Shared.Rent(span.Length) : null;
+        try
+        {
+            Span<char> buf = rented is not null ? rented.AsSpan(0, span.Length) : stackalloc char[span.Length];
+            int len = 0;
+            for (int i = 0; i < span.Length; i++)
+            {
+                char c = span[i];
+                if (c is ' ' or '_' or '-')
+                {
+                    continue;
+                }
+
+                buf[len++] = char.ToLowerInvariant(c);
+            }
+
+            return new string(buf[..len]);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                System.Buffers.ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
 }
 
 /// <summary>Column roles of a Source CSV header, produced by <see cref="SourceRecordIntake.TryMapCsvColumns"/>.</summary>

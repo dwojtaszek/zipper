@@ -31,13 +31,20 @@ internal sealed class XmlLoadFileWriter : ILoadFileWriter
             await WriteDocumentAsync(buffered, request, processedFiles, cancellationToken).ConfigureAwait(false);
             string xml = Encoding.UTF8.GetString(buffered.GetBuffer(), 0, checked((int)buffered.Length));
             string chaosXml = chaosEngine.ApplyXmlChaos(xml);
+            int maxBytes = Encoding.UTF8.GetMaxByteCount(chaosXml.Length);
+            byte[] rented = System.Buffers.ArrayPool<byte>.Shared.Rent(maxBytes);
             try
             {
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(chaosXml), cancellationToken).ConfigureAwait(false);
+                int byteCount = Encoding.UTF8.GetBytes(chaosXml.AsSpan(), rented);
+                await stream.WriteAsync(rented.AsMemory(0, byteCount), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
                 throw new InvalidOperationException($"Failed to write XML load file: {ex.Message}", ex);
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(rented);
             }
 
             return;

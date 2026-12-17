@@ -145,15 +145,7 @@ public sealed class PostGenerationValidator
         return lines;
     }
 
-    private static string? GetExpectedEol(FileGenerationRequest request)
-    {
-        return request.Delimiters.EndOfLine?.ToUpperInvariant() switch
-        {
-            "CRLF" => "\r\n",
-            "LF" => "\n",
-            "CR" => "\r",
-            _ => null
-        };
-    }
+    private static string? GetExpectedEol(FileGenerationRequest request) =>
+        Zipper.LoadFiles.LoadFileEmitter.TryGetEolString(request.Delimiters.EndOfLine, out var eol) ? eol : null;
 
 }

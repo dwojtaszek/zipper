@@ -460,16 +460,17 @@ public sealed class ValidatorRunner
         ArgumentNullException.ThrowIfNull(loadFilePath);
         ArgumentNullException.ThrowIfNull(format);
         var enc = encoding ?? Encoding.UTF8;
-        var normalizedFormat = format.ToLowerInvariant();
+        bool isCsv = format.Equals("csv", StringComparison.OrdinalIgnoreCase);
+        bool isOpt = !isCsv && format.Equals("opt", StringComparison.OrdinalIgnoreCase);
 
-        if (normalizedFormat != "csv" && normalizedFormat != "opt")
+        if (!isCsv && !isOpt)
         {
             var state = CreateState(loadFilePath, headerColumns, expectedPaths, bates, columnDelimiter, quoteDelimiter);
             ValidateDelimitedFileSinglePass(state, expectedEol, enc);
             return state.Result;
         }
 
-        if (normalizedFormat == "csv" && enc.CodePage == 65001 && bates is null && expectedPaths is null)
+        if (isCsv && enc.CodePage == 65001 && bates is null && expectedPaths is null)
         {
             var csvState = CreateState(loadFilePath, headerColumns, expectedPaths: null, bates: null, columnDelimiter: ',', quoteDelimiter: '"');
             if (TryValidateSimpleUtf8CsvFile(csvState, expectedEol))
@@ -1650,40 +1651,32 @@ public sealed class ValidatorRunner
         char quoteDelimiter)
     {
         ArgumentNullException.ThrowIfNull(format);
-        var normalizedFormat = format.ToLowerInvariant();
-        char effectiveDelim = normalizedFormat == "csv" ? ',' : columnDelimiter;
-        char effectiveQuote = normalizedFormat == "csv" ? '"' : quoteDelimiter;
+        bool isCsv = format.Equals("csv", StringComparison.OrdinalIgnoreCase);
+        bool isOpt = !isCsv && format.Equals("opt", StringComparison.OrdinalIgnoreCase);
+        char effectiveDelim = isCsv ? ',' : columnDelimiter;
+        char effectiveQuote = isCsv ? '"' : quoteDelimiter;
         var state = CreateState(loadFilePath, headerColumns, expectedPaths, bates, effectiveDelim, effectiveQuote);
         var csvRecord = new StringBuilder();
 
         foreach (var line in lines)
         {
             state.LineNumber++;
-            var record = line;
-            if (normalizedFormat == "csv")
+            if (!TryCompleteRecordLine(line, isCsv, csvRecord, out var record) || record.Length == 0)
             {
-                if (csvRecord.Length > 0)
-                    csvRecord.Append('\n');
-                csvRecord.Append(line);
-                if (HasOpenCsvQuote(csvRecord))
-                    continue;
-                record = csvRecord.ToString();
-                csvRecord.Clear();
+                continue;
             }
 
-            if (record.Length == 0)
-                continue;
-
-            if (normalizedFormat == "opt")
+            if (isOpt)
             {
                 ValidateOptLine(record, loadFilePath, state.LineNumber, state.Result);
-                continue;
             }
-
-            ProcessDelimitedSpan(record.AsSpan(), state);
+            else
+            {
+                ProcessDelimitedSpan(record.AsSpan(), state);
+            }
         }
 
-        if (normalizedFormat == "csv" && csvRecord.Length > 0)
+        if (isCsv && csvRecord.Length > 0)
         {
             state.Result.Add(new ValidationFinding(
                 ValidationSeverity.Error,
@@ -1694,6 +1687,31 @@ public sealed class ValidatorRunner
         }
 
         return state.Result;
+    }
+
+    private static bool TryCompleteRecordLine(string line, bool isCsv, StringBuilder csvRecord, out string record)
+    {
+        if (!isCsv)
+        {
+            record = line;
+            return true;
+        }
+
+        if (csvRecord.Length > 0)
+        {
+            csvRecord.Append('\n');
+        }
+
+        csvRecord.Append(line);
+        if (HasOpenCsvQuote(csvRecord))
+        {
+            record = string.Empty;
+            return false;
+        }
+
+        record = csvRecord.ToString();
+        csvRecord.Clear();
+        return true;
     }
 
     private static void ValidateDelimitedLine(ReadOnlySpan<char> span, DelimitedValidationState state)
@@ -1954,7 +1972,25 @@ public sealed class ValidatorRunner
     }
 
     private static string NormalizeColumn(string column)
-        => new string(column.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+    {
+        if (column.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        Span<char> buf = column.Length <= 128 ? stackalloc char[column.Length] : new char[column.Length];
+        int len = 0;
+        for (int i = 0; i < column.Length; i++)
+        {
+            char c = column[i];
+            if (char.IsLetterOrDigit(c))
+            {
+                buf[len++] = char.ToUpperInvariant(c);
+            }
+        }
+
+        return new string(buf[..len]);
+    }
 
     public ValidationResult ValidateLineEndings(string loadFilePath, string expectedEol, Encoding? encoding = null)
     {

@@ -49,6 +49,54 @@ checks:
       invalid: ["#pragma warning disable", "#pragma warning disable // temporary", "#pragma warning disable ZIP002", "#pragma warning disable FGR_FLAT_ACCESS", "[SuppressMessage(\"Design\", \"CA1031\")]"]
       valid:   ["#pragma warning disable S2245 // Pseudo-randomness is safe for mock metadata", "// [SuppressMessage(\"x\", \"y\")]"]
 
+  - id: no-runtime-static-regex-in-src
+    kind: artifact
+    from: { source: Directory.Build.props, quote: "<AnalysisModeSecurity>All</AnalysisModeSecurity>" }
+    level: enforce
+    scope: { paths: ["src/**/*.cs"], exclude: ["src/Zipper.Tests/**", "src/Zipper.Analyzers.Tests/**"] }
+    check: { line: { pattern: "(?m)^[^/]*\\bRegex\\.(?:Replace|Split|Match|Matches|IsMatch)\\s*\\(" } }
+    message: "{{file}}:{{line}} invokes static runtime Regex.* instead of a [GeneratedRegex] partial property or Span scanner."
+    fix: "Replace static Regex.* with a compile-time [GeneratedRegex] partial property or single-pass ReadOnlySpan<char> loop."
+    tests:
+      invalid: ["var x = Regex.Replace(s, \"a\", \"b\");", "    var parts = Regex.Split(name, \"\\\\s+\");"]
+      valid:   ["// Regex.Replace(a, b, c)", "var x = MyRegex.Replace(s, \"b\");"]
+
+  - id: no-double-alloc-hex-lower
+    kind: artifact
+    from: { source: src/Config/HashUtility.cs, quote: "Convert.ToHexStringLower" }
+    level: enforce
+    scope: { paths: ["src/**/*.cs"], exclude: ["src/Zipper.Tests/**", "src/Zipper.Analyzers.Tests/**"] }
+    check: { line: { pattern: "Convert\\.ToHexString\\([^)]*\\)\\.ToLowerInvariant\\(\\)" } }
+    message: "{{file}}:{{line}} double-allocates lowercase hex via Convert.ToHexString(...).ToLowerInvariant()."
+    fix: "Use Convert.ToHexStringLower(...) directly."
+    tests:
+      invalid: ["return Convert.ToHexString(hashBytes).ToLowerInvariant();"]
+      valid:   ["return Convert.ToHexStringLower(hashBuffer[..written]);"]
+
+  - id: no-tolower-equality-in-src
+    kind: artifact
+    from: { source: src/FileGeneratorFactory.cs, quote: "StringComparison.OrdinalIgnoreCase" }
+    level: enforce
+    scope: { paths: ["src/**/*.cs"], exclude: ["src/Zipper.Tests/**", "src/Zipper.Analyzers.Tests/**"] }
+    check: { line: { pattern: "\\.(?:ToLowerInvariant|ToUpperInvariant)\\(\\)\\s*(?:==|!=)" } }
+    message: "{{file}}:{{line}} allocates a case-folded string just for equality comparison."
+    fix: "Use string.Equals(..., StringComparison.OrdinalIgnoreCase) or ReadOnlySpan<char>.Equals(..., StringComparison.OrdinalIgnoreCase)."
+    tests:
+      invalid: ["if (format.ToLowerInvariant() == \"csv\")", "if (mode.ToUpperInvariant() != \"TAIL\")"]
+      valid:   ["if (format.Equals(\"csv\", StringComparison.OrdinalIgnoreCase))"]
+
+  - id: no-linq-char-array-normalize-in-src
+    kind: artifact
+    from: { source: src/DatAnomalyApplier.cs, quote: "char.IsLetterOrDigit" }
+    level: enforce
+    scope: { paths: ["src/**/*.cs"], exclude: ["src/Zipper.Tests/**", "src/Zipper.Analyzers.Tests/**"] }
+    check: { line: { pattern: "\\.Where\\(char\\.IsLetterOrDigit\\)" } }
+    message: "{{file}}:{{line}} normalizes characters via LINQ .Where(char.IsLetterOrDigit) + ToArray()."
+    fix: "Use a single-pass stackalloc Span<char> loop instead of LINQ char filtering."
+    tests:
+      invalid: ["return new string(column.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();"]
+      valid:   ["if (char.IsLetterOrDigit(c)) { buf[len++] = char.ToUpperInvariant(c); }"]
+
   - id: no-broad-catch-pragma-in-prod
     kind: artifact
     from: { source: src/LoadFileOnlyGenerator.cs, quote: "Best-effort cleanup failed" }

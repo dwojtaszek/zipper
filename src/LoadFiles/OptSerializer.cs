@@ -45,13 +45,23 @@ internal sealed class OptSerializer : ILoadFileSerializer
                 continue;
             }
 
-            if (value.Contains(',', StringComparison.Ordinal))
+            var span = value.AsSpan();
+            int commaIdx = span.IndexOf(',');
+            if (commaIdx < 0)
             {
-                destination.Append(value.Replace(",", ";", StringComparison.Ordinal));
+                destination.Append(value);
             }
             else
             {
-                destination.Append(value);
+                while (commaIdx >= 0)
+                {
+                    destination.Append(span[..commaIdx]);
+                    destination.Append(';');
+                    span = span[(commaIdx + 1)..];
+                    commaIdx = span.IndexOf(',');
+                }
+
+                destination.Append(span);
             }
         }
     }

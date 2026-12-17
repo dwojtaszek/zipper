@@ -24,7 +24,7 @@
 #         MUTATION_SMOKE_CACHE=0|1   enable content-hash mutant cache (default 1)
 #         MUTATION_CACHE_DIR=PATH    override cache directory (default .git/zipper-hooks/mutation-cache)
 #         MUTATION_SMOKE_BUILD_TIMEOUT=N  per-mutant build timeout in seconds (default 30)
-#         MUTATION_SMOKE_TEST_TIMEOUT=N   per-mutant test timeout in seconds (default 60)
+#         MUTATION_SMOKE_TEST_TIMEOUT=N   per-mutant test timeout in seconds (default 120)
 #
 # Args:   --list-candidates   print the selected candidates and exit (no build)
 #         --max N             max mutations (default 3)
@@ -37,7 +37,7 @@ MAX="${MUTATION_SMOKE_MAX:-3}"
 OVERALL_TIMEOUT="${MUTATION_SMOKE_TIMEOUT:-240}"
 USE_CACHE="${MUTATION_SMOKE_CACHE:-1}"
 BUILD_TIMEOUT="${MUTATION_SMOKE_BUILD_TIMEOUT:-30}"
-TEST_TIMEOUT="${MUTATION_SMOKE_TEST_TIMEOUT:-60}"
+TEST_TIMEOUT="${MUTATION_SMOKE_TEST_TIMEOUT:-120}"
 EXPLICIT_BASE="${MUTATION_SMOKE_BASE:-}"
 LIST_CANDIDATES=0
 
@@ -660,8 +660,13 @@ ensure_baseline_verified() {
         echo "  ✓ Baseline unit tests already verified — skipping duplicate baseline test run."
     else
         TEST=(dotnet test "$TEST_PROJ" --nologo --no-build)
-        [[ -n "$TCMD" ]] && TEST=("$TCMD" 60 "${TEST[@]}")
-        if ! "${TEST[@]}" >/dev/null 2>&1; then
+        [[ -n "$TCMD" ]] && TEST=("$TCMD" "$TEST_TIMEOUT" "${TEST[@]}")
+        baseline_exit=0
+        "${TEST[@]}" >/dev/null 2>&1 || baseline_exit=$?
+        if [[ $baseline_exit -eq 124 ]]; then
+            echo "  ❌ Baseline tests timed out after ${TEST_TIMEOUT}s before mutation smoke; raise MUTATION_SMOKE_TEST_TIMEOUT or check for hangs." >&2
+            exit 1
+        elif [[ $baseline_exit -ne 0 ]]; then
             echo "  ❌ Baseline tests failed before mutation smoke; unit tests must pass before mutation smoke." >&2
             exit 1
         fi

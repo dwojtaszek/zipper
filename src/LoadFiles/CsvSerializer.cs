@@ -48,11 +48,10 @@ internal sealed class CsvSerializer : ILoadFileSerializer
                 continue;
             }
 
-            if (field.AsSpan().IndexOfAny(CsvSpecialChars) >= 0)
+            var span = field.AsSpan();
+            if (span.IndexOfAny(CsvSpecialChars) >= 0)
             {
-                destination.Append('"');
-                destination.Append(field.Replace("\"", "\"\"", StringComparison.Ordinal));
-                destination.Append('"');
+                AppendEscapedCsvField(destination, span);
             }
             else
             {
@@ -134,6 +133,26 @@ internal sealed class CsvSerializer : ILoadFileSerializer
         return true;
     }
 
+    private static void AppendEscapedCsvField(StringBuilder destination, ReadOnlySpan<char> span)
+    {
+        destination.Append('"');
+        while (true)
+        {
+            int quoteIdx = span.IndexOf('"');
+            if (quoteIdx < 0)
+            {
+                destination.Append(span);
+                break;
+            }
+
+            destination.Append(span[..quoteIdx]);
+            destination.Append("\"\"");
+            span = span[(quoteIdx + 1)..];
+        }
+
+        destination.Append('"');
+    }
+
     private static string EscapeCsvField(string field)
     {
         if (string.IsNullOrEmpty(field))
@@ -141,9 +160,12 @@ internal sealed class CsvSerializer : ILoadFileSerializer
             return string.Empty;
         }
 
-        if (field.AsSpan().IndexOfAny(CsvSpecialChars) >= 0)
+        var span = field.AsSpan();
+        if (span.IndexOfAny(CsvSpecialChars) >= 0)
         {
-            return $"\"{field.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+            var sb = new StringBuilder(span.Length + 4);
+            AppendEscapedCsvField(sb, span);
+            return sb.ToString();
         }
 
         return field;

@@ -12,11 +12,13 @@ public record BatesNumber(string Prefix, string FormattedNumber)
 public sealed class BatesSequence
 {
     private readonly BatesNumberConfig _config;
+    private readonly string _numberFormat;
     private long _currentIndex;
 
     private BatesSequence(BatesNumberConfig config)
     {
         _config = config;
+        _numberFormat = $"D{config.Digits}";
         PageSuffix = config.PageSuffix;
         _currentIndex = 0;
     }
@@ -88,10 +90,13 @@ public sealed class BatesSequence
                 return false;
             }
 
-            if (!prefix.All(c => char.IsLetterOrDigit(c) || c == '_' || c == '-'))
+            foreach (char c in prefix)
             {
-                errorMessage = "--bates-prefix must only contain letters, digits, underscores, and hyphens.";
-                return false;
+                if (!char.IsLetterOrDigit(c) && c != '_' && c != '-')
+                {
+                    errorMessage = "--bates-prefix must only contain letters, digits, underscores, and hyphens.";
+                    return false;
+                }
             }
         }
 
@@ -114,7 +119,7 @@ public sealed class BatesSequence
         checked
         {
             var number = _config.Start + (index * _config.Increment);
-            var formattedNumber = number.ToString($"D{_config.Digits}", CultureInfo.InvariantCulture);
+            var formattedNumber = number.ToString(_numberFormat, CultureInfo.InvariantCulture);
             return new BatesNumber(_config.Prefix ?? string.Empty, formattedNumber);
         }
     }
