@@ -36,6 +36,7 @@ public sealed class LoadFileSeamInvariantAnalyzer : ZipperAnalyzerBase
     private static readonly HashSet<string> DirectWriteMethods = new(StringComparer.Ordinal)
     {
         "Write",
+        "WriteByte",
         "WriteLine",
         "WriteAsync",
         "WriteLineAsync",
@@ -99,17 +100,17 @@ public sealed class LoadFileSeamInvariantAnalyzer : ZipperAnalyzerBase
     /// </summary>
     private static bool IsLoadFileTargetLayer(string className)
     {
-        var upper = className.ToUpperInvariant();
-        if (upper.Contains("COMPOSER"))
+        if (className.IndexOf("COMPOSER", StringComparison.OrdinalIgnoreCase) >= 0)
         {
             return true;
         }
 
-        if (!upper.Contains("SERIALIZER"))
+        if (className.IndexOf("SERIALIZER", StringComparison.OrdinalIgnoreCase) < 0)
         {
             return false;
         }
 
-        return upper is not "EMAILSERIALIZER" and not "FILEDATASERIALIZER";
+        return !string.Equals(className, "EmailSerializer", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(className, "FileDataSerializer", StringComparison.OrdinalIgnoreCase);
     }
 }

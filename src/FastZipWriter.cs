@@ -327,6 +327,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
     private const uint Zip64EocdLocatorSignature = 0x07064B50;
     private const uint EocdSignature = 0x06054B50;
     private const ushort Zip64ExtraTag = 0x0001;
+    private static readonly byte[] EmptyDeflateBlock = [0x03, 0x00];
     private const ushort Utf8Flag = 0x0800;
     private const ushort DataDescriptorFlag = 0x0008;
     private const int WriteBufferSize = 256 * 1024;
@@ -519,7 +520,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         this.FlushBuffer();
 
         long localHeaderOffset = this.writtenBytes;
-        ushort flags = (ushort)((IsAscii(entryName) ? 0 : Utf8Flag) | (canPatchHeader ? 0 : DataDescriptorFlag));
+        ushort flags = (ushort)((nameBytes.Length == entryName.Length ? 0 : Utf8Flag) | (canPatchHeader ? 0 : DataDescriptorFlag));
         ushort method = (ushort)level.Method;
         this.streamingTimestamp = lastWriteTime.HasValue ? EncodeDosDateTime(lastWriteTime.Value) : this.defaultTimestamp;
 
@@ -870,7 +871,6 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         }
     }
 
-    private static bool IsAscii(string s) => Ascii.IsValid(s);
 
     private static (ushort Time, ushort Date) EncodeDosDateTime(DateTime value)
     {
@@ -1136,7 +1136,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                             this.targetStream.Dispose();
                             if (this.NeedsEmptyDeflateBlock)
                             {
-                                this.countingStream.Write(new byte[] { 0x03, 0x00 });
+                                this.countingStream.Write(EmptyDeflateBlock);
                             }
                         }
 
@@ -1172,7 +1172,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                             await this.targetStream.DisposeAsync().ConfigureAwait(false);
                             if (this.NeedsEmptyDeflateBlock)
                             {
-                                await this.countingStream.WriteAsync(new byte[] { 0x03, 0x00 }).ConfigureAwait(false);
+                                await this.countingStream.WriteAsync(EmptyDeflateBlock).ConfigureAwait(false);
                             }
                         }
 

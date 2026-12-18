@@ -9,6 +9,33 @@ namespace Zipper.Tests;
 public class ChaosEngineTests
 {
     [Fact]
+    public void EmailChaos_Rfc822DepthAlias_ShouldResolveToCanonicalType()
+    {
+        var engine = new ChaosEngine(
+            totalItems: 1,
+            chaosAmount: "1",
+            chaosTypes: "  rfc822-depth , unknown-type ",
+            seed: 42);
+
+        var workItem = new FileWorkItem
+        {
+            Index = 1,
+            FolderNumber = 1,
+            FileName = "doc_00000001.eml",
+            FilePathInZip = "001/doc_00000001.eml",
+        };
+        var content = new GeneratedFileContent
+        {
+            Content = Encoding.UTF8.GetBytes("From: a@example.com\r\nTo: b@example.com\r\nSubject: Test\r\n\r\nBody\r\n"),
+        };
+
+        var mutated = engine.ApplyEmailChaos(workItem, content);
+        Assert.NotEqual(content.Content, mutated.Content);
+        Assert.Single(engine.Anomalies);
+        Assert.Equal("rf822-depth", engine.Anomalies[0].ErrorType);
+    }
+
+    [Fact]
     public void Constructor_TotalLinesExceedsIntMax_ThrowsArgumentOutOfRangeException()
     {
         var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new ChaosEngine(

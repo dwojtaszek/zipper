@@ -1,14 +1,16 @@
+using System.Collections.Frozen;
+
 namespace Zipper.SourceInput;
 
 /// <summary>
-/// Maps file extensions (lowercased, with leading dot) to supported File Types for
+/// Maps file extensions (with leading dot, case-insensitive) to supported File Types for
 /// Source-Driven Generation. Shared by the directory-template walker (inference) and the
 /// CSV reader (extension/File Type consistency check).
 /// </summary>
 internal static class SourceFileTypeMap
 {
-    private static readonly IReadOnlyDictionary<string, string> FileTypesByExtension =
-        new Dictionary<string, string>(StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, string> FileTypesByExtension =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [".pdf"] = "pdf",
             [".jpg"] = "jpg",
@@ -18,15 +20,15 @@ internal static class SourceFileTypeMap
             [".eml"] = "eml",
             [".docx"] = "docx",
             [".xlsx"] = "xlsx",
-        };
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    internal static readonly string[] SupportedExtensions = FileTypesByExtension.Keys.ToArray();
+    internal static readonly string[] SupportedExtensions = [".pdf", ".jpg", ".jpeg", ".tif", ".tiff", ".eml", ".docx", ".xlsx"];
 
     internal static readonly string SupportedExtensionsDisplay = string.Join(", ", SupportedExtensions);
 
-    internal static bool TryFromExtension(string extensionLower, out string fileType)
+    internal static bool TryFromExtension(string extension, out string fileType)
     {
-        if (FileTypesByExtension.TryGetValue(extensionLower, out var mapped))
+        if (FileTypesByExtension.TryGetValue(extension, out var mapped))
         {
             fileType = mapped;
             return true;

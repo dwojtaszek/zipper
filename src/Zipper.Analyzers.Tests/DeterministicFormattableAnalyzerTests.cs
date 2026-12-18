@@ -72,6 +72,21 @@ class MyFormatter
     }
 
     [Fact]
+    public async Task ToStringWithFormatWithoutProviderOnValueTypeInFormatter_ReportsDiagnostic()
+    {
+        const string source = @"
+class MyFormatter
+{
+    public string Format(int value)
+    {
+        return {|ZIP002:value.ToString(""D8"")|};
+    }
+}
+";
+        await VerifyCS.VerifyAnalyzerAsync(source);
+    }
+
+    [Fact]
     public async Task ToStringOnString_NoDiagnostic()
     {
         const string source = @"

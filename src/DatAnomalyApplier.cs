@@ -482,8 +482,30 @@ internal class DatAnomalyApplier : IAnomalyApplier
             : string.Concat(path, suffix);
     }
 
+    private static readonly byte[] InvalidUtf16Bytes = [0x00, 0xD8];
+    private static readonly byte[] InvalidUtf8Bytes = [0xFE, 0xFF];
+    private static readonly byte[] InvalidAnsiBytes = [0x81, 0x8D, 0x8F];
+
     private static string NormalizeColumnName(string column)
-        => new(column.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+    {
+        if (column.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        Span<char> buf = column.Length <= 128 ? stackalloc char[column.Length] : new char[column.Length];
+        int len = 0;
+        for (int i = 0; i < column.Length; i++)
+        {
+            char c = column[i];
+            if (char.IsLetterOrDigit(c))
+            {
+                buf[len++] = char.ToUpperInvariant(c);
+            }
+        }
+
+        return new string(buf[..len]);
+    }
 
     public byte[]? GetEncodingAnomaly(long lineNumber, long nextLineNumber, Encoding encoding, List<ChaosAnomaly> anomalies)
     {
@@ -493,19 +515,19 @@ internal class DatAnomalyApplier : IAnomalyApplier
         }
 
         byte[] invalidBytes;
-        string encodingName = encoding.WebName.ToUpperInvariant();
+        string encodingName = encoding.WebName;
 
-        if (encodingName.Contains("UTF-16", StringComparison.Ordinal))
+        if (encodingName.Contains("UTF-16", StringComparison.OrdinalIgnoreCase))
         {
-            invalidBytes = new byte[] { 0x00, 0xD8 };
+            invalidBytes = InvalidUtf16Bytes;
         }
-        else if (encodingName.Contains("UTF-8", StringComparison.Ordinal))
+        else if (encodingName.Contains("UTF-8", StringComparison.OrdinalIgnoreCase))
         {
-            invalidBytes = new byte[] { 0xFE, 0xFF };
+            invalidBytes = InvalidUtf8Bytes;
         }
         else
         {
-            invalidBytes = new byte[] { 0x81, 0x8D, 0x8F };
+            invalidBytes = InvalidAnsiBytes;
         }
 
         anomalies.Add(new ChaosAnomaly

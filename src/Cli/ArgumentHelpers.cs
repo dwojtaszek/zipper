@@ -5,22 +5,22 @@ namespace Zipper.Cli;
 
 internal static class ArgumentHelpers
 {
-    private static readonly Dictionary<string, long> SizeMultipliers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["KB"] = 1024,
-        ["MB"] = 1024 * 1024,
-        ["GB"] = 1024 * 1024 * 1024,
-    };
+    private static readonly (string Suffix, long Multiplier)[] SizeMultipliers =
+    [
+        ("KB", 1024L),
+        ("MB", 1024L * 1024L),
+        ("GB", 1024L * 1024L * 1024L),
+    ];
 
     internal static long? ParseSize(string size)
     {
-        size = size.Trim();
+        var span = size.AsSpan().Trim();
 
         foreach (var (suffix, multiplier) in SizeMultipliers)
         {
-            if (size.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            if (span.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {
-                var numberPart = size.Substring(0, size.Length - suffix.Length);
+                var numberPart = span[..^suffix.Length];
                 if (long.TryParse(numberPart, System.Globalization.CultureInfo.InvariantCulture, out var value))
                 {
                     try
@@ -35,6 +35,7 @@ internal static class ArgumentHelpers
                         return null;
                     }
                 }
+
                 return null;
             }
         }
@@ -44,26 +45,39 @@ internal static class ArgumentHelpers
 
     internal static DistributionType? GetDistributionFromName(string name)
     {
-        return name.ToUpperInvariant() switch
-        {
-            "PROPORTIONAL" => DistributionType.Proportional,
-            "GAUSSIAN" => DistributionType.Gaussian,
-            "EXPONENTIAL" => DistributionType.Exponential,
-            _ => null,
-        };
+        if (string.Equals(name, "PROPORTIONAL", StringComparison.OrdinalIgnoreCase)) return DistributionType.Proportional;
+        if (string.Equals(name, "GAUSSIAN", StringComparison.OrdinalIgnoreCase)) return DistributionType.Gaussian;
+        if (string.Equals(name, "EXPONENTIAL", StringComparison.OrdinalIgnoreCase)) return DistributionType.Exponential;
+        return null;
     }
 
     internal static Encoding? GetEncodingFromName(string name) => EncodingHelper.GetEncoding(name);
 
     internal static LoadFileFormat? GetLoadFileFormat(string name)
     {
-        return name.ToUpperInvariant().Replace("-", string.Empty, StringComparison.Ordinal) switch
+        if (string.Equals(name, "DAT", StringComparison.OrdinalIgnoreCase)) return LoadFileFormat.Dat;
+        if (string.Equals(name, "OPT", StringComparison.OrdinalIgnoreCase)) return LoadFileFormat.Opt;
+        if (string.Equals(name, "CSV", StringComparison.OrdinalIgnoreCase)) return LoadFileFormat.Csv;
+        if (string.Equals(name, "XML", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "EDRMXML", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "EDRM-XML", StringComparison.OrdinalIgnoreCase))
+        {
+            return LoadFileFormat.EdrmXml;
+        }
+
+        if (string.Equals(name, "CONCORDANCE", StringComparison.OrdinalIgnoreCase)) return LoadFileFormat.Concordance;
+
+        if (!name.Contains('-', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return name.Replace("-", string.Empty, StringComparison.Ordinal).ToUpperInvariant() switch
         {
             "DAT" => LoadFileFormat.Dat,
             "OPT" => LoadFileFormat.Opt,
             "CSV" => LoadFileFormat.Csv,
-            "XML" => LoadFileFormat.EdrmXml,
-            "EDRMXML" => LoadFileFormat.EdrmXml,
+            "XML" or "EDRMXML" => LoadFileFormat.EdrmXml,
             "CONCORDANCE" => LoadFileFormat.Concordance,
             _ => null,
         };
@@ -71,14 +85,11 @@ internal static class ArgumentHelpers
 
     internal static ZipCompressionMethod? GetCompressionMethodFromName(string name)
     {
-        return name.ToUpperInvariant() switch
-        {
-            "STORE" => ZipCompressionMethod.Store,
-            "DEFLATE" => ZipCompressionMethod.Deflate,
-            "DEFLATE64" => ZipCompressionMethod.Deflate64,
-            "BZIP2" => ZipCompressionMethod.BZip2,
-            _ => null,
-        };
+        if (string.Equals(name, "STORE", StringComparison.OrdinalIgnoreCase)) return ZipCompressionMethod.Store;
+        if (string.Equals(name, "DEFLATE", StringComparison.OrdinalIgnoreCase)) return ZipCompressionMethod.Deflate;
+        if (string.Equals(name, "DEFLATE64", StringComparison.OrdinalIgnoreCase)) return ZipCompressionMethod.Deflate64;
+        if (string.Equals(name, "BZIP2", StringComparison.OrdinalIgnoreCase)) return ZipCompressionMethod.BZip2;
+        return null;
     }
 
     internal static string SanitizeForEcho(string? value)

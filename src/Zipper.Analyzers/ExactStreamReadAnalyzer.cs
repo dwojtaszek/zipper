@@ -82,8 +82,7 @@ public sealed class ExactStreamReadAnalyzer : ZipperAnalyzerBase
 
     private static bool IsSinkLayer(string typeName)
     {
-        var upper = typeName.ToUpperInvariant();
-        return upper.EndsWith("SINK", StringComparison.Ordinal)
-            || upper.EndsWith("WRITER", StringComparison.Ordinal);
+        return typeName.EndsWith("SINK", StringComparison.OrdinalIgnoreCase)
+            || typeName.EndsWith("WRITER", StringComparison.OrdinalIgnoreCase);
     }
 }

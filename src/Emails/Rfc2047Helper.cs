@@ -8,19 +8,16 @@ namespace Zipper.Emails;
 /// Implements RFC 2047 MIME encoded-word encoding and decoding for email headers,
 /// with RFC 5322 header folding and opt-in deliberately non-RFC variants.
 /// </summary>
-internal static class Rfc2047Helper
+internal static partial class Rfc2047Helper
 {
-    private static readonly TimeSpan DefaultRegexTimeout = TimeSpan.FromSeconds(2);
+    [GeneratedRegex(@"=\?([^?]+)\?([BbQq])\?([^?]*)\?=", RegexOptions.None, matchTimeoutMilliseconds: 2000)]
+    private static partial Regex EncodedWordRegex { get; }
 
-    private static readonly Regex EncodedWordRegex = new(
-        @"=\?([^?]+)\?([BbQq])\?([^?]*)\?=",
-        RegexOptions.Compiled,
-        DefaultRegexTimeout);
+    [GeneratedRegex(@"(=\?[^?]+\?[BbQq]\?[^?]*\?=)\s+(?==\?[^?]+\?[BbQq]\?[^?]*\?=)", RegexOptions.None, matchTimeoutMilliseconds: 2000)]
+    private static partial Regex AdjacentEncodedWordsWhitespaceRegex { get; }
 
-    private static readonly Regex AdjacentEncodedWordsWhitespaceRegex = new(
-        @"(\=\?[^?]+\?[BbQq]\?[^?]*\?\=)\s+(\=\?[^?]+\?[BbQq]\?[^?]*\?\=)",
-        RegexOptions.Compiled,
-        DefaultRegexTimeout);
+    [GeneratedRegex(@"\r\n[ \t]+", RegexOptions.None, matchTimeoutMilliseconds: 2000)]
+    private static partial Regex FoldedHeaderWhitespaceRegex { get; }
 
     /// <summary>
     /// Checks if a string contains non-ASCII characters.
@@ -217,7 +214,7 @@ internal static class Rfc2047Helper
             return header;
         }
 
-        return Regex.Replace(header, @"\r\n[ \t]+", " ", RegexOptions.None, DefaultRegexTimeout);
+        return FoldedHeaderWhitespaceRegex.Replace(header, " ");
     }
 
     /// <summary>
@@ -233,11 +230,8 @@ internal static class Rfc2047Helper
         // Unfold first
         var unfolded = UnfoldHeader(headerValue);
 
-        // Per RFC 2047 Section 6.2, linear whitespace between adjacent encoded-words is deleted
-        while (AdjacentEncodedWordsWhitespaceRegex.IsMatch(unfolded))
-        {
-            unfolded = AdjacentEncodedWordsWhitespaceRegex.Replace(unfolded, "$1$2");
-        }
+        // Per RFC 2047 Section 6.2, linear whitespace between adjacent encoded-words is deleted in a single pass.
+        unfolded = AdjacentEncodedWordsWhitespaceRegex.Replace(unfolded, "$1");
 
         return EncodedWordRegex.Replace(unfolded, match =>
         {

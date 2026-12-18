@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Zipper.Profiles.Generation;
 
 namespace Zipper.Profiles;
@@ -190,13 +191,56 @@ internal class DataGenerator
 
     public IEnumerable<string> GetColumnNames() => this.profile.Columns.Select(c => c.Name);
 
+    private static readonly FrozenDictionary<string, Func<DataGenerator, ColumnDefinition, string[]?, int[]?, IColumnValueGenerator>> ColumnGeneratorFactories =
+        new Dictionary<string, Func<DataGenerator, ColumnDefinition, string[]?, int[]?, IColumnValueGenerator>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["identifier"] = static (_, _, _, _) => new IdentifierGenerator(),
+            ["text"] = static (_, col, ds, di) => new TextGenerator(col, ds, di),
+            ["longtext"] = static (_, col, _, _) => new LongTextGenerator(col),
+            ["date"] = static (dg, col, _, _) => new DateGenerator(col, dg.profile.Settings),
+            ["datetime"] = static (dg, col, _, _) => new DateTimeColumnGenerator(col, dg.profile.Settings),
+            ["number"] = static (_, col, _, _) => new NumberGenerator(col),
+            ["boolean"] = static (_, col, _, _) => new BooleanGenerator(col),
+            ["coded"] = static (dg, col, ds, di) => new CodedGenerator(ds ?? Array.Empty<string>(), di, col, dg.profile.Settings),
+            ["email"] = static (dg, col, _, _) => new EmailAddressGenerator(col, dg.profile.Settings),
+            ["foldercustodian"] = static (_, _, _, _) => new LegacyFolderCustodianGenerator(),
+            ["indexcustodian"] = static (_, _, _, _) => new LegacyIndexCustodianGenerator(),
+            ["legacydatesent"] = static (_, _, _, _) => new LegacyDateSentGenerator(),
+            ["legacydatecreated"] = static (_, _, _, _) => new LegacyDateCreatedGenerator(),
+            ["legacyauthor"] = static (_, _, _, _) => new LegacyAuthorGenerator(),
+            ["filedatasize"] = static (_, _, _, _) => new LegacyFileSizeFromDataGenerator(),
+            ["randomfilesize"] = static (_, _, _, _) => new LegacyRandomFileSizeGenerator(),
+            ["emailto"] = static (_, _, _, _) => new LegacyEmailToGenerator(),
+            ["emailfrom"] = static (_, _, _, _) => new LegacyEmailFromGenerator(),
+            ["emailcc"] = static (_, _, _, _) => new LegacyEmailCcGenerator(),
+            ["emailsubject"] = static (_, _, _, _) => new LegacyEmailSubjectGenerator(),
+            ["emailsentdate"] = static (_, _, _, _) => new LegacyEmailSentDateGenerator(),
+            ["emailattachment"] = static (_, _, _, _) => new LegacyEmailAttachmentGenerator(),
+            ["syntheticemailto"] = static (_, _, _, _) => new LegacySyntheticEmailToGenerator(),
+            ["syntheticemailfrom"] = static (_, _, _, _) => new LegacySyntheticEmailFromGenerator(),
+            ["syntheticemailcc"] = static (_, _, _, _) => new LegacySyntheticEmailCcGenerator(),
+            ["syntheticemailsubject"] = static (_, _, _, _) => new LegacySyntheticEmailSubjectGenerator(),
+            ["syntheticemailsentdate"] = static (_, _, _, _) => new LegacySyntheticEmailSentDateGenerator(),
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
     private void InitializeDataSources()
     {
         foreach (var (name, cfg) in this.profile.DataSources)
         {
-            var vals = (cfg.Values?.Count > 0
-                ? cfg.Values
-                : Enumerable.Range(1, cfg.Count).Select(i => $"{cfg.Prefix}{i}")).ToArray();
+            string[] vals;
+            if (cfg.Values?.Count > 0)
+            {
+                vals = cfg.Values.ToArray();
+            }
+            else
+            {
+                vals = new string[cfg.Count];
+                for (int i = 0; i < cfg.Count; i++)
+                {
+                    vals[i] = string.Concat(cfg.Prefix, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+            }
+
             this.dataSources[name] = vals;
             if (string.Equals(cfg.Distribution, "pareto", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(cfg.Distribution, "weighted", StringComparison.OrdinalIgnoreCase)
@@ -221,37 +265,9 @@ internal class DataGenerator
     {
         var ds = !string.IsNullOrEmpty(col.DataSource) && this.dataSources.TryGetValue(col.DataSource, out var v) ? v : null;
         this.distributionIndices.TryGetValue(col.DataSource ?? string.Empty, out var di);
-        return col.Type.ToLowerInvariant() switch
-        {
-            "identifier" => new IdentifierGenerator(),
-            "text" => new TextGenerator(col, ds, di),
-            "longtext" => new LongTextGenerator(col),
-            "date" => new DateGenerator(col, this.profile.Settings),
-            "datetime" => new DateTimeColumnGenerator(col, this.profile.Settings),
-            "number" => new NumberGenerator(col),
-            "boolean" => new BooleanGenerator(col),
-            "coded" => new CodedGenerator(ds ?? Array.Empty<string>(), di, col, this.profile.Settings),
-            "email" => new EmailAddressGenerator(col, this.profile.Settings),
-            "foldercustodian" => new LegacyFolderCustodianGenerator(),
-            "indexcustodian" => new LegacyIndexCustodianGenerator(),
-            "legacydatesent" => new LegacyDateSentGenerator(),
-            "legacydatecreated" => new LegacyDateCreatedGenerator(),
-            "legacyauthor" => new LegacyAuthorGenerator(),
-            "filedatasize" => new LegacyFileSizeFromDataGenerator(),
-            "randomfilesize" => new LegacyRandomFileSizeGenerator(),
-            "emailto" => new LegacyEmailToGenerator(),
-            "emailfrom" => new LegacyEmailFromGenerator(),
-            "emailcc" => new LegacyEmailCcGenerator(),
-            "emailsubject" => new LegacyEmailSubjectGenerator(),
-            "emailsentdate" => new LegacyEmailSentDateGenerator(),
-            "emailattachment" => new LegacyEmailAttachmentGenerator(),
-            "syntheticemailto" => new LegacySyntheticEmailToGenerator(),
-            "syntheticemailfrom" => new LegacySyntheticEmailFromGenerator(),
-            "syntheticemailcc" => new LegacySyntheticEmailCcGenerator(),
-            "syntheticemailsubject" => new LegacySyntheticEmailSubjectGenerator(),
-            "syntheticemailsentdate" => new LegacySyntheticEmailSentDateGenerator(),
-            _ => new TextGenerator(col, ds, di),
-        };
+        return ColumnGeneratorFactories.TryGetValue(col.Type, out var factory)
+            ? factory(this, col, ds, di)
+            : new TextGenerator(col, ds, di);
     }
 
     private int[] PrecomputeIndices(int count, DataSourceConfig cfg)

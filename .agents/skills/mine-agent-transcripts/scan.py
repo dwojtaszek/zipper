@@ -4,6 +4,7 @@
 import argparse
 import os
 import re
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -44,6 +45,8 @@ def repo_root(path):
 
 
 def main():
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=os.getcwd(), help="repository path")
     parser.add_argument("--days", type=int, default=30, help="lookback window")
@@ -53,6 +56,11 @@ def main():
         help="only user turns that look like a correction",
     )
     parser.add_argument("--full", action="store_true", help="do not truncate text")
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="group repeated turn prefixes with counts and date spans",
+    )
     parser.add_argument("--limit", type=int, default=500)
     args = parser.parse_args()
 
@@ -81,20 +89,55 @@ def main():
         (repo, since, args.limit),
     ).fetchall()
 
-    shown = 0
-    for title, _directory, created, text in reversed(rows):
-        text = " ".join((text or "").split())
-        if not text or text.lower() in SKIP:
-            continue
-        if args.corrections and not CUE.search(text):
-            continue
-        if not args.full and len(text) > 400:
-            text = text[:400] + "..."
-        stamp = datetime.fromtimestamp(created / 1000).strftime("%Y-%m-%d %H:%M")
-        print(f"{stamp} [{(title or 'untitled')[:50]}] {text}")
-        shown += 1
+    turns = collect_turns(rows, args.corrections)
+    if args.summary:
+        for line in summarize_turns(turns):
+            print(line)
+        print(f"\n{len(turns)} user turns clustered from {repo} in the last {args.days} days.")
+        return
 
-    print(f"\n{shown} user turns from {repo} in the last {args.days} days.")
+    for title, created, text in turns:
+        shown_text = text if args.full or len(text) <= 400 else text[:400] + "..."
+        stamp = datetime.fromtimestamp(created / 1000).strftime("%Y-%m-%d %H:%M")
+        print(f"{stamp} [{title[:50]}] {shown_text}")
+
+    print(f"\n{len(turns)} user turns from {repo} in the last {args.days} days.")
+
+
+def collect_turns(rows, corrections: bool) -> list[tuple[str, int, str]]:
+    """Normalize and filter raw database rows into (title, created_ms, text) tuples."""
+    turns: list[tuple[str, int, str]] = []
+    for title, _directory, created, text in reversed(rows):
+        normalized = " ".join((text or "").split())
+        if not normalized or normalized.lower() in SKIP:
+            continue
+        if corrections and not CUE.search(normalized):
+            continue
+        turns.append((title or "untitled", created, normalized))
+    return turns
+
+
+def summarize_turns(turns: list[tuple[str, int, str]], prefix_len: int = 72) -> list[str]:
+    """Group turns by normalized prefix, sorted by descending frequency."""
+    clusters: dict[str, dict[str, object]] = {}
+    for _title, created, text in turns:
+        key = text[:prefix_len].lower()
+        stamp = datetime.fromtimestamp(created / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+        bucket = clusters.get(key)
+        if bucket is None:
+            clusters[key] = {"count": 1, "first": stamp, "last": stamp, "sample": text[:120]}
+        else:
+            bucket["count"] = int(bucket["count"]) + 1
+            if stamp < str(bucket["first"]):
+                bucket["first"] = stamp
+            if stamp > str(bucket["last"]):
+                bucket["last"] = stamp
+
+    ordered = sorted(clusters.values(), key=lambda b: (-int(b["count"]), str(b["last"])))
+    return [
+        f"{int(b['count']):>3}x [{b['first']}..{b['last']}] {b['sample']}"
+        for b in ordered
+    ]
 
 
 if __name__ == "__main__":

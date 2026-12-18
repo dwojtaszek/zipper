@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -120,6 +121,15 @@ public sealed record EsiProtocolProfile
 
     internal static readonly TimeSpan FilenamePatternTimeout = TimeSpan.FromSeconds(1);
 
+    private static readonly ConcurrentDictionary<string, Regex> CompiledPatternCache = new(StringComparer.Ordinal);
+
+    internal Regex GetCompiledFilenameRegex() => GetOrCompileFilenamePattern(this.FilenamePattern);
+
+    internal static Regex GetOrCompileFilenamePattern(string pattern) =>
+        CompiledPatternCache.GetOrAdd(
+            pattern,
+            static p => new Regex(p, RegexOptions.Compiled | RegexOptions.CultureInvariant, FilenamePatternTimeout));
+
     internal static bool TryValidateFilenamePattern(string? pattern, out string? error)
     {
         error = null;
@@ -131,7 +141,7 @@ public sealed record EsiProtocolProfile
 
         try
         {
-            _ = new Regex(pattern, RegexOptions.CultureInvariant, FilenamePatternTimeout);
+            _ = GetOrCompileFilenamePattern(pattern);
             return true;
         }
         catch (ArgumentException ex)

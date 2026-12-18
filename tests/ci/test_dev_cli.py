@@ -613,7 +613,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
             root = Path(tmpdir)
             fake_bin = root / "bin"
             fake_bin.mkdir()
-            for tool in ("dotnet", "ruff", "shellcheck"):
+            for tool in ("dotnet", "ruff", "shellcheck", "actionlint"):
                 stub = fake_bin / tool
                 stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
                 stub.chmod(0o755)

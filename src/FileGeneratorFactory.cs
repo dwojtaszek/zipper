@@ -14,16 +14,37 @@ internal static class FileGeneratorFactory
     /// <returns>A file generator for the specified type, or null if the type is unknown.</returns>
     internal static IFileGenerator? Create(string fileType, FileGenerationRequest request)
     {
-        var lower = fileType.ToLowerInvariant();
-
-        return lower switch
+        if (fileType.Equals("pdf", StringComparison.OrdinalIgnoreCase))
         {
-            "pdf" or "jpg" => new PlaceholderFileGenerator(lower),
-            "eml" => new EmlFileGenerator(),
-            "docx" or "xlsx" => new OfficeFileGenerator(lower),
-            "tiff" => new TiffFileGenerator(request),
-            _ => null,
-        };
+            return new PlaceholderFileGenerator("pdf");
+        }
+
+        if (fileType.Equals("jpg", StringComparison.OrdinalIgnoreCase))
+        {
+            return new PlaceholderFileGenerator("jpg");
+        }
+
+        if (fileType.Equals("eml", StringComparison.OrdinalIgnoreCase))
+        {
+            return new EmlFileGenerator();
+        }
+
+        if (fileType.Equals("docx", StringComparison.OrdinalIgnoreCase))
+        {
+            return new OfficeFileGenerator("docx");
+        }
+
+        if (fileType.Equals("xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            return new OfficeFileGenerator("xlsx");
+        }
+
+        if (fileType.Equals("tiff", StringComparison.OrdinalIgnoreCase))
+        {
+            return new TiffFileGenerator(request);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -52,7 +73,11 @@ internal static class FileGeneratorFactory
     /// </summary>
     internal static bool IsKnownType(string fileType)
     {
-        var lower = fileType.ToLowerInvariant();
-        return lower is "pdf" or "jpg" or "eml" or "docx" or "xlsx" or "tiff";
+        return fileType.Equals("pdf", StringComparison.OrdinalIgnoreCase)
+            || fileType.Equals("jpg", StringComparison.OrdinalIgnoreCase)
+            || fileType.Equals("eml", StringComparison.OrdinalIgnoreCase)
+            || fileType.Equals("docx", StringComparison.OrdinalIgnoreCase)
+            || fileType.Equals("xlsx", StringComparison.OrdinalIgnoreCase)
+            || fileType.Equals("tiff", StringComparison.OrdinalIgnoreCase);
     }
 }

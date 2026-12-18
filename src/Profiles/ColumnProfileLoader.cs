@@ -123,18 +123,8 @@ public static class ColumnProfileLoader
             throw new InvalidOperationException("Column profile must have a name.");
         }
 
-        if (profile.FieldNamingConvention is not null)
-        {
-            var convention = profile.FieldNamingConvention.Trim().ToUpperInvariant();
-            if (convention is not ("UPPERCASE" or "PASCALCASE" or "LOWERCASE" or "SNAKE_CASE"))
-            {
-                throw new InvalidOperationException(
-                    $"Column profile '{profile.Name}' has an invalid fieldNamingConvention '{profile.FieldNamingConvention}'. " +
-                    "Valid conventions are: UPPERCASE, PascalCase, lowercase, snake_case.");
-            }
-        }
+        ValidateFieldNamingConvention(profile);
 
-        // Null guards
         if (profile.Columns is null || profile.Columns.Count is 0)
         {
             throw new InvalidOperationException("Column profile must have at least one column.");
@@ -150,9 +140,38 @@ public static class ColumnProfileLoader
             throw new InvalidOperationException($"Column profile exceeds maximum of {MaxColumns} columns (has {profile.Columns.Count}).");
         }
 
-        // Validate unique, non-empty column names
+        ValidateColumnNamesAndTypes(profile.Columns, profile.DataSources);
+        ValidateColumnConstraints(profile.Columns);
+        ValidateDataSources(profile.DataSources);
+    }
+
+    private static void ValidateFieldNamingConvention(ColumnProfile profile)
+    {
+        if (profile.FieldNamingConvention is null)
+        {
+            return;
+        }
+
+        ReadOnlySpan<char> convention = profile.FieldNamingConvention.AsSpan().Trim();
+        if (!convention.Equals("UPPERCASE", StringComparison.OrdinalIgnoreCase)
+            && !convention.Equals("PASCALCASE", StringComparison.OrdinalIgnoreCase)
+            && !convention.Equals("LOWERCASE", StringComparison.OrdinalIgnoreCase)
+            && !convention.Equals("SNAKE_CASE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Column profile '{profile.Name}' has an invalid fieldNamingConvention '{profile.FieldNamingConvention}'. " +
+                "Valid conventions are: UPPERCASE, PascalCase, lowercase, snake_case.");
+        }
+    }
+
+    private static void ValidateColumnNamesAndTypes(
+        IReadOnlyList<ColumnDefinition> columns,
+        Dictionary<string, DataSourceConfig> dataSources)
+    {
         var columnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var column in profile.Columns)
+        bool hasIdentifier = false;
+
+        foreach (var column in columns)
         {
             if (string.IsNullOrWhiteSpace(column.Name))
             {
@@ -163,72 +182,70 @@ public static class ColumnProfileLoader
             {
                 throw new InvalidOperationException($"Duplicate column name '{column.Name}' found in profile.");
             }
+
+            if (column.Type.Equals("identifier", StringComparison.OrdinalIgnoreCase))
+            {
+                hasIdentifier = true;
+            }
         }
 
-        // Validate that at least one identifier column exists
-        var hasIdentifier = profile.Columns.Any(c => c.Type.Equals("identifier", StringComparison.OrdinalIgnoreCase));
         if (!hasIdentifier)
         {
             throw new InvalidOperationException("Column profile must have at least one 'identifier' type column.");
         }
 
-        // Validate data source references
-        foreach (var column in profile.Columns.Where(c => !string.IsNullOrEmpty(c.DataSource)))
+        foreach (var column in columns)
         {
-            if (!profile.DataSources.ContainsKey(column.DataSource!))
+            if (!string.IsNullOrEmpty(column.DataSource) && !dataSources.ContainsKey(column.DataSource))
             {
                 throw new InvalidOperationException($"Column '{column.Name}' references undefined data source '{column.DataSource}'.");
             }
-        }
 
-        // Validate column types
-        foreach (var column in profile.Columns)
-        {
             if (!Generation.ColumnValueGeneratorRegistry.IsKnownType(column.Type))
             {
                 throw new InvalidOperationException($"Column '{column.Name}' has invalid type '{column.Type}'. Valid types: {string.Join(", ", Generation.ColumnValueGeneratorRegistry.KnownTypes)}");
             }
         }
+    }
 
-        // Validate date ranges
-        foreach (var column in profile.Columns.Where(c => c.DateRange is not null))
+    private static void ValidateColumnConstraints(IReadOnlyList<ColumnDefinition> columns)
+    {
+        foreach (var column in columns)
         {
-            if (!DateTime.TryParse(column.DateRange!.Min, CultureInfo.InvariantCulture, DateTimeStyles.None, out var minDate))
+            if (column.DateRange is not null)
             {
-                throw new InvalidOperationException($"Column '{column.Name}' has invalid DateRange.Min '{column.DateRange.Min}'. Must be a valid date string.");
+                ValidateDateRange(column.Name, column.DateRange);
             }
 
-            if (!DateTime.TryParse(column.DateRange.Max, CultureInfo.InvariantCulture, DateTimeStyles.None, out var maxDate))
-            {
-                throw new InvalidOperationException($"Column '{column.Name}' has invalid DateRange.Max '{column.DateRange.Max}'. Must be a valid date string.");
-            }
-
-            if (minDate > maxDate)
-            {
-                throw new InvalidOperationException($"Column '{column.Name}' has DateRange.Min ({column.DateRange.Min}) greater than DateRange.Max ({column.DateRange.Max}).");
-            }
-        }
-
-        // Validate empty percentages
-        foreach (var column in profile.Columns.Where(c => c.EmptyPercentage.HasValue))
-        {
-            if (column.EmptyPercentage < 0 || column.EmptyPercentage > 100)
+            if (column.EmptyPercentage is < 0 or > 100)
             {
                 throw new InvalidOperationException($"Column '{column.Name}' has invalid emptyPercentage {column.EmptyPercentage}. Must be 0-100.");
             }
-        }
 
-        // Validate boolean true percentages
-        foreach (var column in profile.Columns.Where(c => c.Type.Equals("boolean", StringComparison.OrdinalIgnoreCase)))
-        {
-            if (column.TruePercentage.HasValue && (column.TruePercentage < 0 || column.TruePercentage > 100))
+            if (column.Type.Equals("boolean", StringComparison.OrdinalIgnoreCase)
+                && column.TruePercentage is < 0 or > 100)
             {
                 throw new InvalidOperationException($"Column '{column.Name}' has invalid truePercentage {column.TruePercentage}. Must be 0-100.");
             }
         }
+    }
 
-        // Validate data source counts and weights
-        ValidateDataSources(profile.DataSources);
+    private static void ValidateDateRange(string columnName, DateRangeConfig dateRange)
+    {
+        if (!DateTime.TryParse(dateRange.Min, CultureInfo.InvariantCulture, DateTimeStyles.None, out var minDate))
+        {
+            throw new InvalidOperationException($"Column '{columnName}' has invalid DateRange.Min '{dateRange.Min}'. Must be a valid date string.");
+        }
+
+        if (!DateTime.TryParse(dateRange.Max, CultureInfo.InvariantCulture, DateTimeStyles.None, out var maxDate))
+        {
+            throw new InvalidOperationException($"Column '{columnName}' has invalid DateRange.Max '{dateRange.Max}'. Must be a valid date string.");
+        }
+
+        if (minDate > maxDate)
+        {
+            throw new InvalidOperationException($"Column '{columnName}' has DateRange.Min ({dateRange.Min}) greater than DateRange.Max ({dateRange.Max}).");
+        }
     }
 
     private static void ValidateDataSources(Dictionary<string, DataSourceConfig> dataSources)

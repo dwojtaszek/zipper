@@ -15,20 +15,21 @@ internal static class HashUtility
 
     internal static string ComputeHashHex(ReadOnlySpan<byte> data, HashAlgorithm algo)
     {
+        Span<byte> hashBuffer = stackalloc byte[32];
 #pragma warning disable S4790 // Cryptographic algorithms should be robust
 #pragma warning disable S4426 // Weak cryptographic algorithm
 #pragma warning disable CA5350 // Weak cryptographic algorithm is used for e-discovery compat
-        var hashBytes = algo switch
+        int written = algo switch
         {
-            HashAlgorithm.MD5 => MD5.HashData(data),
-            HashAlgorithm.SHA1 => SHA1.HashData(data),
-            HashAlgorithm.SHA256 => SHA256.HashData(data),
+            HashAlgorithm.MD5 => MD5.HashData(data, hashBuffer),
+            HashAlgorithm.SHA1 => SHA1.HashData(data, hashBuffer),
+            HashAlgorithm.SHA256 => SHA256.HashData(data, hashBuffer),
             _ => throw new ArgumentOutOfRangeException(nameof(algo)),
         };
 #pragma warning restore CA5350
 #pragma warning restore S4426
 #pragma warning restore S4790
-        return Convert.ToHexString(hashBytes).ToLowerInvariant();
+        return Convert.ToHexStringLower(hashBuffer[..written]);
     }
 
     internal static Random CreateSeededRandom(FileGenerationRequest request, long workItemIndex)

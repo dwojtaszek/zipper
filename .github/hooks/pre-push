@@ -126,6 +126,42 @@ case "${ZIPPER_RUNNER_THIN_HOST:-0}" in
         ;;
 esac
 
+# ──────────────────────────────────────────────────
+# 0b. Cheap contract gates the CI `lint` job runs unconditionally
+# (repo hygiene, requirement traceability, immutable REQ/FR IDs).
+# Sub-second locally; without them a green push can still redden CI and
+# start a babysit session. Single source: tests/check-repo-hygiene.sh and
+# tests/validate-req-traceability.sh are the same scripts CI runs.
+# ──────────────────────────────────────────────────
+if [[ -f tests/check-repo-hygiene.sh ]]; then
+    if ! bash tests/check-repo-hygiene.sh; then
+        echo ""
+        echo "❌ Repo hygiene check failed (oversized files or swallowed test output). Push aborted."
+        echo "   Run 'bash tests/check-repo-hygiene.sh' for details."
+        echo "   To bypass: git push --no-verify"
+        exit 1
+    fi
+fi
+if [[ -f tests/validate-req-traceability.sh ]]; then
+    if ! bash tests/validate-req-traceability.sh --strict; then
+        echo ""
+        echo "❌ Requirement traceability failed. Push aborted."
+        echo "   Run 'bash tests/validate-req-traceability.sh --strict' for details."
+        echo "   To bypass: git push --no-verify"
+        exit 1
+    fi
+fi
+if [[ -f tools/typesafe-audit/checks/requirements/prechecks.py ]] && git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+    if ! python3 tools/typesafe-audit/checks/requirements/prechecks.py origin/main; then
+        echo ""
+        echo "❌ Immutable requirement ID precheck failed. Push aborted."
+        echo "   Run 'python3 tools/typesafe-audit/checks/requirements/prechecks.py origin/main' for details."
+        echo "   REQ-XXX and FR-XXX IDs are immutable; restore the ID and amend content instead."
+        echo "   To bypass: git push --no-verify"
+        exit 1
+    fi
+fi
+
 if ! command -v dotnet >/dev/null 2>&1; then
     echo "❌ dotnet not found. Push aborted." >&2
     echo "   Install the .NET SDK or bypass with: git push --no-verify" >&2

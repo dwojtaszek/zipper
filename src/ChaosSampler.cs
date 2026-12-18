@@ -168,80 +168,100 @@ internal class ChaosSampler
         return selected;
     }
 
-    internal static bool TryValidateCluster(string? chaosCluster, bool productionSet, out string? error)
+    private enum ClusterMode
     {
+        Uniform,
+        Tail,
+        Custodian,
+        Volume,
+    }
+
+    private static bool TryParseCluster(string? chaosCluster, bool productionSet, out ClusterMode mode, out int value, out string? error)
+    {
+        mode = ClusterMode.Uniform;
+        value = 0;
         error = null;
-        if (string.IsNullOrWhiteSpace(chaosCluster)
-            || string.Equals(chaosCluster.Trim(), "uniform", StringComparison.OrdinalIgnoreCase))
+
+        ReadOnlySpan<char> trimmed = chaosCluster.AsSpan().Trim();
+        if (trimmed.IsEmpty || trimmed.Equals("uniform", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        string trimmed = chaosCluster.Trim();
-        int sep = trimmed.IndexOf(':', StringComparison.Ordinal);
+        int sep = trimmed.IndexOf(':');
         if (sep <= 0 || sep == trimmed.Length - 1)
         {
             error = $"Invalid --chaos-cluster value '{chaosCluster}'. Expected 'uniform', 'tail:<1-100>', 'custodian:<n>', or 'volume:<n>'.";
             return false;
         }
 
-        string mode = trimmed[..sep].ToLowerInvariant();
-        string arg = trimmed[(sep + 1)..];
-        if (!int.TryParse(arg, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int value) || value <= 0)
+        ReadOnlySpan<char> modeSpan = trimmed[..sep];
+        ReadOnlySpan<char> argSpan = trimmed[(sep + 1)..];
+        if (!int.TryParse(argSpan, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value) || value <= 0)
         {
-            error = $"Invalid --chaos-cluster parameter '{arg}' in '{chaosCluster}'. Expected a positive integer.";
+            error = $"Invalid --chaos-cluster parameter '{argSpan}' in '{chaosCluster}'. Expected a positive integer.";
             return false;
         }
 
-        if (mode == "tail")
+        if (modeSpan.Equals("tail", StringComparison.OrdinalIgnoreCase))
         {
             if (value > 100)
             {
                 error = $"Invalid --chaos-cluster tail percentage '{value}'. Expected 1 to 100.";
                 return false;
             }
+
+            mode = ClusterMode.Tail;
             return true;
         }
 
-        if (mode == "custodian")
+        if (modeSpan.Equals("custodian", StringComparison.OrdinalIgnoreCase))
         {
+            mode = ClusterMode.Custodian;
             return true;
         }
 
-        if (mode == "volume")
+        if (modeSpan.Equals("volume", StringComparison.OrdinalIgnoreCase))
         {
             if (!productionSet)
             {
                 error = "--chaos-cluster volume:<n> requires --production-set.";
                 return false;
             }
+
+            mode = ClusterMode.Volume;
             return true;
         }
 
-        error = $"Unknown --chaos-cluster mode '{mode}'. Expected 'uniform', 'tail:<1-100>', 'custodian:<n>', or 'volume:<n>'.";
+        error = $"Unknown --chaos-cluster mode '{modeSpan.ToString().ToLowerInvariant()}'. Expected 'uniform', 'tail:<1-100>', 'custodian:<n>', or 'volume:<n>'.";
         return false;
+    }
+
+    internal static bool TryValidateCluster(string? chaosCluster, bool productionSet, out string? error)
+    {
+        return TryParseCluster(chaosCluster, productionSet, out _, out _, out error);
     }
 
     internal static HashSet<long> SelectClusteredTargetLines(int totalLines, int count, Random random, string chaosCluster, int? clusterSliceSize = null)
     {
-        if (!TryValidateCluster(chaosCluster, productionSet: true, out var error))
+        if (!TryParseCluster(chaosCluster, productionSet: true, out var mode, out int param, out var error))
         {
             throw new ArgumentException(error, nameof(chaosCluster));
         }
 
-        string trimmed = chaosCluster.Trim();
-        int sep = trimmed.IndexOf(':', StringComparison.Ordinal);
-        string mode = trimmed[..sep].ToLowerInvariant();
-        int param = int.Parse(trimmed[(sep + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        if (mode == ClusterMode.Uniform)
+        {
+            return SelectTargetLines(totalLines, count, random);
+        }
 
         int windowStart;
         int windowLength;
-        if (mode == "tail")
+        if (mode == ClusterMode.Tail)
         {
             windowLength = Math.Clamp((int)Math.Ceiling(totalLines * (param / 100.0)), 1, totalLines);
             windowStart = totalLines - windowLength + 1;
         }
-        else if (mode == "volume" && clusterSliceSize is > 0)
+        else if (mode == ClusterMode.Volume && clusterSliceSize is > 0)
         {
             int size = clusterSliceSize.Value;
             long start = 1L + ((long)(param - 1) * size);

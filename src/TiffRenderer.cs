@@ -369,17 +369,18 @@ internal static class TiffRenderer
     {
         int bytesPerRow = (width + 7) / 8;
         var bw = new BitStreamWriter();
-        var refLine = new byte[bytesPerRow];
+        ReadOnlySpan<byte> allWhiteRef = bytesPerRow <= 512 ? stackalloc byte[bytesPerRow] : new byte[bytesPerRow];
 
         for (int y = 0; y < height; y++)
         {
-            int rowOffset = y * bytesPerRow;
+            ReadOnlySpan<byte> curLine = raster.AsSpan(y * bytesPerRow, bytesPerRow);
+            ReadOnlySpan<byte> refLine = y == 0 ? allWhiteRef : raster.AsSpan((y - 1) * bytesPerRow, bytesPerRow);
             int a0 = -1;
             int a0Color = 0; // Starts as imaginary white element before x=0
 
             while (a0 < width)
             {
-                int a1 = FindA1(raster, rowOffset, a0, a0Color, width);
+                int a1 = FindA1(curLine, a0, a0Color, width);
                 int b1 = FindB1(refLine, a0, a0Color, width);
                 int b2 = FindB2(refLine, b1, width);
 
@@ -401,7 +402,7 @@ internal static class TiffRenderer
                 {
                     // Horizontal mode: 001
                     bw.WriteBits(0x01, 3);
-                    int a2 = FindA2(raster, rowOffset, a1, width);
+                    int a2 = FindA2(curLine, a1, width);
                     int run1 = a1 - (a0 < 0 ? 0 : a0);
                     int run2 = a2 - a1;
                     EncodeRun(bw, run1, a0Color == 0);
@@ -410,8 +411,6 @@ internal static class TiffRenderer
                     // a0Color remains unchanged after coding two runs
                 }
             }
-
-            Buffer.BlockCopy(raster, rowOffset, refLine, 0, bytesPerRow);
         }
 
         // EOFB: two consecutive 12-bit EOL markers (000000000001)
@@ -453,12 +452,12 @@ internal static class TiffRenderer
         }
     }
 
-    private static int GetBit(byte[] data, int offset, int bitIndex)
+    private static int GetBit(ReadOnlySpan<byte> line, int bitIndex)
     {
-        return (data[offset + (bitIndex >> 3)] >> (7 - (bitIndex & 7))) & 1;
+        return (line[bitIndex >> 3] >> (7 - (bitIndex & 7))) & 1;
     }
 
-    private static int FindA1(byte[] data, int offset, int a0, int a0Color, int width)
+    private static int FindA1(ReadOnlySpan<byte> line, int a0, int a0Color, int width)
     {
         int start = Math.Max(0, a0 + 1);
         int x = start;
@@ -466,21 +465,21 @@ internal static class TiffRenderer
 
         while (x < width && (x & 7) != 0)
         {
-            if (GetBit(data, offset, x) != a0Color)
+            if (GetBit(line, x) != a0Color)
             {
                 return x;
             }
             x++;
         }
 
-        while (x + 8 <= width && data[offset + (x >> 3)] == matchByte)
+        while (x + 8 <= width && line[x >> 3] == matchByte)
         {
             x += 8;
         }
 
         while (x < width)
         {
-            if (GetBit(data, offset, x) != a0Color)
+            if (GetBit(line, x) != a0Color)
             {
                 return x;
             }
@@ -490,18 +489,18 @@ internal static class TiffRenderer
         return width;
     }
 
-    private static int FindA2(byte[] data, int offset, int a1, int width)
+    private static int FindA2(ReadOnlySpan<byte> line, int a1, int width)
     {
         if (a1 >= width)
         {
             return width;
         }
 
-        int a1Color = GetBit(data, offset, a1);
-        return FindA1(data, offset, a1, a1Color, width);
+        int a1Color = GetBit(line, a1);
+        return FindA1(line, a1, a1Color, width);
     }
 
-    internal static int FindB1(byte[] refLine, int a0, int a0Color, int width)
+    internal static int FindB1(ReadOnlySpan<byte> refLine, int a0, int a0Color, int width)
     {
         int start = Math.Max(0, a0 + 1);
         if (start > width)
@@ -511,11 +510,11 @@ internal static class TiffRenderer
 
         // Reuses FindA1's byte-level 0x00/0xFF fast-skip. If refLine[start - 1] has the opposite
         // color from a0Color, first skip past that run to reach a0Color before seeking 1 - a0Color.
-        int prevColor = start == 0 ? 0 : GetBit(refLine, 0, start - 1);
+        int prevColor = start == 0 ? 0 : GetBit(refLine, start - 1);
         int searchStartA0 = a0;
         if (prevColor != a0Color)
         {
-            int firstA0Color = FindA1(refLine, 0, a0, 1 - a0Color, width);
+            int firstA0Color = FindA1(refLine, a0, 1 - a0Color, width);
             if (firstA0Color == width)
             {
                 return width;
@@ -524,18 +523,18 @@ internal static class TiffRenderer
             searchStartA0 = firstA0Color;
         }
 
-        return FindA1(refLine, 0, searchStartA0, a0Color, width);
+        return FindA1(refLine, searchStartA0, a0Color, width);
     }
 
-    private static int FindB2(byte[] refLine, int b1, int width)
+    private static int FindB2(ReadOnlySpan<byte> refLine, int b1, int width)
     {
         if (b1 >= width)
         {
             return width;
         }
 
-        int b1Color = GetBit(refLine, 0, b1);
-        return FindA1(refLine, 0, b1, b1Color, width);
+        int b1Color = GetBit(refLine, b1);
+        return FindA1(refLine, b1, b1Color, width);
     }
 
     private static void EncodeRun(BitStreamWriter bw, int length, bool isWhite)

@@ -198,14 +198,31 @@ internal class ChaosEngine
         }
     }
 
+    private static HashSet<string> ParseCommaSeparatedTypes(string chaosTypes)
+    {
+        var resolvedTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (ReadOnlySpan<char> remaining = chaosTypes.AsSpan(); ;)
+        {
+            int comma = remaining.IndexOf(',');
+            ReadOnlySpan<char> token = (comma < 0 ? remaining : remaining[..comma]).Trim();
+            resolvedTypes.Add(ChaosAnomalyTypes.CanonicalEmailType(token.ToString()));
+            if (comma < 0)
+            {
+                break;
+            }
+
+            remaining = remaining[(comma + 1)..];
+        }
+
+        return resolvedTypes;
+    }
+
     private static HashSet<string> ResolveEnabledWorkItemTypes(string? chaosTypes, IReadOnlyList<string> workItemTypes)
     {
         if (!string.IsNullOrEmpty(chaosTypes))
         {
             // The rfc822-depth alias is the only alias; it is not an email-only name, and TIFF names pass through unchanged.
-            var resolvedTypes = new HashSet<string>(
-                chaosTypes.Split(',').Select(type => ChaosAnomalyTypes.CanonicalEmailType(type.Trim().ToLowerInvariant())),
-                StringComparer.OrdinalIgnoreCase);
+            var resolvedTypes = ParseCommaSeparatedTypes(chaosTypes);
             // Each native handler keeps only its own family, even when the CLI accepts a combined list.
             resolvedTypes.IntersectWith(workItemTypes);
             return resolvedTypes;
@@ -226,9 +243,7 @@ internal class ChaosEngine
         };
         if (!string.IsNullOrEmpty(chaosTypes))
         {
-            var resolvedTypes = new HashSet<string>(
-                chaosTypes.Split(',').Select(type => type.Trim().ToLowerInvariant()),
-                StringComparer.OrdinalIgnoreCase);
+            var resolvedTypes = ParseCommaSeparatedTypes(chaosTypes);
             resolvedTypes.IntersectWith(validTypes);
             return resolvedTypes;
         }
