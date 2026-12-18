@@ -210,7 +210,12 @@ public sealed class ChaosClusterAndForkThreadingTests : TempDirectoryTestBase
     {
         string sidecar = Path.Combine(Path.GetDirectoryName(datPath)!, "loadfile_properties.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(sidecar));
-        return doc.RootElement.GetProperty("chaosMode").GetProperty("injectedAnomalies")
+        if (!doc.RootElement.GetProperty("chaosMode").TryGetProperty("injectedAnomalies", out var injected))
+        {
+            return Array.Empty<string>();
+        }
+
+        return injected
             .EnumerateArray()
             .Select(a => a.GetProperty("recordID").GetString())
             .Where(id => !string.IsNullOrEmpty(id))
