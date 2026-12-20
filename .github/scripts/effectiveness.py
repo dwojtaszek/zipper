@@ -19,6 +19,10 @@ BACKLOG_COMMIT_RE = re.compile(r"\*\*Commit:\*\*\s*`([0-9a-f]+)`")
 BACKLOG_RUN_RE = re.compile(r"\*\*Workflow run:\*\*\s*(\S+)")
 BACKLOG_TOTAL_RE = re.compile(r"\*\*Showing:\*\*\s*top\s+\d+\s+of\s+(\d+)\s+unique candidates")
 INFRA_CONCLUSIONS = frozenset({"startup_failure", "timed_out", "action_required"})
+PR_FAST_PATH_STEPS = ("Run DocsDriftTests", "Validate requirement traceability")
+GOLDEN_PR_STEP = "Run golden scenarios"
+AUDIT_NEUTRAL_SKIP_STEP = "Neutral skip summary"
+AUDIT_MUTATION_STEP = "Mutation testing shard (Phase 2)"
 OUTCOME_RANK = {
     "failure": 6,
     "infrastructure": 5,
@@ -77,7 +81,7 @@ def count_verifier_controls(conformance_dir=None):
     root = Path(conformance_dir) if conformance_dir else Path(__file__).resolve().parents[2] / "tests" / "conformance"
     if not root.is_dir():
         return None
-    suite = unittest.defaultTestLoader.discover(str(root), pattern="test_*.py")
+    suite = unittest.TestLoader().discover(str(root), pattern="test_*.py", top_level_dir=str(root))
     return suite.countTestCases()
 
 
@@ -98,7 +102,8 @@ def sample(limit=5, fetcher=api):
                 continue
             jobs_payload = fetcher(f"runs/{run['id']}/jobs?filter=all&per_page=100", stats)
             jobs = jobs_payload.get("jobs", [])
-            total_count = int(jobs_payload.get("total_count", len(jobs)))
+            raw_total = jobs_payload.get("total_count")
+            total_count = len(jobs) if raw_total is None else int(raw_total)
             records.append((scope, run, jobs, total_count))
     return records, stats
 
@@ -190,9 +195,7 @@ def _is_verified_pr_fast_path(jobs):
         if job.get("name") != "docs-only" or job.get("conclusion") != "success":
             continue
         steps = _steps_map(job)
-        if steps.get("Run DocsDriftTests", {}).get("conclusion") == "success":
-            return True
-        if steps.get("Validate requirement traceability", {}).get("conclusion") == "success":
+        if any(steps.get(step_name, {}).get("conclusion") == "success" for step_name in PR_FAST_PATH_STEPS):
             return True
     return False
 
@@ -219,6 +222,13 @@ def _run_exclusion_reason(scope, run, jobs, total_count):
         )
         if not active_build:
             return _classify_non_build_run(scope, jobs)
+    elif scope == "quality-audit":
+        active_shard = any(
+            SHARD_RE.search(job.get("name", "")) and job.get("conclusion") not in ("cancelled", "skipped")
+            for job in jobs
+        )
+        if not active_shard:
+            return "blocked_or_missing_builds"
     return None
 
 
@@ -229,10 +239,10 @@ def _record_audit_job(groups, excluded, sha, attempt_key, job):
     if not shard or conclusion in ("cancelled", "skipped"):
         return
     steps = _steps_map(job)
-    neutral_skip = steps.get("Neutral skip summary", {}).get("conclusion") == "success"
-    step = steps.get("Mutation testing shard (Phase 2)")
+    neutral_skip = steps.get(AUDIT_NEUTRAL_SKIP_STEP, {}).get("conclusion") == "success"
+    step = steps.get(AUDIT_MUTATION_STEP)
     outcome = observe(step, required=not neutral_skip, job_conclusion=conclusion)
-    key = ("quality-audit", sha, "linux-x64", "implementation-mutation", f"{shard.group(1)}: Mutation testing shard (Phase 2)")
+    key = ("quality-audit", sha, "linux-x64", "implementation-mutation", f"{shard.group(1)}: {AUDIT_MUTATION_STEP}")
     _record_attempt(groups[key], attempt_key, outcome, excluded)
 
 
@@ -252,11 +262,20 @@ def _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job):
             _record_attempt(groups[key], attempt_key, outcome, excluded)
         return
     if scope == "PR" and name == "goldens":
-        key = (scope, sha, "linux-x64", "golden", "Run golden scenarios")
+        key = (scope, sha, "linux-x64", "golden", GOLDEN_PR_STEP)
         outcome = ("required skip", None) if conclusion == "skipped" else observe(
-            steps.get("Run golden scenarios"), True, job_conclusion=conclusion
+            steps.get(GOLDEN_PR_STEP), True, job_conclusion=conclusion
         )
         _record_attempt(groups[key], attempt_key, outcome, excluded)
+
+
+def _coerce_int(value, default=None):
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def aggregate(records):
@@ -274,14 +293,19 @@ def aggregate(records):
             excluded[reason] += 1
             continue
 
-        run_id = run.get("id")
+        run_id = _coerce_int(run.get("id"))
+        if run_id is None:
+            excluded["invalid_run"] += 1
+            continue
+
         if run_id not in seen_runs:
             seen_runs.add(run_id)
             evidence_runs.append((scope, run))
 
         sha = run.get("head_sha") or "unknown"
         for job in jobs:
-            attempt_key = (int(run_id), int(job.get("run_attempt", 1)))
+            attempt = _coerce_int(job.get("run_attempt"), default=1)
+            attempt_key = (run_id, attempt if attempt and attempt > 0 else 1)
             if scope == "quality-audit":
                 _record_audit_job(groups, excluded, sha, attempt_key, job)
             else:
