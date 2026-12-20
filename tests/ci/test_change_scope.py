@@ -249,6 +249,61 @@ class RunnerHookTests(HookFixture, unittest.TestCase):
             self.assertIn('trailing whitespace', result.stdout + result.stderr)
             self.assertFalse(calls.exists(), 'cheap checks must fail before SDK work')
 
+    def test_precommit_test_scoping_does_not_fire_for_helpers_or_config_files(self):
+        cases = [
+            ('shared test helper', {'src/Zipper.Tests/TestHelpers/SharedHelper.cs': 'class SharedHelper {}\n'}),
+            ('config alongside test', {
+                'src/Zipper.Tests/FooTests.cs': 'class FooTests {}\n',
+                '.editorconfig': 'root = true\n',
+            }),
+        ]
+        for label, files in cases:
+            with self.subTest(case=label), self.fixture() as (root, env, git, calls, _):
+                for rel, content in files.items():
+                    target = root / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(content)
+                git('add', *files.keys())
+                result = subprocess.run(['bash', str(ROOT / '.github/hooks/pre-commit')],
+                                        cwd=root, env=env, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                test_calls = [line for line in calls.read_text().splitlines() if line.startswith('test ')]
+                self.assertTrue(test_calls, 'expected dotnet test invocation')
+                self.assertNotIn('--filter', test_calls[0], f'{label} must not scope unit tests: {test_calls[0]}')
+                pending = (root / '.git/zipper-hooks/pre-commit.pending').read_text()
+                self.assertIn('scope=full', pending)
+
+    def test_precommit_pure_test_class_change_scopes_safely_and_does_not_record_full_scope(self):
+        with self.fixture() as (root, env, git, calls, base):
+            test_file = root / 'src/Zipper.Tests/FooTests.cs'
+            test_file.write_text('class FooTests {}\n')
+            git('add', 'src/Zipper.Tests/FooTests.cs')
+            result = subprocess.run(['bash', str(ROOT / '.github/hooks/pre-commit')],
+                                    cwd=root, env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            test_calls = [line for line in calls.read_text().splitlines() if line.startswith('test ')]
+            self.assertEqual(len(test_calls), 1, test_calls)
+            self.assertIn('--filter', test_calls[0])
+            for expected in ('FullyQualifiedName~FooTests', 'FullyQualifiedName~AgentTextPolicyTests',
+                             'FullyQualifiedName~PropertyTestConventionsTests'):
+                self.assertIn(expected, test_calls[0])
+            pending = (root / '.git/zipper-hooks/pre-commit.pending').read_text()
+            self.assertIn('scope=scoped-tests', pending)
+            self.assertNotIn('scope=full', pending)
+
+            # Promote sentinel via commit + post-commit, then prove pre-push still runs unscoped unit tests.
+            git('commit', '-m', 'test: pure test class edit')
+            post_commit = subprocess.run(['bash', str(ROOT / '.github/hooks/post-commit')],
+                                         cwd=root, env=env, text=True, capture_output=True)
+            self.assertEqual(post_commit.returncode, 0, post_commit.stdout + post_commit.stderr)
+            calls.unlink()
+            head = git('rev-parse', 'HEAD').stdout.decode().strip()
+            push_result = self.push(root, env, head, base)
+            self.assertEqual(push_result.returncode, 0, push_result.stdout + push_result.stderr)
+            push_test_calls = [line for line in calls.read_text().splitlines() if line.startswith('test ')]
+            self.assertTrue(push_test_calls, 'pre-push must still run full unit tests after scoped pre-commit')
+            self.assertNotIn('--filter', push_test_calls[0])
+
     def test_broken_workflow_fails_before_dotnet(self):
         with self.fixture() as (root, env, git, calls, _):
             shutil.copytree(ROOT / '.github', root / '.github', dirs_exist_ok=True)
