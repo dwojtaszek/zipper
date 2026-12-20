@@ -237,17 +237,19 @@ fi
 # 3. Unit tests
 # ──────────────────────────────────────────────────
 echo "▶ Running unit tests..."
-PROD_CS_COUNT=$(printf '%s\n' "$STAGED" | grep -E '^src/.*\.cs$' | grep -v -E '^src/Zipper\.(Tests|Analyzers\.Tests)/' | wc -l | tr -d ' ')
-TEST_CS_FILES=$(printf '%s\n' "$STAGED" | grep -E '^src/Zipper\.Tests/.*\.cs$' || true)
+SCOPED_TESTS_ONLY=false
+NON_TEST_CLASS_COUNT=$(printf '%s\n' "$STAGED" | grep -v -E '^src/Zipper\.Tests/.*Tests\.cs$' | wc -l | tr -d ' ')
+TEST_CLASS_FILES=$(printf '%s\n' "$STAGED" | grep -E '^src/Zipper\.Tests/.*Tests\.cs$' || true)
 UNIT_ARGS=(dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --logger "console;verbosity=quiet")
-if [[ "$PROD_CS_COUNT" -eq 0 && -n "$TEST_CS_FILES" ]]; then
-    TEST_FILTER="FullyQualifiedName~DocsDriftTests|FullyQualifiedName~ArchitectureTests|FullyQualifiedName~ArchitectureNamingTests|FullyQualifiedName~EditorConfigTests"
+if [[ "$NON_TEST_CLASS_COUNT" -eq 0 && -n "$TEST_CLASS_FILES" ]]; then
+    SCOPED_TESTS_ONLY=true
+    TEST_FILTER="FullyQualifiedName~DocsDriftTests|FullyQualifiedName~ArchitectureTests|FullyQualifiedName~ArchitectureNamingTests|FullyQualifiedName~EditorConfigTests|FullyQualifiedName~AgentTextPolicyTests|FullyQualifiedName~PropertyTestConventionsTests|FullyQualifiedName~BuildPropsTests"
     while IFS= read -r tf; do
         [[ -z "$tf" ]] && continue
         cls="$(basename "$tf" .cs)"
         TEST_FILTER="${TEST_FILTER}|FullyQualifiedName~${cls}"
-    done <<< "$TEST_CS_FILES"
-    echo "▶ Pre-commit (test-only C# change): scoping unit tests to changed test classes + policy gates..."
+    done <<< "$TEST_CLASS_FILES"
+    echo "▶ Pre-commit (test-class-only C# change): scoping unit tests to changed *Tests.cs classes + policy gates..."
     UNIT_ARGS+=(--filter "$TEST_FILTER")
 fi
 if ! "${UNIT_ARGS[@]}"; then
@@ -278,6 +280,11 @@ echo "✓ Pre-commit: format + unit tests passed"
 #   - post-commit only promotes it to `pre-commit.ok` if the sentinel exists and matches HEAD^{tree}
 #   - `git commit --no-verify` skips pre-commit ⇒ no matching sentinel ⇒ no ok marker
 #     ⇒ pre-push never wrongly skips unit tests for a bypassed commit.
-record_verified_scope full
+#   - Scoped test-class-only runs record `scoped-tests` rather than `full` so pre-push still runs the full suite.
+if [[ "$SCOPED_TESTS_ONLY" == "true" ]]; then
+    record_verified_scope scoped-tests
+else
+    record_verified_scope full
+fi
 
 exit 0
