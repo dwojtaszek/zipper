@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Zipper;
 
 /// <summary>
@@ -7,29 +5,8 @@ namespace Zipper;
 /// </summary>
 internal static class CustodianIdentity
 {
-    internal static bool TryGetClusterNumber(string? chaosCluster, out int number)
-    {
-        number = 0;
-        if (string.IsNullOrWhiteSpace(chaosCluster))
-        {
-            return false;
-        }
-
-        string trimmed = chaosCluster.Trim();
-        int sep = trimmed.IndexOf(':', StringComparison.Ordinal);
-        if (sep <= 0)
-        {
-            return false;
-        }
-
-        if (!string.Equals(trimmed[..sep], "custodian", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return int.TryParse(trimmed[(sep + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out number)
-            && number > 0;
-    }
+    internal static bool TryGetClusterNumber(string? chaosCluster, out int number) =>
+        ChaosSampler.TryGetCustodianCluster(chaosCluster, out number);
 
     internal static void EnsureSeededForCluster(FileGenerationRequest request)
     {

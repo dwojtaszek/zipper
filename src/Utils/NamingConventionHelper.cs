@@ -55,6 +55,30 @@ internal static class NamingConventionHelper
         return null;
     }
 
+    internal static string NormalizeAlphanumericUpper(string column)
+    {
+        if (column.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        Span<char> buffer = column.Length <= MaxStackallocThreshold
+            ? stackalloc char[column.Length]
+            : new char[column.Length];
+
+        int len = 0;
+        for (int i = 0; i < column.Length; i++)
+        {
+            char c = column[i];
+            if (char.IsLetterOrDigit(c))
+            {
+                buffer[len++] = char.ToUpperInvariant(c);
+            }
+        }
+
+        return new string(buffer[..len]);
+    }
+
     internal static string ToPascalCase(string name)
     {
         if (string.IsNullOrEmpty(name))

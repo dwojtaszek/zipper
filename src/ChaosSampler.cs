@@ -242,6 +242,25 @@ internal class ChaosSampler
         return TryParseCluster(chaosCluster, productionSet, out _, out _, out error);
     }
 
+    internal static bool TryGetCustodianCluster(string? chaosCluster, out int custodianNumber) =>
+        TryGetClusterValue(chaosCluster, ClusterMode.Custodian, out custodianNumber);
+
+    internal static bool TryGetVolumeCluster(string? chaosCluster, out int volumeNumber) =>
+        TryGetClusterValue(chaosCluster, ClusterMode.Volume, out volumeNumber);
+
+    private static bool TryGetClusterValue(string? chaosCluster, ClusterMode expectedMode, out int value)
+    {
+        if (TryParseCluster(chaosCluster, productionSet: true, out var mode, out int parsed, out _)
+            && mode == expectedMode)
+        {
+            value = parsed;
+            return true;
+        }
+
+        value = 0;
+        return false;
+    }
+
     internal static HashSet<long> SelectClusteredTargetLines(int totalLines, int count, Random random, string chaosCluster, int? clusterSliceSize = null)
     {
         if (!TryParseCluster(chaosCluster, productionSet: true, out var mode, out int param, out var error))

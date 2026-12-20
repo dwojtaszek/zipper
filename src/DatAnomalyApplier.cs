@@ -1,6 +1,7 @@
 using System.Text;
 using Zipper.LoadFiles;
 using Zipper.SourceInput;
+using Zipper.Utils;
 using Zipper.Validation;
 
 namespace Zipper;
@@ -56,7 +57,7 @@ internal class DatAnomalyApplier : IAnomalyApplier
         this.quoteDelimiter = quoteDelimiter;
         this.eol = eol;
         this.dateColumnNames = new HashSet<string>(
-            (dateColumnNames ?? Array.Empty<string>()).Select(NormalizeColumnName),
+            (dateColumnNames ?? Array.Empty<string>()).Select(NamingConventionHelper.NormalizeAlphanumericUpper),
             StringComparer.Ordinal);
         this.sourceFilePaths = sourceFilePaths;
         this.dateColumnIndexes = dateColumnIndexes;
@@ -343,7 +344,7 @@ internal class DatAnomalyApplier : IAnomalyApplier
         this.fieldValueColumnIndex = -1;
         for (int i = 0; i < valueCount; i++)
         {
-            string normalized = NormalizeColumnName(columns[i]);
+            string normalized = NamingConventionHelper.NormalizeAlphanumericUpper(columns[i]);
             bool isDateColumn = this.dateColumnIndexes?.Contains(i) ?? this.dateColumnNames.Contains(normalized);
             if (this.filePathColumnIndex < 0 && string.Equals(normalized, "FILEPATH", StringComparison.Ordinal))
             {
@@ -485,27 +486,6 @@ internal class DatAnomalyApplier : IAnomalyApplier
     private static readonly byte[] InvalidUtf16Bytes = [0x00, 0xD8];
     private static readonly byte[] InvalidUtf8Bytes = [0xFE, 0xFF];
     private static readonly byte[] InvalidAnsiBytes = [0x81, 0x8D, 0x8F];
-
-    private static string NormalizeColumnName(string column)
-    {
-        if (column.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        Span<char> buf = column.Length <= 128 ? stackalloc char[column.Length] : new char[column.Length];
-        int len = 0;
-        for (int i = 0; i < column.Length; i++)
-        {
-            char c = column[i];
-            if (char.IsLetterOrDigit(c))
-            {
-                buf[len++] = char.ToUpperInvariant(c);
-            }
-        }
-
-        return new string(buf[..len]);
-    }
 
     public byte[]? GetEncodingAnomaly(long lineNumber, long nextLineNumber, Encoding encoding, List<ChaosAnomaly> anomalies)
     {

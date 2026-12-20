@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using Zipper.Config;
+using Zipper.Utils;
 
 namespace Zipper.Validation;
 
@@ -1616,7 +1617,7 @@ public sealed class ValidatorRunner
         var plans = new ColumnPlan[columns.Count];
         for (int i = 0; i < columns.Count; i++)
         {
-            var normalized = NormalizeColumn(columns[i]);
+            var normalized = NamingConventionHelper.NormalizeAlphanumericUpper(columns[i]);
             bool isId = normalized is "CONTROLNUMBER" or "DOCID" or "BATESNUMBER" or "BATES";
             bool isBates = normalized is "BATESNUMBER" or "BATES";
             bool isPath = normalized is "FILEPATH" or "PATH" or "NATIVEPATH" or "TEXTPATH" or "IMAGEPATH";
@@ -1969,27 +1970,6 @@ public sealed class ValidatorRunner
         int count = line.AsSpan().Count(',') + 1;
         if (count != 7)
             result.Add(new ValidationFinding(ValidationSeverity.Error, "OptBoundary", $"OPT line {lineNumber} has {count} columns, expected 7", loadFilePath, lineNumber));
-    }
-
-    private static string NormalizeColumn(string column)
-    {
-        if (column.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        Span<char> buf = column.Length <= 128 ? stackalloc char[column.Length] : new char[column.Length];
-        int len = 0;
-        for (int i = 0; i < column.Length; i++)
-        {
-            char c = column[i];
-            if (char.IsLetterOrDigit(c))
-            {
-                buf[len++] = char.ToUpperInvariant(c);
-            }
-        }
-
-        return new string(buf[..len]);
     }
 
     public ValidationResult ValidateLineEndings(string loadFilePath, string expectedEol, Encoding? encoding = null)
