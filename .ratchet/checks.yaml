@@ -24,6 +24,18 @@ checks:
       match:    ["rm src/Zipper.Tests/FooTests.cs", "git rm src/Zipper.Tests/FooTests.cs", "rm -f src/Zipper.Tests/BarTests.cs"]
       no_match: ["rm temp.txt", "git status src/Zipper.Tests/FooTests.cs"]
 
+  - id: no-unseeded-random-in-tests
+    kind: artifact
+    from: { source: UBIQUITOUS_LANGUAGE.md, quote: "A fixed random number used to ensure reproducible **Metadata** generation." }
+    level: enforce
+    scope: { paths: ["src/Zipper.Tests/**/*.cs", "src/Zipper.Analyzers.Tests/**/*.cs"], exclude: ["src/Zipper.Tests/TestDeterminismTests.cs"] }
+    check: { line: { pattern: "(?m)^[^/]*\\b(?:new\\s+Random\\s*\\(\\s*\\)|Random\\.Shared\\b|RandomNumberGenerator\\.)" } }
+    message: "{{file}}:{{line}} uses unseeded randomness in a test."
+    fix: "Pass an explicit constant seed (e.g. `new Random(42)`) or draw a bounded seed in `ZipperArbitraries`."
+    tests:
+      invalid: ["var r = new Random();", "var e = EmailFactory.Create(1, 2, null, Random.Shared);", "var n = RandomNumberGenerator.GetInt32(10);"]
+      valid:   ["var r = new Random(42);", "// new Random() and Random.Shared are banned in tests"]
+
   - id: no-frozen-vector-mutation
     kind: artifact
     from: { source: UBIQUITOUS_LANGUAGE.md, quote: "A deterministic, version-pinned test fixture reference" }
