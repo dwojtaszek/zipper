@@ -233,4 +233,24 @@ public class FieldNamingTests : IDisposable
         Assert.True(module.TryApply("--load-file-format", "csv"));
         Assert.True(module.TryBuild(0, null, false, null, null, false, out _));
     }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("___---   ", "")]
+    [InlineData("Beg_Bates-1", "BEGBATES1")]
+    [InlineData("Native Path (Primary)", "NATIVEPATHPRIMARY")]
+    public void NormalizeAlphanumericUpper_ShouldStripNonAlphanumericsAndUppercase(string input, string expected)
+    {
+        Assert.Equal(expected, NamingConventionHelper.NormalizeAlphanumericUpper(input));
+    }
+
+    [Fact]
+    public void NormalizeAlphanumericUpper_LongColumnAboveStackallocThreshold_ShouldUseHeapFallback()
+    {
+        var input = string.Concat(Enumerable.Repeat("a_b1-", 70));
+        var expected = string.Concat(Enumerable.Repeat("AB1", 70));
+
+        Assert.True(input.Length > 256);
+        Assert.Equal(expected, NamingConventionHelper.NormalizeAlphanumericUpper(input));
+    }
 }
