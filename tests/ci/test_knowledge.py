@@ -62,6 +62,19 @@ class KnowledgeTests(unittest.TestCase):
                     )
                 ],
             )
+        with self.assertRaisesRegex(ValueError, "missing definition"):
+            checks.validate(
+                ROOT,
+                records
+                + [
+                    (
+                        "model:ReleaseIntent",
+                        "checks",
+                        "property:ReleaseIntent/Absent",
+                        "dev.sh",
+                    )
+                ],
+            )
         self.assertIn(
             (
                 "test:LoadFileOrchestratorTests.EmitAllAsync_MultipleFormats_WritesLoadFileAndAuditPerFormat",

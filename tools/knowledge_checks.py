@@ -85,10 +85,12 @@ def references(root, nodes, links):
     for cfg in (root / "specs/formal").glob("*.cfg"):
         if "model:" + cfg.stem.removesuffix("_mutant") not in nodes["model"]:
             yield f"orphan formal configuration {cfg.name}"
-    for node in nodes["invariant"]:
-        model, name = node[10:].split("/")
-        if not invariant_defined(root, model, name):
-            yield f"{node} missing definition"
+    for kind in ("invariant", "property"):
+        prefix_len = len(kind) + 1
+        for node in nodes[kind]:
+            model, name = node[prefix_len:].split("/")
+            if not invariant_defined(root, model, name):
+                yield f"{node} missing definition"
     for node in nodes["rule"]:
         for field, allowed in (
             ("kind", {"kind:action", "kind:artifact", "kind:freshness"}),

@@ -1,6 +1,7 @@
 """NDJSON traces for ReleaseIntent and ProductionSet Spock models."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -86,3 +87,15 @@ class SpockTraceTests(unittest.TestCase):
             [init, create, {"action": "io_fail", "state": {"phase": "RolledBack", "created": 1, "rolled_back": False}}],
         )
         self.assertEqual(14, bad.returncode, bad.stdout + bad.stderr)
+
+    def test_spock_cli_pin_matches_formal_script_and_csharp_helper(self):
+        formal_sh = (ROOT / "specs/formal/run-formal-checks.sh").read_text(encoding="utf-8")
+        csharp_helper = (ROOT / "src/Zipper.Tests/TestHelpers/SpockTrace.cs").read_text(encoding="utf-8")
+
+        sh_match = re.search(r'SPOCK_CLI_VERSION="\$\{SPOCK_CLI_VERSION:-([^}]+)\}"', formal_sh)
+        cs_match = re.search(r'CliPackage\s*=\s*"([^"]+)"', csharp_helper)
+
+        self.assertIsNotNone(sh_match, "SPOCK_CLI_VERSION pin missing from specs/formal/run-formal-checks.sh")
+        self.assertIsNotNone(cs_match, "CliPackage pin missing from src/Zipper.Tests/TestHelpers/SpockTrace.cs")
+        self.assertEqual(SPOCK_CLI, f"spock-cli@{sh_match.group(1)}")
+        self.assertEqual(SPOCK_CLI, cs_match.group(1))
