@@ -39,7 +39,7 @@ Disclosed from [agent-workflow.md](agent-workflow.md). Read when implementing, r
 6. `src/LoadFiles/DatComposer.cs` — `BuildHeaderColumns()` then `StandardRowValues()`
 7. `src/LoadFiles/StandardRowComposer.cs` — `BuildOrderedKeys()` then `Resolve()` + call `SyntheticRowValues`
 8. `src/LoadFiles/SyntheticRowValues.cs` — add value-generation method
-9. `src/Zipper.Tests/DatComposingWriterTests.cs` plus the owning module's `*ModuleTests` — add tests
+9. `src/Zipper.Tests/LoadFiles/DatComposingWriterTests.cs` plus the owning module's `*ModuleTests` — add tests
 10. `README.md` — usage line, Arguments Quick Reference, Argument Interactions
 11. `Requirements.md`, `UBIQUITOUS_LANGUAGE.md` (if domain terms change), `tests/req-traceability.tsv`, and E2E scripts (`tests/run-tests.sh` / `tests/run-tests.bat`) per Critical Rule 4
 
@@ -69,11 +69,11 @@ The `## Release Notes` section is pre-populated in [`.github/pull_request_templa
 
 ## Adversarial Review
 
-Dispatch **one** `nori-code-reviewer` (pinned at `.claude/agents/nori-code-reviewer.md`, registry 2.1.1) before creating a PR. Mandatory for any change touching logic, error handling, or public contracts. Docs-only, version-bump, or single-line fixes: self-review and note the exemption in the PR.
+Dispatch **one** read-only reviewer (e.g., `nori-code-reviewer` when provided by the host harness) before creating a PR. Mandatory for any change touching logic, error handling, or public contracts. Docs-only, version-bump, or single-line fixes: self-review and note the exemption in the PR.
 
-Do not stack `cavecrew-reviewer` or `generalPurpose` correctness/testing/maintainability specialists on the same diff. Those three returned no extra findings when run beside nori; cavecrew overlapped nori on the same Important class. A second reviewer is allowed only when the user asks, or after nori returned empty Critical/Important and the change still touches Load File bytes, CLI flags, or orchestrators.
+Do not stack `cavecrew-reviewer` or `generalPurpose` correctness/testing/maintainability specialists on the same diff. Those three returned no extra findings when run beside nori; cavecrew overlapped nori on the same Important class. A second reviewer is allowed only when the user asks, or after the first pass returned empty Critical/Important and the change still touches Load File bytes, CLI flags, or orchestrators.
 
-The review runs inside the current coding agent. Produce the diff with git, then dispatch `nori-code-reviewer` via the `Agent`/`Task` tool with `subagent_type: nori-code-reviewer`. No external reviewer CLI. See `.agents/skills/autoreview/SKILL.md` for merge/confidence rules and the opt-in specialist files. Pass an explicit bounded timeout (`options.timeoutMs`, e.g., `300000`) so a stalled reviewer never consumes the default 30-minute window.
+The review runs inside the current coding agent against `git diff main...HEAD` using [agent-review-standards.md](agent-review-standards.md) and [code-review-guidelines.md](code-review-guidelines.md) — no external reviewer CLI. Pass an explicit bounded timeout (`options.timeoutMs`, e.g., `300000`) so a stalled reviewer never consumes the default 30-minute window.
 
 ## CodeRabbit Local Pre-PR Review
 
