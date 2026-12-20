@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for .agents/skills/mine-agent-transcripts/scan.py summary clustering."""
+"""Unit tests for tools/transcript_scanner.py summary clustering."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCAN_PY = REPO_ROOT / ".agents" / "skills" / "mine-agent-transcripts" / "scan.py"
+SCAN_PY = REPO_ROOT / "tools" / "transcript_scanner.py"
 
 
 def _load_scan_module():
