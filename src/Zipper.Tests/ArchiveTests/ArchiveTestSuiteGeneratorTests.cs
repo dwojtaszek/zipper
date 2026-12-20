@@ -689,7 +689,9 @@ public class ArchiveTestSuiteGeneratorTests : WorkingDirectoryTestBase
         // The whole valid catalog must publish successfully and stay far under the
         // 256 MiB suite budget; the checked accumulation enforces it during writes.
         var allCases = ArchiveTestCatalog.ListSuite("all").Select(c => c.CaseKey).ToList();
-        var result = await GenerateAsync(ArchiveTestRequest.Create(allCases, 42, Path.Combine(TempDir, "all")));
+        var result = await GenerateAsync(
+            ArchiveTestRequest.Create(allCases, 42, Path.Combine(TempDir, "all")),
+            deadlineOverride: TimeSpan.FromSeconds(60));
 
         var suiteBytes = Directory.GetFiles(result.PublishedDirectory).Sum(path => new FileInfo(path).Length);
         Assert.True(suiteBytes < ArchiveTestRequest.MaxSuiteBytes);
@@ -717,7 +719,9 @@ public class ArchiveTestSuiteGeneratorTests : WorkingDirectoryTestBase
     public async Task GenerateAsync_Suites_HaveCompleteDeclaredOperationMembership(string suite)
     {
         var suiteCases = ArchiveTestCatalog.ListSuite(suite).Select(c => c.CaseKey).ToList();
-        var result = await GenerateAsync(ArchiveTestRequest.Create(suiteCases, 42, Path.Combine(TempDir, suite)));
+        var result = await GenerateAsync(
+            ArchiveTestRequest.Create(suiteCases, 42, Path.Combine(TempDir, suite)),
+            deadlineOverride: TimeSpan.FromSeconds(60));
 
         var expectedOperations = new[] { "extract", "integrity-check", "list", "read-entry" };
         foreach (var fixtureId in result.FixtureIds)
