@@ -117,9 +117,19 @@ def collect_turns(rows, corrections: bool) -> list[tuple[str, int, str]]:
     return turns
 
 
+from typing import TypedDict
+
+
+class _Cluster(TypedDict):
+    count: int
+    first: str
+    last: str
+    sample: str
+
+
 def summarize_turns(turns: list[tuple[str, int, str]], prefix_len: int = 72) -> list[str]:
     """Group turns by normalized prefix, sorted by descending frequency."""
-    clusters: dict[str, dict[str, object]] = {}
+    clusters: dict[str, _Cluster] = {}
     for _title, created, text in turns:
         key = text[:prefix_len].lower()
         stamp = datetime.fromtimestamp(created / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
@@ -127,15 +137,15 @@ def summarize_turns(turns: list[tuple[str, int, str]], prefix_len: int = 72) -> 
         if bucket is None:
             clusters[key] = {"count": 1, "first": stamp, "last": stamp, "sample": text[:120]}
         else:
-            bucket["count"] = int(bucket["count"]) + 1
-            if stamp < str(bucket["first"]):
+            bucket["count"] += 1
+            if stamp < bucket["first"]:
                 bucket["first"] = stamp
-            if stamp > str(bucket["last"]):
+            if stamp > bucket["last"]:
                 bucket["last"] = stamp
 
-    ordered = sorted(clusters.values(), key=lambda b: (-int(b["count"]), str(b["last"])))
+    ordered = sorted(clusters.values(), key=lambda b: (-b["count"], b["last"]))
     return [
-        f"{int(b['count']):>3}x [{b['first']}..{b['last']}] {b['sample']}"
+        f"{b['count']:>3}x [{b['first']}..{b['last']}] {b['sample']}"
         for b in ordered
     ]
 
