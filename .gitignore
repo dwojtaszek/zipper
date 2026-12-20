@@ -25,23 +25,7 @@ gha-creds-*.json
 TODO.md
 
 # Claude Code
-!.claude/
-.claude/*
-!.claude/skills/
-.claude/skills/*
-!.claude/skills/test-driven-development/
-!.claude/skills/testing-anti-patterns/
-!.claude/skills/systematic-debugging/
-!.claude/skills/root-cause-tracing/
-!.claude/skills/architecture-deepening/
-!.claude/skills/harden-environment
-!.claude/skills/verify-zipper-change
-!.claude/skills/mine-agent-transcripts
-!.claude/agents/
-.claude/agents/*
-!.claude/agents/nori-code-reviewer.md
-!.claude/agents/nori.json
-!.claude/agents/.nori-version
+.claude/
 
 # Test Results
 **/TestResults/

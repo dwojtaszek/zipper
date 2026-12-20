@@ -25,7 +25,7 @@ Read the section selected by [AGENTS.md](../AGENTS.md). Shared Git policy govern
 - **Shared test helpers:** Reuse `TempDirectoryTestBase` (per-test isolated temp directories), `ConsoleOutputCapture.RunWithCapturedOutput` (serialized stdout/stderr capture), and the helpers under `src/Zipper.Tests/TestHelpers/` (`DelimitedTestParser`, `ZipAssert`) before writing new test scaffolding.
 - **Catalog growth:** When proposing or adding a Chaos Engine Anomaly Type or an Archive Test Case Key, follow [Catalog governance](../docs/archive-test-suites.md#catalog-governance): cite a documented real-world failure in the issue, and turn every fixed real-world parse/import defect into a pinned Case Key or Anomaly Type with a minimized regression seed and a test.
 
-**See also:** [docs/property-based-testing.md](../docs/property-based-testing.md), `.claude/skills/test-driven-development/SKILL.md`, `.claude/skills/testing-anti-patterns/SKILL.md`, `.claude/skills/systematic-debugging/SKILL.md`, `.claude/skills/root-cause-tracing/SKILL.md`
+**See also:** [docs/property-based-testing.md](../docs/property-based-testing.md)
 
 ### Workflow Selection
 

@@ -23,8 +23,6 @@
 # line per reviewer (states: reviewed, skipped, skipped-by-policy, silent, pending) and a
 # final `REVIEW-GATE-RESULT unresolved=<n>` line. The runner persists these to
 # track reviewer availability so it stops waiting on a reviewer that is gone.
-#
-# Spec: docs/superpowers/specs/2026-06-10-review-wait-gate-design.md
 
 set -euo pipefail
 

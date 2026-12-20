@@ -145,4 +145,63 @@ public class BuildPropsTests
         Assert.Contains("$(MSBuildThisFileDirectory)BannedSymbols.txt", additionalFiles);
         Assert.Contains("$(MSBuildThisFileDirectory)BannedSyntaxes.txt", additionalFiles);
     }
+
+    [Fact]
+    public void BannedSymbols_ShouldCoverAllRuntimeOverloadsOfBannedTaskWaitAndStringFormat()
+    {
+        var repoRoot = RepoRootFinder.Find();
+        var bannedIds = File.ReadAllLines(Path.Combine(repoRoot, "BannedSymbols.txt"))
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0 && !line.StartsWith('#'))
+            .Select(line => line.Split(';')[0].Trim())
+            .ToHashSet(StringComparer.Ordinal);
+
+        var expectedOverloads = new List<string>();
+        foreach (var method in typeof(Task).GetMethods()
+            .Where(m => m.Name is nameof(Task.Wait) or nameof(Task.WaitAll) or nameof(Task.WaitAny)))
+        {
+            expectedOverloads.Add(ToDocCommentId(method));
+        }
+
+        foreach (var method in typeof(string).GetMethods()
+            .Where(m => m.Name == nameof(string.Format))
+            .Where(m =>
+            {
+                var parameters = m.GetParameters();
+                return parameters.Length > 0 && parameters[0].ParameterType == typeof(string);
+            }))
+        {
+            expectedOverloads.Add(ToDocCommentId(method));
+        }
+
+        var missing = expectedOverloads.Where(id => !bannedIds.Contains(id)).ToList();
+        Assert.True(
+            missing.Count == 0,
+            $"BannedSymbols.txt is missing runtime overloads (e.g. .NET ReadOnlySpan params overloads):{Environment.NewLine}{string.Join(Environment.NewLine, missing)}");
+    }
+
+    private static string ToDocCommentId(System.Reflection.MethodInfo method)
+    {
+        var parameters = method.GetParameters();
+        var paramList = string.Join(',', parameters.Select(p => FormatDocType(p.ParameterType)));
+        return $"M:{method.DeclaringType!.FullName}.{method.Name}({paramList})";
+    }
+
+    private static string FormatDocType(Type type)
+    {
+        if (type.IsArray)
+        {
+            return $"{FormatDocType(type.GetElementType()!)}[]";
+        }
+
+        if (type.IsGenericType)
+        {
+            var genericDef = type.GetGenericTypeDefinition().FullName!;
+            var baseName = genericDef[..genericDef.IndexOf('`', StringComparison.Ordinal)];
+            var args = string.Join(',', type.GetGenericArguments().Select(FormatDocType));
+            return $"{baseName}{{{args}}}";
+        }
+
+        return type.FullName!;
+    }
 }

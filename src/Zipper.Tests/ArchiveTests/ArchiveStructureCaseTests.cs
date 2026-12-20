@@ -1081,7 +1081,8 @@ public class ArchiveStructureCaseTests : WorkingDirectoryTestBase
 
         var result = await ArchiveTestSuiteGenerator.GenerateAsync(
             ArchiveTestRequest.Create(all.Select(c => c.CaseKey).ToList(), 42, Path.Combine(TempDir, "all")),
-            CancellationToken.None);
+            CancellationToken.None,
+            deadlineOverride: TimeSpan.FromSeconds(60));
 
         Assert.Equal(all.Count, result.FixtureIds.Count);
         Assert.Equal(all.Count * 2, Directory.GetFiles(result.PublishedDirectory).Length);

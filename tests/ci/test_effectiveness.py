@@ -1,5 +1,6 @@
 """Offline tests for advisory CI test effectiveness aggregation (#1643)."""
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -7,6 +8,18 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / ".github" / "scripts"))
 
 import effectiveness  # noqa: E402
+
+WORKFLOW_STEP_NAME_RE = re.compile(r"^\s*-\s+name:\s*(.+?)\s*$")
+
+
+def _workflow_step_names(workflow_filename):
+    text = (ROOT / ".github" / "workflows" / workflow_filename).read_text(encoding="utf-8")
+    names = set()
+    for line in text.splitlines():
+        match = WORKFLOW_STEP_NAME_RE.match(line)
+        if match:
+            names.add(match.group(1).strip().strip("\"'"))
+    return names
 
 
 def _step(name, conclusion="success", started="2026-12-16T00:00:00Z", completed="2026-12-16T00:00:10Z"):
@@ -210,6 +223,91 @@ class EffectivenessAggregationTests(unittest.TestCase):
         self.assertIn("Registered conformance verifier controls in checkout: 42", md)
         self.assertIn("1199 unique ranked candidates", md)
         self.assertIn("blocked_or_missing_builds=1, cancelled=1, docs_only_or_fast_path=1", md)
+
+    def test_workflow_step_names_match_ci_workflows(self):
+        ci_steps = _workflow_step_names("ci.yml")
+        pr_steps = _workflow_step_names("pr.yml")
+        audit_steps = _workflow_step_names("typesafe-quality-audit.yml")
+
+        for scope in ("PR", "main"):
+            for platform in ("linux-x64", "win-x64", "osx-arm64"):
+                for _, step_name, _ in effectiveness.suites(scope, platform):
+                    self.assertIn(
+                        step_name,
+                        ci_steps,
+                        f"Step '{step_name}' ({scope}/{platform}) missing from .github/workflows/ci.yml",
+                    )
+
+        for pr_step in (*effectiveness.PR_FAST_PATH_STEPS, effectiveness.GOLDEN_PR_STEP):
+            self.assertIn(pr_step, pr_steps, f"Step '{pr_step}' missing from .github/workflows/pr.yml")
+
+        for audit_step in (effectiveness.AUDIT_NEUTRAL_SKIP_STEP, effectiveness.AUDIT_MUTATION_STEP):
+            self.assertIn(
+                audit_step,
+                audit_steps,
+                f"Step '{audit_step}' missing from .github/workflows/typesafe-quality-audit.yml",
+            )
+
+    def test_null_run_attempt_and_missing_run_id_do_not_crash_aggregation(self):
+        sha = "e" * 40
+        job_null_attempt = _build_job(
+            "linux-x64",
+            [_step("Unit tests + coverage (Linux)", "success")],
+            attempt=None,
+        )
+        run_missing_id = {"id": None, "head_sha": sha, "conclusion": "success"}
+        records = [
+            ("PR", _run(600, sha), [job_null_attempt], 1),
+            ("PR", run_missing_id, [_build_job("linux-x64", [_step("Unit tests + coverage (Linux)", "success")])], 1),
+        ]
+        groups, excluded, evidence_runs = effectiveness.aggregate(records)
+        self.assertEqual(len(evidence_runs), 1)
+        self.assertEqual(excluded["invalid_run"], 1)
+        unit = effectiveness.summarize_attempts(groups[("PR", sha, "linux-x64", "unit", "Unit tests + coverage (Linux)")])
+        self.assertEqual(unit["counts"], {"success": 1})
+
+    def test_quality_audit_run_without_active_shards_is_excluded(self):
+        sha = "f" * 40
+        empty_audit_jobs = [
+            {"name": "quality-audit (shard 1)", "conclusion": "skipped", "run_attempt": 1, "steps": []},
+        ]
+        groups, excluded, evidence_runs = effectiveness.aggregate([
+            ("quality-audit", _run(700, sha, "failure"), empty_audit_jobs, 1),
+        ])
+        self.assertEqual(groups, {})
+        self.assertEqual(evidence_runs, [])
+        self.assertEqual(excluded["blocked_or_missing_builds"], 1)
+
+    def test_sample_skips_cancelled_job_fetches_and_handles_null_total_count(self):
+        calls = []
+
+        def fake_fetcher(path, counter):
+            counter["api_calls"] += 1
+            calls.append(path)
+            if path.startswith("workflows/pr.yml/runs"):
+                return {
+                    "workflow_runs": [
+                        _run(800, "1" * 40, "cancelled"),
+                        _run(801, "2" * 40, "success"),
+                    ]
+                }
+            if path.startswith("runs/801/jobs"):
+                return {"total_count": None, "jobs": [_build_job("linux-x64", [])]}
+            return {"workflow_runs": []}
+
+        records, stats = effectiveness.sample(limit=2, fetcher=fake_fetcher)
+        self.assertEqual(stats["api_calls"], 4)
+        self.assertNotIn("runs/800/jobs?filter=all&per_page=100", calls)
+        self.assertEqual(len(records), 2)
+        self.assertEqual(records[1][3], 1)
+
+    def test_parse_backlog_snapshot_and_count_verifier_controls(self):
+        self.assertIsNone(effectiveness.parse_backlog_snapshot(""))
+        self.assertIsNone(effectiveness.parse_backlog_snapshot("partial **Commit:** `abc123` only"))
+        self.assertIsNone(effectiveness.count_verifier_controls(ROOT / "tests" / "does-not-exist"))
+        count = effectiveness.count_verifier_controls()
+        self.assertIsNotNone(count)
+        self.assertGreater(count, 0)
 
 
 if __name__ == "__main__":

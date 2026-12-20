@@ -1,6 +1,7 @@
 # Zipper
 
 - **Build & test:** `./dev.sh` or `dotnet test src/Zipper.Tests/Zipper.Tests.csproj`
+- **Review rubric:** [REVIEW.md](REVIEW.md)
 <!-- ratchet: advice -->
 - **Worktrees:** Interactive sessions use a non-`issue-*` worktree (`.worktrees/<slug>`).
 - **Mechanical gates** (enforced in CI/tests, not prose): `ArchitectureTests`, `ArchitectureNamingTests`, `DocsDriftTests`, `EditorConfigTests`, `AgentTextPolicyTests`, `ZIP001`, `.ratchet/checks.yaml`, `tests/validate-req-traceability.sh`, `tests/validate-e2e-parity.sh --strict`, and `tools/typesafe-audit/checks/requirements/prechecks.py`.

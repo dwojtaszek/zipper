@@ -216,4 +216,42 @@ public class ChaosSamplerTests
         Assert.Equal(2_500_000_000L, ChaosSampler.ParseChaosAmount("3000000000", 2_500_000_000L));
         Assert.Equal(100, ChaosSampler.ParseChaosAmount("3000000000", 100));
     }
+
+    [Theory]
+    [InlineData("custodian:3", true, 3)]
+    [InlineData("  CUSTODIAN:12  ", true, 12)]
+    [InlineData("volume:3", false, 0)]
+    [InlineData("tail:25", false, 0)]
+    [InlineData("uniform", false, 0)]
+    [InlineData("custodian:0", false, 0)]
+    [InlineData("custodian:-2", false, 0)]
+    [InlineData("custodian:", false, 0)]
+    [InlineData(null, false, 0)]
+    public void TryGetCustodianCluster_ShouldMatchOnlyPositiveCustodianSpecs(string? input, bool expectedMatched, int expectedNumber)
+    {
+        bool matched = ChaosSampler.TryGetCustodianCluster(input, out int number);
+        Assert.Equal(expectedMatched, matched);
+        Assert.Equal(expectedNumber, number);
+
+        bool delegated = CustodianIdentity.TryGetClusterNumber(input, out int delegatedNumber);
+        Assert.Equal(expectedMatched, delegated);
+        Assert.Equal(expectedNumber, delegatedNumber);
+    }
+
+    [Theory]
+    [InlineData("volume:2", true, 2)]
+    [InlineData("  VOLUME:9  ", true, 9)]
+    [InlineData("custodian:2", false, 0)]
+    [InlineData("tail:10", false, 0)]
+    [InlineData("uniform", false, 0)]
+    [InlineData("volume:0", false, 0)]
+    [InlineData("volume:-1", false, 0)]
+    [InlineData("volume:", false, 0)]
+    [InlineData(null, false, 0)]
+    public void TryGetVolumeCluster_ShouldMatchOnlyPositiveVolumeSpecs(string? input, bool expectedMatched, int expectedNumber)
+    {
+        bool matched = ChaosSampler.TryGetVolumeCluster(input, out int number);
+        Assert.Equal(expectedMatched, matched);
+        Assert.Equal(expectedNumber, number);
+    }
 }
