@@ -1,7 +1,8 @@
 # Zipper
 
 - **Build & test:** `./dev.sh` or `dotnet test src/Zipper.Tests/Zipper.Tests.csproj`
-- **Worktrees:** Interactive sessions must use a non-`issue-*` worktree (`.worktrees/<slug>`).
+<!-- ratchet: advice -->
+- **Worktrees:** Interactive sessions use a non-`issue-*` worktree (`.worktrees/<slug>`).
 - **Mechanical gates** (enforced in CI/tests, not prose): `ArchitectureTests`, `ArchitectureNamingTests`, `DocsDriftTests`, `EditorConfigTests`, `AgentTextPolicyTests`, `ZIP001`, `.ratchet/checks.yaml`, `tests/validate-req-traceability.sh`, `tests/validate-e2e-parity.sh --strict`, and `tools/typesafe-audit/checks/requirements/prechecks.py`.
 - **Irreducible judgment calls:**
   - Use canonical domain terms from [UBIQUITOUS_LANGUAGE.md](UBIQUITOUS_LANGUAGE.md).
