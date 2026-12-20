@@ -2,7 +2,7 @@ using Xunit;
 
 namespace Zipper.Tests.TestHelpers;
 
-public class SpockTraceTests
+public sealed class SpockTraceTests
 {
     private const string Spec = "specs/formal/LoadFileBackgroundWriter.spock";
 
@@ -11,7 +11,7 @@ public class SpockTraceTests
         """;
 
     [Fact]
-    public void Run_HappyBoundedTrace_ShouldExitZero()
+    public async Task RunAsync_HappyBoundedTrace_ShouldExitZero()
     {
         var ndjson = string.Join('\n',
             Init,
@@ -23,18 +23,20 @@ public class SpockTraceTests
             """{"action":"writer_finish","state":{"writer":"Done"}}""",
             """{"action":"coordinator_finish","state":{"surfaced":"Ok"}}""");
 
-        Assert.Equal(0, SpockTrace.Run(Spec, ndjson, "bounded"));
+        var result = await SpockTrace.RunAsync(Spec, ndjson, "bounded");
+        Assert.True(result.ExitCode == 0, $"Expected exit 0, got {result.ExitCode}.{Environment.NewLine}{result.Stdout}{result.Stderr}");
     }
 
     [Fact]
-    public void Run_QueueOverCapacityTrace_ShouldExitFourteen()
+    public async Task RunAsync_QueueOverCapacityTrace_ShouldExitFourteen()
     {
         var ndjson = string.Join('\n',
             Init,
             """{"action":"producer_enqueue","state":{"enqueued":1,"queue_len":1,"rented":1}}""",
             """{"action":"producer_enqueue","state":{"enqueued":2,"queue_len":3,"rented":2}}""");
 
-        Assert.Equal(14, SpockTrace.Run(Spec, ndjson, "bounded"));
+        var result = await SpockTrace.RunAsync(Spec, ndjson, "bounded");
+        Assert.True(result.ExitCode == 14, $"Expected exit 14, got {result.ExitCode}.{Environment.NewLine}{result.Stdout}{result.Stderr}");
     }
 
     [Fact]

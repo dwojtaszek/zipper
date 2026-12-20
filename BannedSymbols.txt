@@ -11,6 +11,7 @@ P:System.Environment.TickCount;Use a seeded clock or Stopwatch for elapsed time
 P:System.Environment.TickCount64;Use a seeded clock or Stopwatch for elapsed time
 M:System.String.Format(System.String,System.Object);Use an overload that takes an IFormatProvider instead
 M:System.String.Format(System.String,System.Object[]);Use an overload that takes an IFormatProvider instead
+M:System.String.Format(System.String,System.ReadOnlySpan{System.Object});Use an overload that takes an IFormatProvider instead
 M:System.String.Format(System.String,System.Object,System.Object);Use an overload that takes an IFormatProvider instead
 M:System.String.Format(System.String,System.Object,System.Object,System.Object);Use an overload that takes an IFormatProvider instead
 P:System.Environment.CurrentDirectory;Pass explicit working directory or output path instead
@@ -29,7 +30,10 @@ M:System.Threading.Tasks.Task.Wait(System.Int32);Await the Task instead of block
 M:System.Threading.Tasks.Task.Wait(System.TimeSpan);Await the Task instead of blocking
 M:System.Threading.Tasks.Task.Wait(System.Threading.CancellationToken);Await the Task instead of blocking
 M:System.Threading.Tasks.Task.Wait(System.Int32,System.Threading.CancellationToken);Await the Task instead of blocking
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan,System.Threading.CancellationToken);Await the Task instead of blocking
 M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[]);Await the tasks instead of blocking
+M:System.Threading.Tasks.Task.WaitAll(System.ReadOnlySpan{System.Threading.Tasks.Task});Await the tasks instead of blocking
+M:System.Threading.Tasks.Task.WaitAll(System.Collections.Generic.IEnumerable{System.Threading.Tasks.Task},System.Threading.CancellationToken);Await the tasks instead of blocking
 M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32);Await the tasks instead of blocking
 M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.TimeSpan);Await the tasks instead of blocking
 M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Threading.CancellationToken);Await the tasks instead of blocking

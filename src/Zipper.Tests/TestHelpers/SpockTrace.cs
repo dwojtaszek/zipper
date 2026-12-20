@@ -2,6 +2,8 @@ using System.Diagnostics;
 
 namespace Zipper.Tests.TestHelpers;
 
+public sealed record SpockTraceResult(int ExitCode, string Stdout, string Stderr);
+
 /// <summary>
 /// Pipes NDJSON protocol traces to <c>spock trace</c> without a NuGet Spock SDK.
 /// Override the binary with <c>SPOCK_BIN</c>; otherwise uses pinned <c>npx --package=spock-cli@0.16.0</c>.
@@ -11,7 +13,7 @@ public static class SpockTrace
     public const string CliPackage = "spock-cli@0.16.0";
     private const int TimeoutMs = 60_000;
 
-    public static int Run(string specRelativePath, string ndjson, string? model = null)
+    public static async Task<SpockTraceResult> RunAsync(string specRelativePath, string ndjson, string? model = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(specRelativePath);
         ArgumentNullException.ThrowIfNull(ndjson);
@@ -42,21 +44,41 @@ public static class SpockTrace
             ?? throw new InvalidOperationException($"Failed to start {fileName} for spock trace.");
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
-        process.StandardInput.Write(ndjson);
+
+        await process.StandardInput.WriteAsync(ndjson);
         if (!ndjson.EndsWith('\n'))
         {
-            process.StandardInput.Write('\n');
+            await process.StandardInput.WriteAsync('\n');
         }
 
         process.StandardInput.Close();
-        if (!process.WaitForExit(TimeoutMs))
+
+        using var cts = new CancellationTokenSource(TimeoutMs);
+        try
+        {
+            await process.WaitForExitAsync(cts.Token);
+        }
+        catch (OperationCanceledException ex)
         {
             process.Kill(entireProcessTree: true);
-            throw new TimeoutException($"spock trace timed out after {TimeoutMs} ms on {specRelativePath}.");
+            await ObserveStreamsAfterKillAsync(stdoutTask, stderrTask);
+            throw new TimeoutException($"spock trace timed out after {TimeoutMs} ms on {specRelativePath}.", ex);
         }
 
-        Task.WaitAll(stdoutTask, stderrTask);
-        return process.ExitCode;
+        var outputs = await Task.WhenAll(stdoutTask, stderrTask);
+        return new SpockTraceResult(process.ExitCode, outputs[0], outputs[1]);
+    }
+
+    private static async Task ObserveStreamsAfterKillAsync(Task<string> stdoutTask, Task<string> stderrTask)
+    {
+        try
+        {
+            await Task.WhenAll(stdoutTask, stderrTask).WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (TimeoutException)
+        {
+            // Stream pipes may linger briefly after tree kill; best-effort observation only.
+        }
     }
 
     internal static (string FileName, string[] Arguments) ResolveCommand(string specPath, string? model)
