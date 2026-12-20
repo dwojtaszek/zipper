@@ -64,9 +64,7 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
         string path, FileInfo? file, CancellationToken cancellationToken)
     {
         // ZIP timestamps store local wall time, including on non-UTC hosts.
-#pragma warning disable RS0030
-        var lastWriteTime = file?.LastWriteTime;
-#pragma warning restore RS0030
+        var lastWriteTime = file?.LastWriteTimeUtc.ToLocalTime();
         if (bzip is not null)
         {
             return bzip.OpenEntryStream(path, level, lastWriteTime);
