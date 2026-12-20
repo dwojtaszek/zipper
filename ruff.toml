@@ -1,6 +1,5 @@
 # Pinned scope for repository Python gates (ruff 0.17.5).
 include = [
-  ".agents/**/*.py",
   ".zipper-runner/**/*.py",
   ".github/scripts/**/*.py",
   ".github/actions/**/*.py",

@@ -3229,7 +3229,7 @@ def _build_intake_prompt(
         f"CRITICAL: Do NOT create or checkout any other branch. Do NOT run 'git checkout', 'git switch', or 'git push origin <other-branch>'. "
         f"Make all commits directly on '{branch_name}' and run 'gh pr create' directly on this branch.\n"
         f"Write a failing test first (TDD), implement the fix, and make your final commit. "
-        f"Before opening a PR, run the /autoreview skill (located at .agents/skills/autoreview/SKILL.md in the repo) and address every finding it raises. "
+        f"Before opening a PR, review your diff against docs/agent-review-standards.md and docs/code-review-guidelines.md and address every actionable finding. "
         f"Use the current tool schemas and batch accepted review findings before re-review. "
         f"Before PR submit or update, run the local CodeRabbit CLI review ('coderabbit review --committed --base main --agent --fresh') and make sure to address all issues/findings first. "
         f"Only after all review findings are resolved, open a PR. "
@@ -4460,7 +4460,7 @@ def _babysit_with_fallback(
     if pr_number:
         prompt += (
             "\nPublication override: Do NOT push, pull, merge a remote PR branch, or create a PR. "
-            "Finish validation and autoreview, commit locally, then return. The runner owns "
+            "Finish validation and diff review, commit locally, then return. The runner owns "
             "review and atomic publication against the captured authorized head."
         )
 

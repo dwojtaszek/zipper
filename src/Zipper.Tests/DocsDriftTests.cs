@@ -696,5 +696,135 @@ public class DocsDriftTests
 
         return failures;
     }
+
+    [Fact]
+    public void DocsScriptsAndConfig_RepoPathReferences_AllExistOnDisk()
+    {
+        var markdownFiles = new List<string>
+        {
+            Path.Combine(RepoRoot, "AGENTS.md"),
+            Path.Combine(RepoRoot, "CLAUDE.md"),
+            Path.Combine(RepoRoot, "README.md"),
+            Path.Combine(RepoRoot, "CI.md"),
+            Path.Combine(RepoRoot, "Requirements.md"),
+            Path.Combine(RepoRoot, "UBIQUITOUS_LANGUAGE.md"),
+            Path.Combine(RepoRoot, "tests", "README.md"),
+            Path.Combine(RepoRoot, ".zipper-runner", "README.md"),
+        };
+        markdownFiles.AddRange(Directory.GetFiles(Path.Combine(RepoRoot, "docs"), "*.md", SearchOption.AllDirectories));
+
+        var operationalFiles = new List<string>
+        {
+            Path.Combine(RepoRoot, "ruff.toml"),
+            Path.Combine(RepoRoot, ".zipper-runner", "runner.py"),
+        };
+        operationalFiles.AddRange(Directory.GetFiles(Path.Combine(RepoRoot, "tests"), "*.sh", SearchOption.TopDirectoryOnly));
+
+        var failures = FindMissingRepoPathReferences(RepoRoot, markdownFiles, operationalFiles);
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public void FindMissingRepoPathReferences_ReportsDanglingSkillDocAndScriptPaths()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"zipper-repo-ref-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tempRoot, "docs"));
+        Directory.CreateDirectory(Path.Combine(tempRoot, "tests"));
+        try
+        {
+            var doc = Path.Combine(tempRoot, "docs", "guide.md");
+            var script = Path.Combine(tempRoot, "tests", "run.sh");
+            var ruff = Path.Combine(tempRoot, "ruff.toml");
+            File.WriteAllText(doc, "See `.claude/skills/foo/SKILL.md` and `src/Zipper.Tests/MissingTests.cs`.");
+            File.WriteAllText(script, "# Spec: docs/superpowers/specs/missing.md\n./.agents/skills/autoreview/validators/line-validator.sh\n");
+            File.WriteAllText(ruff, "include = [\".agents/**/*.py\"]\n");
+
+            var failures = FindMissingRepoPathReferences(tempRoot, [doc], [script, ruff]);
+
+            Assert.Equal(5, failures.Count);
+            Assert.Contains(failures, f => f.Contains("docs/guide.md") && f.Contains(".claude/skills/foo/SKILL.md"));
+            Assert.Contains(failures, f => f.Contains("docs/guide.md") && f.Contains("src/Zipper.Tests/MissingTests.cs"));
+            Assert.Contains(failures, f => f.Contains("tests/run.sh") && f.Contains("docs/superpowers/specs/missing.md"));
+            Assert.Contains(failures, f => f.Contains("tests/run.sh") && f.Contains(".agents/skills/autoreview/validators/line-validator.sh"));
+            Assert.Contains(failures, f => f.Contains("ruff.toml") && f.Contains(".agents/**/*.py"));
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private static List<string> FindMissingRepoPathReferences(
+        string repoRoot,
+        IEnumerable<string> markdownFiles,
+        IEnumerable<string> operationalFiles)
+    {
+        var failures = new List<string>();
+        var backtickedPathPattern = new System.Text.RegularExpressions.Regex(
+            @"`((?:\.agents|\.claude|\.factory|\.github|\.ratchet|docs|specs|src|tests|tools)/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9]+)`",
+            System.Text.RegularExpressions.RegexOptions.None,
+            TimeSpan.FromSeconds(1));
+        var retiredTreePattern = new System.Text.RegularExpressions.Regex(
+            @"(?<![A-Za-z0-9_-])(?:\./)?((?:\.agents|\.claude|\.factory|docs/superpowers)/[A-Za-z0-9_.*-]+(?:/[A-Za-z0-9_.*-]+)*)",
+            System.Text.RegularExpressions.RegexOptions.None,
+            TimeSpan.FromSeconds(1));
+
+        foreach (var file in markdownFiles)
+        {
+            if (!File.Exists(file))
+            {
+                continue;
+            }
+
+            var relSource = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
+            var sourceDir = Path.GetDirectoryName(file)!;
+            var stripped = System.Text.RegularExpressions.Regex.Replace(
+                File.ReadAllText(file),
+                @"```.*?```",
+                string.Empty,
+                System.Text.RegularExpressions.RegexOptions.Singleline,
+                TimeSpan.FromSeconds(2));
+
+            foreach (System.Text.RegularExpressions.Match match in backtickedPathPattern.Matches(stripped))
+            {
+                var relTarget = match.Groups[1].Value;
+                if (relTarget.Contains("..", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var repoCandidate = Path.Combine(repoRoot, relTarget);
+                var localCandidate = Path.Combine(sourceDir, relTarget);
+                if (!File.Exists(repoCandidate) && !Directory.Exists(repoCandidate)
+                    && !File.Exists(localCandidate) && !Directory.Exists(localCandidate))
+                {
+                    failures.Add($"{relSource}: missing referenced path '{relTarget}'");
+                }
+            }
+        }
+
+        foreach (var file in operationalFiles)
+        {
+            if (!File.Exists(file))
+            {
+                continue;
+            }
+
+            var relSource = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
+            var text = File.ReadAllText(file);
+            foreach (System.Text.RegularExpressions.Match match in retiredTreePattern.Matches(text))
+            {
+                var relTarget = match.Groups[1].Value;
+                var concretePrefix = relTarget.Split('*')[0].TrimEnd('/');
+                var candidate = Path.Combine(repoRoot, concretePrefix);
+                if (!File.Exists(candidate) && !Directory.Exists(candidate))
+                {
+                    failures.Add($"{relSource}: missing referenced path '{relTarget}'");
+                }
+            }
+        }
+
+        return failures;
+    }
 }
 
