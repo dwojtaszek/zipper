@@ -264,13 +264,13 @@ public class EmailFactoryTests
     [Fact]
     public void Create_NullItem_ThrowsArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => EmailFactory.Create(null!, new FileGenerationRequest(), new Random()));
+        Assert.Throws<ArgumentNullException>(() => EmailFactory.Create(null!, new FileGenerationRequest(), new Random(42)));
     }
 
     [Fact]
     public void Create_NullRequest_ThrowsArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => EmailFactory.Create(new FileWorkItem(), null!, new Random()));
+        Assert.Throws<ArgumentNullException>(() => EmailFactory.Create(new FileWorkItem(), null!, new Random(42)));
     }
 
     [Fact]
@@ -369,10 +369,11 @@ public class EmailFactoryTests
     {
         const int iterations = 50;
         var subjects = new string[iterations];
+        var random = new Random(42);
 
         for (int i = 0; i < iterations; i++)
         {
-            var email = EmailFactory.Create(i + 1, i + 2, null, Random.Shared);
+            var email = EmailFactory.Create(i + 1, i + 2, null, random);
             subjects[i] = email.Subject;
         }
 
