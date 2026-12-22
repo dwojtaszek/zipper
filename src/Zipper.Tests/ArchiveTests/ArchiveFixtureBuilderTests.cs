@@ -567,6 +567,33 @@ public class ArchiveFixtureBuilderTests
     }
 
     [Fact]
+    public void Crc32_MatchesIeeeBitwiseReference_ForEmptyShortAndUnalignedPayloads()
+    {
+        static uint Bitwise(ReadOnlySpan<byte> data)
+        {
+            var crc = 0xFFFF_FFFFu;
+            foreach (var value in data)
+            {
+                crc ^= value;
+                for (var bit = 0; bit < 8; bit++)
+                {
+                    crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB8_8320u : crc >> 1;
+                }
+            }
+
+            return ~crc;
+        }
+
+        Assert.Equal(Bitwise([]), ArchiveFixtureBuilder.Crc32([]));
+        Assert.Equal(Bitwise([(byte)0x41]), ArchiveFixtureBuilder.Crc32([(byte)0x41]));
+
+        var unaligned = new byte[17];
+        new Random(42).NextBytes(unaligned);
+        Assert.Equal(Bitwise(unaligned), ArchiveFixtureBuilder.Crc32(unaligned));
+        Assert.Equal(FastCrc32.Compute(unaligned), ArchiveFixtureBuilder.Crc32(unaligned));
+    }
+
+    [Fact]
     public void Build_PreCancelledToken_ThrowsOperationCanceled()
     {
         using var cancelled = new CancellationTokenSource();
