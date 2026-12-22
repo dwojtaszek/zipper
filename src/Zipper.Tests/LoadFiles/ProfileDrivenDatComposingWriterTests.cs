@@ -84,6 +84,11 @@ public class ProfileDrivenDatComposingWriterTests
 
         Assert.Equal(standardComposer.HeaderColumns, threadedComposer.HeaderColumns);
         Assert.Equal(standardRecords.Select(record => record.Values), threadedRecords.Select(record => record.Values));
+        // Seeded EffectiveNow is 2025-01-01; emailsentdate subtracts 1–29 days. Pinning the
+        // epoch keeps this comparison off the wall clock (a second-boundary flake on Windows).
+        Assert.All(
+            standardRecords.Select(record => record.Values[1]),
+            value => Assert.StartsWith("2024-12-", value, StringComparison.Ordinal));
     }
 
     [Fact]
