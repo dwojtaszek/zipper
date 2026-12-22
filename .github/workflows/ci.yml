@@ -125,7 +125,6 @@ jobs:
   runner-tests:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    if: ${{ matrix.os != 'macos-latest' || inputs.include_macos }}
     strategy:
       fail-fast: false
       matrix:
@@ -136,7 +135,11 @@ jobs:
         # assertions fail at import. Verified on the Windows leg: the suites
         # were never actually exercised on Windows — the run-tests.bat that
         # supposedly ran them was a no-op (see ci.yml's E2E steps).
-        os: [ubuntu-latest, macos-latest]
+        #
+        # Job-level `if` cannot read `matrix` in a reusable workflow
+        # (Unrecognized named-value: 'matrix'). Drop macos from the matrix
+        # when include_macos is false so GitHub never queues a starved runner.
+        os: ${{ fromJSON(inputs.include_macos && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -211,7 +214,7 @@ jobs:
         run: bash tests/test-build-version.sh
 
   build-and-test:
-    if: ${{ !inputs.runner_only && !inputs.scripts_only && (matrix.os != 'macos-latest' || inputs.include_macos) }}
+    if: ${{ !inputs.runner_only && !inputs.scripts_only }}
     # Run in parallel with `lint` and `runner-tests` so PR wall-clock stays
     # under 10 minutes; `ci-gate` still requires every job in `ci` to pass.
     runs-on: ${{ matrix.os }}
@@ -219,16 +222,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux-x64
-            coverage: true
-          - os: windows-latest
-            platform: win-x64
-            coverage: false
-          - os: macos-latest
-            platform: osx-arm64
-            coverage: false
+        # Same reusable-workflow limit as runner-tests: job `if` cannot use
+        # `matrix`, so macos-latest (osx-arm64) is omitted from the include
+        # list on PRs instead of queued and skipped.
+        include: ${{ fromJSON(inputs.include_macos && '[{"os":"ubuntu-latest","platform":"linux-x64","coverage":true},{"os":"windows-latest","platform":"win-x64","coverage":false},{"os":"macos-latest","platform":"osx-arm64","coverage":false}]' || '[{"os":"ubuntu-latest","platform":"linux-x64","coverage":true},{"os":"windows-latest","platform":"win-x64","coverage":false}]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

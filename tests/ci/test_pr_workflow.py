@@ -124,7 +124,11 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
         )
         ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("include_macos:", ci_text)
-        self.assertIn("matrix.os != 'macos-latest' || inputs.include_macos", ci_text)
+        # Job-level `if` cannot read `matrix` in a reusable workflow, so the
+        # macos cells must leave the matrix entirely when the input is false.
+        self.assertIn("fromJSON(inputs.include_macos", ci_text)
+        self.assertIn('["ubuntu-latest","macos-latest"]', ci_text)
+        self.assertIn('"osx-arm64"', ci_text)
 
     def test_ci_gate_depends_on_docs_only_job(self):
         """ci-gate must depend on docs-only job so a failure in docs-only blocks merge."""
