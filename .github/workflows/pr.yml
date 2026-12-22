@@ -71,6 +71,7 @@ jobs:
     with:
       publish_mode: goldens
       e2e_scope: linux-only
+      include_macos: false
       runner_only: ${{ needs.docs-only.outputs.only_runner == 'true' }}
       scripts_only: ${{ needs.docs-only.outputs.only_ci_scripts == 'true' }}
 

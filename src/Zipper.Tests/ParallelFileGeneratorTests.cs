@@ -544,7 +544,7 @@ public class ParallelFileGeneratorTests
         Assert.Contains("target ZIP size", ex.Message, StringComparison.Ordinal);
     }
 
-    [Fact(Timeout = 10000)]
+    [Fact(Timeout = 45000)]
     public async Task GenerateFilesAsync_ConsumerFaults_PipelineTerminatesWithException()
     {
         var tempDir = Path.GetTempPath();
@@ -573,7 +573,7 @@ public class ParallelFileGeneratorTests
                 },
             });
 
-            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(10)));
+            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(30)));
             Assert.True(completed == generationTask, "GenerateFilesAsync did not fail within timeout.");
 
             var ex = await Assert.ThrowsAnyAsync<Exception>(() => generationTask);

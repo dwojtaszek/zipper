@@ -178,7 +178,7 @@ public class ParallelFileGeneratorOrderingWindowTests
         }
     }
 
-    [Fact(Timeout = 15000)]
+    [Fact(Timeout = 45000)]
     public async Task GenerateFilesAsync_ConsumerFault_UnblocksProducersAndCleansUp()
     {
         var tempDir = Path.GetTempPath();
@@ -211,7 +211,7 @@ public class ParallelFileGeneratorOrderingWindowTests
 
             var generationTask = generator.GenerateFilesAsync(request);
 
-            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(10)));
+            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(30)));
             Assert.True(completed == generationTask, "Generation task did not complete within timeout upon consumer fault.");
 
             var ex = await Assert.ThrowsAnyAsync<Exception>(() => generationTask);

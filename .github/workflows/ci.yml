@@ -47,6 +47,15 @@ on:
           still run Release build and unit tests (PR fast path).
         type: string
         default: all
+      include_macos:
+        description: >-
+          Run macos-latest matrix cells. Main/release keep this true so
+          osx-arm64 candidates still build. PRs set false: GitHub-hosted
+          macOS often never assigns a runner, cancels at ~15 minutes with
+          runner_id 0, and marks the reusable ci workflow abandoned so
+          required ci-gate fails even when Linux and Windows passed.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -116,6 +125,7 @@ jobs:
   runner-tests:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    if: ${{ matrix.os != 'macos-latest' || inputs.include_macos }}
     strategy:
       fail-fast: false
       matrix:
@@ -201,7 +211,7 @@ jobs:
         run: bash tests/test-build-version.sh
 
   build-and-test:
-    if: ${{ !inputs.runner_only && !inputs.scripts_only }}
+    if: ${{ !inputs.runner_only && !inputs.scripts_only && (matrix.os != 'macos-latest' || inputs.include_macos) }}
     # Run in parallel with `lint` and `runner-tests` so PR wall-clock stays
     # under 10 minutes; `ci-gate` still requires every job in `ci` to pass.
     runs-on: ${{ matrix.os }}

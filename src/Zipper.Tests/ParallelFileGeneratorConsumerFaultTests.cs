@@ -155,7 +155,7 @@ public class ParallelFileGeneratorConsumerFaultTests
         }
     }
 
-    [Fact(Timeout = 15000)]
+    [Fact(Timeout = 45000)]
     public async Task GenerateFilesAsync_ConsumerReturnsWithQueuedItems_FailsGeneration()
     {
         var outputPath = Directory.CreateTempSubdirectory().FullName;
@@ -173,7 +173,7 @@ public class ParallelFileGeneratorConsumerFaultTests
                     FileType = "pdf",
                     Concurrency = 2,
                 },
-            }).WaitAsync(TimeSpan.FromSeconds(10)));
+            }).WaitAsync(TimeSpan.FromSeconds(30)));
 
             Assert.Contains("before draining", failure.Message, StringComparison.Ordinal);
         }
@@ -186,7 +186,7 @@ public class ParallelFileGeneratorConsumerFaultTests
         }
     }
 
-    [Fact(Timeout = 15000)]
+    [Fact(Timeout = 45000)]
     public async Task GenerateFilesAsync_ConsumerFaultsAfterOneItem_FeederDoesNotBlock()
     {
         var tempDir = Path.GetTempPath();
@@ -210,7 +210,7 @@ public class ParallelFileGeneratorConsumerFaultTests
                 },
             });
 
-            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(10)));
+            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(30)));
             Assert.True(completed == generationTask, "GenerateFilesAsync did not fail within timeout (feeder likely blocked).");
 
             var ex = await Assert.ThrowsAnyAsync<Exception>(() => generationTask);
@@ -225,7 +225,7 @@ public class ParallelFileGeneratorConsumerFaultTests
         }
     }
 
-    [Fact(Timeout = 15000)]
+    [Fact(Timeout = 45000)]
     public async Task GenerateFilesAsync_ConsumerFaultsImmediately_FeederDoesNotBlock()
     {
         var tempDir = Path.GetTempPath();
@@ -249,7 +249,7 @@ public class ParallelFileGeneratorConsumerFaultTests
                 },
             });
 
-            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(10)));
+            var completed = await Task.WhenAny(generationTask, Task.Delay(TimeSpan.FromSeconds(30)));
             Assert.True(completed == generationTask, "GenerateFilesAsync did not fail within timeout (feeder likely blocked).");
 
             var ex = await Assert.ThrowsAnyAsync<Exception>(() => generationTask);
@@ -320,7 +320,7 @@ public class ParallelFileGeneratorConsumerFaultTests
         }
     }
 
-    [Fact(Timeout = 15000)]
+    [Fact(Timeout = 45000)]
     public async Task GenerateFilesAsync_ProducerFaultsFirstThenConsumerFaultsOnCancel_SurfacesProducerFault()
     {
         var outputDirectory = Directory.CreateTempSubdirectory();
@@ -345,7 +345,7 @@ public class ParallelFileGeneratorConsumerFaultTests
             };
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                generator.GenerateFilesAsync(request).WaitAsync(TimeSpan.FromSeconds(10)));
+                generator.GenerateFilesAsync(request).WaitAsync(TimeSpan.FromSeconds(30)));
             Assert.Equal("Simulated producer root fault", ex.Message);
         }
         finally

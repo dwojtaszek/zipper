@@ -113,6 +113,19 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
         else:
             self.assertIn("DocsDriftTests", self.workflow_text)
 
+    def test_pr_ci_skips_macos_so_queue_starvation_cannot_abandon_the_gate(self):
+        """PRs must not wait on macos-latest. GitHub-hosted macOS often never
+        assigns a runner; the reusable ci workflow is then abandoned and
+        required ci-gate fails even when Linux and Windows passed."""
+        self.assertRegex(
+            self.workflow_text,
+            r"(?m)^      include_macos: false$",
+            "pr.yml must pass include_macos: false into the reusable ci workflow",
+        )
+        ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("include_macos:", ci_text)
+        self.assertIn("matrix.os != 'macos-latest' || inputs.include_macos", ci_text)
+
     def test_ci_gate_depends_on_docs_only_job(self):
         """ci-gate must depend on docs-only job so a failure in docs-only blocks merge."""
         try:
