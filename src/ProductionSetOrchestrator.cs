@@ -504,6 +504,11 @@ internal static class ProductionSetOrchestrator
             cancellationToken.ThrowIfCancellationRequested();
 
             var plan = plans[i];
+
+            // Skipped records draw too: every record shares one sequence, so a sparse
+            // --record-indexes replay must advance it exactly as the full run does.
+            var (textParagraph, redactedTextParagraph) = DrawTextParagraphs(request, plan, random);
+
             if (selected is not null && !selected.Contains(plan.Index + 1))
             {
                 bool materializeChildren = request.Metadata.WithFamilies
@@ -524,7 +529,8 @@ internal static class ProductionSetOrchestrator
                 maxCreatedVolume,
                 fileGenerators,
                 encoding,
-                random,
+                textParagraph,
+                redactedTextParagraph,
                 materializer,
                 hashComputer,
                 cancellationToken,
@@ -546,6 +552,24 @@ internal static class ProductionSetOrchestrator
         return (fileDataList, Math.Max(precreatedVolumeCount, allocator.CurrentVolumeIndex));
     }
 
+    /// <summary>
+    /// Draws the Extracted Text paragraph and, for a redacted set with text output, the
+    /// Redacted Text paragraph, in the order the full run draws them. Called for every
+    /// planned record so a sparse --record-indexes replay advances the shared sequence
+    /// exactly as the full run does.
+    /// </summary>
+    private static (string TextParagraph, string? RedactedTextParagraph) DrawTextParagraphs(
+        FileGenerationRequest request,
+        ProductionNativeFilePlan plan,
+        Random random)
+    {
+        var textParagraph = LoremIpsum.GetParagraph(random);
+        var redactedTextParagraph = plan.RedactedTextRelPath is not null && request.Output.WithText
+            ? LoremIpsum.GetParagraph(random)
+            : null;
+        return (textParagraph, redactedTextParagraph);
+    }
+
     private static async Task<(FileData FileData, int MaxCreatedVolume)> GenerateDocumentFilesAsync(
         string productionPath,
         FileGenerationRequest request,
@@ -555,7 +579,8 @@ internal static class ProductionSetOrchestrator
         int maxCreatedVolume,
         IReadOnlyDictionary<string, IFileGenerator> fileGenerators,
         Encoding encoding,
-        Random random,
+        string textParagraph,
+        string? redactedTextParagraph,
         IFileMaterializer materializer,
         IHashComputer hashComputer,
         CancellationToken cancellationToken,
@@ -637,8 +662,7 @@ internal static class ProductionSetOrchestrator
 
         await materializer.WriteBytesAsync(Path.Combine(productionPath, plan.NativeRelPath), nativeContent, cancellationToken).ConfigureAwait(false);
 
-        var textContent = $"Extracted text for document {plan.BatesNumber}. " +
-                          LoremIpsum.GetParagraph(random);
+        var textContent = $"Extracted text for document {plan.BatesNumber}. {textParagraph}";
         await materializer.WriteTextAsync(Path.Combine(productionPath, plan.TextRelPath), textContent, encoding, cancellationToken).ConfigureAwait(false);
 
         // Write TIFF page images (placeholder stub or realistic page image)
@@ -658,7 +682,7 @@ internal static class ProductionSetOrchestrator
             request,
             plan,
             encoding,
-            random,
+            redactedTextParagraph,
             materializer,
             cancellationToken).ConfigureAwait(false);
 
@@ -745,7 +769,7 @@ internal static class ProductionSetOrchestrator
         FileGenerationRequest request,
         ProductionNativeFilePlan plan,
         Encoding encoding,
-        Random random,
+        string? redactedTextParagraph,
         IFileMaterializer materializer,
         CancellationToken cancellationToken)
     {
@@ -762,9 +786,9 @@ internal static class ProductionSetOrchestrator
             await materializer.WriteBytesAsync(Path.Combine(productionPath, plan.RedactedImageRelPath), content, cancellationToken).ConfigureAwait(false);
         }
 
-        if (plan.RedactedTextRelPath is not null && request.Output.WithText)
+        if (plan.RedactedTextRelPath is not null && redactedTextParagraph is not null)
         {
-            var redactedText = $"Redacted text for document {plan.BatesNumber}. {LoremIpsum.GetParagraph(random)}";
+            var redactedText = $"Redacted text for document {plan.BatesNumber}. {redactedTextParagraph}";
             await materializer.WriteTextAsync(Path.Combine(productionPath, plan.RedactedTextRelPath), redactedText, encoding, cancellationToken).ConfigureAwait(false);
         }
 

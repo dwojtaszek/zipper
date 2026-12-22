@@ -1066,6 +1066,7 @@ REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_PreservesOriginalRecordIdent
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_SourceCsvKeepsOriginalBatesOnReplaySubset	Keep source Bates Numbers on ddmin subset
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StandardModePreservesOriginalRecordIdentity	Keep original Bates Numbers in Standard Mode ddmin
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StartsFromExistingRecordIndexes	Shrink only the original --record-indexes selection
+REQ-275	unit	ProductionSetVolumeSizeFamilyTests.GenerateAsync_RecordIndexes_WritesSameDocumentFilesAsFullRun	Replay writes full-run Extracted Text and Redacted Text bytes
 REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
 REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
 REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices

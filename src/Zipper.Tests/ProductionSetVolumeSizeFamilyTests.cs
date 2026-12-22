@@ -399,4 +399,52 @@ public sealed class ProductionSetVolumeSizeFamilyTests : TempDirectoryTestBase
         Assert.DoesNotContain("TEST00000001", dat, StringComparison.Ordinal);
         Assert.DoesNotContain("TEST00000007", dat, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task GenerateAsync_RecordIndexes_WritesSameDocumentFilesAsFullRun(bool redacted, bool withText)
+    {
+        var full = await GenerateAsync("full", null);
+        var replay = await GenerateAsync("replay", [2L, 5L, 9L, 12L]);
+
+        string[] replayed = ["TEST00000002", "TEST00000005", "TEST00000009", "TEST00000012"];
+        var expected = full.Where(file => replayed.Any(id => Path.GetFileName(file.Key).StartsWith(id, StringComparison.Ordinal))).ToList();
+        Assert.Contains(expected, file => file.Key.EndsWith("_A001.txt", StringComparison.Ordinal));
+        Assert.True(expected.Select(file => Path.GetFileName(Path.GetDirectoryName(file.Key))).Distinct().Count() > 1);
+        Assert.Equal(redacted && withText, expected.Any(file => file.Key.StartsWith(Path.Combine("REDACTED", "TEXT"), StringComparison.Ordinal)));
+
+        Assert.Equal(expected.Select(file => file.Key), replay.Select(file => file.Key));
+        Assert.All(expected.Zip(replay), pair => Assert.True(
+            pair.First.Value.AsSpan().SequenceEqual(pair.Second.Value), $"{pair.First.Key} differs from the full run."));
+
+        async Task<List<KeyValuePair<string, byte[]>>> GenerateAsync(string name, IReadOnlyList<long>? recordIndexes)
+        {
+            var output = Path.Combine(this.TempDir, name);
+            Directory.CreateDirectory(output);
+            var result = await ProductionSetOrchestrator.GenerateAsync(
+                new FileGenerationRequest
+                {
+                    Output = new OutputConfig { FileCount = 12, FileType = "eml", OutputPath = output, WithText = withText, RecordIndexes = recordIndexes },
+                    Bates = new BatesNumberConfig { Prefix = "TEST", Start = 1, Digits = 8 },
+                    Metadata = new MetadataConfig { Seed = 42, WithFamilies = true },
+                    LoadFile = new LoadFileConfig { AttachmentRate = 50 },
+                    Production = new ProductionConfig { ProductionSet = true, ProductionId = "R", VolumeSize = 5, RedactedProduction = redacted },
+                },
+                new ProductionFileMaterializer(),
+                new HashComputer(),
+                CancellationToken.None);
+
+            string[] documentFolders = ["NATIVES", "TEXT", "IMAGES", "REDACTED"];
+            return documentFolders
+                .Select(folder => Path.Combine(result.ProductionPath, folder))
+                .Where(Directory.Exists)
+                .SelectMany(folder => Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+                .Select(file => KeyValuePair.Create(Path.GetRelativePath(result.ProductionPath, file), File.ReadAllBytes(file)))
+                .OrderBy(file => file.Key, StringComparer.Ordinal)
+                .ToList();
+        }
+    }
 }
