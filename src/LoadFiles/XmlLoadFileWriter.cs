@@ -1,6 +1,7 @@
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Zipper.Profiles;
 using Zipper.Utils;
 
 namespace Zipper.LoadFiles;
@@ -91,7 +92,7 @@ internal sealed class XmlLoadFileWriter : ILoadFileWriter
 #pragma warning disable S2245
                 var random = request.Metadata.Seed.HasValue ? new Random(request.Metadata.Seed.Value) : Random.Shared;
 #pragma warning restore S2245
-                var now = request.Metadata.Seed.HasValue ? new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc) : DateTime.UtcNow;
+                var now = request.Metadata.Seed.HasValue ? DataGenerator.SeededUtcEpoch : DateTime.UtcNow;
                 var batesSequence = request.Bates != null ? BatesSequence.FromConfig(request.Bates) : null;
 
                 var relationships = new List<(string ParentId, string ChildId)>();

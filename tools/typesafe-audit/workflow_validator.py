@@ -438,10 +438,19 @@ def _extract_matrix_platforms(matrix: dict) -> set[str]:
         elif isinstance(p, str):
             p_clean = p.strip("[] \t\r\n")
             platforms.update(x.strip() for x in p_clean.split(",") if x.strip())
-    if "include" in matrix and isinstance(matrix["include"], list):
-        for item in matrix["include"]:
-            if isinstance(item, dict) and "platform" in item:
-                platforms.add(str(item["platform"]))
+    if "include" in matrix:
+        include = matrix["include"]
+        if isinstance(include, list):
+            for item in include:
+                if isinstance(item, dict) and "platform" in item:
+                    platforms.add(str(item["platform"]))
+        elif isinstance(include, str):
+            # Reusable-workflow matrices may be a fromJSON(...) expression
+            # (job-level `if` cannot read `matrix`). Platforms still appear
+            # as JSON objects in that string.
+            for plat in REQUIRED_PLATFORMS:
+                if f'"platform":"{plat}"' in include or f"platform: {plat}" in include:
+                    platforms.add(plat)
     return platforms
 
 

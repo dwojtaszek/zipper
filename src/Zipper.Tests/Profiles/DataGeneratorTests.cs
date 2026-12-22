@@ -77,6 +77,44 @@ public class DataGeneratorTests
     }
 
     /// <summary>
+    /// Seeded legacy date columns must use <see cref="DataGenerator.SeededUtcEpoch"/>, not
+    /// wall-clock UtcNow. Two generators constructed on either side of a second boundary
+    /// would otherwise disagree on DATECREATED / SENTDATE.
+    /// </summary>
+    [Fact]
+    public void GenerateRow_WithSeed_LegacyDateColumns_UseSeededEpoch()
+    {
+        var profile = new ColumnProfile
+        {
+            Name = "seeded-legacy-dates",
+            Settings = new ProfileSettings { EmptyValuePercentage = 0 },
+            Columns = new List<ColumnDefinition>
+            {
+                new() { Name = "DATECREATED", Type = "legacydatecreated", Required = true },
+                new() { Name = "SENTDATE", Type = "syntheticemailsentdate", Required = true },
+            },
+        };
+
+        var generator1 = new DataGenerator(profile, seed: 42);
+        var generator2 = new DataGenerator(profile, seed: 42);
+        var workItem = new FileWorkItem { Index = 1, FilePathInZip = "Folder001/file001.pdf" };
+        var fileData = new FileData { Data = new byte[64], WorkItem = workItem };
+
+        var row1 = generator1.GenerateRow(workItem, fileData);
+        var row2 = generator2.GenerateRow(workItem, fileData);
+
+        Assert.Equal(row1["DATECREATED"], row2["DATECREATED"]);
+        Assert.Equal(row1["SENTDATE"], row2["SENTDATE"]);
+
+        var epoch = DataGenerator.SeededUtcEpoch;
+        Assert.True(
+            DateTime.TryParse(row1["DATECREATED"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var created),
+            $"Expected a date but got {row1["DATECREATED"]}");
+        Assert.InRange(created, epoch.AddDays(-729), epoch.AddDays(-1));
+        Assert.StartsWith("2024-12-", row1["SENTDATE"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Test that GetColumnNames returns all column names.
     /// </summary>
     [Fact]

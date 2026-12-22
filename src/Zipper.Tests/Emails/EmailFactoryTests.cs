@@ -241,18 +241,22 @@ public class EmailFactoryTests
     {
         // The FileWorkItem pipeline entry point must produce the same result
         // as the index-based overload (same derivation: recipientIndex = senderIndex = item.Index).
+        // Seed the request so both sides share SeededReferenceDate; {meeting} embeds HH:mm
+        // from the reference clock, so two UtcNow captures can disagree across a minute.
         var item = new FileWorkItem { Index = 17 };
         var request = new FileGenerationRequest();
+        request.Metadata = request.Metadata with { Seed = 123 };
         var rng1 = new Random(123);
         var rng2 = new Random(123);
 
         var fromPipeline = EmailFactory.Create(item, request, rng1);
-        var fromIndices = EmailFactory.Create(17, 17, category: null, rng2);
+        var fromIndices = EmailFactory.Create(17, 17, category: null, rng2, EmailFactory.SeededReferenceDate);
 
         Assert.Equal(fromPipeline.To, fromIndices.To);
         Assert.Equal(fromPipeline.From, fromIndices.From);
         Assert.Equal(fromPipeline.Subject, fromIndices.Subject);
         Assert.Equal(fromPipeline.Body, fromIndices.Body);
+        Assert.Equal(fromPipeline.SentDate, fromIndices.SentDate);
     }
 
     [Fact]

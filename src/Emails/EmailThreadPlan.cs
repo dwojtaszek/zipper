@@ -80,7 +80,7 @@ internal sealed class EmailThreadPlan
         this.forkRealism = string.Equals(request.Metadata.ThreadRealism, "forks", StringComparison.OrdinalIgnoreCase);
         this.batesSequence = request.Bates != null ? BatesSequence.FromConfig(request.Bates) : null;
         this.referenceDate = request.Metadata.Seed.HasValue
-            ? new DateTime(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc)
+            ? EmailFactory.SeededReferenceDate
             : DateTime.UtcNow;
 
         if (request.SourceRecords is not null)
