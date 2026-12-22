@@ -1097,6 +1097,9 @@ REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_RejectsDatEncodingIncompatibleWit
 REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_AllowsUtf8AliasAndNoProtocolAnsi	UTF-8 alias and no-protocol ANSI pass
 REQ-258	unit	EsiProtocolAndAuditTests.ProductionModule_AppliesSec2026DefaultVolumeSizeAndRejectsConflict	Apply sec-2026 VolumeSize default and reject conflicts
 REQ-259	unit	EsiProtocolAndAuditTests.AuditProductionCliWorkflow_ReturnsZeroOnCompliantAndOneOnFailure	Audit external Production Set via --audit-production
+REQ-259	unit	EsiProtocolAndAuditTests.AuditProduction_ListedNativeFileMissing_FailsAndNamesFile	Report each missing listed Native File with and without a protocol
+REQ-259	unit	EsiProtocolAndAuditTests.AuditProduction_CleanSet_Passes	Pass clean sets including withheld native policies
+REQ-261	unit	EsiProtocolAndAuditTests.AuditProduction_CleanSetWithoutProtocol_KeepsReportBytes	No-protocol audit report bytes for a clean set
 REQ-260	unit	EsiProtocolAndAuditTests.AuditDirectory_WithZipAndNoInstalledReader_ReportsUnavailable	Record unavailable 7-Zip reader
 REQ-260	e2e	test-argument-interactions.sh	Verify native 7-Zip success and damaged ZIP rejection
 REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolProfile_RejectsMalformedAndNullFilenamePattern	Reject malformed and null ESI filenamePattern

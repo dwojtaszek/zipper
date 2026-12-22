@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Zipper;
@@ -201,6 +202,48 @@ internal static class ProductionManifestWriter
         return $"char:{delimiter}";
     }
 
+    internal static char ParseDelimiter(string? formatted, char fallback)
+    {
+        if (string.IsNullOrEmpty(formatted)) return fallback;
+        if (string.Equals(formatted, "none", StringComparison.OrdinalIgnoreCase)) return '\x00';
+        if (formatted.StartsWith("ascii:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (int.TryParse(formatted.Substring(6), System.Globalization.CultureInfo.InvariantCulture, out int asciiVal))
+            {
+                return (char)asciiVal;
+            }
+        }
+        else if (formatted.StartsWith("char:", StringComparison.OrdinalIgnoreCase))
+        {
+            var chars = formatted.Substring(5);
+            if (chars.Length > 0) return chars[0];
+        }
+        return fallback;
+    }
+
+    /// <summary>
+    /// Reads the DAT encoding and delimiters a Production Manifest declares. Returns the DAT
+    /// defaults when the manifest is absent, unreadable, or malformed.
+    /// </summary>
+    internal static ProductionSettings ReadSettings(string manifestPath)
+    {
+        if (!File.Exists(manifestPath))
+        {
+            return new ProductionSettings();
+        }
+
+        try
+        {
+            var manifest = JsonNode.Parse(File.ReadAllText(manifestPath)) as JsonObject;
+            return manifest?["settings"].Deserialize<ProductionSettings>() ?? new ProductionSettings();
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            // JsonObject reports duplicate property names as ArgumentException.
+            return new ProductionSettings();
+        }
+    }
+
     /// <summary>
     /// Normalizes a derived metadata value for Azure Blob custom metadata
     /// (ticket #881): values may contain only tab (U+0009) or ASCII characters
@@ -352,10 +395,11 @@ internal class ProductionSettings
     public string Encoding { get; set; } = string.Empty;
 
     [JsonPropertyName("columnDelimiter")]
-    public string ColumnDelimiter { get; set; } = string.Empty;
+    public string ColumnDelimiter { get; set; } = "ascii:20";
 
+    /// <summary>Gets or sets the quote delimiter. Empty means the DAT is unquoted.</summary>
     [JsonPropertyName("quoteDelimiter")]
-    public string QuoteDelimiter { get; set; } = string.Empty;
+    public string QuoteDelimiter { get; set; } = "char:\u00fe";
 
     [JsonPropertyName("columnProfile")]
     public string? ColumnProfile { get; set; }

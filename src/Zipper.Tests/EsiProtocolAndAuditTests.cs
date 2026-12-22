@@ -172,6 +172,162 @@ public sealed class EsiProtocolAndAuditTests : WorkingDirectoryTestBase
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("sec-2026")]
+    [InlineData(null, "--encoding", "UTF-16", "--dat-delimiters", "csv")]
+    [InlineData(null, "--encoding", "ANSI")]
+    public async Task AuditProduction_ListedNativeFileMissing_FailsAndNamesFile(string? protocol, params string[] extraArgs)
+    {
+        var dir = await this.GenerateProductionAsync(extraArgs);
+
+        var (cleanExit, cleanJson) = await AuditAsync(dir, protocol);
+        Assert.Equal(0, cleanExit);
+        Assert.Equal("passed", cleanJson.GetProperty("status").GetString());
+
+        File.Delete(Path.Combine(dir, "NATIVES", "VOL001", "TEST00000002.pdf"));
+
+        var (exit, json) = await AuditAsync(dir, protocol);
+        Assert.Equal(1, exit);
+        Assert.Equal("failed", json.GetProperty("status").GetString());
+        Assert.Equal(1, json.GetProperty("errorCount").GetInt32());
+        var finding = Assert.Single(json.GetProperty("findings").EnumerateArray());
+        Assert.Equal("PathExistence", finding.GetProperty("code").GetString());
+        Assert.Equal("error", finding.GetProperty("severity").GetString());
+        Assert.Equal(3, finding.GetProperty("line").GetInt32());
+        Assert.Equal("NATIVES/VOL001/TEST00000002.pdf", finding.GetProperty("referencedPath").GetString());
+        Assert.Contains("TEST00000002.pdf", finding.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--redacted-production", "--withheld-native-policy", "keep-native")]
+    [InlineData("--redacted-production", "--withheld-native-policy", "omit-native-path")]
+    [InlineData("--redacted-production", "--withheld-native-policy", "replace-with-placeholder")]
+    [InlineData("--type", "eml", "--attachment-rate", "100", "--with-families")]
+    public async Task AuditProduction_CleanSet_Passes(params string[] extraArgs)
+    {
+        var dir = await this.GenerateProductionAsync(extraArgs);
+
+        foreach (var protocol in new[] { null, "sec-2026" })
+        {
+            var (exit, json) = await AuditAsync(dir, protocol);
+            Assert.Equal(0, exit);
+            Assert.Empty(json.GetProperty("findings").EnumerateArray());
+        }
+    }
+
+    [Theory]
+    [InlineData("DOCID,TEXT_PATH", "DOC1,TEXT/missing.txt", null)]
+    [InlineData("DOCID,NATIVE_PATH", "DOC1,PLACEHOLDER/VOL001/DOC1.pdf", null)]
+    [InlineData("DOCID,NATIVE_PATH", "DOC1,", null)]
+    [InlineData("DOCID,NATIVE_PATH", "DOC1,PLACEHOLDER/../missing.pdf", "is outside the production set.")]
+    [InlineData("DOCID,NATIVE_PATH", "DOC1,../outside.pdf", "is outside the production set.")]
+    [InlineData("DOCID,NATIVE_PATH", @"DOC1,NATIVES\VOL001\DOC1.pdf", "does not exist.")]
+    public async Task AuditProduction_HandWrittenDat_ChecksOnlyListedNativeFiles(string header, string row, string? expectedMessage)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        ArgumentNullException.ThrowIfNull(row);
+        var dir = Path.Combine(this.TempDir, "set");
+        Directory.CreateDirectory(Path.Combine(dir, "DATA"));
+        await File.WriteAllTextAsync(Path.Combine(this.TempDir, "outside.pdf"), "outside");
+        await File.WriteAllLinesAsync(Path.Combine(dir, "DATA", "loadfile.dat"), [header.Replace(',', '\x14'), row.Replace(',', '\x14')]);
+
+        var (exit, json) = await AuditAsync(dir, protocol: null);
+
+        Assert.Equal(expectedMessage is null ? 0 : 1, exit);
+        var messages = json.GetProperty("findings").EnumerateArray().Select(f => f.GetProperty("message").GetString()!);
+        if (expectedMessage is null)
+            Assert.Empty(messages);
+        else
+            Assert.EndsWith(expectedMessage, Assert.Single(messages), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{"settings":1}""")]
+    [InlineData("""{"settings":{},"settings":{}}""")]
+    public async Task AuditProduction_UnusableManifestSettings_StillChecksDefaultDat(string manifest)
+    {
+        var dir = await this.GenerateProductionAsync();
+        await File.WriteAllTextAsync(Path.Combine(dir, "_manifest.json"), manifest);
+        Assert.Equal(0, (await AuditAsync(dir, protocol: null)).Exit);
+
+        File.Delete(Path.Combine(dir, "NATIVES", "VOL001", "TEST00000001.pdf"));
+
+        Assert.Equal(1, (await AuditAsync(dir, protocol: null)).Exit);
+    }
+
+    [Fact]
+    public async Task AuditProduction_UnquotedDat_KeepsThornInNativePath()
+    {
+        var dir = await this.GenerateProductionAsync("--quote-delim", "none");
+        var native = Path.Combine(dir, "NATIVES", "VOL001", "TEST00000001.pdf");
+        File.Move(native, Path.Combine(dir, "NATIVES", "VOL001", "\u00fe1.pdf"));
+        var dat = Path.Combine(dir, "DATA", "loadfile.dat");
+        await File.WriteAllTextAsync(dat, (await File.ReadAllTextAsync(dat)).Replace("TEST00000001.pdf", "\u00fe1.pdf", StringComparison.Ordinal));
+
+        Assert.Equal(0, (await AuditAsync(dir, protocol: null)).Exit);
+    }
+
+    [Fact]
+    public async Task AuditProduction_LockedDat_ReportsFailureInsteadOfThrowing()
+    {
+        var dir = await this.GenerateProductionAsync();
+        await using var locked = new FileStream(Path.Combine(dir, "DATA", "loadfile.dat"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var (exit, json) = await AuditAsync(dir, protocol: null);
+
+        Assert.Equal(1, exit);
+        Assert.Equal("MissingEvidence", Assert.Single(json.GetProperty("findings").EnumerateArray()).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task AuditProduction_CleanSetWithoutProtocol_KeepsReportBytes()
+    {
+        var dir = await this.GenerateProductionAsync();
+
+        var (exit, stdout, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() => Program.Main(["--audit-production", dir]));
+
+        Assert.Equal(0, exit);
+        const string expected = """
+            {
+              "status": "passed",
+              "errorCount": 0,
+              "warningCount": 0,
+              "checkedFileCounts": {},
+              "checkedLoadFileRowCounts": {},
+              "findings": [],
+              "checks": {
+                "protocol": "skipped-no-protocol"
+              },
+              "aggregateCounts": {}
+            }
+
+            """;
+        Assert.Equal(expected.ReplaceLineEndings("\n"), stdout.ReplaceLineEndings("\n"));
+    }
+
+    private async Task<string> GenerateProductionAsync(params string[] extraArgs)
+    {
+        var output = Path.Combine(this.TempDir, "production");
+        string[] type = extraArgs.Contains("--type") ? [] : ["--type", "pdf"];
+        Assert.Equal(0, await Program.Main([
+            "--production-set", .. type, "--count", "3", "--seed", "42", "--with-text",
+            "--bates-prefix", "TEST", "--output-path", output, .. extraArgs]));
+        return Assert.Single(Directory.GetDirectories(output));
+    }
+
+    private static async Task<(int Exit, JsonElement Report)> AuditAsync(string dir, string? protocol)
+    {
+        string[] protocolArgs = protocol is null ? [] : ["--esi-protocol", protocol];
+        var (exit, stdout, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(() =>
+            Program.Main(["--audit-production", dir, .. protocolArgs]));
+        using var doc = JsonDocument.Parse(stdout);
+        return (exit, doc.RootElement.Clone());
+    }
+
+    [Theory]
     [InlineData("ANSI")]
     [InlineData("UTF-16")]
     public async Task Pipeline_RejectsDatEncodingIncompatibleWithSec2026Bom(string encoding)
