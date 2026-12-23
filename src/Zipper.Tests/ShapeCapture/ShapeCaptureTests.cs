@@ -49,6 +49,38 @@ public class ShapeCaptureTests : TempDirectoryTestBase
     }
 
     [Fact]
+    public void ErrorClasses_Known_ListsEveryNamedClass()
+    {
+        Assert.Equal(20, ErrorClasses.Known.Length);
+        Assert.Equal(ErrorClasses.Known.Distinct(StringComparer.Ordinal).Count(), ErrorClasses.Known.Length);
+        foreach (var fixture in ShapeCaseSet.All())
+        {
+            Assert.Contains(fixture.ErrorClass, ErrorClasses.Known);
+        }
+
+        Assert.Contains(ErrorClasses.RaggedColumnCount, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.UnterminatedQuote, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.MixedLineEndings, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.DuplicateHeader, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.EmptyHeader, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.TruncatedRecord, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.EmbeddedNul, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.DuplicateIdentity, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.MissingRequiredColumn, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.FamilyOrphan, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.TrailingDelimiter, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.ExtraColumn, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.MissingHeader, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.EmptyRequiredIdentity, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.ControlInHeader, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.ZeroRecords, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.InconsistentQuoting, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.InvalidUtf8, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.OptColumnCount, ErrorClasses.Known);
+        Assert.Contains(ErrorClasses.EncodingUtf16, ErrorClasses.Known);
+    }
+
+    [Fact]
     public void FileGenerationRequest_HasNoShapeCaptureFields()
     {
         var names = typeof(FileGenerationRequest).GetProperties()
