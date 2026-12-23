@@ -636,7 +636,7 @@ internal static class ProductionSetOrchestrator
                 FileType = plan.FileType,
                 NativeRelPath = ProductionSetPlanner.BuildNativeRelPath(request.Production.SourcePathMode, newVolName, plan.BatesNumber, plan.FileType, sourceRecord),
                 TextRelPath = Path.Combine("TEXT", newVolName, $"{plan.BatesNumber}.txt"),
-                ImageRelPath = Path.Combine("IMAGES", newVolName, $"{plan.BatesNumber}.tif"),
+                ImageRelPath = Path.Combine("IMAGES", newVolName, $"{plan.BatesNumber}{ProductionSetPlanner.GetImageExtension(request, plan.FileType)}"),
                 RedactedImageRelPath = isRedacted ? Path.Combine("REDACTED", "IMAGES", newVolName, $"{plan.BatesNumber}.tif") : null,
                 RedactedTextRelPath = isRedacted ? Path.Combine("REDACTED", "TEXT", newVolName, $"{plan.BatesNumber}.txt") : null,
             };
@@ -789,6 +789,10 @@ internal static class ProductionSetOrchestrator
                 await materializer.WriteBytesAsync(Path.Combine(productionPath, pageImageRelPath), content, cancellationToken).ConfigureAwait(false);
             }
         }
+        else if (imageRelPath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
+        {
+            await materializer.WriteBytesAsync(Path.Combine(productionPath, imageRelPath), MinimalJpegBytes, cancellationToken).ConfigureAwait(false);
+        }
         else
         {
             byte[] content = TiffMultiPageGenerator.GeneratePage(
@@ -800,6 +804,24 @@ internal static class ProductionSetOrchestrator
             await materializer.WriteBytesAsync(Path.Combine(productionPath, imageRelPath), content, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Minimal valid 1x1 baseline JPEG (SOI..EOI) emitted for SEC 2026 color page images.
+    /// </summary>
+    private static readonly byte[] MinimalJpegBytes =
+    [
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
+        0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08,
+        0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
+        0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C, 0x1C, 0x20, 0x24, 0x2E, 0x27, 0x20,
+        0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29, 0x2C, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27,
+        0x39, 0x3D, 0x38, 0x32, 0x3C, 0x2E, 0x33, 0x34, 0x32, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01,
+        0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0xFF, 0xC4, 0x00, 0x14,
+        0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0xD2, 0xCF, 0x20, 0xFF,
+        0xD9,
+    ];
 
     private static async Task<(string? NativePathOverride, string? RedactionReason)> WriteRedactedDocumentFilesAsync(
         string productionPath,
@@ -878,19 +900,22 @@ internal static class ProductionSetOrchestrator
 
         var childNativeRelPath = Path.Combine("NATIVES", childVolumeName, $"{childBates}{childExt}");
         var childTextRelPath = Path.Combine("TEXT", childVolumeName, $"{childBates}.txt");
-        var childImageRelPath = Path.Combine("IMAGES", childVolumeName, $"{childBates}.tif");
+        var childImageExt = ProductionSetPlanner.GetImageExtension(request, childExt);
+        var childImageRelPath = Path.Combine("IMAGES", childVolumeName, $"{childBates}{childImageExt}");
 
         await materializer.WriteChildAttachmentAsync(Path.Combine(productionPath, childNativeRelPath), attach, cancellationToken).ConfigureAwait(false);
 
         var childTextContent = $"Extracted text for attachment {childBates}.";
         await materializer.WriteTextAsync(Path.Combine(productionPath, childTextRelPath), childTextContent, encoding, cancellationToken).ConfigureAwait(false);
 
-        byte[] childImageContent = TiffMultiPageGenerator.GeneratePage(
-            childBates,
-            1,
-            1,
-            request.Tiff,
-            PageIdentityPayload(request, plan.Index + 1, page: 1 + attachmentNumber));
+        byte[] childImageContent = childImageExt.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+            ? MinimalJpegBytes
+            : TiffMultiPageGenerator.GeneratePage(
+                childBates,
+                1,
+                1,
+                request.Tiff,
+                PageIdentityPayload(request, plan.Index + 1, page: 1 + attachmentNumber));
         await materializer.WriteBytesAsync(Path.Combine(productionPath, childImageRelPath), childImageContent, cancellationToken).ConfigureAwait(false);
 
         // Write redacted child files when redacted mode is on

@@ -40,6 +40,7 @@ internal static class DatOptDocumentMatcher
         "PAGE_COUNT",
         "PAGE COUNT",
         "PAGECNT",
+        "PGCOUNT",
         "PAGES",
         "PAGE_CNT",
     };
@@ -67,19 +68,19 @@ internal static class DatOptDocumentMatcher
         // BatesColumnIndex names the explicit Bates column alone (it also names the desync-order
         // audit column); BatesIdentityIndex falls back to BEGBATES, which the standard profile
         // writes, when no explicit Bates column exists.
-        int batesColumnIndex = FindColumnIndex(headers, "BATES_NUMBER", "BATES", "Bates Number");
+        int batesColumnIndex = FindColumnIndex(headers, "BATES_NUMBER", "BATES", "Bates Number", "FIRSTBATES");
         return new DatHeaderSchema(
-            DocIdIndex: FindColumnIndex(headers, "DOCID", "Control Number"),
+            DocIdIndex: FindColumnIndex(headers, "DOCID", "Control Number", "FIRSTBATES"),
             BatesColumnIndex: batesColumnIndex,
             BatesIdentityIndex: batesColumnIndex >= 0 ? batesColumnIndex : FindColumnIndex(headers, "BEGBATES"),
             VolumeIndex: FindColumnIndex(headers, "VOLUME", "Volume"),
-            NativePathIndex: FindColumnIndex(headers, "NATIVE_PATH", "PATH", "FILE_PATH", "Native Path", "File Path"),
-            TextPathIndex: FindColumnIndex(headers, "TEXT_PATH", "TEXT", "Text Path", "EXTRACTED_TEXT"),
+            NativePathIndex: FindColumnIndex(headers, "NATIVE_PATH", "LINK", "PATH", "FILE_PATH", "Native Path", "File Path"),
+            TextPathIndex: FindColumnIndex(headers, "TEXT_PATH", "TEXTPATH", "TEXT", "Text Path", "EXTRACTED_TEXT"),
             ImagePathIndex: FindColumnIndex(headers, "IMAGE_PATH", "IMAGE", "Image Path"),
             PageCountIndex: FindColumnIndex(headers, PageCountHeaderNames),
             BegAttachIndex: FindColumnIndex(headers, "BEGATTACH", "BEG_ATTACH", "BEG ATTACH"),
             EndAttachIndex: FindColumnIndex(headers, "ENDATTACH", "END_ATTACH", "END ATTACH"),
-            ParentDocIdIndex: FindColumnIndex(headers, "PARENTDOCID", "Parent Doc ID"),
+            ParentDocIdIndex: FindColumnIndex(headers, "PARENTDOCID", "Parent Doc ID", "PARENT_BATES"),
             RedactedImagePathIndex: FindColumnIndex(headers, "REDACTED_IMAGE_PATH"),
             RedactedTextPathIndex: FindColumnIndex(headers, "REDACTED_TEXT_PATH"),
             NativeWithheldIndex: FindColumnIndex(headers, "NATIVE_WITHHELD"));

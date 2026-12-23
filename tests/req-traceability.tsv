@@ -1210,3 +1210,11 @@ REQ-289	e2e	test-overlay-sequence.bat	Windows Overlay Sequence generation and or
 REQ-290	unit	OverlaySequencePlannerTests.Create_ErrorProbes_CoverRelativityClasses	Oracle expected classes: shared Overlay Identifier and identifier errors
 REQ-290	e2e	test-overlay-sequence.sh	SQLite oracle matches all fields in all three modes; planted records rejected
 REQ-290	e2e	test-overlay-sequence.bat	Windows SQLite oracle pass and fail checks
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_AllFieldsPresent	SEC 2026 Production Set DAT emits all 42 Addendum A fields plus ALLCUSTODIANS
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_DateTimeZoneSplit	SEC 2026 date, time, and time zone values emitted in separate fields
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_AllCustodians	SEC 2026 ALLCUSTODIANS populated across duplicate groups
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_NoProtocolUnchanged	Non-protocol Production Set DAT remains byte-identical
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_ImageRules_ColorJpegAndExcelPlaceholder	SEC 2026 emits JPEG for color types and Bates-named placeholder for Excel
+REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_MissingFieldFails	SEC 2026 audit rejects every single-field removal with the field named
+REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_MalformedDateFails	SEC 2026 audit rejects combined or malformed date values
+REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_NoProtocolUnchanged	Audit without protocol preserves existing skipped-no-protocol behavior

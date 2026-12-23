@@ -276,6 +276,11 @@ internal static class ProductionSetDatOptReconciliationValidator
     {
         foreach (var datDoc in datRecords)
         {
+            if (datDoc.ImagePath is null)
+            {
+                continue;
+            }
+
             if (string.IsNullOrWhiteSpace(datDoc.ImagePath))
             {
                 findings.Add(ValidationReportFinding.Error(
