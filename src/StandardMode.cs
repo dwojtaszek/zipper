@@ -1,3 +1,4 @@
+using Zipper.AnswerKey;
 using Zipper.Validation;
 
 namespace Zipper;
@@ -61,6 +62,14 @@ internal sealed class StandardMode : IGenerationMode
         Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "\n\nGeneration complete in {0:F1} seconds.", result.GenerationTime.TotalSeconds));
         Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Archive created: {0}", result.ZipFilePath));
         Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Performance: {0:F1} files/second", result.FilesPerSecond));
+
+        if (request.Metadata.AnswerKey && request.Metadata.Seed is { } seed)
+        {
+            var plan = AnswerKeyPlanner.Create(seed, request.Output.FileCount, request.Metadata.DuplicateRate);
+            var answerKeyPath = AnswerKeyWriter.PathForArchive(result.ZipFilePath);
+            AnswerKeyWriter.Write(answerKeyPath, plan);
+            Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Answer Key created: {0}", answerKeyPath));
+        }
 
         // REQ-025: the final archive must fall within +/- 10% of --target-zip-size.
         // This is the success criterion for the operation; verify and report it.

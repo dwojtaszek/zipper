@@ -557,6 +557,15 @@ if errorlevel 1 (
 if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-eml-comprehensive
 call :print_success "EML comprehensive tests passed."
 
+call :print_info "Running Answer Key tests..."
+call .\tests\test-answer-key.bat
+if errorlevel 1 (
+    echo [ ERROR ] Answer Key tests failed.
+    exit /b 1
+)
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-answer-key
+call :print_success "Answer Key tests passed."
+
 REM Test 2: Bates numbering tests
 echo [ INFO ] Running Bates Numbering Tests...
 call .\tests\test-bates-numbering.bat

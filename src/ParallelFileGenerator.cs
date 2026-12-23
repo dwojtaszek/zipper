@@ -765,6 +765,8 @@ public class ParallelFileGenerator
                 AttachmentMetadata = attachmentMetadata,
                 PageCount = pageCount,
                 Email = email,
+                ExtractedText = generated.ExtractedText,
+                AttachmentExtractedTexts = generated.AttachmentExtractedTexts,
                 Hash = hashes is not null && hashes.TryGetValue(Config.HashAlgorithm.MD5, out var md5Hash)
                     ? md5Hash
                     : string.Empty,
@@ -1036,6 +1038,12 @@ internal record FileData
     public int PageCount { get; set; } = 1;
 
     public Email? Email { get; init; }
+
+    /// <summary>Per-record Extracted Text used by Answer Key mode; null keeps the static placeholder path.</summary>
+    public string? ExtractedText { get; init; }
+
+    /// <summary>Per-attachment Extracted Text aligned with <see cref="GetAttachmentPayloads"/> in Answer Key mode.</summary>
+    public IReadOnlyList<string> AttachmentExtractedTexts { get; init; } = Array.Empty<string>();
 
     public string Hash { get; init; } = string.Empty;
 

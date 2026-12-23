@@ -1077,6 +1077,12 @@ REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Simulated_Hashes	Answer Ke
 REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Source_Input	Answer Key rejects Source-Driven Generation
 REQ-276	unit	MetadataConfigTests.DuplicateRate_Defaults_To_Zero	Duplicate rate defaults to 0
 REQ-276	unit	MetadataConfigTests.DuplicateRate_Rejects_Out_Of_Range	Duplicate rate rejects values outside 0-100
+REQ-277	unit	AnswerKeyPlannerTests.PlanRecord_MatchesFullPlan_ForAnyRecord	Per-record content plan is a pure function of Seed, count, and record number
+REQ-277	unit	AnswerKeyTests.AnswerKey_RecordIndexes_ReplayMatchesFullRun	Replay of named records matches the full-run Archive entries
+REQ-278	unit	AnswerKeyTests.AnswerKey_WritesSchemaVersionOneSidecar	Answer Key sidecar is schema version 1 with the named duplicate rule
+REQ-279	unit	AnswerKeyPlannerTests.Create_RateTwenty_OnFullBlock_PlantsTwentyCopies	Rate 20 plants 20 extra copies in a 100-record block
+REQ-279	e2e	test-answer-key.sh	Independent Relativity/EDRM checker matches the Answer Key; tamper fails
+REQ-279	e2e	test-answer-key.bat	Windows Answer Key generation and Relativity/EDRM checker
 REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
 REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
 REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices

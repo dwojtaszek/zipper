@@ -730,6 +730,8 @@ print_info "Running standalone feature test suites (jobs=$RUN_TESTS_JOBS)..."
 # Test 1: EML comprehensive tests
 run_standalone_suite "EML comprehensive tests" bash ./tests/test-eml-comprehensive.sh
 
+run_standalone_suite "Answer Key tests" bash ./tests/test-answer-key.sh
+
 # Test 2: Bates numbering tests
 run_standalone_suite "Bates Numbering Tests" bash ./tests/test-bates-numbering.sh
 
