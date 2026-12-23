@@ -25,18 +25,28 @@ public class AnswerKeyPlannerTests
         var plan = AnswerKeyPlanner.Create(seed: 42, documentCount: 100, duplicateRate: 20);
 
         Assert.Equal(20, plan.Records.Count(record => record.IsCopy));
-        Assert.Equal(80, plan.Records.Count(record => !record.IsCopy));
+        Assert.Equal(6, plan.Records.Count(record => record.IsNearMiss));
+        Assert.Equal(74, plan.Records.Count(record => !record.IsCopy && !record.IsNearMiss));
         Assert.All(plan.Records.Where(record => record.IsCopy), record =>
         {
             Assert.True(record.OriginalRecordNumber is >= 1 and <= 100);
             Assert.Equal(record.OriginalRecordNumber, record.ContentIndex);
             Assert.NotEqual(record.RecordNumber, record.ContentIndex);
+            Assert.False(record.IsNearMiss);
         });
-        Assert.All(plan.Records.Where(record => !record.IsCopy), record =>
+        Assert.All(plan.Records.Where(record => record.IsNearMiss), record =>
+        {
+            Assert.Equal(record.ResemblesRecordNumber, record.ContentIndex);
+            Assert.NotEqual(record.RecordNumber, record.ContentIndex);
+            Assert.Null(record.CopyKind);
+            Assert.Null(record.OriginalRecordNumber);
+        });
+        Assert.All(plan.Records.Where(record => !record.IsCopy && !record.IsNearMiss), record =>
         {
             Assert.Equal(record.RecordNumber, record.ContentIndex);
             Assert.Null(record.CopyKind);
             Assert.Null(record.OriginalRecordNumber);
+            Assert.Null(record.NearMissKind);
         });
     }
 
@@ -52,7 +62,8 @@ public class AnswerKeyPlannerTests
     {
         var plan = AnswerKeyPlanner.Create(seed: 3, documentCount: 100, duplicateRate: 100);
         Assert.Equal(99, plan.Records.Count(record => record.IsCopy));
-        Assert.Equal(1, plan.Records.Count(record => !record.IsCopy));
+        Assert.Equal(1, plan.Records.Count(record => !record.IsCopy && !record.IsNearMiss));
+        Assert.DoesNotContain(plan.Records, record => record.IsNearMiss);
     }
 
     [Fact]
@@ -77,6 +88,17 @@ public class AnswerKeyPlannerTests
     {
         Assert.Equal("<doc00000012.42@mail.example.com>", AnswerKeyPlanner.FormatMessageId(12, 42));
         Assert.Equal("DOC00000012", AnswerKeyPlanner.FormatDocumentId(12));
+    }
+
+    [Fact]
+    public void Create_RateTwenty_OnFullBlock_PlantsAllSixNearMissKinds()
+    {
+        var plan = AnswerKeyPlanner.Create(seed: 42, documentCount: 100, duplicateRate: 20);
+        var kinds = plan.Records
+            .Where(record => record.IsNearMiss)
+            .Select(record => record.NearMissKind!.Value)
+            .ToHashSet();
+        Assert.Equal(Enum.GetValues<AnswerKeyNearMissKind>().ToHashSet(), kinds);
     }
 
     [Fact]

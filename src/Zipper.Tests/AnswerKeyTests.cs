@@ -91,6 +91,8 @@ public class AnswerKeyTests : TempDirectoryTestBase
         Assert.Equal(AnswerKeyPlanner.DuplicateRule, root.GetProperty("duplicateRule").GetString());
         Assert.Equal(80, root.GetProperty("documents").GetInt64());
         Assert.True(root.GetProperty("duplicateGroups").GetArrayLength() > 0);
+        Assert.Equal(6, root.GetProperty("nearMisses").GetArrayLength());
+        Assert.Equal(2, root.GetProperty("searchTerms").GetArrayLength());
     }
 
     private async Task<(Dictionary<string, byte[]> Entries, string AnswerKeyJson)> GenerateAsync(

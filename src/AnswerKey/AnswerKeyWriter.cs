@@ -59,9 +59,88 @@ internal static class AnswerKeyWriter
             Seed: plan.Seed,
             DuplicateRule: AnswerKeyPlanner.DuplicateRule,
             Documents: plan.DocumentCount,
-            DuplicateGroups: groups);
+            DuplicateGroups: groups,
+            NearMisses: NearMisses(plan),
+            SearchTerms: SearchTerms(plan, exactCopyForRecord));
 
         File.WriteAllText(destinationPath, JsonSerializer.Serialize(document, JsonOptions));
+    }
+
+    private static IReadOnlyList<AnswerKeyNearMissJson> NearMisses(AnswerKeyPlan plan)
+    {
+        var nearMisses = new List<AnswerKeyNearMissJson>();
+        foreach (var record in plan.Records)
+        {
+            if (record.NearMissKind is not { } kind || record.ResemblesRecordNumber is not { } resembles)
+            {
+                continue;
+            }
+
+            nearMisses.Add(new AnswerKeyNearMissJson(
+                AnswerKeyPlanner.FormatDocumentId(record.RecordNumber),
+                AnswerKeyPlanner.FormatDocumentId(resembles),
+                kind.ToString()));
+        }
+
+        return nearMisses;
+    }
+
+    private static IReadOnlyList<AnswerKeySearchTermJson> SearchTerms(
+        AnswerKeyPlan plan,
+        Func<long, bool>? exactCopyForRecord)
+    {
+        return
+        [
+            new AnswerKeySearchTermJson(
+                AnswerKeyContent.WordTerm,
+                Hits(plan, AnswerKeyContent.WordTerm, exactCopyForRecord)),
+            new AnswerKeySearchTermJson(
+                AnswerKeyContent.PhraseTermJson,
+                Hits(plan, AnswerKeyContent.PhraseTerm, exactCopyForRecord)),
+        ];
+    }
+
+    private static IReadOnlyList<string> Hits(
+        AnswerKeyPlan plan,
+        string fragment,
+        Func<long, bool>? exactCopyForRecord)
+    {
+        var hits = new List<string>();
+        foreach (var record in plan.Records)
+        {
+            if (!ContainsFragment(plan, record, fragment, exactCopyForRecord))
+            {
+                continue;
+            }
+
+            hits.Add(AnswerKeyPlanner.FormatDocumentId(record.RecordNumber));
+        }
+
+        return hits;
+    }
+
+    private static bool ContainsFragment(
+        AnswerKeyPlan plan,
+        AnswerKeyRecordPlan record,
+        string fragment,
+        Func<long, bool>? exactCopyForRecord)
+    {
+        var planted = AnswerKeyContent.PlantedBodyFragment(
+            plan.Seed,
+            plan.DocumentCount,
+            plan.DuplicateRate,
+            AnswerKeyContent.OriginalRecordNumber(record));
+        if (!string.Equals(planted, fragment, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        bool phrase = string.Equals(fragment, AnswerKeyContent.PhraseTerm, StringComparison.Ordinal)
+            || string.Equals(fragment, AnswerKeyContent.PhraseDecoy, StringComparison.Ordinal);
+        bool spacingBreaksPhrase = phrase
+            && record.CopyKind == AnswerKeyCopyKind.BodySpacing
+            && exactCopyForRecord?.Invoke(record.RecordNumber) != true;
+        return !spacingBreaksPhrase;
     }
 
     private sealed record AnswerKeyFileJson(
@@ -69,7 +148,13 @@ internal static class AnswerKeyWriter
         int Seed,
         string DuplicateRule,
         long Documents,
-        IReadOnlyList<AnswerKeyDuplicateGroupJson> DuplicateGroups);
+        IReadOnlyList<AnswerKeyDuplicateGroupJson> DuplicateGroups,
+        IReadOnlyList<AnswerKeyNearMissJson> NearMisses,
+        IReadOnlyList<AnswerKeySearchTermJson> SearchTerms);
+
+    private sealed record AnswerKeyNearMissJson(string Id, string Resembles, string Difference);
+
+    private sealed record AnswerKeySearchTermJson(string Term, IReadOnlyList<string> Documents);
 
     private sealed record AnswerKeyDuplicateGroupJson(
         string Original,
