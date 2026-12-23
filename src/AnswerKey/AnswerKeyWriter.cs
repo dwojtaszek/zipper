@@ -26,7 +26,9 @@ internal static class AnswerKeyWriter
         var copiesByOriginal = new Dictionary<long, List<AnswerKeyCopyJson>>();
         foreach (var record in plan.Records)
         {
-            if (!record.IsCopy || record.OriginalRecordNumber is not { } original)
+            if (!record.IsCopy
+                || record.OriginalRecordNumber is not { } original
+                || record.CopyKind is not { } kind)
             {
                 continue;
             }
@@ -39,7 +41,7 @@ internal static class AnswerKeyWriter
 
             copies.Add(new AnswerKeyCopyJson(
                 AnswerKeyPlanner.FormatDocumentId(record.RecordNumber),
-                record.CopyKind!.Value.ToString()));
+                kind.ToString()));
         }
 
         foreach (var (original, copies) in copiesByOriginal.OrderBy(pair => pair.Key))

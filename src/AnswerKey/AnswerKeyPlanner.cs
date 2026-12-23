@@ -100,7 +100,9 @@ internal static class AnswerKeyPlanner
             order[i] = i;
         }
 
+#pragma warning disable S2245 // Seeded replay, not cryptographic randomness.
         var random = new Random(unchecked(seed + (397 * (int)blockIndex)));
+#pragma warning restore S2245
         for (int i = blockSize - 1; i > 0; i--)
         {
             int j = random.Next(i + 1);
