@@ -1,0 +1,367 @@
+{
+  "protocolId": "sec-2026",
+  "source": {
+    "title": "U.S. Securities and Exchange Commission Data Delivery Standards",
+    "version": "Rev 08/2026",
+    "date": "August 2026",
+    "url": "https://www.sec.gov/files/sec-dds-aug-2026.pdf",
+    "pdfCreated": "2026-08-27"
+  },
+  "fieldCount": 42,
+  "rules": {
+    "dateTimeTimeZoneSeparate": {
+      "id": "date-time-timezone-separate",
+      "quote": "Date,time, and time zone values must be in their own fields and not combined.",
+      "dateFormat": "mm/dd/yyyy",
+      "timeSampleFormat": "hh:mm AM/PM"
+    },
+    "imageTypes": {
+      "colorJpeg": "Color images must be produced in JPEG format",
+      "excelPlaceholder": "Excel spreadsheets should have a placeholder image named by the Bates number of the file",
+      "blackAndWhiteTiff": "Black and white images must be 300 DPI Group IV single-page TIFF files.",
+      "pdfImagesNotAcceptable": "PDFs are not an acceptable format for images",
+      "autocadPhotographJpeg": "AUTOCAD/photograph files should be produced as a single page JPEG file"
+    },
+    "allCustodians": {
+      "fieldName": "ALLCUSTODIANS",
+      "quote": "populate and provide ALL custodians database field in your production that lists every custodian who possessed a specific document",
+      "inAddendumA": false
+    },
+    "ocrPath": {
+      "fieldName": "OCRPATH",
+      "quote": "An OCRPATH field must be included to provide the file path and name of the extracted text file on the produced storage media. The text file must be named after the FIRSTBATES. Do not include the text in the .DAT file.",
+      "addendumAName": "TEXTPATH",
+      "inAddendumA": false
+    },
+    "begAttachEndAttachSeparate": {
+      "quote": "BEGATTACH and ENDATTACH fields must be two separate fields."
+    }
+  },
+  "fields": [
+    {
+      "name": "FIRSTBATES",
+      "datHeader": "FIRSTBATES",
+      "sample": "EDC0000001",
+      "description": "First Bates number of native file document/email.",
+      "valueKind": "bates"
+    },
+    {
+      "name": "LASTBATES",
+      "datHeader": "LASTBATES",
+      "sample": "EDC0000001",
+      "description": "Last Bates number of native file document/email. The LASTBATES field should be populated for single page documents/emails.",
+      "valueKind": "bates"
+    },
+    {
+      "name": "ATTACHRANGE",
+      "datHeader": "ATTACHRANGE",
+      "sample": "EDC0000001 - EDC0000015",
+      "description": "Bates number of the first page of the parent document to the Bates number of the last page of the last attachment \"child\" document.",
+      "valueKind": "batesRange"
+    },
+    {
+      "name": "BEGATTACH",
+      "datHeader": "BEGATTACH",
+      "sample": "EDC0000001",
+      "description": "First Bates number of attachment range.",
+      "valueKind": "bates"
+    },
+    {
+      "name": "ENDATTACH",
+      "datHeader": "ENDATTACH",
+      "sample": "EDC0000015",
+      "description": "Last Bates number of attachment range.",
+      "valueKind": "bates"
+    },
+    {
+      "name": "PARENT_BATES",
+      "datHeader": "PARENT_BATES",
+      "sample": "EDC0000001",
+      "description": "First Bates number of parent document/Email. This PARENT_BATES field should be populated in each record representing an attachment \"child\" document.",
+      "valueKind": "bates"
+    },
+    {
+      "name": "CHILD_BATES",
+      "datHeader": "CHILD_BATES",
+      "sample": "EDC0000002; EDC0000014",
+      "description": "First Bates number of \"child\" attachment(s); can be more than one Bates number listed depending on the number of attachments. The CHILD_BATES field should be populated in each record representing a \"parent\" document.",
+      "valueKind": "batesList",
+      "multiValueDelimiter": ";"
+    },
+    {
+      "name": "CUSTODIAN",
+      "datHeader": "CUSTODIAN",
+      "sample": "Smith, John",
+      "description": "Email: Mailbox where the email resided. Native: Name of the individual or department from whose files the document originated.",
+      "valueKind": "text"
+    },
+    {
+      "name": "FROM",
+      "datHeader": "FROM",
+      "sample": "John Smith",
+      "description": "Email: Sender. Native: Author(s) of document. Semi-colon should be used to separate multiple entries.",
+      "valueKind": "text",
+      "multiValueDelimiter": ";"
+    },
+    {
+      "name": "TO",
+      "datHeader": "TO",
+      "sample": "Coffman, Janice; LeeW [mailto:LeeW@MSN.com]",
+      "description": "Recipient(s). Semi-colon should be used to separate multiple entries.",
+      "valueKind": "text",
+      "multiValueDelimiter": ";"
+    },
+    {
+      "name": "CC",
+      "datHeader": "CC",
+      "sample": "Frank Thompson [mailto: frank_Thompson@cdt.com]",
+      "description": "Carbon copy recipient(s). Semi-colon should be used to separate multiple entries.",
+      "valueKind": "text",
+      "multiValueDelimiter": ";"
+    },
+    {
+      "name": "BCC",
+      "datHeader": "BCC",
+      "sample": "John Cain",
+      "description": "Blind carbon copy recipient(s). Semi-colon should be used to separate multiple entries.",
+      "valueKind": "text",
+      "multiValueDelimiter": ";"
+    },
+    {
+      "name": "SUBJECT",
+      "datHeader": "SUBJECT",
+      "sample": "Board Meeting Minutes",
+      "description": "Email: Subject line of the email. Native: Title of document (if available).",
+      "valueKind": "text"
+    },
+    {
+      "name": "FILE_NAME",
+      "datHeader": "FILE_NAME",
+      "sample": "BoardMeetingMinutes.docx",
+      "description": "Native: Name of the original native file, including extension.",
+      "valueKind": "fileName"
+    },
+    {
+      "name": "DATE_SENT",
+      "datHeader": "DATE_SENT",
+      "sample": "10/12/2025",
+      "description": "Email: Date the email was sent. Native: (empty)",
+      "valueKind": "date",
+      "valueFormat": "mm/dd/yyyy",
+      "mustBeSeparateField": true
+    },
+    {
+      "name": "TIME_SENT",
+      "datHeader": "TIME_SENT",
+      "sample": "07:05 PM",
+      "description": "Email: Time the email was sent. Native: (empty). This data must be a separate field and cannot be combined with the DATE_SENT field.",
+      "valueKind": "time",
+      "mustBeSeparateField": true,
+      "cannotCombineWith": "DATE_SENT"
+    },
+    {
+      "name": "TIME_ZONE_SENT",
+      "datHeader": "TIME_ZONE_SENT",
+      "pdfLineWrap": ["TIME_ZONE_SE", "NT"],
+      "sample": "GMT",
+      "description": "The time zone in which the emails were standardized during conversion. Email: Time zone. Native: (empty)",
+      "valueKind": "timeZone",
+      "mustBeSeparateField": true
+    },
+    {
+      "name": "LINK",
+      "datHeader": "LINK",
+      "sample": "D:\\001\\EDC0000001.msg",
+      "description": "Hyperlink to the email or native file document. The linked file must be named per the FIRSTBATES number.",
+      "valueKind": "path"
+    },
+    {
+      "name": "MIME_TYPE",
+      "datHeader": "MIME_TYPE",
+      "sample": "application/msword",
+      "description": "The content type of an email or native file document as identified/extracted from the header.",
+      "valueKind": "mime"
+    },
+    {
+      "name": "FILE_EXTEN",
+      "datHeader": "FILE_EXTEN",
+      "sample": "MSG",
+      "description": "The file type extension representing the email or native file document; will vary depending on the format.",
+      "valueKind": "extension"
+    },
+    {
+      "name": "AUTHOR",
+      "datHeader": "AUTHOR",
+      "sample": "John Smith",
+      "description": "Email: (empty) Native: Author of the document.",
+      "valueKind": "text"
+    },
+    {
+      "name": "LAST_AUTHOR",
+      "datHeader": "LAST_AUTHOR",
+      "sample": "Jane Doe",
+      "description": "Email: (empty) Native: Last Author of the document.",
+      "valueKind": "text"
+    },
+    {
+      "name": "DATE_CREATED",
+      "datHeader": "DATE_CREATED",
+      "sample": "10/10/2025",
+      "description": "Email: (empty) Native: Date the document was created.",
+      "valueKind": "date",
+      "valueFormat": "mm/dd/yyyy",
+      "mustBeSeparateField": true
+    },
+    {
+      "name": "TIME_CREATED",
+      "datHeader": "TIME_CREATED",
+      "sample": "10:25 AM",
+      "description": "Email: (empty) Native: Time the document was created. This data must be a separate field and cannot be combined with the DATE_CREATED field.",
+      "valueKind": "time",
+      "mustBeSeparateField": true,
+      "cannotCombineWith": "DATE_CREATED"
+    },
+    {
+      "name": "TIME_ZONE_CREATED",
+      "datHeader": "TIME_ZONE_CREATED",
+      "pdfLineWrap": ["TIME_ZONE_CR", "EATED"],
+      "sample": "GMT",
+      "description": "The time zone in which the document was standardized during conversion. Email: (empty) Native: Time zone.",
+      "valueKind": "timeZone",
+      "mustBeSeparateField": true
+    },
+    {
+      "name": "DATE_MOD",
+      "datHeader": "DATE_MOD",
+      "sample": "10/12/2025",
+      "description": "Email: (empty) Native: Date the document was last modified.",
+      "valueKind": "date",
+      "valueFormat": "mm/dd/yyyy",
+      "mustBeSeparateField": true
+    },
+    {
+      "name": "TIME_MOD",
+      "datHeader": "TIME_MOD",
+      "sample": "07:00 PM",
+      "description": "Email: (empty) Native: Time the document was last modified including the time zone. This data must be a separate field and cannot be combined with the DATE_MOD field.",
+      "valueKind": "time",
+      "mustBeSeparateField": true,
+      "cannotCombineWith": "DATE_MOD"
+    },
+    {
+      "name": "TIME_ZONE_MOD",
+      "datHeader": "TIME_ZONE_MOD",
+      "pdfLineWrap": ["TIME_ZONE_M", "OD"],
+      "sample": "GMT",
+      "description": "The time zone in which the document was standardized during conversion. Email: (empty) Native: Time zone.",
+      "valueKind": "timeZone",
+      "mustBeSeparateField": true
+    },
+    {
+      "name": "DATE_ACCESSD",
+      "datHeader": "DATE_ACCESSD",
+      "sample": "10/12/2025",
+      "description": "Email: (empty) Native: Date the document was last accessed.",
+      "valueKind": "date",
+      "valueFormat": "mm/dd/yyyy",
+      "mustBeSeparateField": true
+    },
+    {
+      "name": "TIME_ACCESSD",
+      "datHeader": "TIME_ACCESSD",
+      "sample": "07:00 PM",
+      "description": "Email: (empty) Native: Time the document was last accessed including the time zone. This data must be a separate field and cannot be combined with the DATE_ACCESSD field.",
+      "valueKind": "time",
+      "mustBeSeparateField": true,
+      "cannotCombineWith": "DATE_ACCESSD"
+    },
+    {
+      "name": "TIME_ZONE_ACCESSED",
+      "datHeader": "TIME_ZONE_ACCESSED",
+      "pdfLineWrap": ["TIME_ZONE_AC", "CESSED"],
+      "sample": "GMT",
+      "description": "The time zone in which the document was standardized during conversion. Email: (empty) Native: Time zone.",
+      "valueKind": "timeZone",
+      "mustBeSeparateField": true
+    },
+    {
+      "name": "PRINTED_DATE",
+      "datHeader": "PRINTED_DATE",
+      "sample": "10/12/2025",
+      "description": "Email: (empty) Native: Date the document was last printed.",
+      "valueKind": "date",
+      "valueFormat": "mm/dd/yyyy"
+    },
+    {
+      "name": "FILE_SIZE",
+      "datHeader": "FILE_SIZE",
+      "sample": "5,952",
+      "description": "Size of native file document/email in KB.",
+      "valueKind": "integer"
+    },
+    {
+      "name": "PGCOUNT",
+      "datHeader": "PGCOUNT",
+      "sample": "1",
+      "description": "Number of pages in native file document/email.",
+      "valueKind": "integer"
+    },
+    {
+      "name": "PATH",
+      "datHeader": "PATH",
+      "sample": "J:\\Shared\\SmithJ\\October Agenda.doc",
+      "description": "Email: (empty) Native: Path where native file document was stored including original file name.",
+      "valueKind": "path"
+    },
+    {
+      "name": "INTFILEPATH",
+      "datHeader": "INTFILEPATH",
+      "sample": "Personal Folders\\Deleted Items\\Board Meeting Minutes.msg",
+      "description": "Email: original location of email including original file name. Native: (empty)",
+      "valueKind": "path"
+    },
+    {
+      "name": "INTMSGID",
+      "datHeader": "INTMSGID",
+      "sample": "<000805c2c71b$75977050$cb8306d1@MSN>",
+      "description": "Email: Unique Message ID. Native: (empty)",
+      "valueKind": "text"
+    },
+    {
+      "name": "EMAIL_IMPORTANCE",
+      "datHeader": "EMAIL_IMPORTANCE",
+      "pdfLineWrap": ["EMAIL_IMPORT", "ANCE"],
+      "sample": "1",
+      "description": "Email: If available, specify the Importance tag of the email. 0 = marked as low importance. 1 = not marked - normal email. 2 = marked as high importance. Native: (empty)",
+      "valueKind": "enumeration"
+    },
+    {
+      "name": "OFFICE_FLAGS",
+      "datHeader": "OFFICE_FLAGS",
+      "sample": "True",
+      "description": "Email: (empty) Native: Specifies if an office file is flagged. Populate as True or False. Including, but not limited to comments, annotations, notes, digital signatures present or invalid, macros present or disabled, hidden worksheets, hidden rows, hidden columns, hidden text, hidden cells, hidden slides",
+      "valueKind": "boolean"
+    },
+    {
+      "name": "HEADER",
+      "datHeader": "HEADER",
+      "sample": "Return-Path: <example_from@dc.edu> X-SpamCatcher-Score:1[X] Received:from[136.167.40.119] (HELO dc.edu) by fe3.dc.edu (CommuniGate Pro SMTP4.1.8) with ESMTP-TLS id 61258719 for example_to@mail.dc.edu; Mon, 23 Aug 2004 11:40:10 -0400 Message-ID: <4129F3CA.2020509@dc.edu> Date: Mon, 23 Aug 2005 11:40:36 -400 From: Taylor Evans <example_from@dc.edu> User-Agent:Mozilla/5.0 (Windows;U; Windows NT 5.1; en-US;rv:1.0.1) Gecko/20020823 Netscape/7.0 X-Accept-Language:en-us,en MIME-Version:1.0 To: Jon Smith <example_to@mail.dc.edu> Subject:Business Development Meeting Content-Type: text/plain;charset=us-ascii; format=flowed Content-Transfer-Encoding:7bit",
+      "description": "Email: The email header information. Native: (empty)",
+      "valueKind": "emailHeader"
+    },
+    {
+      "name": "SHA256",
+      "datHeader": "SHA256",
+      "sample": "AD6128C5CA40164AF71A1EFC800E12D2F195CE07BB5F8C813B0888A2DDE6A06F",
+      "description": "SHA-256 hash value of the document.",
+      "valueKind": "hash"
+    },
+    {
+      "name": "TEXTPATH",
+      "datHeader": "TEXTPATH",
+      "sample": "E:\\TEXT\\001\\EDC0000001.txt",
+      "description": "Path to searchable text of the native file.",
+      "valueKind": "path"
+    }
+  ]
+}
