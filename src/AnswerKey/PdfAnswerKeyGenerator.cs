@@ -13,19 +13,23 @@ internal sealed class PdfAnswerKeyGenerator : IFileGenerator
     {
         int seed = request.Metadata.Seed
             ?? throw new InvalidOperationException("Answer Key mode requires a Seed.");
-        var plan = AnswerKeyPlanner.PlanRecord(seed, request.Output.FileCount, request.Metadata.DuplicateRate, workItem.Index);
+        var record = AnswerKeyPlanner.PlanRecord(
+            seed, request.Output.FileCount, request.Metadata.DuplicateRate, workItem.Index);
 #pragma warning disable S2245 // Seeded replay, not cryptographic randomness.
-        var random = new Random(unchecked(seed + (int)plan.ContentIndex));
+        var random = new Random(unchecked(seed + (int)record.ContentIndex));
 #pragma warning restore S2245
-        var email = EmailFactory.Create(
-            (int)plan.ContentIndex,
-            (int)plan.ContentIndex,
-            category: null,
+        var generated = AnswerKeyEmailBuilder.Create(
+            seed,
+            request.Output.FileCount,
+            request.Metadata.DuplicateRate,
+            record,
+            request.LoadFile.AttachmentRate,
             random,
-            EmailFactory.SeededReferenceDate);
-        var source = string.Create(
-            CultureInfo.InvariantCulture,
-            $"DOC{plan.ContentIndex:D8}\n{email.Subject}\n{email.Body}");
+            applyCopyTransformations: false);
+        var attachmentText = generated.AttachmentExtractedTexts.Count > 0
+            ? generated.AttachmentExtractedTexts[0]
+            : string.Empty;
+        var source = PdfSource(record, generated.Email, attachmentText);
         var mapped = PdfAnswerKeyEncoder.ToWinAnsiText(source);
         var extracted = PdfAnswerKeyEncoder.Normalize(mapped);
         return new GeneratedFileContent
@@ -34,4 +38,9 @@ internal sealed class PdfAnswerKeyGenerator : IFileGenerator
             ExtractedText = extracted,
         };
     }
+
+    private static string PdfSource(AnswerKeyRecordPlan record, Email email, string attachmentText)
+        => string.Create(
+            CultureInfo.InvariantCulture,
+            $"DOC{record.ContentIndex:D8}\n{email.Subject}\n{email.From}\n{email.To}\n{email.Bcc}\n{email.SentDate:O}\n{email.Body}\n{attachmentText}");
 }

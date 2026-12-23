@@ -52,7 +52,7 @@ if not defined ANSWER_FILE (
     exit /b 1
 )
 
-echo Verifying duplicate groups...
+echo Verifying duplicate groups, near misses, and search terms...
 %PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%ZIP_FILE%" "%ANSWER_FILE%"
 if errorlevel 1 (
     echo Checker rejected a valid Answer Key.
@@ -68,6 +68,16 @@ if not "%COPIES%"=="20" (
     exit /b 1
 )
 
+%PYCMD% -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); print(len(d['nearMisses']))" "%ANSWER_FILE%" > "%TEST_DIR%\near.txt"
+set /p NEAR=<"%TEST_DIR%\near.txt"
+if not "%NEAR%"=="6" (
+    echo Expected 6 near misses, found %NEAR%
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+
+copy /y "%ANSWER_FILE%" "%TEST_DIR%\answer.orig.json" >nul
+
 echo Fail check: dropping one copy from the Answer Key...
 %PYCMD% -c "import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding='utf-8')); g=next(x for x in d['duplicateGroups'] if x['copies']); g['copies'].pop(); json.dump(d, open(p,'w',encoding='utf-8'))" "%ANSWER_FILE%"
 if errorlevel 1 (
@@ -82,6 +92,37 @@ if not errorlevel 1 (
     rmdir /s /q "%TEST_DIR%" 2>nul
     exit /b 1
 )
+copy /y "%TEST_DIR%\answer.orig.json" "%ANSWER_FILE%" >nul
+
+echo Fail check: adding a near miss to a duplicate group...
+%PYCMD% -c "import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding='utf-8')); d['duplicateGroups'][0]['copies'].append({'id':d['nearMisses'][0]['id'],'kind':'ExactCopy'}); json.dump(d, open(p,'w',encoding='utf-8'))" "%ANSWER_FILE%"
+%PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%ZIP_FILE%" "%ANSWER_FILE%"
+if not errorlevel 1 (
+    echo Checker accepted a near miss added to a duplicate group.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+copy /y "%TEST_DIR%\answer.orig.json" "%ANSWER_FILE%" >nul
+
+echo Fail check: deleting one document from a search-term list...
+%PYCMD% -c "import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding='utf-8')); d['searchTerms'][0]['documents'].pop(); json.dump(d, open(p,'w',encoding='utf-8'))" "%ANSWER_FILE%"
+%PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%ZIP_FILE%" "%ANSWER_FILE%"
+if not errorlevel 1 (
+    echo Checker accepted a truncated search-term list.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+copy /y "%TEST_DIR%\answer.orig.json" "%ANSWER_FILE%" >nul
+
+echo Fail check: swapping one member between two groups...
+%PYCMD% -c "import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding='utf-8')); g=[x for x in d['duplicateGroups'] if x['copies']]; a,b=g[0],g[1]; ac,bc=a['copies'].pop(),b['copies'].pop(); a['copies'].append(bc); b['copies'].append(ac); json.dump(d, open(p,'w',encoding='utf-8'))" "%ANSWER_FILE%"
+%PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%ZIP_FILE%" "%ANSWER_FILE%"
+if not errorlevel 1 (
+    echo Checker accepted swapped duplicate-group members.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+copy /y "%TEST_DIR%\answer.orig.json" "%ANSWER_FILE%" >nul
 
 echo Generating Answer Key PDF archive...
 set "PDF_DIR=%TEST_DIR%\pdf"

@@ -49,47 +49,39 @@ internal sealed class EmlFileGenerator : IFileGenerator
     {
         int seed = request.Metadata.Seed
             ?? throw new InvalidOperationException("Answer Key mode requires a Seed.");
-        var plan = AnswerKeyPlanner.PlanRecord(seed, request.Output.FileCount, request.Metadata.DuplicateRate, workItem.Index);
+        var record = AnswerKeyPlanner.PlanRecord(
+            seed, request.Output.FileCount, request.Metadata.DuplicateRate, workItem.Index);
 #pragma warning disable S2245 // Seeded replay, not cryptographic randomness.
-        var random = new Random(unchecked(seed + (int)plan.ContentIndex));
+        var random = new Random(unchecked(seed + (int)record.ContentIndex));
 #pragma warning restore S2245
-        var email = EmailFactory.Create(
-            (int)plan.ContentIndex,
-            (int)plan.ContentIndex,
-            category: null,
-            random,
-            EmailFactory.SeededReferenceDate);
-        email = email with { MessageId = AnswerKeyPlanner.FormatMessageId(plan.ContentIndex, seed) };
-        var attachmentInfo = EmailAttachmentPicker.Default.Pick(
-            plan.ContentIndex, request.LoadFile.AttachmentRate, EmailAttachmentPicker.PlaceholderPool, random);
+        var generated = AnswerKeyEmailBuilder.Create(
+            seed,
+            request.Output.FileCount,
+            request.Metadata.DuplicateRate,
+            record,
+            request.LoadFile.AttachmentRate,
+            random);
 
-        if (plan.CopyKind == AnswerKeyCopyKind.BodySpacing)
-        {
-            email = AnswerKeyContent.ApplyBodySpacing(email);
-        }
-
-        var extractedText = AnswerKeyContent.BuildExtractedText(email);
-        var bytes = EmailSerializer.ToEml(email, attachmentInfo, random);
-        if (plan.CopyKind == AnswerKeyCopyKind.TransportHeader)
+        var bytes = EmailSerializer.ToEml(generated.Email, generated.Attachment, random);
+        if (record.CopyKind == AnswerKeyCopyKind.TransportHeader)
         {
             bytes = AnswerKeyContent.ApplyCopyKind(bytes, AnswerKeyCopyKind.TransportHeader);
         }
 
-        var attachments = attachmentInfo is not null
-            ? new[] { (attachmentInfo.FileName, attachmentInfo.Content) }
+        var attachments = generated.Attachment is not null
+            ? new[] { (generated.Attachment.FileName, generated.Attachment.Content) }
             : Array.Empty<(string filename, byte[] content)>();
-        var attachmentTexts = attachmentInfo is not null
-            ? new[] { AnswerKeyContent.AttachmentExtractedText(plan.ContentIndex, attachmentInfo.FileName) }
-            : Array.Empty<string>();
 
         return new GeneratedFileContent
         {
             Content = bytes,
-            Attachment = attachmentInfo != null ? (attachmentInfo.FileName, attachmentInfo.Content) : null,
+            Attachment = generated.Attachment is not null
+                ? (generated.Attachment.FileName, generated.Attachment.Content)
+                : null,
             Attachments = attachments,
-            Email = email,
-            ExtractedText = extractedText,
-            AttachmentExtractedTexts = attachmentTexts,
+            Email = generated.Email,
+            ExtractedText = generated.ExtractedText,
+            AttachmentExtractedTexts = generated.AttachmentExtractedTexts,
         };
     }
 

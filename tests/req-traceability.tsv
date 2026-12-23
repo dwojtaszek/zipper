@@ -1083,6 +1083,12 @@ REQ-278	unit	AnswerKeyTests.AnswerKey_WritesSchemaVersionOneSidecar	Answer Key s
 REQ-279	unit	AnswerKeyPlannerTests.Create_RateTwenty_OnFullBlock_PlantsTwentyCopies	Rate 20 plants 20 extra copies in a 100-record block
 REQ-279	e2e	test-answer-key.sh	Independent Relativity/EDRM checker matches the Answer Key; tamper fails
 REQ-279	e2e	test-answer-key.bat	Windows Answer Key generation and Relativity/EDRM checker
+REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_NearMiss_DiffersInOneComponent	Each near miss differs from its original in exactly one Relativity component
+REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_NearMiss_HasOwnMessageId	Near misses use their own Message-ID, not the original's
+REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_SearchTerms_ExactHitList	Search-term hit lists match Extracted Text word-boundary hits
+REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_SearchTerm_DecoyNotListed	Decoy heliotropes documents are not listed for heliotrope
+REQ-280	e2e	test-answer-key.sh	Near misses rejected; search-term lists exact; grouped/truncated/swapped tampers fail
+REQ-280	e2e	test-answer-key.bat	Windows near-miss and search-term Answer Key checks
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_EveryDocumentHasUniqueText	Each Answer Key PDF has unique Extracted Text
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_CopiesAreByteIdentical	PDF copies are byte-identical ExactCopy members
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_DefaultOutputUnchanged	Default PDF output stays the placeholder

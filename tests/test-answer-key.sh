@@ -33,7 +33,7 @@ if [[ -z "$ZIP_FILE" || -z "$ANSWER_FILE" ]]; then
     exit 1
 fi
 
-echo "Verifying duplicate groups..."
+echo "Verifying duplicate groups, near misses, and search terms..."
 python3 "$REPO_ROOT/tests/verify_answer_key.py" "$ZIP_FILE" "$ANSWER_FILE"
 
 COPIES=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(sum(len(g['copies']) for g in d['duplicateGroups']))" "$ANSWER_FILE")
@@ -41,6 +41,15 @@ if [[ "$COPIES" -ne 20 ]]; then
     echo "✗ Expected 20 extra copies, found $COPIES"
     exit 1
 fi
+
+NEAR=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(len(d['nearMisses']))" "$ANSWER_FILE")
+if [[ "$NEAR" -ne 6 ]]; then
+    echo "✗ Expected 6 near misses, found $NEAR"
+    exit 1
+fi
+
+ORIG_ANSWER="$TEST_DIR/answer.orig.json"
+cp "$ANSWER_FILE" "$ORIG_ANSWER"
 
 echo "Fail check: dropping one copy from the Answer Key..."
 python3 - <<PY
@@ -59,6 +68,60 @@ if python3 "$REPO_ROOT/tests/verify_answer_key.py" "$ZIP_FILE" "$ANSWER_FILE"; t
     echo "✗ Checker accepted a tampered Answer Key."
     exit 1
 fi
+cp "$ORIG_ANSWER" "$ANSWER_FILE"
+
+echo "Fail check: adding a near miss to a duplicate group..."
+python3 - <<PY
+import json
+from pathlib import Path
+path = Path("$ANSWER_FILE")
+data = json.loads(path.read_text(encoding="utf-8"))
+nm = data["nearMisses"][0]["id"]
+data["duplicateGroups"][0]["copies"].append({"id": nm, "kind": "ExactCopy"})
+path.write_text(json.dumps(data), encoding="utf-8")
+PY
+
+if python3 "$REPO_ROOT/tests/verify_answer_key.py" "$ZIP_FILE" "$ANSWER_FILE"; then
+    echo "✗ Checker accepted a near miss added to a duplicate group."
+    exit 1
+fi
+cp "$ORIG_ANSWER" "$ANSWER_FILE"
+
+echo "Fail check: deleting one document from a search-term list..."
+python3 - <<PY
+import json
+from pathlib import Path
+path = Path("$ANSWER_FILE")
+data = json.loads(path.read_text(encoding="utf-8"))
+data["searchTerms"][0]["documents"].pop()
+path.write_text(json.dumps(data), encoding="utf-8")
+PY
+
+if python3 "$REPO_ROOT/tests/verify_answer_key.py" "$ZIP_FILE" "$ANSWER_FILE"; then
+    echo "✗ Checker accepted a truncated search-term list."
+    exit 1
+fi
+cp "$ORIG_ANSWER" "$ANSWER_FILE"
+
+echo "Fail check: swapping one member between two groups..."
+python3 - <<PY
+import json
+from pathlib import Path
+path = Path("$ANSWER_FILE")
+data = json.loads(path.read_text(encoding="utf-8"))
+groups = [g for g in data["duplicateGroups"] if g["copies"]]
+a, b = groups[0], groups[1]
+a_copy, b_copy = a["copies"].pop(), b["copies"].pop()
+a["copies"].append(b_copy)
+b["copies"].append(a_copy)
+path.write_text(json.dumps(data), encoding="utf-8")
+PY
+
+if python3 "$REPO_ROOT/tests/verify_answer_key.py" "$ZIP_FILE" "$ANSWER_FILE"; then
+    echo "✗ Checker accepted swapped duplicate-group members."
+    exit 1
+fi
+cp "$ORIG_ANSWER" "$ANSWER_FILE"
 
 echo "Generating Answer Key PDF archive..."
 PDF_DIR="$TEST_DIR/pdf"

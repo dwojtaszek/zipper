@@ -217,6 +217,39 @@ def answer_groups(answer: dict) -> dict[str, set[str]]:
     return groups
 
 
+NEAR_MISS_COMPONENT = {
+    "BodyWord": "body",
+    "SubjectCase": "header",
+    "SentSecond": "header",
+    "Recipient": "recipient",
+    "Bcc": "recipient",
+    "Attachment": "attach",
+}
+
+
+def component_tuple(key: tuple) -> dict[str, str] | None:
+    if not key or key[0] != "eml" or len(key) != 5:
+        return None
+    return {
+        "body": key[1],
+        "header": key[2],
+        "recipient": key[3],
+        "attach": key[4],
+    }
+
+
+def extracted_text(doc_id: str, texts: dict[str, bytes]) -> str:
+    raw = texts.get(doc_id)
+    if raw is None:
+        return ""
+    return raw.decode("utf-8", errors="replace")
+
+
+def term_pattern(term: str) -> re.Pattern[str]:
+    stripped = term.strip('"')
+    return re.compile(r"\b" + re.escape(stripped) + r"\b")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
         print("Usage: verify_answer_key.py ARCHIVE.zip ARCHIVE_answer_key.json", file=sys.stderr)
@@ -285,6 +318,54 @@ def main(argv: list[str]) -> int:
         if unexpected == members:
             differences.append(f"unexpected duplicate cluster {sorted(members)}")
 
+    claimed_near_misses = set()
+    for near_miss in answer.get("nearMisses", []):
+        doc_id = near_miss["id"]
+        resembles = near_miss["resembles"]
+        difference = near_miss["difference"]
+        claimed_near_misses.add(doc_id)
+        if doc_id in claimed_members:
+            differences.append(f"near miss {doc_id} is grouped as a duplicate")
+            continue
+        if resembles not in rel_keys or doc_id not in rel_keys:
+            differences.append(f"near miss {doc_id} or original {resembles} missing from archive")
+            continue
+        orig_key = rel_keys[resembles]
+        miss_key = rel_keys[doc_id]
+        orig_parts = component_tuple(orig_key)
+        miss_parts = component_tuple(miss_key)
+        if orig_parts is None or miss_parts is None:
+            if orig_key == miss_key:
+                differences.append(f"near miss {doc_id} matches original {resembles}")
+            continue
+        expected_component = NEAR_MISS_COMPONENT.get(difference)
+        if expected_component is None:
+            differences.append(f"unknown near-miss difference {difference} for {doc_id}")
+            continue
+        for name in ("body", "header", "recipient", "attach"):
+            same = orig_parts[name] == miss_parts[name]
+            should_differ = name == expected_component
+            if should_differ and same:
+                differences.append(f"near miss {doc_id} {difference} left {name} unchanged")
+            if not should_differ and not same:
+                differences.append(f"near miss {doc_id} {difference} also changed {name}")
+
+    for term_entry in answer.get("searchTerms", []):
+        term = term_entry["term"]
+        expected_hits = set(term_entry.get("documents", []))
+        pattern = term_pattern(term)
+        found_hits = {
+            doc_id
+            for doc_id in documents
+            if pattern.search(extracted_text(doc_id, texts))
+        }
+        extra = found_hits - expected_hits
+        missing = expected_hits - found_hits
+        if extra or missing:
+            differences.append(
+                f"search term {term}: extra={sorted(extra)} missing={sorted(missing)}"
+            )
+
     extra_copies = sum(len(copies) for copies in expected.values())
     if differences:
         for line in differences:
@@ -292,7 +373,10 @@ def main(argv: list[str]) -> int:
         print(f"FAIL: {len(differences)} difference(s); answer extra copies={extra_copies}")
         return 1
 
-    print(f"PASS: {len(expected)} duplicate groups, {extra_copies} extra copies")
+    print(
+        f"PASS: {len(expected)} duplicate groups, {extra_copies} extra copies, "
+        f"{len(answer.get('nearMisses', []))} near misses"
+    )
     return 0
 
 

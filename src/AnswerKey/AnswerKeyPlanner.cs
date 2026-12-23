@@ -9,12 +9,27 @@ internal enum AnswerKeyCopyKind
     BodySpacing,
 }
 
+internal enum AnswerKeyNearMissKind
+{
+    BodyWord,
+    SubjectCase,
+    SentSecond,
+    Recipient,
+    Bcc,
+    Attachment,
+}
+
 internal readonly record struct AnswerKeyRecordPlan(
     long RecordNumber,
     long ContentIndex,
     bool IsCopy,
     AnswerKeyCopyKind? CopyKind,
-    long? OriginalRecordNumber);
+    long? OriginalRecordNumber,
+    AnswerKeyNearMissKind? NearMissKind = null,
+    long? ResemblesRecordNumber = null)
+{
+    internal bool IsNearMiss => this.NearMissKind is not null;
+}
 
 internal sealed class AnswerKeyPlan
 {
@@ -29,9 +44,13 @@ internal sealed class AnswerKeyPlan
     public AnswerKeyRecordPlan this[long recordNumber] => this.Records[checked((int)recordNumber - 1)];
 }
 
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+internal readonly record struct AnswerKeyBlockLayout(int CopyCount, int NearMissCount, int OriginalCount);
+
 internal static class AnswerKeyPlanner
 {
     internal const int BlockSize = 100;
+    internal const int NearMissKindCount = 6;
     internal const string DuplicateRule = "relativity-processing-2026";
 
     internal static AnswerKeyPlan Create(int seed, long documentCount, int duplicateRate)
@@ -64,7 +83,7 @@ internal static class AnswerKeyPlanner
         long blockIndex = (recordNumber - 1) / BlockSize;
         int offsetInBlock = (int)((recordNumber - 1) % BlockSize);
         int thisBlockSize = (int)Math.Min(BlockSize, documentCount - (blockIndex * BlockSize));
-        int copyCount = Math.Min(thisBlockSize * duplicateRate / 100, Math.Max(0, thisBlockSize - 1));
+        var layout = LayoutForBlock(thisBlockSize, duplicateRate);
 
         int[] order = ShuffleBlock(seed, blockIndex, thisBlockSize);
         int rank = Array.IndexOf(order, offsetInBlock);
@@ -73,17 +92,60 @@ internal static class AnswerKeyPlanner
             throw new InvalidOperationException($"Record {recordNumber} is missing from the Answer Key block shuffle.");
         }
 
-        if (rank < copyCount)
+        if (rank < layout.CopyCount)
         {
-            int originalCount = thisBlockSize - copyCount;
-            int originalRank = copyCount + (rank % originalCount);
-            int originalOffset = order[originalRank];
-            long originalRecordNumber = (blockIndex * BlockSize) + originalOffset + 1;
+            long originalRecordNumber = OriginalRecordAt(order, blockIndex, layout, rank % layout.OriginalCount);
             var kind = (AnswerKeyCopyKind)(rank % 3);
-            return new AnswerKeyRecordPlan(recordNumber, originalRecordNumber, IsCopy: true, kind, originalRecordNumber);
+            return new AnswerKeyRecordPlan(
+                recordNumber,
+                originalRecordNumber,
+                IsCopy: true,
+                kind,
+                originalRecordNumber);
+        }
+
+        int nearMissIndex = rank - layout.CopyCount;
+        if (nearMissIndex < layout.NearMissCount)
+        {
+            long originalRecordNumber = OriginalRecordAt(order, blockIndex, layout, nearMissIndex % layout.OriginalCount);
+            var kind = (AnswerKeyNearMissKind)(nearMissIndex % NearMissKindCount);
+            return new AnswerKeyRecordPlan(
+                recordNumber,
+                originalRecordNumber,
+                IsCopy: false,
+                CopyKind: null,
+                OriginalRecordNumber: null,
+                kind,
+                originalRecordNumber);
         }
 
         return new AnswerKeyRecordPlan(recordNumber, recordNumber, IsCopy: false, CopyKind: null, OriginalRecordNumber: null);
+    }
+
+    internal static AnswerKeyBlockLayout LayoutForBlock(int blockSize, int duplicateRate)
+    {
+        int copyCount = Math.Min(blockSize * duplicateRate / 100, Math.Max(0, blockSize - 1));
+        int remaining = blockSize - copyCount;
+        int nearMissCount = Math.Min(NearMissKindCount, Math.Max(0, remaining - 1));
+        int originalCount = remaining - nearMissCount;
+        return new AnswerKeyBlockLayout(copyCount, nearMissCount, originalCount);
+    }
+
+    internal static int OriginalOrdinalInBlock(int seed, long documentCount, int duplicateRate, long originalRecordNumber)
+    {
+        var original = PlanRecord(seed, documentCount, duplicateRate, originalRecordNumber);
+        if (original.IsCopy || original.IsNearMiss)
+        {
+            throw new InvalidOperationException($"Record {originalRecordNumber} is not an original.");
+        }
+
+        long blockIndex = (originalRecordNumber - 1) / BlockSize;
+        int offsetInBlock = (int)((originalRecordNumber - 1) % BlockSize);
+        int thisBlockSize = (int)Math.Min(BlockSize, documentCount - (blockIndex * BlockSize));
+        var layout = LayoutForBlock(thisBlockSize, duplicateRate);
+        int[] order = ShuffleBlock(seed, blockIndex, thisBlockSize);
+        int rank = Array.IndexOf(order, offsetInBlock);
+        return rank - layout.CopyCount - layout.NearMissCount;
     }
 
     internal static string FormatDocumentId(long recordNumber)
@@ -91,6 +153,13 @@ internal static class AnswerKeyPlanner
 
     internal static string FormatMessageId(long contentIndex, int seed)
         => string.Create(CultureInfo.InvariantCulture, $"<doc{contentIndex:D8}.{seed}@mail.example.com>");
+
+    private static long OriginalRecordAt(int[] order, long blockIndex, in AnswerKeyBlockLayout layout, int originalOrdinal)
+    {
+        int originalRank = layout.CopyCount + layout.NearMissCount + originalOrdinal;
+        int originalOffset = order[originalRank];
+        return (blockIndex * BlockSize) + originalOffset + 1;
+    }
 
     private static int[] ShuffleBlock(int seed, long blockIndex, int blockSize)
     {
