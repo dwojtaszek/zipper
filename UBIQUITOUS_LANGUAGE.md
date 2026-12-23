@@ -60,6 +60,7 @@
 | **Header Folding** | The RFC 5322 continuation of long header fields across multiple lines separated by CRLF and linear whitespace (space or tab). | MIME folding, line folding |
 | **Multipart Diversity** | The emission of structured MIME multipart structures (`multipart/alternative` for text/plain and text/html bodies, `multipart/mixed` for messages with multiple attachments). | Multipart email, alternate body |
 | **Nested RFC 822** | A bounded attached **Email** formatted as a `message/rfc822` part within a parent **Email**'s MIME container up to a configured nesting depth. | Attached email, embedded EML, recursive email |
+| **Answer Key** | An opt-in Standard-mode sidecar (`<archive>_answer_key.json`) that names planted duplicate groups for File Types `eml` and `pdf`, following Relativity Processing 2026 and EDRM MIH. Enabled by `--answer-key` (requires `--seed`). | Ground truth file, duplicate key, answer file |
 
 ---
 
@@ -84,7 +85,7 @@ The delimited **Load File Formats** (DAT, OPT, CSV, Concordance) are produced by
 | **Column Delimiter** | The character separating **Columns** in a **Concordance DAT**. Default: ASCII 20 (DC4). | Field separator |
 | **Quote Delimiter** | The character used to enclose **Column** values containing **Column Delimiter** characters in a **Concordance DAT**. Default: ASCII 254 (Thorn). When the **Quote Delimiter** appears within a **Column** value, it is escaped (doubled). | Text qualifier, quote character |
 | **Newline Delimiter** | The character replacing actual newlines (`\n`, `\r`, `\r\n`) within **Metadata** values in a **Concordance DAT** (CLI `--load-file-format dat`). Default: ASCII 174 (®). Prevents **Load File** corruption. Not used in Concordance database-import (`concordance` format), which preserves embedded newlines within quote qualifiers. | Newline replacement, line-break escape |
-| **Extracted Text** | A companion `.txt` file for each **Native File**, containing placeholder text. Optional, controlled by `--with-text`. The **Load File** includes a **Text Path** column. | Text file, OCR text, content file |
+| **Extracted Text** | A companion `.txt` file for each **Native File**. Default runs write **Placeholder Text**. Under **Answer Key** mode, each Email's Extracted Text is the RFC 5322 header block plus the body. Optional, controlled by `--with-text` (turned on by `--answer-key`). The **Load File** includes a **Text Path** column. | Text file, OCR text, content file |
 | **Text Path** | The relative path to an **Extracted Text** file within the **Archive**. | Text file reference, text location |
 
 ---

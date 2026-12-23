@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
+using System.Text;
 using System.Threading.Channels;
 using Zipper.LoadFiles;
 
@@ -365,7 +366,8 @@ internal class ZipArchiveSink : IArchiveSink
                 var textPayload = string.Equals(fileData.WorkItem.EffectiveFileType(context.Request), "eml", StringComparison.Ordinal)
                     ? context.EmlTextPayload
                     : context.StandardTextPayload;
-                WriteExtractedTextToArchive(context.Archive, fileData, context.Request, in textPayload, context.UsedEntryPaths);
+                WriteExtractedTextToArchive(
+                    context.Archive, fileData, context.Request, in textPayload, context.UsedEntryPaths, context.CompressionLevel);
             }
 
             var attachments = fileData.GetAttachmentPayloads();
@@ -393,7 +395,8 @@ internal class ZipArchiveSink : IArchiveSink
                             attachments[attachmentIndex],
                             attachmentIndex + 1,
                             context.UsedEntryPaths,
-                            in context.StandardTextPayload);
+                            in context.StandardTextPayload,
+                            context.CompressionLevel);
                     }
                 }
             }
@@ -539,10 +542,18 @@ internal class ZipArchiveSink : IArchiveSink
         (string filename, byte[] content) attachment,
         int attachmentNumber,
         HashSet<string> usedEntryPaths,
-        in PrecompressedZipPayload textPayload)
+        in PrecompressedZipPayload textPayload,
+        ZipEntryCompression compressionLevel)
     {
         var rawEntryPath = FamilyPlan.GetAttachmentTextPath(fileData.WorkItem, attachment.filename, attachmentNumber);
         var entryPath = TrackEntryPath(rawEntryPath, usedEntryPaths);
+        int textIndex = attachmentNumber - 1;
+        if (textIndex >= 0 && textIndex < fileData.AttachmentExtractedTexts.Count)
+        {
+            archive.WriteRawEntry(entryPath, Encoding.UTF8.GetBytes(fileData.AttachmentExtractedTexts[textIndex]), compressionLevel);
+            return;
+        }
+
         archive.WritePrecompressedEntry(entryPath, in textPayload);
     }
 
@@ -554,13 +565,20 @@ internal class ZipArchiveSink : IArchiveSink
         FileData fileData,
         FileGenerationRequest request,
         in PrecompressedZipPayload textPayload,
-        HashSet<string> usedEntryPaths)
+        HashSet<string> usedEntryPaths,
+        ZipEntryCompression compressionLevel)
     {
         System.Diagnostics.Debug.Assert(request.Output.WithText, "Should only be called when WithText is true");
 
         var textFileName = LoadFiles.TextPathHelper.GetTextPath(fileData.WorkItem.FileName);
         var rawEntryPath = $"{fileData.WorkItem.FolderPrefix}{textFileName}";
         var entryPath = TrackEntryPath(rawEntryPath, usedEntryPaths);
+        if (fileData.ExtractedText is not null)
+        {
+            archive.WriteRawEntry(entryPath, Encoding.UTF8.GetBytes(fileData.ExtractedText), compressionLevel);
+            return;
+        }
+
         archive.WritePrecompressedEntry(entryPath, in textPayload);
     }
 
