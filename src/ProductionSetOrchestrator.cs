@@ -1,5 +1,6 @@
 using System.Text;
 using Zipper.Profiles.Data;
+using Zipper.RoundTrip;
 
 namespace Zipper;
 
@@ -662,7 +663,7 @@ internal static class ProductionSetOrchestrator
 
         await materializer.WriteBytesAsync(Path.Combine(productionPath, plan.NativeRelPath), nativeContent, cancellationToken).ConfigureAwait(false);
 
-        var textContent = $"Extracted text for document {plan.BatesNumber}. {textParagraph}";
+        var textContent = DocumentExtractedText(request, plan, generated, textParagraph);
         await materializer.WriteTextAsync(Path.Combine(productionPath, plan.TextRelPath), textContent, encoding, cancellationToken).ConfigureAwait(false);
 
         // Write TIFF page images (placeholder stub or realistic page image)
@@ -674,7 +675,9 @@ internal static class ProductionSetOrchestrator
             cancellationToken,
             request.Bates?.PageSuffix == true,
             plan.BatesNumber,
-            request.Tiff).ConfigureAwait(false);
+            request.Tiff,
+            workItem.Index,
+            request).ConfigureAwait(false);
 
         // Write redacted image/text files when redacted mode is on
         var (nativePathOverride, redactionReason) = await WriteRedactedDocumentFilesAsync(
@@ -733,6 +736,28 @@ internal static class ProductionSetOrchestrator
         return (fileData, maxCreatedVolume);
     }
 
+    private static string DocumentExtractedText(
+        FileGenerationRequest request,
+        ProductionNativeFilePlan plan,
+        GeneratedFileContent generated,
+        string textParagraph)
+    {
+        if (!request.Metadata.RoundTripIdentity)
+        {
+            return $"Extracted text for document {plan.BatesNumber}. {textParagraph}";
+        }
+
+        var body = !string.IsNullOrEmpty(generated.ExtractedText)
+            ? generated.ExtractedText
+            : $"Extracted text for document {plan.BatesNumber}. {textParagraph}";
+        return RoundTripIdentity.StampExtractedText(body, RoundTripIdentity.ForText(request, plan.Index + 1));
+    }
+
+    private static string? PageIdentityPayload(FileGenerationRequest request, long recordNumber, int page)
+        => request.Metadata.RoundTripIdentity
+            ? RoundTripIdentity.ForPage(request, recordNumber, page)
+            : null;
+
     private static async Task WriteTiffImagesAsync(
         string productionPath,
         string imageRelPath,
@@ -740,8 +765,10 @@ internal static class ProductionSetOrchestrator
         IFileMaterializer materializer,
         CancellationToken cancellationToken,
         bool pageSuffix,
-        string? batesNumber = null,
-        Config.TiffConfig? tiffConfig = null)
+        string? batesNumber,
+        Config.TiffConfig? tiffConfig,
+        long recordNumber,
+        FileGenerationRequest request)
     {
         // Page suffix mode names one-page documents' images with _001 too, matching their OPT page key (REQ-239).
         if (pageCount > 1 || pageSuffix)
@@ -753,13 +780,23 @@ internal static class ProductionSetOrchestrator
             {
                 var pageImageRelPath = $"{imagePathWithoutExt}_{pageIdx:D3}{imageExt}";
                 var pageBates = batesNumber is not null ? BatesSequence.FormatPageBates(batesNumber, pageIdx) : null;
-                byte[] content = TiffMultiPageGenerator.GeneratePage(pageBates, pageIdx, pageCount, tiffConfig);
+                byte[] content = TiffMultiPageGenerator.GeneratePage(
+                    pageBates,
+                    pageIdx,
+                    pageCount,
+                    tiffConfig,
+                    PageIdentityPayload(request, recordNumber, pageIdx));
                 await materializer.WriteBytesAsync(Path.Combine(productionPath, pageImageRelPath), content, cancellationToken).ConfigureAwait(false);
             }
         }
         else
         {
-            byte[] content = TiffMultiPageGenerator.GeneratePage(batesNumber, 1, 1, tiffConfig);
+            byte[] content = TiffMultiPageGenerator.GeneratePage(
+                batesNumber,
+                1,
+                1,
+                tiffConfig,
+                PageIdentityPayload(request, recordNumber, 1));
             await materializer.WriteBytesAsync(Path.Combine(productionPath, imageRelPath), content, cancellationToken).ConfigureAwait(false);
         }
     }

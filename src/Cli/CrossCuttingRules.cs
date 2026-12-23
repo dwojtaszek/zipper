@@ -32,6 +32,7 @@ internal static class CrossCuttingRules
 
         if (!ValidateProductionSet(modules) ||
             !ValidateAnswerKey(modules) ||
+            !ValidateRoundTripIdentity(modules) ||
             !ValidateCrossCutting(modules) ||
             !ValidateChaosTypes(modules))
         {
@@ -208,7 +209,7 @@ internal static class CrossCuttingRules
 
     private static IEnumerable<string> AnswerKeyConflictFlags(CliModuleSet modules)
     {
-        if (modules.Production.ProductionSet)
+        if (modules.Production.ProductionSet && !modules.Metadata.RoundTripIdentity)
         {
             yield return "--production-set";
         }
@@ -263,6 +264,34 @@ internal static class CrossCuttingRules
         {
             yield return "--load-file-format edrm-xml";
         }
+    }
+
+    private static bool ValidateRoundTripIdentity(CliModuleSet modules)
+    {
+        if (!modules.Metadata.RoundTripIdentity)
+        {
+            return true;
+        }
+
+        if (!modules.Metadata.AnswerKey)
+        {
+            Console.Error.WriteLine("Error: --round-trip-identity requires --answer-key.");
+            return false;
+        }
+
+        if (!modules.Metadata.Seed.HasValue)
+        {
+            Console.Error.WriteLine("Error: --round-trip-identity requires --seed.");
+            return false;
+        }
+
+        if (!modules.Production.ProductionSet)
+        {
+            Console.Error.WriteLine("Error: --round-trip-identity requires --production-set.");
+            return false;
+        }
+
+        return true;
     }
 
     private static bool RejectUnsupportedAnswerKeyFileTypes(CliModuleSet modules)

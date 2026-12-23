@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using Zipper.Config;
+using Zipper.RoundTrip;
 
 namespace Zipper;
 
@@ -40,11 +41,11 @@ internal static class TiffRenderer
     /// <summary>
     /// Streams a single-page TIFF image with a burned-in Bates endorsement band in the bottom margin directly to the destination stream.
     /// </summary>
-    public static void RenderPage(Stream destination, string? batesNumber, int pageIndex, int pageCount, TiffConfig? tiffConfig)
+    public static void RenderPage(Stream destination, string? batesNumber, int pageIndex, int pageCount, TiffConfig? tiffConfig, string? roundTripPayload = null)
     {
         bool useGroup4 = UseGroup4(tiffConfig);
 
-        var raster = CreatePageRaster(batesNumber, DefaultWidth, DefaultHeight);
+        var raster = CreatePageRaster(batesNumber, DefaultWidth, DefaultHeight, roundTripPayload);
         var stripData = useGroup4
             ? CompressGroup4(raster, DefaultWidth, DefaultHeight)
             : raster;
@@ -59,7 +60,7 @@ internal static class TiffRenderer
     /// Renders a single-page TIFF image with a burned-in Bates endorsement band in the bottom margin.
     /// For uncompressed output, exact buffer size is precalculated to avoid memory stream doubling and ToArray duplication.
     /// </summary>
-    public static byte[] RenderPage(string? batesNumber, int pageIndex, int pageCount, TiffConfig? tiffConfig)
+    public static byte[] RenderPage(string? batesNumber, int pageIndex, int pageCount, TiffConfig? tiffConfig, string? roundTripPayload = null)
     {
         bool useGroup4 = UseGroup4(tiffConfig);
         if (!useGroup4)
@@ -68,14 +69,14 @@ internal static class TiffRenderer
             var buffer = new byte[expectedSize];
             using (var bufferStream = new MemoryStream(buffer, 0, buffer.Length, writable: true, publiclyVisible: true))
             {
-                RenderPage(bufferStream, batesNumber, pageIndex, pageCount, tiffConfig);
+                RenderPage(bufferStream, batesNumber, pageIndex, pageCount, tiffConfig, roundTripPayload);
             }
 
             return buffer;
         }
 
         using var ms = new MemoryStream(1024);
-        RenderPage(ms, batesNumber, pageIndex, pageCount, tiffConfig);
+        RenderPage(ms, batesNumber, pageIndex, pageCount, tiffConfig, roundTripPayload);
         return ms.ToArray();
     }
 
@@ -153,9 +154,14 @@ internal static class TiffRenderer
     /// Creates a 1-bit monochrome raster (min-is-white: 0 = white, 1 = black)
     /// with the Bates endorsement text burned into the bottom-right margin.
     /// </summary>
-    public static byte[] CreatePageRaster(string? batesNumber, int width, int height)
+    public static byte[] CreatePageRaster(string? batesNumber, int width, int height, string? roundTripPayload = null)
     {
         var bitmap = new BilevelBitmap(width, height);
+
+        if (!string.IsNullOrEmpty(roundTripPayload))
+        {
+            DrawRoundTripIdentity(bitmap, roundTripPayload);
+        }
 
         if (!string.IsNullOrEmpty(batesNumber))
         {
@@ -174,6 +180,33 @@ internal static class TiffRenderer
         }
 
         return bitmap.Pixels;
+    }
+
+    private static void DrawRoundTripIdentity(BilevelBitmap bitmap, string payload)
+    {
+        var modules = QrEncoder.Encode(payload);
+        int versionSize = modules.GetLength(0);
+        int quiet = RoundTripQrLayout.QuietZone;
+        int modulePx = RoundTripQrLayout.ModulePixels(versionSize);
+        int originX = RoundTripQrLayout.OriginX;
+        int originY = RoundTripQrLayout.OriginY;
+        int extent = versionSize + (2 * quiet);
+        for (int y = 0; y < extent; y++)
+        {
+            for (int x = 0; x < extent; x++)
+            {
+                int mx = x - quiet;
+                int my = y - quiet;
+                bool dark = mx >= 0 && my >= 0 && mx < versionSize && my < versionSize && modules[my, mx];
+                if (dark)
+                {
+                    FillCell(bitmap, originX + (x * modulePx), originY + (y * modulePx), modulePx);
+                }
+            }
+        }
+
+        int qrPixels = RoundTripQrLayout.PixelSize(versionSize);
+        DrawText(bitmap, payload, originX, originY + qrPixels + 8, scale: 2);
     }
 
     private static void DrawText(BilevelBitmap bitmap, string text, int startX, int startY, int scale)

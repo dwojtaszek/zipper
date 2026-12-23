@@ -61,6 +61,7 @@
 | **Multipart Diversity** | The emission of structured MIME multipart structures (`multipart/alternative` for text/plain and text/html bodies, `multipart/mixed` for messages with multiple attachments). | Multipart email, alternate body |
 | **Nested RFC 822** | A bounded attached **Email** formatted as a `message/rfc822` part within a parent **Email**'s MIME container up to a configured nesting depth. | Attached email, embedded EML, recursive email |
 | **Answer Key** | An opt-in Standard-mode JSON sidecar (`<archive>_answer_key.json`) that records the correct content-level results for a generated **Archive**: duplicate groups under a named duplicate rule, near misses, and search term hits. Enabled by `--answer-key` (requires `--seed`). Distinct from an **Expectation File** (fixture-paired; records what a ZIP reader must do with an **Archive Test Fixture**) and from a **Chaos Expectation Sidecar** (records expected consumer outcomes for injected **Anomalies**). | Ground truth file, duplicate key, answer file |
+| **Round-Trip Identity** | An opt-in per-document stamp on Native Files, Extracted Text, and Production Set page images so an export can be compared back to the generation. Enabled by `--round-trip-identity` (requires `--answer-key`, `--seed`, and `--production-set`). Emails carry `X-Zipper-RoundTrip`; Extracted Text starts with `ZIPPER-ROUNDTRIP:`; page images carry a QR payload `ZPR1/...`. Distinct from the **Answer Key** sidecar. | identity stamp, roundtrip id, QR Bates |
 
 ---
 

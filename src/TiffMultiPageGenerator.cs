@@ -45,29 +45,29 @@ internal static class TiffMultiPageGenerator
     /// <summary>
     /// Generates a single page image TIFF with an endorsement band.
     /// </summary>
-    public static byte[] GeneratePage(string? batesNumber, int pageIndex = 1, int pageCount = 1, Config.TiffConfig? tiffConfig = null)
+    public static byte[] GeneratePage(string? batesNumber, int pageIndex = 1, int pageCount = 1, Config.TiffConfig? tiffConfig = null, string? roundTripPayload = null)
     {
-        if (tiffConfig?.IsRealistic != true)
+        if (tiffConfig?.IsRealistic != true && string.IsNullOrEmpty(roundTripPayload))
         {
             return PlaceholderFiles.GetContent("tiff");
         }
 
-        return TiffRenderer.RenderPage(batesNumber, pageIndex, pageCount, tiffConfig);
+        return TiffRenderer.RenderPage(batesNumber, pageIndex, pageCount, tiffConfig, roundTripPayload);
     }
 
     /// <summary>
     /// Generates a single page image TIFF directly into the destination stream.
     /// </summary>
-    public static void GeneratePage(Stream destination, string? batesNumber, int pageIndex = 1, int pageCount = 1, Config.TiffConfig? tiffConfig = null)
+    public static void GeneratePage(Stream destination, string? batesNumber, int pageIndex = 1, int pageCount = 1, Config.TiffConfig? tiffConfig = null, string? roundTripPayload = null)
     {
-        if (tiffConfig?.IsRealistic != true)
+        if (tiffConfig?.IsRealistic != true && string.IsNullOrEmpty(roundTripPayload))
         {
             var placeholder = PlaceholderFiles.GetContent("tiff");
             destination.Write(placeholder, 0, placeholder.Length);
             return;
         }
 
-        TiffRenderer.RenderPage(destination, batesNumber, pageIndex, pageCount, tiffConfig);
+        TiffRenderer.RenderPage(destination, batesNumber, pageIndex, pageCount, tiffConfig, roundTripPayload);
     }
 
     /// <summary>
