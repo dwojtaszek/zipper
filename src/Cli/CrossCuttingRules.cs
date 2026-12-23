@@ -196,83 +196,87 @@ internal static class CrossCuttingRules
             return false;
         }
 
+        foreach (var flag in AnswerKeyConflictFlags(modules))
+        {
+            Console.Error.WriteLine($"Error: --answer-key conflicts with {flag}.");
+            return false;
+        }
+
+        return RejectUnsupportedAnswerKeyFileTypes(modules);
+    }
+
+    private static IEnumerable<string> AnswerKeyConflictFlags(CliModuleSet modules)
+    {
         if (modules.Production.ProductionSet)
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --production-set.");
-            return false;
+            yield return "--production-set";
         }
 
         if (modules.LoadFile.LoadfileOnly)
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --loadfile-only.");
-            return false;
+            yield return "--loadfile-only";
         }
 
         if (modules.Metadata.WithThreading)
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --with-threading.");
-            return false;
+            yield return "--with-threading";
         }
 
         if (modules.Metadata.ThreadRealism is not null)
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --thread-realism.");
-            return false;
+            yield return "--thread-realism";
         }
 
         if (modules.Metadata.MimeRealism is not null)
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --mime-realism.");
-            return false;
+            yield return "--mime-realism";
         }
 
         if (modules.Chaos.ChaosMode)
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --chaos-mode.");
-            return false;
+            yield return "--chaos-mode";
         }
 
         if (modules.SourceInput.HasSourceInput)
         {
-            string sourceFlag = modules.SourceInput.InputCsv is not null ? "--input-csv" : "--directory-template";
-            Console.Error.WriteLine($"Error: --answer-key conflicts with {sourceFlag}.");
-            return false;
+            yield return modules.SourceInput.InputCsv is not null ? "--input-csv" : "--directory-template";
         }
 
         if (modules.Output.TargetZipSize is not null)
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --target-zip-size.");
-            return false;
+            yield return "--target-zip-size";
         }
 
         if (modules.Metadata.HasColumnProfile)
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --column-profile.");
-            return false;
+            yield return "--column-profile";
         }
 
         if (string.Equals(modules.Hash.Mode, "simulated", StringComparison.OrdinalIgnoreCase))
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --hash-mode simulated.");
-            return false;
+            yield return "--hash-mode simulated";
         }
 
         var formats = modules.LoadFile.Formats;
         if (formats is not null && formats.Contains(LoadFileFormat.EdrmXml))
         {
-            Console.Error.WriteLine("Error: --answer-key conflicts with --load-file-format edrm-xml.");
-            return false;
+            yield return "--load-file-format edrm-xml";
         }
+    }
 
+    private static bool RejectUnsupportedAnswerKeyFileTypes(CliModuleSet modules)
+    {
         foreach (var fileType in EnumerateRequestedFileTypes(modules))
         {
-            if (!string.Equals(fileType, "eml", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(fileType, "pdf", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(fileType, "eml", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fileType, "pdf", StringComparison.OrdinalIgnoreCase))
             {
-                string flag = string.IsNullOrEmpty(modules.Output.FileTypes) ? "--type" : "--types";
-                Console.Error.WriteLine($"Error: --answer-key conflicts with {flag} {fileType}.");
-                return false;
+                continue;
             }
+
+            string flag = string.IsNullOrEmpty(modules.Output.FileTypes) ? "--type" : "--types";
+            Console.Error.WriteLine($"Error: --answer-key conflicts with {flag} {fileType}.");
+            return false;
         }
 
         return true;
