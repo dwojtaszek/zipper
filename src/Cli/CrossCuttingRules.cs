@@ -31,6 +31,7 @@ internal static class CrossCuttingRules
         }
 
         if (!ValidateProductionSet(modules) ||
+            !ValidateAnswerKey(modules) ||
             !ValidateCrossCutting(modules) ||
             !ValidateChaosTypes(modules))
         {
@@ -180,5 +181,119 @@ internal static class CrossCuttingRules
         }
 
         return true;
+    }
+
+    private static bool ValidateAnswerKey(CliModuleSet modules)
+    {
+        if (!modules.Metadata.AnswerKey)
+        {
+            return true;
+        }
+
+        if (!modules.Metadata.Seed.HasValue)
+        {
+            Console.Error.WriteLine("Error: --answer-key requires --seed.");
+            return false;
+        }
+
+        if (modules.Production.ProductionSet)
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --production-set.");
+            return false;
+        }
+
+        if (modules.LoadFile.LoadfileOnly)
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --loadfile-only.");
+            return false;
+        }
+
+        if (modules.Metadata.WithThreading)
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --with-threading.");
+            return false;
+        }
+
+        if (modules.Metadata.ThreadRealism is not null)
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --thread-realism.");
+            return false;
+        }
+
+        if (modules.Metadata.MimeRealism is not null)
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --mime-realism.");
+            return false;
+        }
+
+        if (modules.Chaos.ChaosMode)
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --chaos-mode.");
+            return false;
+        }
+
+        if (modules.SourceInput.HasSourceInput)
+        {
+            string sourceFlag = modules.SourceInput.InputCsv is not null ? "--input-csv" : "--directory-template";
+            Console.Error.WriteLine($"Error: --answer-key conflicts with {sourceFlag}.");
+            return false;
+        }
+
+        if (modules.Output.TargetZipSize is not null)
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --target-zip-size.");
+            return false;
+        }
+
+        if (modules.Metadata.HasColumnProfile)
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --column-profile.");
+            return false;
+        }
+
+        if (string.Equals(modules.Hash.Mode, "simulated", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --hash-mode simulated.");
+            return false;
+        }
+
+        var formats = modules.LoadFile.Formats;
+        if (formats is not null && formats.Contains(LoadFileFormat.EdrmXml))
+        {
+            Console.Error.WriteLine("Error: --answer-key conflicts with --load-file-format edrm-xml.");
+            return false;
+        }
+
+        foreach (var fileType in EnumerateRequestedFileTypes(modules))
+        {
+            if (!string.Equals(fileType, "eml", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(fileType, "pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                string flag = string.IsNullOrEmpty(modules.Output.FileTypes) ? "--type" : "--types";
+                Console.Error.WriteLine($"Error: --answer-key conflicts with {flag} {fileType}.");
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static IEnumerable<string> EnumerateRequestedFileTypes(CliModuleSet modules)
+    {
+        if (!string.IsNullOrEmpty(modules.Output.FileType))
+        {
+            yield return modules.Output.FileType;
+        }
+
+        if (string.IsNullOrEmpty(modules.Output.FileTypes))
+        {
+            yield break;
+        }
+
+        foreach (var part in modules.Output.FileTypes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            int colon = part.IndexOf(':', StringComparison.Ordinal);
+            yield return colon >= 0 ? part[..colon] : part;
+        }
     }
 }

@@ -10,6 +10,8 @@ public sealed class HashModule : CliModule
 
     public override IReadOnlyCollection<string> OwnedFlags { get; } = new[] { "--hash-mode", "--hash-algorithms" };
 
+    public string? Mode => _mode;
+
     public override bool TryApply(string flag, string? value)
     {
         switch (flag)

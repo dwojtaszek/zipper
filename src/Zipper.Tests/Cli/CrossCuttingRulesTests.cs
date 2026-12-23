@@ -214,6 +214,114 @@ public class CrossCuttingRulesTests
         }, "Error: --chaos-types selects no valid type for load file format 'opt'.");
     }
 
+    private static void ApplyAnswerKeyBase(CliModuleSet modules)
+    {
+        ApplyValidBase(modules);
+        modules.Output.TryApply("--type", "eml");
+        modules.Metadata.TryApply("--seed", "1");
+        modules.Metadata.TryApply("--answer-key", null);
+    }
+
+    [Fact]
+    public void AnswerKey_Requires_Seed()
+    {
+        AssertValidationError(
+            m =>
+            {
+                ApplyValidBase(m);
+                m.Output.TryApply("--type", "eml");
+                m.Metadata.TryApply("--answer-key", null);
+            },
+            "Error: --answer-key requires --seed.");
+    }
+
+    [Fact]
+    public void AnswerKey_Rejects_Production_Set()
+    {
+        AssertValidationError(
+            m =>
+            {
+                ApplyAnswerKeyBase(m);
+                m.Production.TryApply("--production-set", null);
+                m.Bates.TryApply("--bates-prefix", "PREFIX");
+            },
+            "Error: --answer-key conflicts with --production-set.");
+    }
+
+    [Fact]
+    public void AnswerKey_Rejects_Chaos()
+    {
+        AssertValidationError(
+            m =>
+            {
+                ApplyAnswerKeyBase(m);
+                m.Chaos.TryApply("--chaos-mode", null);
+            },
+            "Error: --answer-key conflicts with --chaos-mode.");
+    }
+
+    [Fact]
+    public void AnswerKey_Rejects_Target_Zip_Size()
+    {
+        AssertValidationError(
+            m =>
+            {
+                ApplyAnswerKeyBase(m);
+                m.Output.TryApply("--target-zip-size", "10MB");
+            },
+            "Error: --answer-key conflicts with --target-zip-size.");
+    }
+
+    [Fact]
+    public void AnswerKey_Rejects_Other_File_Types()
+    {
+        AssertValidationError(
+            m =>
+            {
+                ApplyValidBase(m);
+                m.Output.TryApply("--type", "tiff");
+                m.Metadata.TryApply("--seed", "1");
+                m.Metadata.TryApply("--answer-key", null);
+            },
+            "Error: --answer-key conflicts with --type tiff.");
+    }
+
+    [Fact]
+    public void AnswerKey_Rejects_Edrm_Xml()
+    {
+        AssertValidationError(
+            m =>
+            {
+                ApplyAnswerKeyBase(m);
+                m.LoadFile.TryApply("--load-file-format", "edrm-xml");
+            },
+            "Error: --answer-key conflicts with --load-file-format edrm-xml.");
+    }
+
+    [Fact]
+    public void AnswerKey_Rejects_Simulated_Hashes()
+    {
+        AssertValidationError(
+            m =>
+            {
+                ApplyAnswerKeyBase(m);
+                m.Hash.TryApply("--hash-mode", "simulated");
+            },
+            "Error: --answer-key conflicts with --hash-mode simulated.");
+    }
+
+    [Fact]
+    public void AnswerKey_Rejects_Source_Input()
+    {
+        AssertValidationError(
+            m =>
+            {
+                ApplyAnswerKeyBase(m);
+                m.SourceInput.TryApply("--input-csv", "records.csv");
+            },
+            "Error: --answer-key conflicts with --input-csv.");
+    }
+
     [Fact]
     public void Validate_ChaosTypesCoveringEverySelectedFormat_ReturnsTrue()
     {
