@@ -196,7 +196,8 @@ internal static class CrossCuttingRules
             return false;
         }
 
-        foreach (var flag in AnswerKeyConflictFlags(modules))
+        string? flag = AnswerKeyConflictFlags(modules).FirstOrDefault();
+        if (flag is not null)
         {
             Console.Error.WriteLine($"Error: --answer-key conflicts with {flag}.");
             return false;
