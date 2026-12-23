@@ -150,6 +150,7 @@ graph LR
         CEV["ChaosExpectationValidator<br/>(_chaos_expectations.json)"]
         SuppV["SupplementalValidator<br/>(pre-output, supplemental mode)"]
         TPV["TiffPreflightValidator<br/>(standalone; not run by generation)"]
+        CEX["CheckExportCliWorkflow<br/>(--check-export)"]
         VO --> PGV
         VO -->|"Chaos runs"| CEV
         PGV --> Runner
@@ -171,6 +172,7 @@ graph LR
     Program -->|"--conformance-suite (ADR-0009)"| CFC["ConformanceCliWorkflow: artifact directories + Expectation Files"]
     Program -->|"--compare-production-manifests"| PMC
     Program -->|"--archive-test-suite"| ATCW
+    Program -->|"--check-export"| CEX
     Program -->|"SelectMode(request)"| StdMode
     Program -->|"SelectMode(request)"| LFMode
     Program -->|"SelectMode(request)"| PSMode
