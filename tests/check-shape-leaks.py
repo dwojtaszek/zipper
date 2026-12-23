@@ -10,6 +10,7 @@ Usage:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -78,7 +79,11 @@ def main(argv: list[str]) -> int:
     for label, haystack in targets:
         for secret in ordered:
             if secret and secret in haystack:
-                print(f"FAIL: source value leaked into {label}: {secret[:80]!r}", file=sys.stderr)
+                digest = hashlib.sha256(secret.encode("utf-8", errors="replace")).hexdigest()[:12]
+                print(
+                    f"FAIL: source value leaked into {label}: len={len(secret)} sha256={digest}",
+                    file=sys.stderr,
+                )
                 leaked = True
 
     if leaked:
