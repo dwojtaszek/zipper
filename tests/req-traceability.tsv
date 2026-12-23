@@ -1117,6 +1117,21 @@ REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_DaylightSavingPair	America/New_Y
 REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_RecordIndexesReplayMatches	--record-indexes replay matches the full run
 REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_DefaultUnchanged	Without the flag, dates stay +00:00 and output is byte-identical
 REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_AnswerKeyGroupsUnchanged	Answer Key copies share instant and zone; duplicate groups stay unchanged
+REQ-287	unit	ShapeCaptureTests.CaptureFile_DatDelivery_WritesColumnsEncodingsDelimitersCountsAndNoValues	Shape File captures columns, encoding, delimiters, counts, never values
+REQ-287	unit	ShapeCaptureTests.CaptureFile_NeverWritesSourceValuesOfFourOrMoreCharacters	No source value of 4+ characters in any captured Shape File
+REQ-287	unit	ShapeCaptureTests.FileGenerationRequest_HasNoShapeCaptureFields	Capture does not extend FileGenerationRequest
+REQ-287	unit	ShapeCaptureModuleTests.RunAsync_Capture_WritesShapeFileAndPrintsShapeReviewReminder	Capture prints the Shape Review reminder
+REQ-287	unit	ShapeCaptureModuleTests.RunAsync_CaptureCombinedWithGenerationFlag_Fails	Capture is a closed flag set
+REQ-287	unit	ArchitectureTests.GenerationModes_ShouldBeExactlyThreeSealedModes	Still exactly three IGenerationMode types
+REQ-287	e2e	test-shape-capture.sh	Capture a failing DAT, Shape Review reminder, leak check
+REQ-287	e2e	test-shape-capture.bat	Windows capture and leak check
+REQ-288	unit	ShapeRegenerationTests.Regenerate_SameSeedAndRecord_EmitsIdenticalCells	Synthetic cells are a pure function of Seed and record number
+REQ-288	unit	ShapeRegenerationTests.Regenerate_RecordIndexes_MatchFullRunCells	--record-indexes replays the same cells as a full run
+REQ-288	unit	ShapeRegenerationTests.Regenerate_ContainsNoSourceValues	Regenerated delivery contains no source values
+REQ-288	unit	ShapeRegenerationTests.Workflow_RegenerateWithoutShapeReview_Fails	Regeneration requires Shape Review
+REQ-288	unit	ShapeReproductionTests.Regeneration_ReproducesStructuralErrorClasses_AtLeastFloorOfTwenty	Reproduction floor 10 of 20 known failing cases
+REQ-288	e2e	test-shape-capture.sh	Regenerate with --shape-reviewed; leak check on synthetic delivery
+REQ-288	e2e	test-shape-capture.bat	Windows regenerate and leak check
 REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
 REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
 REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices

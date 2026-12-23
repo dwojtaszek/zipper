@@ -601,6 +601,7 @@ Written by `--compare-production-manifests` to `--comparison-output`. Records co
 
 | Interaction | Behavior |
 |-------------|----------|
+| `--capture-shape` / `--regenerate-from-shape` | **Closed flag sets**, not generation modes. Capture accepts only `--capture-shape` and `--shape-output`. Regeneration accepts only `--regenerate-from-shape`, `--seed`, `--output-path`, `--shape-reviewed`, and `--record-indexes`. Mutually exclusive with Source-Driven Generation, `--column-profile`, `--answer-key`, Archive Test, comparison, and ordinary generation. Capture prints a Shape Review reminder; regeneration requires that review. Default output is unchanged when the flags are off. |
 | `--column-profile` + `--with-metadata` | Column profile takes precedence; `--with-metadata` is ignored with a warning |
 | `--column-profile` + `--production-set` | **Conflict**: `--column-profile` is not supported with `--production-set` |
 | `--column-profile` + `--with-collection-metadata` | Collection metadata columns are merged into the profile; profile values take precedence with synthetic fallback |

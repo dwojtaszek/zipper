@@ -584,6 +584,15 @@ if errorlevel 1 (
 if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-overlay-sequence
 call :print_success "Overlay Sequence tests passed."
 
+call :print_info "Running Shape Capture tests..."
+call .\tests\test-shape-capture.bat
+if errorlevel 1 (
+    echo [ ERROR ] Shape Capture tests failed.
+    exit /b 1
+)
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-shape-capture
+call :print_success "Shape Capture tests passed."
+
 REM Test 2: Bates numbering tests
 echo [ INFO ] Running Bates Numbering Tests...
 call .\tests\test-bates-numbering.bat

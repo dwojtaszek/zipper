@@ -19,7 +19,8 @@ public sealed class CliModuleSet
     public required ComparisonModule Comparison { get; init; }
     public required ArchiveTestModule ArchiveTest { get; init; }
     public required OverlaySequenceModule OverlaySequence { get; init; }
-    public IReadOnlyList<CliModule> All => new CliModule[] { Production, SourceInput, Output, Bates, Metadata, LoadFile, Delimiter, Tiff, Chaos, Hash, Comparison, ArchiveTest, OverlaySequence };
+    public required ShapeCaptureModule ShapeCapture { get; init; }
+    public IReadOnlyList<CliModule> All => new CliModule[] { Production, SourceInput, Output, Bates, Metadata, LoadFile, Delimiter, Tiff, Chaos, Hash, Comparison, ArchiveTest, OverlaySequence, ShapeCapture };
 
     private readonly HashSet<string> _consumedFlags = new(StringComparer.Ordinal);
 
@@ -64,7 +65,7 @@ public sealed class CliModuleSet
                 return false;
             }
 
-            var strict = !comparisonRequested || module is ComparisonModule or ArchiveTestModule or OverlaySequenceModule;
+            var strict = !comparisonRequested || module is ComparisonModule or ArchiveTestModule or OverlaySequenceModule or ShapeCaptureModule;
 
             string? value = null;
             if (module.TakesValue(arg))
@@ -133,6 +134,7 @@ public static class CliModules
             Comparison = new ComparisonModule(),
             ArchiveTest = new ArchiveTestModule(),
             OverlaySequence = new OverlaySequenceModule(),
+            ShapeCapture = new ShapeCaptureModule(),
         };
     }
 }
