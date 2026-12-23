@@ -36,6 +36,8 @@
 | **Directory Template** | A directory recursively walked to derive **Source Records**: each file's relative path and extension-derived **File Type** (`.pdf` → `pdf`, `.jpg`/`.jpeg` → `jpg`, `.tif`/`.tiff` → `tiff`, `.eml` → `eml`, `.docx` → `docx`, `.xlsx` → `xlsx`) define one record. Files with unsupported extensions are rejected. | Template directory, folder template |
 | **Source Metadata** | Extra **Source CSV** columns beyond path, type, and identity. Surfaced in the **Load File** only through **Column Profile** mapping (**Concordance DAT**); unmatched keys are ignored. | Custom source columns |
 | **Source Path Mode** | Native File placement when **Source-Driven Generation** feeds a **Production Set** (`--source-path-mode`): `bates` (standard Volume layout, default), `preserve` (source subdirectories under the Volume, Bates-named file), or `originals` (full source path with original filename under ORIGINALS). | Path placement mode |
+| **Shape File** | A JSON description of a failing delivery's structure (column names, encodings, delimiters, value lengths and character-class shapes, record and family counts, error classes) with no cell values. Written by `--capture-shape`. Distinct from an **Answer Key**, **Expectation File**, and **Chaos Expectation Sidecar**. | Shape capture, delivery sketch, anonymized load file |
+| **Shape Review** | The human inspection of a **Shape File** before it leaves the machine. Rare column names, lengths, and counts can identify a client. Regeneration requires `--shape-reviewed` or `reviewed: true` on the Shape File. | Privacy review, export review |
 | **ORIGINALS** | The Production Set directory tree that mirrors **Source Record** relative paths verbatim in `originals` **Source Path Mode**. Derived artifacts (TEXT, IMAGES, REDACTED) and Attachment children never live there; they stay Volume-rooted and Bates-named. | Originals folder |
 | **Control Number** | A unique identifier for each **Native File** in the **Load File**. Required **Column**. | DOCID, document ID |
 | **File Path** | The relative path to a **Native File** within the **Archive** or production structure. | Item path, location, reference |
@@ -269,6 +271,7 @@ The delimited **Load File Formats** (DAT, OPT, CSV, Concordance) are produced by
 - A **Chaos Expectation Sidecar** (`_chaos_expectations.json`) records the expected consumer outcome class and invariants for each injected **Anomaly**, and `ChaosExpectationValidator` checks the produced **Load File** against it
 - An **Answer Key** (`<archive>_answer_key.json`) records planted duplicate groups, near misses, and search term hits for a Standard-mode **Archive** generated with `--answer-key`
 - An **Overlay Sequence** records Relativity Desktop Client Append / Overlay / Append/Overlay **Load Files** and an **Expected End State** for each step; `--answer-key` is rejected in that workflow
+- A **Shape File** records a failing delivery's structure without values so support can regenerate a synthetic delivery after **Shape Review**
 - A **Production Manifest** (`_manifest.json`) documents the **Volume** structure and **Bates Number** ranges of a **Production Set**
 - A **Validation Report** (`_validation_report.json`) verifies **Load File** and **Production Set** invariants after generation
 - **Redacted Production** adds `REDACTED/IMAGES/` and `REDACTED/TEXT/` subdirectories alongside the standard `DATA`, `IMAGES`, `NATIVES`, `TEXT` tree
@@ -301,7 +304,7 @@ The delimited **Load File Formats** (DAT, OPT, CSV, Concordance) are produced by
 >
 > **Dev:** "How is an **Answer Key** different from an **Expectation File** or a **Chaos Expectation Sidecar**?"
 >
-> **Expert:** "An **Answer Key** is the ground truth for content in a generated **Archive**: which records are duplicates, which are near misses, and which documents hit each search term. An **Expectation File** is paired with an **Archive Test Fixture** and tells ZIP readers what to do with that fixture. A **Chaos Expectation Sidecar** records the expected consumer outcome of each injected **Anomaly**. Three different sidecars, three different questions."
+> **Expert:** "An **Answer Key** is the ground truth for content in a generated **Archive**: which records are duplicates, which are near misses, and which documents hit each search term. An **Expectation File** is paired with an **Archive Test Fixture** and tells ZIP readers what to do with that fixture. A **Chaos Expectation Sidecar** records the expected consumer outcome of each injected **Anomaly**. A **Shape File** is none of those: it describes a failing delivery's structure without values so a synthetic delivery can be regenerated after **Shape Review**."
 
 ---
 

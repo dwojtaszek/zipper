@@ -736,6 +736,8 @@ run_standalone_suite "Round-trip tests" bash ./tests/test-round-trip.sh
 
 run_standalone_suite "Overlay Sequence tests" bash ./tests/test-overlay-sequence.sh
 
+run_standalone_suite "Shape Capture tests" bash ./tests/test-shape-capture.sh
+
 # Test 2: Bates numbering tests
 run_standalone_suite "Bates Numbering Tests" bash ./tests/test-bates-numbering.sh
 

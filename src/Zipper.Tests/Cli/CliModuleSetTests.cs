@@ -69,6 +69,9 @@ public class CliModuleSetTests
         "--source-path-mode",
         "--archive-test-suite",
         "--archive-test-cases",
+        "--capture-shape",
+        "--shape-output",
+        "--regenerate-from-shape",
     };
 
     [Theory]

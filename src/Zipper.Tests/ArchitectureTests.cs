@@ -197,6 +197,7 @@ public sealed class ArchitectureTests
                 "Zipper.Validation",
                 "Zipper.ManifestComparison",
                 "Zipper.ArchiveTests",
+                "Zipper.ShapeCapture",
                 "Zipper.Profiles",
                 "Zipper.Emails",
                 "Zipper.SourceInput")
@@ -210,7 +211,7 @@ public sealed class ArchitectureTests
     {
         var result = Types.InAssembly(ProductionAssembly)
             .That()
-            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|Utils)(\.|$)")
+            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|ShapeCapture|Utils)(\.|$)")
             .ShouldNot()
             .HaveDependencyOnAny("Zipper.OverlaySequences")
             .GetResult();
@@ -225,11 +226,13 @@ public sealed class ArchitectureTests
     {
         var result = Types.InAssembly(ProductionAssembly)
             .That()
-            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|OverlaySequences|Utils|AnswerKey|RoundTrip)(\.|$)")
+            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|OverlaySequences|ShapeCapture|Utils|AnswerKey|RoundTrip)(\.|$)")
             .And()
             .DoNotHaveName("ArchiveTestCliWorkflow") // ADR-0008 pre-pipeline CLI adapter
             .And()
             .DoNotHaveName("OverlaySequenceCliWorkflow") // ADR-0010 pre-pipeline CLI adapter
+            .And()
+            .DoNotHaveName("ShapeCaptureCliWorkflow") // REQ-287/288 pre-pipeline CLI adapter
             .ShouldNot()
             .HaveDependencyOnAny("Zipper.Cli", "Zipper.Cli.Modules")
             .GetResult();
@@ -269,6 +272,7 @@ public sealed class ArchitectureTests
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
                 "Zipper.OverlaySequences",
+                "Zipper.ShapeCapture",
                 "Zipper.ManifestComparison",
                 "Zipper.SourceInput")
             .GetResult();
@@ -289,6 +293,7 @@ public sealed class ArchitectureTests
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
                 "Zipper.OverlaySequences",
+                "Zipper.ShapeCapture",
                 "Zipper.ManifestComparison",
                 "Zipper.Emails",
                 "Zipper.Profiles",
@@ -311,10 +316,11 @@ public sealed class ArchitectureTests
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
                 "Zipper.OverlaySequences",
+                "Zipper.ShapeCapture",
                 "Zipper.ManifestComparison")
             .GetResult();
 
-        AssertArch(result, "Zipper.Emails must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, and Manifest Comparison");
+        AssertArch(result, "Zipper.Emails must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, Shape Capture, and Manifest Comparison");
     }
 
     [Fact]
@@ -330,10 +336,11 @@ public sealed class ArchitectureTests
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
                 "Zipper.OverlaySequences",
+                "Zipper.ShapeCapture",
                 "Zipper.ManifestComparison")
             .GetResult();
 
-        AssertArch(result, "Zipper.SourceInput must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, and Manifest Comparison");
+        AssertArch(result, "Zipper.SourceInput must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, Shape Capture, and Manifest Comparison");
     }
 
     [Fact]
@@ -349,10 +356,11 @@ public sealed class ArchitectureTests
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
                 "Zipper.OverlaySequences",
+                "Zipper.ShapeCapture",
                 "Zipper.ManifestComparison")
             .GetResult();
 
-        AssertArch(result, "Zipper.Profiles must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, and Manifest Comparison");
+        AssertArch(result, "Zipper.Profiles must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, Shape Capture, and Manifest Comparison");
     }
 
     [Fact]
@@ -362,10 +370,10 @@ public sealed class ArchitectureTests
             .That()
             .ResideInNamespace("Zipper.Validation")
             .ShouldNot()
-            .HaveDependencyOnAny("Zipper.Cli", "Zipper.ArchiveTests", "Zipper.OverlaySequences", "Zipper.ManifestComparison")
+            .HaveDependencyOnAny("Zipper.Cli", "Zipper.ArchiveTests", "Zipper.OverlaySequences", "Zipper.ShapeCapture", "Zipper.ManifestComparison")
             .GetResult();
 
-        AssertArch(result, "Zipper.Validation must not depend on CLI, ArchiveTests, OverlaySequences, or ManifestComparison");
+        AssertArch(result, "Zipper.Validation must not depend on CLI, ArchiveTests, OverlaySequences, ShapeCapture, or ManifestComparison");
     }
 
     [Fact]
@@ -380,11 +388,51 @@ public sealed class ArchitectureTests
                 "Zipper.LoadFiles",
                 "Zipper.ArchiveTests",
                 "Zipper.OverlaySequences",
+                "Zipper.ShapeCapture",
                 "Zipper.Emails",
                 "Zipper.Profiles")
             .GetResult();
 
         AssertArch(result, "Zipper.ManifestComparison must stay decoupled from generation and CLI namespaces");
+    }
+
+    [Fact]
+    public void ShapeCaptureNamespace_ShouldNotDependOnGenerationPipelineNamespaces()
+    {
+        var result = Types.InAssembly(ProductionAssembly)
+            .That()
+            .ResideInNamespace("Zipper.ShapeCapture")
+            .And()
+            .DoNotHaveName("ShapeCaptureCliWorkflow")
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "Zipper.LoadFiles",
+                "Zipper.Validation",
+                "Zipper.ManifestComparison",
+                "Zipper.Profiles",
+                "Zipper.Emails",
+                "Zipper.SourceInput",
+                "Zipper.ArchiveTests",
+                "Zipper.OverlaySequences",
+                "Zipper.Cli",
+                "Zipper.Cli.Modules",
+                typeof(FileGenerationRequest).FullName!)
+            .GetResult();
+
+        AssertArch(result, "Zipper.ShapeCapture is a standalone pre-pipeline short-circuit (REQ-287/288)");
+    }
+
+    [Fact]
+    public void DomainAndGenerationNamespaces_ShouldNotDependOnShapeCapture()
+    {
+        var result = Types.InAssembly(ProductionAssembly)
+            .That()
+            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|OverlaySequences|Utils)(\.|$)")
+            .ShouldNot()
+            .HaveDependencyOnAny("Zipper.ShapeCapture")
+            .GetResult();
+
+        AssertArch(result, "Generation and domain namespaces must not depend on Zipper.ShapeCapture");
     }
 
     // --- ADR-0004 & ADR-0005: Generators & Email Aggregate ---

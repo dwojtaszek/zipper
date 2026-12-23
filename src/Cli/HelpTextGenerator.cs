@@ -161,6 +161,16 @@ internal static class HelpTextGenerator
                                        expected-end-states.json (requires --seed and a new --output-path).
                                        Closed flag set: only --overlay-sequence, --seed, --output-path.
 
+            Shape Capture Options:
+              --capture-shape <path>    Write a Shape File from a failing delivery (DAT/CSV/OPT/directory).
+                                       Captures columns, encodings, delimiters, lengths, counts, error classes.
+                                       Never writes source values. Prints a Shape Review reminder.
+              --shape-output <path>     Shape File path (default: <stem>.shape.json in the working directory)
+              --regenerate-from-shape <path>
+                                       Write a synthetic delivery from a reviewed Shape File (requires --seed
+                                       and --output-path). Cells are a pure function of Seed and record number.
+              --shape-reviewed          Attest that Shape Review finished before regeneration.
+
             Utility Options:
               --benchmark              Run performance benchmark suite and exit
               {PerformanceBenchmarkRunner.ZipWorkloadUsage}

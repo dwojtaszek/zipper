@@ -65,6 +65,8 @@ def mappings(nodes, links):
                 "component:Domain Modules",
                 "component:LoadfileOnly flag",
                 "component:Archive Test Fixtures + Expectation Files",
+                "component:Shape File (no values)",
+                "component:Synthetic delivery",
             }
             and not links[node, "name_match"]
         ):

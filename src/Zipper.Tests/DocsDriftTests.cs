@@ -186,6 +186,8 @@ public class DocsDriftTests
         Assert.Contains("**Volume Membership**", content);
         Assert.Contains("**Production Metadata Budget**", content);
         Assert.Contains("**Validation Report**", content);
+        Assert.Contains("**Shape File**", content);
+        Assert.Contains("**Shape Review**", content);
     }
 
     [Fact]
@@ -220,7 +222,7 @@ public class DocsDriftTests
         var archPath = Path.Combine(RepoRoot, "docs", "architecture.md");
         var content = File.ReadAllText(archPath);
 
-        Assert.Contains("all twelve", content);
+        Assert.Contains("all fourteen", content);
         Assert.Contains("ValidationOrchestrator", content);
     }
 
