@@ -575,6 +575,15 @@ if errorlevel 1 (
 if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-round-trip
 call :print_success "Round-trip tests passed."
 
+call :print_info "Running Overlay Sequence tests..."
+call .\tests\test-overlay-sequence.bat
+if errorlevel 1 (
+    echo [ ERROR ] Overlay Sequence tests failed.
+    exit /b 1
+)
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-overlay-sequence
+call :print_success "Overlay Sequence tests passed."
+
 REM Test 2: Bates numbering tests
 echo [ INFO ] Running Bates Numbering Tests...
 call .\tests\test-bates-numbering.bat

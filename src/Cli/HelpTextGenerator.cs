@@ -155,6 +155,12 @@ internal static class HelpTextGenerator
               --output-path <path>      New output directory for the fixture pairs (required)
                                        Only these flags may be combined with --archive-test-suite.
 
+            Overlay Sequence Options:
+              --overlay-sequence        Publish a first Concordance DAT Load File plus Relativity
+                                       Append, Overlay, and Append/Overlay corrections with
+                                       expected-end-states.json (requires --seed and a new --output-path).
+                                       Closed flag set: only --overlay-sequence, --seed, --output-path.
+
             Utility Options:
               --benchmark              Run performance benchmark suite and exit
               {PerformanceBenchmarkRunner.ZipWorkloadUsage}

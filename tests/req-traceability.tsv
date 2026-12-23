@@ -1181,3 +1181,17 @@ REQ-273	unit	ArchiveResourceCaseTests.Build_NestedFanoutDepthThree_WalksFourByFo
 REQ-273	e2e	archive-tests/test_verify_fixtures.py	Independent 4x4x4 nested Archive walk
 REQ-273	e2e	test-archive-test-suites.sh	Published nested-archives-fanout-depth-three fixture
 REQ-273	e2e	test-archive-test-suites.bat	Windows published nested-archives-fanout-depth-three fixture
+REQ-289	unit	OverlaySequenceModuleTests.RunAsync_SeededSequence_PublishesDatStepsAndEndStates	Closed-flag Overlay Sequence publishes DAT steps and expected-end-states.json
+REQ-289	unit	OverlaySequenceModuleTests.RunAsync_SameSeed_IsByteIdentical	Same Seed produces byte-identical Overlay Sequence files
+REQ-289	unit	OverlaySequenceModuleTests.RunAsync_AnswerKeyRejected_ReturnsError	--overlay-sequence rejects --answer-key
+REQ-289	unit	OverlaySequenceModuleTests.RunAsync_BatesPrefixRejected_ReturnsError	--overlay-sequence rejects --bates-prefix
+REQ-289	unit	OverlaySequenceModuleTests.OverlaySequence_IsNotAGenerationMode	Overlay Sequence is not a fourth IGenerationMode
+REQ-289	unit	OverlaySequencePlannerTests.Create_OverlayReplace_ClearsBlankCustodianAndReplacesTags	Blank overlay overwrites Custodian; Replace Values replaces Tags
+REQ-289	unit	OverlaySequencePlannerTests.Create_OverlayMerge_UnionsTagsWithoutFourthImportMode	Merge Values unions Tags; still one of Relativity's three modes
+REQ-289	unit	OverlaySequencePlannerTests.Create_AppendOverlay_UpdatesExistingAndInsertsNew	Append/Overlay updates existing and inserts new records
+REQ-289	unit	OverlaySequencePlannerTests.Create_ErrorProbes_CoverRelativityClasses	Planted bad records carry Relativity error classes
+REQ-289	e2e	test-overlay-sequence.sh	Generate Overlay Sequence; oracle pass; field-tamper fail; planted-load fail
+REQ-289	e2e	test-overlay-sequence.bat	Windows Overlay Sequence generation and oracle pass/fail
+REQ-290	unit	OverlaySequencePlannerTests.Create_ErrorProbes_CoverRelativityClasses	Oracle expected classes: shared Overlay Identifier and identifier errors
+REQ-290	e2e	test-overlay-sequence.sh	SQLite oracle matches all fields in all three modes; planted records rejected
+REQ-290	e2e	test-overlay-sequence.bat	Windows SQLite oracle pass and fail checks

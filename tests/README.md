@@ -65,6 +65,7 @@ Each script below is called by `run-tests.sh` and has a `.bat` parity file.
 | Script | Covers |
 |--------|--------|
 | `test-answer-key` | Answer Key sidecar: seeded EML/PDF duplicates, near misses, search terms, Relativity/EDRM/SHA-256 independent checker, tamper fail |
+| `test-overlay-sequence` | Overlay Sequence: Relativity Append/Overlay/Append-Overlay Concordance DAT files, expected end states, SQLite oracle pass/fail |
 | `test-archive-test-suites` | Archive test suites: publication, validation, exit codes, frozen smoke membership, replay determinism, and byte goldens |
 | `test-argument-interactions` | Combinations of flags that interact (e.g., `--attachment-rate` + `--with-families`) |
 | `test-artifact-handling` | Zip structure, file paths, embedded load files |

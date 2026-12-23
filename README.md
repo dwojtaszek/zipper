@@ -135,6 +135,16 @@ Publish the frozen smoke suite (five cases: three valid controls plus a CRC lie 
 zipper --archive-test-suite smoke --seed 42 --output-path ./archive-cases
 ```
 For Archive Test workflows, `--seed` accepts only non-negative integers and defaults to 42; negative values fail before output generation.
+
+#### 8b. Publish Overlay Sequence Load Files
+Publish a first Concordance DAT Load File plus Relativity Desktop Client Append, Overlay, and Append/Overlay corrections with `expected-end-states.json`. Independently verify with the SQLite oracle:
+
+```bash
+zipper --overlay-sequence --seed 42 --output-path ./overlay-sequence
+python3 tests/verify_overlay_oracle.py ./overlay-sequence
+```
+
+`--overlay-sequence` is a closed flag set (`--seed` required, new `--output-path`). It is not a generation mode and does not change default Archive output.
 Generate the ZIP producer compatibility controls at Seed 42 to compare seekable and streamed payloads and inspect archive comments, directory attributes, and unknown extra fields.
 
 ```bash
@@ -289,7 +299,7 @@ All command-line flags recognized by Zipper:
 | `--tiff-compression` | `group4` (`uncompressed` under `--tiff-realism uncompressed`) | `group4`, `uncompressed` | Compression scheme for realistic TIFF emission. Requires realism (`--tiff-realism`, `--with-tiff-realism`, or `--realistic-tiff`); a `--tiff-realism` value of `group4` or `uncompressed` conflicts with the other compression value |
 | `--tiff-byte-order` | `ii` | `ii` (little-endian), `mm` (big-endian) | Byte order of realistic TIFF emission. Requires realism (`--tiff-realism`, `--with-tiff-realism`, or `--realistic-tiff`); default output is unchanged |
 | `--column-profile` | none | `minimal`, `standard`, `litigation`, `full`, or file path | Metadata column profile |
-| `--seed` | none (42 for Archive Test) | integer (non-negative for Archive Test) | Random seed for reproducible runs |
+| `--seed` | none (42 for Archive Test) | integer (required and non-negative for Overlay Sequence; non-negative for Archive Test) | Random seed for reproducible runs |
 | `--answer-key` | `false` | flag (requires `--seed`) | Opt-in Answer Key mode. Turns on Extracted Text and writes `<archive>_answer_key.json` with duplicate groups, near misses, and search term hits. Standard mode, `eml` and `pdf` only. Allowed with `--production-set` only when `--round-trip-identity` is also set. |
 | `--round-trip-identity` | `false` | flag (requires `--answer-key`, `--seed`, `--production-set`) | Stamp per-document identity on Native Files, Extracted Text, and page images (`X-Zipper-RoundTrip`, `ZIPPER-ROUNDTRIP:`, QR). |
 | `--duplicate-rate` | `0` | `0` to `100` | Percentage of records that are extra copies beyond the originals (Answer Key mode) |
@@ -346,6 +356,7 @@ All command-line flags recognized by Zipper:
 | `--explain-request` | off | generation flag | Validate and explain without writing files. Example: `zipper --type eml --count 1 --output-path out --explain-request`. Encoding describes the output setting; individual formats can override it. |
 | `--archive-test-suite` | none | `smoke`, `compatibility`, `malformed`, `security`, `encoding`, `directory-workload`, `all` | Publish an Archive Test Fixture suite (the `security` suite includes `name-sibling-prefix-traversal`; the `encoding` suite includes local/central codec divergence; closed flag set: requires `--output-path` pointing to a new directory; accepts only `--archive-test-suite`, `--archive-test-cases`, `--seed`, `--output-path`; see [Archive Test Suites](docs/archive-test-suites.md)) |
 | `--archive-test-cases` | none | comma-separated Case Keys | Filter the suite to the named cases (closed flag set; requires `--archive-test-suite`) |
+| `--overlay-sequence` | `false` | flag (requires `--seed` and a new `--output-path`) | Publish a first Concordance DAT Load File plus Relativity Desktop Client Append, Overlay, and Append/Overlay corrections with `expected-end-states.json`. Closed flag set: only `--overlay-sequence`, `--seed`, `--output-path`. Not a generation mode. Bates Numbers in the sequence use prefix `SEQ` and Control Number is the Overlay Identifier; `--bates-prefix` and `--answer-key` are rejected. |
 | `--version` | `false` | flag | Print full embedded version string and exit |
 
 Every Rolling Production Set runs structural, Line Ending, and eligible Chaos Expectation Sidecar validation before ZIP creation. Email and TIFF chaos retain normal Load File validation.
