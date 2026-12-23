@@ -734,6 +734,8 @@ run_standalone_suite "Answer Key tests" bash ./tests/test-answer-key.sh
 
 run_standalone_suite "Round-trip tests" bash ./tests/test-round-trip.sh
 
+run_standalone_suite "Overlay Sequence tests" bash ./tests/test-overlay-sequence.sh
+
 # Test 2: Bates numbering tests
 run_standalone_suite "Bates Numbering Tests" bash ./tests/test-bates-numbering.sh
 

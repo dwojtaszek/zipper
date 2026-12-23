@@ -80,7 +80,7 @@ graph LR
     subgraph CLI Layer
         Program["Program.cs<br/>(CliModuleSet.Parse + short-circuits + SelectMode dispatch)"]
         Pipeline["Pipeline.Build<br/>(CrossCuttingRules + TryBuild chain + request assembly)"]
-        Modules["Domain Modules<br/>Hash / Delimiter / Tiff / Chaos / Bates / Metadata / LoadFile / Production / SourceInput / Output / Comparison / ArchiveTest<br/>(incl. column profile)"]
+        Modules["Domain Modules<br/>Hash / Delimiter / Tiff / Chaos / Bates / Metadata / LoadFile / Production / SourceInput / Output / Comparison / ArchiveTest / OverlaySequence<br/>(incl. column profile)"]
         CrossCutting["CrossCuttingRules<br/>(required-flag gates + cross-domain checks)"]
         Program --> Pipeline
         Program --> Modules
@@ -168,11 +168,19 @@ graph LR
         ATG --> ATF["Archive Test Fixtures + Expectation Files"]
     end
 
+    subgraph Overlay Sequence Dispatch
+        OSCW["OverlaySequenceCliWorkflow<br/>(--overlay-sequence)"]
+        OSCW --> OSP["OverlaySequencePublisher"]
+        OSP --> OSC["OverlaySequenceComposer"]
+        OSP --> OSJ["OverlaySequenceJson"]
+    end
+
     Program --> Pipeline --> FGR
     Program -->|"--conformance-suite (ADR-0009)"| CFC["ConformanceCliWorkflow: artifact directories + Expectation Files"]
     Program -->|"--compare-production-manifests"| PMC
     Program -->|"--archive-test-suite"| ATCW
     Program -->|"--check-export"| CEX
+    Program -->|"--overlay-sequence (ADR-0010)"| OSCW
     Program -->|"SelectMode(request)"| StdMode
     Program -->|"SelectMode(request)"| LFMode
     Program -->|"SelectMode(request)"| PSMode
@@ -187,6 +195,8 @@ graph LR
 *Phase 1–4 of #750 complete: all twelve parse/validate/build domains moved into `CliModule`s (Hash/Delimiter/Tiff/Chaos/Bates/Metadata/LoadFile/Production/SourceInput/Output/Comparison/ArchiveTest). `Program` owns `CliModuleSet.Parse` (token reader + module dispatcher) and the comparison short-circuit; `CrossCuttingRules.Validate` then runs the generation-path cross-domain checks on the parsed module fields, before any `TryBuild`. `Pipeline.Build` runs the **ten**-module `TryBuild` chain in order Production → Bates → SourceInput → Output → Metadata → LoadFile → Delimiter → Tiff → Chaos → Hash (Comparison is not in that chain), then applies the image-type load-file override (`ApplyImageTypeLoadFileOverride`) and constructs `FileGenerationRequest`. When `ComparisonModule.TryBuild` yields a validated `ComparisonRequest` (REQ-179), `Program` short-circuits to the Production Manifest comparer and never calls `Pipeline.Build`. `CliParser`/`CliValidator`/`ParsedArguments`/`RequestBuilder` and the three mode validators are deleted.*
 
 *Archive Test dispatch (#844, per ADR-0008): `ArchiveTestModule` parses `--archive-test-suite` / `--archive-test-cases`; when requested, `Program` short-circuits to `ArchiveTestCliWorkflow` before the comparison check and before `Pipeline.Build`. The workflow enforces a closed flag set (no generation flags, `--benchmark`, or `--chaos-list` may be combined with it), resolves the suite and Case Key selection, and drives `ArchiveTestSuiteGenerator` to publish Archive Test Fixture + Expectation File pairs. It is not a generation mode and never constructs a `FileGenerationRequest`.*
+
+*Overlay Sequence dispatch (REQ-289, ADR-0010): `OverlaySequenceModule` parses `--overlay-sequence`; when requested, `Program` short-circuits to `OverlaySequenceCliWorkflow` after Archive Test and before the comparison check and `Pipeline.Build`. The workflow enforces a closed flag set (`--overlay-sequence`, `--seed`, `--output-path`), publishes Concordance DAT Load Files through `DatSerializer` and `LoadFileEmitter`, and writes `expected-end-states.json`. It is not a generation mode, does not extend `FileGenerationRequest`, and does not change the composer → serializer → emitter seam.*
 
 ## Post-Generation Validation
 
@@ -215,7 +225,7 @@ The four delimited formats (DAT, OPT, CSV, Concordance) are produced by three de
 - **Serializer** (`ILoadFileSerializer`) — render authority: record/header → one escaped line. Pure (no stream, EOL, or chaos).
 - **Emitter** (`LoadFileEmitter`) — I/O + per-format chaos authority: encoding preamble (BOM), end-of-line, batching, and the single-format Chaos Engine pipeline. Ordinary paths stream lazily (O(1) auxiliary memory); coordinated DAT/OPT scenarios buffer the rendered lines, mutate them together, then emit them through the Emitter.
 - **Roslyn analyzer `ZIP001` (`LoadFileSeamInvariantAnalyzer`)** — enforces this seam (severity pinned in `.editorconfig`) by flagging `Write`/`WriteLine`/`WriteAsync`/`WriteLineAsync` and `System.IO.File` static write/append/create helpers (`WriteAll*`, `AppendAll*`, `Create`, `CreateText`, `OpenWrite`, `AppendText`) inside a class, record, or struct whose name contains `Composer` or `Serializer`. Emitter types are the I/O authority and are not flagged. The exact names `EmailSerializer` and `FileDataSerializer` are excluded (not load-file types).
-- **NetArchTest suite (`src/Zipper.Tests/ArchitectureTests.cs`)** — enforces the documented boundaries in `dotnet test` (`./dev.sh test --filter "FullyQualifiedName~ArchitectureTests"`): Load File composer/serializer purity and `XmlLoadFileWriter`-only carve-out, exact three sealed `IGenerationMode`s, `Zipper.ArchiveTests` isolation, CLI/Config/Utils/domain layer boundaries, and generator/module sealing.
+- **NetArchTest suite (`src/Zipper.Tests/ArchitectureTests.cs`)** — enforces the documented boundaries in `dotnet test` (`./dev.sh test --filter "FullyQualifiedName~ArchitectureTests"`): Load File composer/serializer purity and `XmlLoadFileWriter`-only carve-out, exact three sealed `IGenerationMode`s, `Zipper.ArchiveTests` isolation, `Zipper.OverlaySequences` isolation (Load Files allowed), CLI/Config/Utils/domain layer boundaries, and generator/module sealing.
 
 ```mermaid
 graph TD

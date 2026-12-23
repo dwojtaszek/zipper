@@ -163,6 +163,7 @@ public sealed class ArchitectureTests
                 "Zipper.LoadFiles",
                 "Zipper.Validation",
                 "Zipper.ManifestComparison",
+                "Zipper.OverlaySequences",
                 "Zipper.Profiles",
                 "Zipper.Emails",
                 "Zipper.SourceInput",
@@ -185,6 +186,38 @@ public sealed class ArchitectureTests
         AssertArch(result, "Generation and domain namespaces must not depend on Zipper.ArchiveTests");
     }
 
+    [Fact]
+    public void OverlaySequencesNamespace_ShouldNotDependOnUnrelatedDomains()
+    {
+        var result = Types.InAssembly(ProductionAssembly)
+            .That()
+            .ResideInNamespace("Zipper.OverlaySequences")
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "Zipper.Validation",
+                "Zipper.ManifestComparison",
+                "Zipper.ArchiveTests",
+                "Zipper.Profiles",
+                "Zipper.Emails",
+                "Zipper.SourceInput")
+            .GetResult();
+
+        AssertArch(result, "Zipper.OverlaySequences is a standalone pre-pipeline short-circuit (ADR-0010) that may use LoadFiles");
+    }
+
+    [Fact]
+    public void DomainAndGenerationNamespaces_ShouldNotDependOnOverlaySequences()
+    {
+        var result = Types.InAssembly(ProductionAssembly)
+            .That()
+            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|Utils)(\.|$)")
+            .ShouldNot()
+            .HaveDependencyOnAny("Zipper.OverlaySequences")
+            .GetResult();
+
+        AssertArch(result, "Generation and domain namespaces must not depend on Zipper.OverlaySequences");
+    }
+
     // --- CLI Layer Boundary ---
 
     [Fact]
@@ -192,9 +225,11 @@ public sealed class ArchitectureTests
     {
         var result = Types.InAssembly(ProductionAssembly)
             .That()
-            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|Utils|AnswerKey|RoundTrip)(\.|$)")
+            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|OverlaySequences|Utils|AnswerKey|RoundTrip)(\.|$)")
             .And()
             .DoNotHaveName("ArchiveTestCliWorkflow") // ADR-0008 pre-pipeline CLI adapter
+            .And()
+            .DoNotHaveName("OverlaySequenceCliWorkflow") // ADR-0010 pre-pipeline CLI adapter
             .ShouldNot()
             .HaveDependencyOnAny("Zipper.Cli", "Zipper.Cli.Modules")
             .GetResult();
@@ -233,6 +268,7 @@ public sealed class ArchitectureTests
                 "Zipper.LoadFiles",
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
+                "Zipper.OverlaySequences",
                 "Zipper.ManifestComparison",
                 "Zipper.SourceInput")
             .GetResult();
@@ -252,6 +288,7 @@ public sealed class ArchitectureTests
                 "Zipper.LoadFiles",
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
+                "Zipper.OverlaySequences",
                 "Zipper.ManifestComparison",
                 "Zipper.Emails",
                 "Zipper.Profiles",
@@ -273,10 +310,11 @@ public sealed class ArchitectureTests
                 "Zipper.LoadFiles",
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
+                "Zipper.OverlaySequences",
                 "Zipper.ManifestComparison")
             .GetResult();
 
-        AssertArch(result, "Zipper.Emails must stay decoupled from CLI, Load Files, Validation, Archive Tests, and Manifest Comparison");
+        AssertArch(result, "Zipper.Emails must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, and Manifest Comparison");
     }
 
     [Fact]
@@ -291,10 +329,11 @@ public sealed class ArchitectureTests
                 "Zipper.LoadFiles",
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
+                "Zipper.OverlaySequences",
                 "Zipper.ManifestComparison")
             .GetResult();
 
-        AssertArch(result, "Zipper.SourceInput must stay decoupled from CLI, Load Files, Validation, Archive Tests, and Manifest Comparison");
+        AssertArch(result, "Zipper.SourceInput must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, and Manifest Comparison");
     }
 
     [Fact]
@@ -309,10 +348,11 @@ public sealed class ArchitectureTests
                 "Zipper.LoadFiles",
                 "Zipper.Validation",
                 "Zipper.ArchiveTests",
+                "Zipper.OverlaySequences",
                 "Zipper.ManifestComparison")
             .GetResult();
 
-        AssertArch(result, "Zipper.Profiles must stay decoupled from CLI, Load Files, Validation, Archive Tests, and Manifest Comparison");
+        AssertArch(result, "Zipper.Profiles must stay decoupled from CLI, Load Files, Validation, Archive Tests, Overlay Sequences, and Manifest Comparison");
     }
 
     [Fact]
@@ -322,10 +362,10 @@ public sealed class ArchitectureTests
             .That()
             .ResideInNamespace("Zipper.Validation")
             .ShouldNot()
-            .HaveDependencyOnAny("Zipper.Cli", "Zipper.ArchiveTests", "Zipper.ManifestComparison")
+            .HaveDependencyOnAny("Zipper.Cli", "Zipper.ArchiveTests", "Zipper.OverlaySequences", "Zipper.ManifestComparison")
             .GetResult();
 
-        AssertArch(result, "Zipper.Validation must not depend on CLI, ArchiveTests, or ManifestComparison");
+        AssertArch(result, "Zipper.Validation must not depend on CLI, ArchiveTests, OverlaySequences, or ManifestComparison");
     }
 
     [Fact]
@@ -339,6 +379,7 @@ public sealed class ArchitectureTests
                 "Zipper.Cli",
                 "Zipper.LoadFiles",
                 "Zipper.ArchiveTests",
+                "Zipper.OverlaySequences",
                 "Zipper.Emails",
                 "Zipper.Profiles")
             .GetResult();
