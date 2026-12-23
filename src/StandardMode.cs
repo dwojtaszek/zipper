@@ -67,7 +67,7 @@ internal sealed class StandardMode : IGenerationMode
         {
             var plan = AnswerKeyPlanner.Create(seed, request.Output.FileCount, request.Metadata.DuplicateRate);
             var answerKeyPath = AnswerKeyWriter.PathForArchive(result.ZipFilePath);
-            AnswerKeyWriter.Write(answerKeyPath, plan);
+            AnswerKeyWriter.Write(answerKeyPath, plan, ExactCopyForRecord(request));
             Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Answer Key created: {0}", answerKeyPath));
         }
 
@@ -101,6 +101,18 @@ internal sealed class StandardMode : IGenerationMode
         }
 
         ValidateLoadFiles(request, result);
+    }
+
+    private static Func<long, bool>? ExactCopyForRecord(FileGenerationRequest request)
+    {
+        if (request.Output.FileTypePlan is { } mix)
+        {
+            return index => string.Equals(mix.GetFileType(index), "pdf", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(request.Output.FileTypeLower, "pdf", StringComparison.Ordinal)
+            ? _ => true
+            : null;
     }
 
     private static void ValidateLoadFiles(FileGenerationRequest request, FileGenerationResult result)

@@ -83,6 +83,58 @@ if not errorlevel 1 (
     exit /b 1
 )
 
+echo Generating Answer Key PDF archive...
+set "PDF_DIR=%TEST_DIR%\pdf"
+mkdir "%PDF_DIR%" >nul 2>&1
+%ZIPPER_CMD% --type pdf --count 1000 --seed 42 --answer-key --duplicate-rate 20 --with-text --output-path "%PDF_DIR%"
+if errorlevel 1 (
+    echo PDF generation failed.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+
+set "PDF_ZIP="
+set "PDF_ANSWER="
+for %%F in ("%PDF_DIR%\*.zip") do set "PDF_ZIP=%%F"
+for %%F in ("%PDF_DIR%\*_answer_key.json") do set "PDF_ANSWER=%%F"
+if not defined PDF_ZIP (
+    echo PDF Archive was not written.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+
+echo Verifying PDF duplicate groups and Extracted Text...
+%PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%PDF_ZIP%" "%PDF_ANSWER%"
+if errorlevel 1 (
+    echo PDF checker rejected a valid Answer Key.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+
+%PYCMD% -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); print(sum(len(g['copies']) for g in d['duplicateGroups']))" "%PDF_ANSWER%" > "%TEST_DIR%\pdf-copies.txt"
+set /p PDF_COPIES=<"%TEST_DIR%\pdf-copies.txt"
+if not "%PDF_COPIES%"=="200" (
+    echo Expected 200 extra PDF copies, found %PDF_COPIES%
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+
+echo Fail check: blanking one PDF Extracted Text entry...
+%PYCMD% -c "import zipfile,sys; src,dst=sys.argv[1],sys.argv[2];
+zin=zipfile.ZipFile(src); zout=zipfile.ZipFile(dst,'w'); blanked=False
+for info in zin.infolist():
+    data=zin.read(info); name=info.filename.replace('\\\\','/').lower()
+    if (not blanked) and name.endswith('.txt') and '_attachment' not in name:
+        data=b''; blanked=True
+    zout.writestr(info, data)
+zin.close(); zout.close()" "%PDF_ZIP%" "%PDF_DIR%\blanked.zip"
+%PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%PDF_DIR%\blanked.zip" "%PDF_ANSWER%"
+if not errorlevel 1 (
+    echo Checker accepted a PDF archive with blank Extracted Text.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+
 rmdir /s /q "%TEST_DIR%" 2>nul
 echo Answer Key tests passed.
 exit /b 0
