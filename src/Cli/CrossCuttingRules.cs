@@ -186,6 +186,9 @@ internal static class CrossCuttingRules
 
     private static bool ValidateAnswerKey(CliModuleSet modules)
     {
+        // --time-zone-spread is compatible with --answer-key: copies share the
+        // original's instant and zone; the SentSecond near miss still differs
+        // by one second; duplicate groups are unchanged.
         if (!modules.Metadata.AnswerKey)
         {
             return true;

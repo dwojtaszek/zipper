@@ -121,13 +121,13 @@ internal static class EmailSerializer
             sb.Append("Subject: ").Append(email.Subject).Append("\r\n");
             sb.Append("Date: ");
             Span<char> dateBuf = stackalloc char[40];
-            if (email.SentDate.TryFormat(dateBuf, out int dateChars, "ddd, dd MMM yyyy HH:mm:ss zzz", CultureInfo.InvariantCulture))
+            if (TimeZoneSpread.TryFormatRfc5322(email, dateBuf, out int dateChars))
             {
                 sb.Append(dateBuf.Slice(0, dateChars));
             }
             else
             {
-                sb.Append(email.SentDate.ToString("ddd, dd MMM yyyy HH:mm:ss zzz", CultureInfo.InvariantCulture));
+                sb.Append(TimeZoneSpread.FormatRfc5322(email));
             }
 
             sb.Append("\r\n");
@@ -425,7 +425,7 @@ internal static class EmailSerializer
         WriteRealismHeaderLine(writer, subjectHeader, realism);
         WriteRealismHeaderLine(
             writer,
-            $"Date: {email.SentDate.ToString("ddd, dd MMM yyyy HH:mm:ss zzz", CultureInfo.InvariantCulture)}",
+            $"Date: {TimeZoneSpread.FormatRfc5322(email)}",
             realism);
 
         if (!string.IsNullOrEmpty(email.MessageId))
@@ -609,7 +609,7 @@ internal static class EmailSerializer
         }
 
         writer.WriteLine($"Subject: {email.Subject}");
-        writer.WriteLine($"Date: {email.SentDate.ToString("ddd, dd MMM yyyy HH:mm:ss zzz", CultureInfo.InvariantCulture)}");
+        writer.WriteLine($"Date: {TimeZoneSpread.FormatRfc5322(email)}");
 
         if (!string.IsNullOrEmpty(email.MessageId))
         {

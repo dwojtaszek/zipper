@@ -192,7 +192,11 @@ internal sealed class DatProductionComposer
             {
                 ccVal = fileData.Email is not null ? (fileData.Email.Cc ?? string.Empty) : $"cc{wi.Index}@example.com";
             }
-            var sentDateVal = !emlValues ? string.Empty : (fileData.Email?.SentDate.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) ?? now.AddDays(-random.Next(1, 30)).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+            var sentDateVal = !emlValues
+                ? string.Empty
+                : (fileData.Email is { } email
+                    ? Zipper.Emails.TimeZoneSpread.FormatLoadFile(email)
+                    : now.AddDays(-random.Next(1, 30)).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
             v.Add(attachmentVal);
             v.Add(subjectVal);
             v.Add(fromVal);

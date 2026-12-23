@@ -63,6 +63,7 @@ public class HelpTextGeneratorTests
         Assert.Contains("--round-trip-identity", stderr, StringComparison.Ordinal);
         Assert.Contains("--check-export <dir>", stderr, StringComparison.Ordinal);
         Assert.Contains("--duplicate-rate <n>", stderr, StringComparison.Ordinal);
+        Assert.Contains("--time-zone-spread", stderr, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -154,8 +154,9 @@ internal sealed class LegacyEmailSubjectGenerator : IColumnValueGenerator
 internal sealed class LegacyEmailSentDateGenerator : IColumnValueGenerator
 {
     public string Generate(ColumnGenerationContext context) =>
-        context.FileData?.Email?.SentDate.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
-            ?? context.Now.AddDays(-context.Seeded.Next(1, 30)).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        context.FileData?.Email is { } email
+            ? Zipper.Emails.TimeZoneSpread.FormatLoadFile(email)
+            : context.Now.AddDays(-context.Seeded.Next(1, 30)).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 }
 
 /// <summary>EmailAttachment column: reads fileData.Attachment filename.</summary>

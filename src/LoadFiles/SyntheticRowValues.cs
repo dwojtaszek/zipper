@@ -38,8 +38,9 @@ internal static class SyntheticRowValues
         var from = fileData.Email?.From ?? $"sender{workItem.Index}@example.com";
         var cc = fileData.Email is not null ? (fileData.Email.Cc ?? string.Empty) : $"cc{workItem.Index}@example.com";
         var subject = fileData.Email?.Subject ?? $"Email Subject {workItem.Index}";
-        var sentDate = fileData.Email?.SentDate.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
-            ?? now.AddDays(-random.Next(1, 30)).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        var sentDate = fileData.Email is { } email
+            ? Zipper.Emails.TimeZoneSpread.FormatLoadFile(email)
+            : now.AddDays(-random.Next(1, 30)).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         var attachment = fileData.Attachment.HasValue ? fileData.Attachment.Value.filename : string.Empty;
         return (to, from, cc, subject, sentDate, attachment);
     }

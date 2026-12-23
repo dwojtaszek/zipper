@@ -652,4 +652,5 @@ Written by `--compare-production-manifests` to `--comparison-output`. Records co
 | `--round-trip-identity` | Requires `--answer-key`, `--seed`, and `--production-set`. Stamps Round-Trip Identity on Native Files, Extracted Text, and page images. Lifts only the `--production-set` conflict with `--answer-key`. |
 | `--check-export` | Standalone Round-Trip Check. Compares a platform export (or Zipper delivery) with a regeneration from Seed + identity. Unread identity is `unverified` and fails. Optional `--seed`, `--count`, `--duplicate-rate`, `--attachment-rate`, `--type`, `--output`. Conflicts with `--explain-request` and `--benchmark`. |
 | `--duplicate-rate` | Percentage of extra copies beyond the originals (0-100, default 0). Used with `--answer-key`. |
+| `--time-zone-spread` | Compatible with `--answer-key`: copies share the original's instant and zone; the one-second near miss still differs by one second; duplicate groups are unchanged. Without the flag, all dates stay `+00:00`. |
 | `--with-families` + non-dat format | Supported. Generates parent-child columns/relationships in CSV, Concordance, and EDRM-XML. |

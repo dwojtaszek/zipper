@@ -61,7 +61,9 @@ internal sealed class EmlFileGenerator : IFileGenerator
             request.Metadata.DuplicateRate,
             record,
             request.LoadFile.AttachmentRate,
-            random);
+            random,
+            applyCopyTransformations: true,
+            request.Metadata.TimeZoneSpread);
 
         var bytes = EmailSerializer.ToEml(generated.Email, generated.Attachment, random);
         if (request.Metadata.RoundTripIdentity)
