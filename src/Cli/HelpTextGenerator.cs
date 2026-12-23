@@ -139,6 +139,7 @@ internal static class HelpTextGenerator
               --esi-protocol <id>        Apply regulatory ESI protocol profile (sec-2026, doj-atr) with --production-set
               --esi-protocol-file <path> Load custom declarative ESI protocol JSON file
               --audit-production <dir>   Audit an external Production Set directory and emit Validation Report v2 JSON
+              --check-export <dir>       Compare a platform export with the generation (requires Round-Trip Identity)
 
             Conformance Options:
               --conformance-suite <s>  Publish smoke, metamorphic, paradox, containers, rsmf, cloud, or genai fixtures to a new --output-path.
