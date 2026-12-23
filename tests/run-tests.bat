@@ -566,6 +566,15 @@ if errorlevel 1 (
 if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-answer-key
 call :print_success "Answer Key tests passed."
 
+call :print_info "Running Round-trip tests..."
+call .\tests\test-round-trip.bat
+if errorlevel 1 (
+    echo [ ERROR ] Round-trip tests failed.
+    exit /b 1
+)
+if defined ZIPPER_EVIDENCE >>"%ZIPPER_EVIDENCE%" echo tests/test-round-trip
+call :print_success "Round-trip tests passed."
+
 REM Test 2: Bates numbering tests
 echo [ INFO ] Running Bates Numbering Tests...
 call .\tests\test-bates-numbering.bat

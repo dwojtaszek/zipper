@@ -83,6 +83,7 @@ Each script below is called by `run-tests.sh` and has a `.bat` parity file.
 | `test-office-formats` | DOCX/XLSX generation |
 | `test-path-traversal-security` | Rejects paths that would escape the output directory |
 | `test-production-sets` | Production Set directory tree + manifest |
+| `test-round-trip` | Round-trip `--check-export`: clean delivery plus independent damage-matrix classes |
 | `test-run-tests-guard-parity` | E2E parity validator: verifies that unguarded `.bat` child calls are caught (#1040) |
 | `test-source-driven` | Source-driven generation: input CSV validation, archive structure, and metadata mapping |
 | `test-target-zip-size` | `--target-zip-size` accuracy within tolerance |

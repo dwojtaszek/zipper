@@ -1106,6 +1106,9 @@ REQ-284	unit	CheckExportTests.UnreadIdentity_UnverifiedAndNonzeroExit	Unread ide
 REQ-284	unit	CheckExportTests.SwappedNatives_ReportsNativeContentSwapped	Swapped natives name native-content-swapped
 REQ-284	unit	CheckExportTests.ExactCopyPairWithoutDat_ReportsCopyIndistinguishable	Loose ExactCopy natives are copy-indistinguishable
 REQ-284	unit	CheckExportTests.ExplainRequest_ConflictsWithCheckExport	--check-export rejects --explain-request
+REQ-284	unit	CheckExportTests.DamageMatrix_EachClassIsNamed	Each of the ten damage classes is named in the report
+REQ-284	e2e	test-round-trip.sh	Independent damage script plus --check-export names every class; clean copy passes
+REQ-284	e2e	test-round-trip.bat	Windows round-trip damage matrix and clean delivery
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_EveryDocumentHasUniqueText	Each Answer Key PDF has unique Extracted Text
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_CopiesAreByteIdentical	PDF copies are byte-identical ExactCopy members
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_DefaultOutputUnchanged	Default PDF output stays the placeholder
