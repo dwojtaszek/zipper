@@ -73,6 +73,14 @@ internal static class EmailFactory
             email = ApplyRealism(email, realism, seeded);
         }
 
+        if (request.Metadata.TimeZoneSpread)
+        {
+            email = TimeZoneSpread.Apply(
+                email,
+                request.Metadata.Seed.GetValueOrDefault(),
+                item.Index);
+        }
+
         return email;
     }
 

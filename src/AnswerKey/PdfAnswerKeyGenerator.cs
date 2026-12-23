@@ -25,7 +25,8 @@ internal sealed class PdfAnswerKeyGenerator : IFileGenerator
             record,
             request.LoadFile.AttachmentRate,
             random,
-            applyCopyTransformations: false);
+            applyCopyTransformations: false,
+            request.Metadata.TimeZoneSpread);
         var attachmentText = generated.AttachmentExtractedTexts.Count > 0
             ? generated.AttachmentExtractedTexts[0]
             : string.Empty;

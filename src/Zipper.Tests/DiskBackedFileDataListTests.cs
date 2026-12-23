@@ -69,6 +69,7 @@ public class DiskBackedFileDataListTests
         Assert.Equal(originalData.Email.From, deserializedData.Email.From);
         Assert.Equal(originalData.Email.Subject, deserializedData.Email.Subject);
         Assert.Equal(originalData.Email.SentDate, deserializedData.Email.SentDate);
+        Assert.Equal(originalData.Email.UtcOffset, deserializedData.Email.UtcOffset);
     }
 
     [Fact]

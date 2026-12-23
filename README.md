@@ -293,6 +293,7 @@ All command-line flags recognized by Zipper:
 | `--answer-key` | `false` | flag (requires `--seed`) | Opt-in Answer Key mode. Turns on Extracted Text and writes `<archive>_answer_key.json` with duplicate groups, near misses, and search term hits. Standard mode, `eml` and `pdf` only. Allowed with `--production-set` only when `--round-trip-identity` is also set. |
 | `--round-trip-identity` | `false` | flag (requires `--answer-key`, `--seed`, `--production-set`) | Stamp per-document identity on Native Files, Extracted Text, and page images (`X-Zipper-RoundTrip`, `ZIPPER-ROUNDTRIP:`, QR). |
 | `--duplicate-rate` | `0` | `0` to `100` | Percentage of records that are extra copies beyond the originals (Answer Key mode) |
+| `--time-zone-spread` | `false` | flag | When set, each Email Date header and Load File `Sent Date` / `EmailSentDate` uses a UTC offset from a fixed table of at least 12 offsets (including a half-hour zone, `+05:45`, and an America/New_York pair across 2024-03-10 daylight saving). The offset is a pure function of the Seed and the record's own number. Compatible with `--answer-key`. Without the flag, dates stay `+00:00`. |
 | `--date-format` | `yyyy-MM-dd` | format string | Override date format string |
 | `--empty-percentage` | `15` | `0` to `100` | Percentage of empty values for optional fields |
 | `--custodian-count` | `10` | `1` to `1000` | Number of custodians in data pool |

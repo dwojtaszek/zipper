@@ -13,6 +13,13 @@ public record Email
 
     public DateTime SentDate { get; init; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// UTC offset used to express <see cref="SentDate"/> on the Date header and
+    /// Load File sent-date columns. Default <see cref="TimeSpan.Zero"/> keeps
+    /// <c>+00:00</c> output byte-identical to unspread runs.
+    /// </summary>
+    public TimeSpan UtcOffset { get; init; } = TimeSpan.Zero;
+
     public string Body { get; init; } = string.Empty;
 
     public string? Cc { get; init; }

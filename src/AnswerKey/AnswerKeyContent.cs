@@ -47,7 +47,7 @@ internal static class AnswerKeyContent
         }
 
         builder.Append("Subject: ").Append(email.Subject).Append("\r\n");
-        builder.Append("Date: ").Append(email.SentDate.ToString("ddd, dd MMM yyyy HH:mm:ss zzz", CultureInfo.InvariantCulture)).Append("\r\n\r\n");
+        builder.Append("Date: ").Append(TimeZoneSpread.FormatRfc5322(email)).Append("\r\n\r\n");
         builder.Append(email.Body);
         return builder.ToString();
     }

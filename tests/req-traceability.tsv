@@ -1109,6 +1109,11 @@ REQ-284	unit	CheckExportTests.ExplainRequest_ConflictsWithCheckExport	--check-ex
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_EveryDocumentHasUniqueText	Each Answer Key PDF has unique Extracted Text
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_CopiesAreByteIdentical	PDF copies are byte-identical ExactCopy members
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_DefaultOutputUnchanged	Default PDF output stays the placeholder
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_TwelveOffsetsIncludingHalfAndQuarterHour	Date headers use at least 12 fixed offsets including half-hour and quarter-hour zones
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_DaylightSavingPair	America/New_York pair straddles the 2024-03-10 DST change
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_RecordIndexesReplayMatches	--record-indexes replay matches the full run
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_DefaultUnchanged	Without the flag, dates stay +00:00 and output is byte-identical
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_AnswerKeyGroupsUnchanged	Answer Key copies share instant and zone; duplicate groups stay unchanged
 REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
 REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
 REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices

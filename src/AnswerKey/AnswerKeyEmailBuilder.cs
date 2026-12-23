@@ -20,12 +20,21 @@ internal static class AnswerKeyEmailBuilder
         long documentCount,
         int duplicateRate,
         AnswerKeyRecordPlan record,
-        double attachmentRate)
+        double attachmentRate,
+        bool timeZoneSpread = false)
     {
 #pragma warning disable S2245 // Seeded replay, not cryptographic randomness.
         var random = new Random(unchecked(seed + (int)record.ContentIndex));
 #pragma warning restore S2245
-        return Create(seed, documentCount, duplicateRate, record, attachmentRate, random, applyCopyTransformations: true);
+        return Create(
+            seed,
+            documentCount,
+            duplicateRate,
+            record,
+            attachmentRate,
+            random,
+            applyCopyTransformations: true,
+            timeZoneSpread);
     }
 
     internal static AnswerKeyGeneratedEmail Create(
@@ -35,7 +44,8 @@ internal static class AnswerKeyEmailBuilder
         AnswerKeyRecordPlan record,
         double attachmentRate,
         Random random,
-        bool applyCopyTransformations = true)
+        bool applyCopyTransformations = true,
+        bool timeZoneSpread = false)
     {
         ArgumentNullException.ThrowIfNull(random);
 
@@ -45,6 +55,11 @@ internal static class AnswerKeyEmailBuilder
             category: null,
             random,
             EmailFactory.SeededReferenceDate);
+
+        if (timeZoneSpread)
+        {
+            email = TimeZoneSpread.Apply(email, seed, record.ContentIndex);
+        }
 
         long originalRecordNumber = AnswerKeyContent.OriginalRecordNumber(record);
         email = AnswerKeyContent.PlantSearchTerms(

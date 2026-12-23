@@ -118,6 +118,7 @@ internal static class HelpTextGenerator
               --answer-key             Write an Answer Key sidecar (requires --seed; Standard eml/pdf only)
               --round-trip-identity    Stamp per-document identity (requires --answer-key --seed --production-set)
               --duplicate-rate <n>     Percentage of extra duplicate copies (0-100, default: 0)
+              --time-zone-spread       Express Email Date headers with a fixed table of UTC offsets (compatible with --answer-key)
               --date-format <fmt>      Override date format (e.g., yyyy-MM-dd)
               --empty-percentage <n>   Override empty value percentage (0-100)
               --custodian-count <n>    Override custodian count (max: 1000)

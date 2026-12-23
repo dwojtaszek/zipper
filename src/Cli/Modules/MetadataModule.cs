@@ -18,6 +18,7 @@ public sealed class MetadataModule : CliModule
     private bool _answerKey;
     private bool _roundTripIdentity;
     private int _duplicateRate;
+    private bool _timeZoneSpread;
     private string? _dateFormat;
     private int? _emptyPercentage;
     private int? _custodianCount;
@@ -27,11 +28,11 @@ public sealed class MetadataModule : CliModule
     {
         "--with-metadata", "--with-collection-metadata", "--with-families", "--with-threading", "--with-email-threading", "--thread-realism",
         "--mime-realism", "--email-mime-realism", "--with-mime-realism",
-        "--column-profile", "--seed", "--answer-key", "--round-trip-identity", "--duplicate-rate", "--date-format", "--empty-percentage", "--custodian-count",
+        "--column-profile", "--seed", "--answer-key", "--round-trip-identity", "--duplicate-rate", "--time-zone-spread", "--date-format", "--empty-percentage", "--custodian-count",
         "--attachment-rate",
     };
 
-    public override bool TakesValue(string flag) => flag is not "--with-metadata" and not "--with-collection-metadata" and not "--with-families" and not "--with-threading" and not "--with-email-threading" and not "--with-mime-realism" and not "--answer-key" and not "--round-trip-identity";
+    public override bool TakesValue(string flag) => flag is not "--with-metadata" and not "--with-collection-metadata" and not "--with-families" and not "--with-threading" and not "--with-email-threading" and not "--with-mime-realism" and not "--answer-key" and not "--round-trip-identity" and not "--time-zone-spread";
 
     public override bool TryApply(string flag, string? value)
     {
@@ -91,6 +92,9 @@ public sealed class MetadataModule : CliModule
                 if (int.TryParse(value, CultureInfo.InvariantCulture, out var duplicateRate)) { _duplicateRate = duplicateRate; return true; }
                 Console.Error.WriteLine($"Error: Invalid value for --duplicate-rate: '{value}'");
                 return false;
+            case "--time-zone-spread":
+                _timeZoneSpread = true;
+                return true;
             case "--empty-percentage":
                 if (value is null) { Console.Error.WriteLine("Error: --empty-percentage requires a value."); return false; }
                 if (int.TryParse(value, CultureInfo.InvariantCulture, out var emptyPct)) { _emptyPercentage = emptyPct; return true; }
@@ -126,6 +130,7 @@ public sealed class MetadataModule : CliModule
     public bool AnswerKey => _answerKey;
     public bool RoundTripIdentity => _roundTripIdentity;
     public int DuplicateRate => _duplicateRate;
+    public bool TimeZoneSpread => _timeZoneSpread;
     public string? ThreadRealism => _threadRealism;
     public string? DateFormat => _dateFormat;
     public int? EmptyPercentage => _emptyPercentage;
@@ -241,6 +246,7 @@ public sealed class MetadataModule : CliModule
             AnswerKey = _answerKey,
             RoundTripIdentity = _roundTripIdentity,
             DuplicateRate = _duplicateRate,
+            TimeZoneSpread = _timeZoneSpread,
             DateFormatOverride = _dateFormat,
             EmptyPercentageOverride = _emptyPercentage,
             CustodianCountOverride = _custodianCount,

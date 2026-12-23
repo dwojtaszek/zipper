@@ -210,6 +210,7 @@ internal static class FileDataSerializer
             writer.Write(email.From ?? string.Empty);
             writer.Write(email.Subject ?? string.Empty);
             writer.Write(email.SentDate.Ticks);
+            writer.Write(email.UtcOffset.Ticks);
             writer.Write(email.Cc is not null);
             if (email.Cc is not null) writer.Write(email.Cc);
             writer.Write(email.MessageId is not null);
@@ -314,6 +315,7 @@ internal static class FileDataSerializer
             var from = reader.ReadString();
             var subject = reader.ReadString();
             var sentDateTicks = reader.ReadInt64();
+            var sentDateOffsetTicks = reader.ReadInt64();
             string? cc = reader.ReadBoolean() ? reader.ReadString() : null;
             string? messageId = reader.ReadBoolean() ? reader.ReadString() : null;
             string? inReplyTo = reader.ReadBoolean() ? reader.ReadString() : null;
@@ -328,6 +330,7 @@ internal static class FileDataSerializer
                 From = from,
                 Subject = subject,
                 SentDate = new DateTime(sentDateTicks, DateTimeKind.Utc),
+                UtcOffset = TimeSpan.FromTicks(sentDateOffsetTicks),
                 Cc = cc,
                 MessageId = messageId,
                 InReplyTo = inReplyTo,

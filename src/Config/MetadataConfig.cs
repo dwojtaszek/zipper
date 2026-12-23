@@ -21,6 +21,12 @@ public sealed record MetadataConfig
     /// </summary>
     public bool RoundTripIdentity { get; init; }
 
+    /// <summary>
+    /// When set, each Email Date header and Load File sent-date column uses a UTC
+    /// offset from the fixed <c>TimeZoneSpread</c> table. Compatible with <see cref="AnswerKey"/>.
+    /// </summary>
+    public bool TimeZoneSpread { get; init; }
+
     public string? DateFormatOverride { get; init; }
 
     public int? EmptyPercentageOverride { get; init; }
