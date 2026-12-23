@@ -1067,6 +1067,16 @@ REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_SourceCsvKeepsOriginalBatesO
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StandardModePreservesOriginalRecordIdentity	Keep original Bates Numbers in Standard Mode ddmin
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StartsFromExistingRecordIndexes	Shrink only the original --record-indexes selection
 REQ-275	unit	ProductionSetVolumeSizeFamilyTests.GenerateAsync_RecordIndexes_WritesSameDocumentFilesAsFullRun	Replay writes full-run Extracted Text and Redacted Text bytes
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Requires_Seed	Answer Key requires --seed
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Production_Set	Answer Key rejects --production-set
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Chaos	Answer Key rejects --chaos-mode
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Target_Zip_Size	Answer Key rejects --target-zip-size
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Other_File_Types	Answer Key rejects File Types other than eml and pdf
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Edrm_Xml	Answer Key rejects EDRM-XML Load Files
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Simulated_Hashes	Answer Key rejects --hash-mode simulated
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Source_Input	Answer Key rejects Source-Driven Generation
+REQ-276	unit	MetadataConfigTests.DuplicateRate_Defaults_To_Zero	Duplicate rate defaults to 0
+REQ-276	unit	MetadataConfigTests.DuplicateRate_Rejects_Out_Of_Range	Duplicate rate rejects values outside 0-100
 REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
 REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
 REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices

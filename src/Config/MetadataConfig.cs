@@ -10,6 +10,12 @@ public sealed record MetadataConfig
 
     public int? Seed { get; init; }
 
+    /// <summary>Opt-in Answer Key mode. Requires <see cref="Seed"/>. Turns on Extracted Text.</summary>
+    public bool AnswerKey { get; init; }
+
+    /// <summary>Percentage of records that are extra copies beyond the originals (0-100). Default 0.</summary>
+    public int DuplicateRate { get; init; }
+
     public string? DateFormatOverride { get; init; }
 
     public int? EmptyPercentageOverride { get; init; }

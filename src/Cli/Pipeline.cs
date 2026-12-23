@@ -66,6 +66,11 @@ public static class Pipeline
             return null;
         }
 
+        if (metadata.AnswerKey)
+        {
+            output = output with { WithText = true };
+        }
+
         if (!modules.LoadFile.TryBuild(
             modules.Metadata.AttachmentRate,
             modules.Output.Encoding,

@@ -115,6 +115,8 @@ internal static class HelpTextGenerator
               --column-profile <name>  Built-in profile: minimal, standard, litigation, full
                                        Or path to custom JSON profile file (within working directory)
               --seed <number>          Random seed for reproducible output
+              --answer-key             Write an Answer Key sidecar (requires --seed; Standard eml/pdf only)
+              --duplicate-rate <n>     Percentage of extra duplicate copies (0-100, default: 0)
               --date-format <fmt>      Override date format (e.g., yyyy-MM-dd)
               --empty-percentage <n>   Override empty value percentage (0-100)
               --custodian-count <n>    Override custodian count (max: 1000)

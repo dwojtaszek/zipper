@@ -1,10 +1,30 @@
 using Xunit;
+using Zipper.Cli.Modules;
 using Zipper.Config;
 
 namespace Zipper.Tests;
 
+[Collection("ConsoleTests")]
 public class MetadataConfigTests
 {
+    [Fact]
+    public void DuplicateRate_Defaults_To_Zero()
+    {
+        Assert.Equal(0, new MetadataConfig().DuplicateRate);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("101")]
+    public void DuplicateRate_Rejects_Out_Of_Range(string value)
+    {
+        var module = new MetadataModule();
+        Assert.True(module.TryApply("--duplicate-rate", value));
+        var (ok, _, stderr) = ConsoleOutputCapture.RunWithCapturedOutput(() => module.TryBuild(false, false, out _));
+        Assert.False(ok);
+        Assert.Contains("Error: Duplicate rate must be between 0 and 100.", stderr, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("eml", true)]
     [InlineData("EML", true)]

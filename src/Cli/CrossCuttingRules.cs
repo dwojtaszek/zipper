@@ -31,6 +31,7 @@ internal static class CrossCuttingRules
         }
 
         if (!ValidateProductionSet(modules) ||
+            !ValidateAnswerKey(modules) ||
             !ValidateCrossCutting(modules) ||
             !ValidateChaosTypes(modules))
         {
@@ -180,5 +181,124 @@ internal static class CrossCuttingRules
         }
 
         return true;
+    }
+
+    private static bool ValidateAnswerKey(CliModuleSet modules)
+    {
+        if (!modules.Metadata.AnswerKey)
+        {
+            return true;
+        }
+
+        if (!modules.Metadata.Seed.HasValue)
+        {
+            Console.Error.WriteLine("Error: --answer-key requires --seed.");
+            return false;
+        }
+
+        string? flag = AnswerKeyConflictFlags(modules).FirstOrDefault();
+        if (flag is not null)
+        {
+            Console.Error.WriteLine($"Error: --answer-key conflicts with {flag}.");
+            return false;
+        }
+
+        return RejectUnsupportedAnswerKeyFileTypes(modules);
+    }
+
+    private static IEnumerable<string> AnswerKeyConflictFlags(CliModuleSet modules)
+    {
+        if (modules.Production.ProductionSet)
+        {
+            yield return "--production-set";
+        }
+
+        if (modules.LoadFile.LoadfileOnly)
+        {
+            yield return "--loadfile-only";
+        }
+
+        if (modules.Metadata.WithThreading)
+        {
+            yield return "--with-threading";
+        }
+
+        if (modules.Metadata.ThreadRealism is not null)
+        {
+            yield return "--thread-realism";
+        }
+
+        if (modules.Metadata.MimeRealism is not null)
+        {
+            yield return "--mime-realism";
+        }
+
+        if (modules.Chaos.ChaosMode)
+        {
+            yield return "--chaos-mode";
+        }
+
+        if (modules.SourceInput.HasSourceInput)
+        {
+            yield return modules.SourceInput.InputCsv is not null ? "--input-csv" : "--directory-template";
+        }
+
+        if (modules.Output.TargetZipSize is not null)
+        {
+            yield return "--target-zip-size";
+        }
+
+        if (modules.Metadata.HasColumnProfile)
+        {
+            yield return "--column-profile";
+        }
+
+        if (string.Equals(modules.Hash.Mode, "simulated", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "--hash-mode simulated";
+        }
+
+        var formats = modules.LoadFile.Formats;
+        if (formats is not null && formats.Contains(LoadFileFormat.EdrmXml))
+        {
+            yield return "--load-file-format edrm-xml";
+        }
+    }
+
+    private static bool RejectUnsupportedAnswerKeyFileTypes(CliModuleSet modules)
+    {
+        foreach (var fileType in EnumerateRequestedFileTypes(modules))
+        {
+            if (string.Equals(fileType, "eml", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fileType, "pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string flag = string.IsNullOrEmpty(modules.Output.FileTypes) ? "--type" : "--types";
+            Console.Error.WriteLine($"Error: --answer-key conflicts with {flag} {fileType}.");
+            return false;
+        }
+
+        return true;
+    }
+
+    private static IEnumerable<string> EnumerateRequestedFileTypes(CliModuleSet modules)
+    {
+        if (!string.IsNullOrEmpty(modules.Output.FileType))
+        {
+            yield return modules.Output.FileType;
+        }
+
+        if (string.IsNullOrEmpty(modules.Output.FileTypes))
+        {
+            yield break;
+        }
+
+        foreach (var part in modules.Output.FileTypes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            int colon = part.IndexOf(':', StringComparison.Ordinal);
+            yield return colon >= 0 ? part[..colon] : part;
+        }
     }
 }
