@@ -1218,3 +1218,7 @@ REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_ImageRules_ColorJpegAndE
 REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_MissingFieldFails	SEC 2026 audit rejects every single-field removal with the field named
 REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_MalformedDateFails	SEC 2026 audit rejects combined or malformed date values
 REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_NoProtocolUnchanged	Audit without protocol preserves existing skipped-no-protocol behavior
+REQ-292	unit	RealRedactionTests.RealRedaction_RemovesSecrets_NoSurvivingSecretsInDelivery	Real redaction removes secrets from text/images and omits unredacted natives/text under omit-native-path
+REQ-292	unit	RealRedactionTests.RealRedaction_SameSeed_DeterministicBytes	Real redaction is deterministic for a fixed Seed
+REQ-292	unit	RealRedactionTests.RealRedaction_FlagValidation_RequiresParentFlags	--real-redaction and --plant-redaction-leaks validate required parent flags
+REQ-293	unit	RealRedactionTests.PlantedRedactionLeaks_AllThreeKindsDetected_AndCleanDocsClean	Planted redaction leaks emit all 3 leak kinds with external sidecar and clean non-leaked docs
