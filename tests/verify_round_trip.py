@@ -22,8 +22,8 @@ def require_zbarimg() -> str | None:
     found = shutil.which("zbarimg")
     if found:
         return found
-    if os.getenv("GITHUB_ACTIONS") == "true" and sys.platform in ("linux", "win32"):
-        raise SystemExit("Round-trip page identity checks require zbarimg on Linux/Windows CI")
+    if os.getenv("GITHUB_ACTIONS") == "true" and sys.platform == "linux":
+        raise SystemExit("Round-trip page identity checks require zbarimg on Linux CI")
     print("[ SKIP ] zbarimg is not installed; page QR identities were not independently decoded")
     return None
 

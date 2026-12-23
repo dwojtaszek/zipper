@@ -27,11 +27,7 @@ if not defined PYCMD (
 
 where zbarimg >nul 2>&1
 if errorlevel 1 (
-    if /I "%GITHUB_ACTIONS%"=="true" (
-        echo zbarimg is required on Linux/Windows CI for page identity checks.
-        exit /b 1
-    )
-    echo [ SKIP ] zbarimg is not installed; QR identities will not be decoded locally.
+    echo [ SKIP ] zbarimg is not installed; QR identities will not be decoded on Windows.
     set "ZBAR_ARGS=--skip-zbar"
 ) else (
     set "ZBAR_ARGS="

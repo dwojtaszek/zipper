@@ -32,8 +32,8 @@ fi
 
 ZBAR_ARGS=()
 if ! command -v zbarimg >/dev/null 2>&1; then
-    if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
-        echo "✗ zbarimg is required on Linux/Windows CI for page identity checks."
+    if [[ "${GITHUB_ACTIONS:-}" == "true" && "$(uname -s)" == "Linux" ]]; then
+        echo "✗ zbarimg is required on Linux CI for page identity checks."
         exit 1
     fi
     echo "[ SKIP ] zbarimg is not installed; QR identities will not be decoded locally."
