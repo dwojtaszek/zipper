@@ -14,7 +14,9 @@ internal sealed class PdfAnswerKeyGenerator : IFileGenerator
         int seed = request.Metadata.Seed
             ?? throw new InvalidOperationException("Answer Key mode requires a Seed.");
         var plan = AnswerKeyPlanner.PlanRecord(seed, request.Output.FileCount, request.Metadata.DuplicateRate, workItem.Index);
+#pragma warning disable S2245 // Seeded replay, not cryptographic randomness.
         var random = new Random(unchecked(seed + (int)plan.ContentIndex));
+#pragma warning restore S2245
         var email = EmailFactory.Create(
             (int)plan.ContentIndex,
             (int)plan.ContentIndex,

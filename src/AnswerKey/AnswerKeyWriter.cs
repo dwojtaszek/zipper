@@ -28,7 +28,7 @@ internal static class AnswerKeyWriter
         {
             if (!record.IsCopy
                 || record.OriginalRecordNumber is not { } original
-                || record.CopyKind is not { } kind)
+                || record.CopyKind is not { } plannedKind)
             {
                 continue;
             }
@@ -41,7 +41,7 @@ internal static class AnswerKeyWriter
 
             var kind = exactCopyForRecord?.Invoke(record.RecordNumber) == true
                 ? AnswerKeyCopyKind.ExactCopy
-                : record.CopyKind!.Value;
+                : plannedKind;
             copies.Add(new AnswerKeyCopyJson(
                 AnswerKeyPlanner.FormatDocumentId(record.RecordNumber),
                 kind.ToString()));
