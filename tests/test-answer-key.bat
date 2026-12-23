@@ -29,7 +29,7 @@ echo Creating test directory: %TEST_DIR%
 mkdir "%TEST_DIR%" >nul 2>&1
 
 echo Generating Answer Key archive...
-%ZIPPER_CMD% --type eml --count 100 --seed 42 --answer-key --duplicate-rate 20 --attachment-rate 30 --output-path "%TEST_DIR%"
+%ZIPPER_CMD% --type eml --count 100 --seed 42 --answer-key --duplicate-rate 20 --attachment-rate 30 --with-collection-metadata --output-path "%TEST_DIR%"
 if errorlevel 1 (
     echo Generation failed.
     rmdir /s /q "%TEST_DIR%" 2>nul
@@ -123,6 +123,32 @@ if not errorlevel 1 (
     exit /b 1
 )
 copy /y "%TEST_DIR%\answer.orig.json" "%ANSWER_FILE%" >nul
+
+set "DAT_FILE="
+for %%F in ("%TEST_DIR%\*.dat") do set "DAT_FILE=%%F"
+if not defined DAT_FILE (
+    echo DAT Load File was not written.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+
+echo Fail check: blanking one grouped Dedupe Group ID in the DAT...
+copy /y "%DAT_FILE%" "%TEST_DIR%\loadfile.orig.dat" >nul
+%PYCMD% -c "from pathlib import Path; import sys; col,quote='\x14','\xfe'; p=Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(); header=[x.strip(quote) for x in lines[0].split(col)]; gi=header.index('Dedupe Group ID'); out=[lines[0]]; blanked=False
+for line in lines[1:]:
+    cells=line.split(col); raw=cells[gi].strip(quote)
+    if (not blanked) and raw:
+        cells[gi]=quote+quote if cells[gi].startswith(quote) else ''; blanked=True
+    out.append(col.join(cells))
+p.write_text('\n'.join(out)+'\n', encoding='utf-8');
+assert blanked" "%DAT_FILE%"
+%PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%ZIP_FILE%" "%ANSWER_FILE%"
+if not errorlevel 1 (
+    echo Checker accepted a DAT with a blank grouped Dedupe Group ID.
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+copy /y "%TEST_DIR%\loadfile.orig.dat" "%DAT_FILE%" >nul
 
 echo Generating Answer Key PDF archive...
 set "PDF_DIR=%TEST_DIR%\pdf"

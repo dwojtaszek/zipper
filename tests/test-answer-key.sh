@@ -23,7 +23,7 @@ trap cleanup EXIT
 mkdir -p "$TEST_DIR"
 
 echo "Generating Answer Key archive..."
-zipper --type eml --count 100 --seed 42 --answer-key --duplicate-rate 20 --attachment-rate 30 --output-path "$TEST_DIR"
+zipper --type eml --count 100 --seed 42 --answer-key --duplicate-rate 20 --attachment-rate 30 --with-collection-metadata --output-path "$TEST_DIR"
 
 ZIP_FILE=$(find "$TEST_DIR" -maxdepth 1 -name '*.zip' | head -n 1)
 ANSWER_FILE=$(find "$TEST_DIR" -maxdepth 1 -name '*_answer_key.json' | head -n 1)
@@ -122,6 +122,42 @@ if python3 "$REPO_ROOT/tests/verify_answer_key.py" "$ZIP_FILE" "$ANSWER_FILE"; t
     exit 1
 fi
 cp "$ORIG_ANSWER" "$ANSWER_FILE"
+
+DAT_FILE=$(find "$TEST_DIR" -maxdepth 1 -name '*.dat' | head -n 1)
+if [[ -z "$DAT_FILE" ]]; then
+    echo "✗ DAT Load File was not written."
+    exit 1
+fi
+
+echo "Fail check: blanking one grouped Dedupe Group ID in the DAT..."
+ORIG_DAT="$TEST_DIR/loadfile.orig.dat"
+cp "$DAT_FILE" "$ORIG_DAT"
+python3 - <<PY
+from pathlib import Path
+col, quote = "\x14", "\xfe"
+path = Path("$DAT_FILE")
+lines = path.read_text(encoding="utf-8").splitlines()
+header = [part.strip(quote) for part in lines[0].split(col)]
+group_idx = header.index("Dedupe Group ID")
+out = [lines[0]]
+blanked = False
+for line in lines[1:]:
+    cells = line.split(col)
+    raw = cells[group_idx].strip(quote)
+    if not blanked and raw:
+        cells[group_idx] = quote + quote if cells[group_idx].startswith(quote) else ""
+        blanked = True
+    out.append(col.join(cells))
+path.write_text("\n".join(out) + "\n", encoding="utf-8")
+if not blanked:
+    raise SystemExit("no grouped Dedupe Group ID to blank")
+PY
+
+if python3 "$REPO_ROOT/tests/verify_answer_key.py" "$ZIP_FILE" "$ANSWER_FILE"; then
+    echo "✗ Checker accepted a DAT with a blank grouped Dedupe Group ID."
+    exit 1
+fi
+cp "$ORIG_DAT" "$DAT_FILE"
 
 echo "Generating Answer Key PDF archive..."
 PDF_DIR="$TEST_DIR/pdf"

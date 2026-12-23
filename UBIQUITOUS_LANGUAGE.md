@@ -60,7 +60,7 @@
 | **Header Folding** | The RFC 5322 continuation of long header fields across multiple lines separated by CRLF and linear whitespace (space or tab). | MIME folding, line folding |
 | **Multipart Diversity** | The emission of structured MIME multipart structures (`multipart/alternative` for text/plain and text/html bodies, `multipart/mixed` for messages with multiple attachments). | Multipart email, alternate body |
 | **Nested RFC 822** | A bounded attached **Email** formatted as a `message/rfc822` part within a parent **Email**'s MIME container up to a configured nesting depth. | Attached email, embedded EML, recursive email |
-| **Answer Key** | An opt-in Standard-mode sidecar (`<archive>_answer_key.json`) that names planted duplicate groups for File Types `eml` and `pdf`, following Relativity Processing 2026 and EDRM MIH. Enabled by `--answer-key` (requires `--seed`). | Ground truth file, duplicate key, answer file |
+| **Answer Key** | An opt-in Standard-mode JSON sidecar (`<archive>_answer_key.json`) that records the correct content-level results for a generated **Archive**: duplicate groups under a named duplicate rule, near misses, and search term hits. Enabled by `--answer-key` (requires `--seed`). Distinct from an **Expectation File** (fixture-paired; records what a ZIP reader must do with an **Archive Test Fixture**) and from a **Chaos Expectation Sidecar** (records expected consumer outcomes for injected **Anomalies**). | Ground truth file, duplicate key, answer file |
 
 ---
 
@@ -262,6 +262,7 @@ The delimited **Load File Formats** (DAT, OPT, CSV, Concordance) are produced by
 - The **Chaos Engine** injects single-format **Anomalies** into **Load Files** in **Loadfile-Only Mode** (or emits parser-valid edge-case values via the `adversarial-values` **Chaos Scenario**); `cross-format-desync` and `broken-families` coordinate DAT/OPT **Anomalies** in **Loadfile-Only Mode** or a **Production Set**; Email MIME **Anomalies** (`--type eml`) and TIFF header/IFD **Anomalies** (`--type tiff`) mutate generated **Native Files** in Standard Mode and **Production Sets**. Delimited output uses the **Emitter**, while EDRM-XML stays inside the `XmlLoadFileWriter` carve-out
 - An **Audit File** (`_properties.json`) records all **Anomalies** injected by the **Chaos Engine**
 - A **Chaos Expectation Sidecar** (`_chaos_expectations.json`) records the expected consumer outcome class and invariants for each injected **Anomaly**, and `ChaosExpectationValidator` checks the produced **Load File** against it
+- An **Answer Key** (`<archive>_answer_key.json`) records planted duplicate groups, near misses, and search term hits for a Standard-mode **Archive** generated with `--answer-key`
 - A **Production Manifest** (`_manifest.json`) documents the **Volume** structure and **Bates Number** ranges of a **Production Set**
 - A **Validation Report** (`_validation_report.json`) verifies **Load File** and **Production Set** invariants after generation
 - **Redacted Production** adds `REDACTED/IMAGES/` and `REDACTED/TEXT/` subdirectories alongside the standard `DATA`, `IMAGES`, `NATIVES`, `TEXT` tree
@@ -291,6 +292,10 @@ The delimited **Load File Formats** (DAT, OPT, CSV, Concordance) are produced by
 > **Dev:** "And the **Production Manifest**?"
 >
 > **Expert:** "That's the `_manifest.json` at the root of the **Production Set**. It tells you exactly what's in each **Volume** — **Native File** counts, **Bates Number** ranges, directory paths, and Azure-safe **Production Metadata**. Think of it as the manifest for the entire **Production Set**."
+>
+> **Dev:** "How is an **Answer Key** different from an **Expectation File** or a **Chaos Expectation Sidecar**?"
+>
+> **Expert:** "An **Answer Key** is the ground truth for content in a generated **Archive**: which records are duplicates, which are near misses, and which documents hit each search term. An **Expectation File** is paired with an **Archive Test Fixture** and tells ZIP readers what to do with that fixture. A **Chaos Expectation Sidecar** records the expected consumer outcome of each injected **Anomaly**. Three different sidecars, three different questions."
 
 ---
 

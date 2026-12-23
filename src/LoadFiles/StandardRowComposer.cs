@@ -75,7 +75,7 @@ internal abstract class StandardRowComposer : ILoadFileComposer
                 ? new Random(unchecked((int)(this.request.Metadata.Seed.Value + wi.Index)))
                 : Random.Shared;
 #pragma warning restore S2245
-            var colMeta = includeCollectionMeta ? SyntheticRowValues.CollectionMetadata(wi, colRandom, now) : default;
+            var colMeta = includeCollectionMeta ? SyntheticRowValues.CollectionMetadata(wi, colRandom, now, this.request) : default;
 
             var isInclusive = fileData.Email?.IsInclusive ?? threadNode?.IsInclusive;
             var attachments = this.request.Metadata.WithFamilies && recordIsEml
