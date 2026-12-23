@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Zipper.Config;
 using Zipper.Protocols;
 
 namespace Zipper.Validation;
@@ -26,6 +27,8 @@ internal static class EsiProtocolValidator
             return report;
         }
 
+        CheckNativePaths(directoryPath, report);
+
         if (profile is null)
         {
             report.Checks["protocol"] = "skipped-no-protocol";
@@ -39,6 +42,31 @@ internal static class EsiProtocolValidator
         CheckArchive7Zip(directoryPath, profile, report, readerCandidates ?? ReaderCandidates());
         FinalizeStatus(report);
         return report;
+    }
+
+    private static void CheckNativePaths(string root, ProductionSetValidationReport report)
+    {
+        if (!File.Exists(Path.Combine(root, ProductionSetPostValidator.DatRelativePath)))
+        {
+            return;
+        }
+
+        var settings = ProductionManifestWriter.ReadSettings(Path.Combine(root, "_manifest.json"));
+        var request = new FileGenerationRequest
+        {
+            LoadFile = new LoadFileConfig { Encoding = settings.Encoding },
+            Delimiters = new DelimiterConfig
+            {
+                ColumnDelimiter = ProductionManifestWriter.ParseDelimiter(settings.ColumnDelimiter, '\x14').ToString(),
+                QuoteDelimiter = settings.QuoteDelimiter is ""
+                    ? string.Empty
+                    : ProductionManifestWriter.ParseDelimiter(settings.QuoteDelimiter, '\xfe').ToString(),
+            },
+        };
+
+        var findings = ProductionSetPostValidator.FindNativePathErrors(root, request);
+        report.Findings.AddRange(findings);
+        report.ErrorCount += findings.Count;
     }
 
     private static void CheckFolderCaps(string root, EsiProtocolProfile profile, ProductionSetValidationReport report)

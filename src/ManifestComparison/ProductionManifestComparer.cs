@@ -353,8 +353,8 @@ public static class ProductionManifestComparer
         var records = new List<ComparisonRecord>();
         var fullDatPath = ResolveDatPath(manifestPath, manifest, casingCache);
         var encoding = ResolveEncoding(manifest.Settings?.Encoding);
-        var colDelim = ParseDelimiter(manifest.Settings?.ColumnDelimiter, '\x14');
-        var quoteDelim = ParseDelimiter(manifest.Settings?.QuoteDelimiter, '\xfe');
+        var colDelim = ProductionManifestWriter.ParseDelimiter(manifest.Settings?.ColumnDelimiter, '\x14');
+        var quoteDelim = ProductionManifestWriter.ParseDelimiter(manifest.Settings?.QuoteDelimiter, '\xfe');
 
         var lines = File.ReadLines(fullDatPath, encoding);
         using var enumerator = lines.GetEnumerator();
@@ -484,24 +484,4 @@ public static class ProductionManifestComparer
         var volPart = parts.FirstOrDefault(p => p.StartsWith("VOL", StringComparison.OrdinalIgnoreCase) || p.Contains("volume", StringComparison.OrdinalIgnoreCase));
         return volPart ?? (parts.Length > 1 ? parts[parts.Length - 2] : "VOL001");
     }
-
-    private static char ParseDelimiter(string? formatted, char fallback)
-    {
-        if (string.IsNullOrEmpty(formatted)) return fallback;
-        if (string.Equals(formatted, "none", StringComparison.OrdinalIgnoreCase)) return '\x00';
-        if (formatted.StartsWith("ascii:", StringComparison.OrdinalIgnoreCase))
-        {
-            if (int.TryParse(formatted.Substring(6), System.Globalization.CultureInfo.InvariantCulture, out int asciiVal))
-            {
-                return (char)asciiVal;
-            }
-        }
-        else if (formatted.StartsWith("char:", StringComparison.OrdinalIgnoreCase))
-        {
-            var chars = formatted.Substring(5);
-            if (chars.Length > 0) return chars[0];
-        }
-        return fallback;
-    }
-
 }
