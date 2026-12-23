@@ -885,7 +885,12 @@ internal static class ProductionSetOrchestrator
         var childTextContent = $"Extracted text for attachment {childBates}.";
         await materializer.WriteTextAsync(Path.Combine(productionPath, childTextRelPath), childTextContent, encoding, cancellationToken).ConfigureAwait(false);
 
-        byte[] childImageContent = TiffMultiPageGenerator.GeneratePage(childBates, 1, 1, request.Tiff);
+        byte[] childImageContent = TiffMultiPageGenerator.GeneratePage(
+            childBates,
+            1,
+            1,
+            request.Tiff,
+            PageIdentityPayload(request, plan.Index + 1, page: 1 + attachmentNumber));
         await materializer.WriteBytesAsync(Path.Combine(productionPath, childImageRelPath), childImageContent, cancellationToken).ConfigureAwait(false);
 
         // Write redacted child files when redacted mode is on
