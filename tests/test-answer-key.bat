@@ -134,14 +134,7 @@ if not defined DAT_FILE (
 
 echo Fail check: blanking one grouped Dedupe Group ID in the DAT...
 copy /y "%DAT_FILE%" "%TEST_DIR%\loadfile.orig.dat" >nul
-%PYCMD% -c "from pathlib import Path; import sys; col,quote='\x14','\xfe'; p=Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(); header=[x.strip(quote) for x in lines[0].split(col)]; gi=header.index('Dedupe Group ID'); out=[lines[0]]; blanked=False
-for line in lines[1:]:
-    cells=line.split(col); raw=cells[gi].strip(quote)
-    if (not blanked) and raw:
-        cells[gi]=quote+quote if cells[gi].startswith(quote) else ''; blanked=True
-    out.append(col.join(cells))
-p.write_text('\n'.join(out)+'\n', encoding='utf-8');
-assert blanked" "%DAT_FILE%"
+%PYCMD% -c "from pathlib import Path; import sys; col,q='\x14','\xfe'; p=Path(sys.argv[1]); lines=p.read_text(encoding='utf-8').splitlines(); gi=[x.strip(q) for x in lines[0].split(col)].index('Dedupe Group ID'); rows=[l.split(col) for l in lines[1:]]; idx=next(i for i,r in enumerate(rows) if r[gi].strip(q)); rows[idx][gi]=q+q if rows[idx][gi].startswith(q) else ''; p.write_text('\n'.join([lines[0]]+[col.join(r) for r in rows])+'\n',encoding='utf-8')" "%DAT_FILE%"
 %PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%ZIP_FILE%" "%ANSWER_FILE%"
 if not errorlevel 1 (
     echo Checker accepted a DAT with a blank grouped Dedupe Group ID.
@@ -187,14 +180,7 @@ if not "%PDF_COPIES%"=="200" (
 )
 
 echo Fail check: blanking one PDF Extracted Text entry...
-%PYCMD% -c "import zipfile,sys; src,dst=sys.argv[1],sys.argv[2];
-zin=zipfile.ZipFile(src); zout=zipfile.ZipFile(dst,'w'); blanked=False
-for info in zin.infolist():
-    data=zin.read(info); name=info.filename.replace('\\\\','/').lower()
-    if (not blanked) and name.endswith('.txt') and '_attachment' not in name:
-        data=b''; blanked=True
-    zout.writestr(info, data)
-zin.close(); zout.close()" "%PDF_ZIP%" "%PDF_DIR%\blanked.zip"
+%PYCMD% -c "import zipfile,sys; zin=zipfile.ZipFile(sys.argv[1]); zout=zipfile.ZipFile(sys.argv[2],'w'); infos=zin.infolist(); target=next(i.filename for i in infos if i.filename.replace('\\','/').lower().endswith('.txt') and '_attachment' not in i.filename.lower()); [zout.writestr(i, b'' if i.filename==target else zin.read(i)) for i in infos]; zin.close(); zout.close()" "%PDF_ZIP%" "%PDF_DIR%\blanked.zip"
 %PYCMD% "%REPO_ROOT%\tests\verify_answer_key.py" "%PDF_DIR%\blanked.zip" "%PDF_ANSWER%"
 if not errorlevel 1 (
     echo Checker accepted a PDF archive with blank Extracted Text.
