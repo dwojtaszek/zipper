@@ -18,7 +18,9 @@ from email.parser import BytesParser
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-DOC_ID_RE = re.compile(r"(\d{8})\.eml$", re.IGNORECASE)
+DOC_ID_RE = re.compile(r"(\d{8})\.(eml|pdf)$", re.IGNORECASE)
+TXT_ID_RE = re.compile(r"(\d{8})\.txt$", re.IGNORECASE)
+Tj_RE = re.compile(rb"\((?:\\.|[^\\)])*\) Tj")
 MAILBOX_RE = re.compile(r'^(?:"([^"]*)"|([^<]*?))\s*<([^>]+)>\s*$')
 STRIP_BODY = str.maketrans("", "", "\r\n \t")
 
@@ -128,25 +130,71 @@ def edrm_mih(message) -> str | None:
     return hashlib.md5(value.encode("ascii")).hexdigest()
 
 
-def document_id(entry_name: str) -> str | None:
+def document_id(entry_name: str) -> tuple[str, str] | None:
     match = DOC_ID_RE.search(entry_name.replace("\\", "/"))
     if not match:
         return None
-    return f"DOC{match.group(1)}"
+    return f"DOC{match.group(1)}", match.group(2).lower()
 
 
-def load_emails(archive_path: Path) -> dict[str, bytes]:
-    emails: dict[str, bytes] = {}
+def unescape_pdf_string(payload: bytes) -> str:
+    out = bytearray()
+    i = 0
+    while i < len(payload):
+        if payload[i] == 0x5C and i + 1 < len(payload):  # backslash
+            nxt = payload[i + 1]
+            if nxt in (0x6E, 0x72, 0x74):  # n r t
+                out.extend({0x6E: b"\n", 0x72: b"\r", 0x74: b"\t"}[nxt])
+                i += 2
+                continue
+            if 0x30 <= nxt <= 0x37:
+                octal = bytearray()
+                j = i + 1
+                while j < len(payload) and j < i + 4 and 0x30 <= payload[j] <= 0x37:
+                    octal.append(payload[j])
+                    j += 1
+                out.append(int(octal.decode("ascii"), 8) & 0xFF)
+                i = j
+                continue
+            out.append(nxt)
+            i += 2
+            continue
+        out.append(payload[i])
+        i += 1
+    return out.decode("latin-1", errors="replace")
+
+
+def extract_pdf_words(raw: bytes) -> list[str]:
+    words: list[str] = []
+    for match in Tj_RE.finditer(raw):
+        inner = match.group(0)[1:-4]  # drop "(" and ") Tj"
+        text = unescape_pdf_string(inner)
+        words.extend(text.split())
+    return words
+
+
+def load_documents(archive_path: Path) -> tuple[dict[str, tuple[str, bytes]], dict[str, bytes]]:
+    documents: dict[str, tuple[str, bytes]] = {}
+    texts: dict[str, bytes] = {}
     with zipfile.ZipFile(archive_path) as archive:
         for info in archive.infolist():
             name = info.filename.replace("\\", "/")
-            if info.is_dir() or not name.lower().endswith(".eml"):
+            if info.is_dir():
                 continue
-            doc_id = document_id(name)
-            if doc_id is None:
+            lower = name.lower()
+            if "_attachment" in lower:
                 continue
-            emails[doc_id] = archive.read(info)
-    return emails
+            if lower.endswith(".txt"):
+                match = TXT_ID_RE.search(name)
+                if match:
+                    texts[f"DOC{match.group(1)}"] = archive.read(info)
+                continue
+            parsed = document_id(name)
+            if parsed is None:
+                continue
+            doc_id, kind = parsed
+            documents[doc_id] = (kind, archive.read(info))
+    return documents, texts
 
 
 def clusters_from_keys(keys: dict[str, tuple]) -> dict[tuple, set[str]]:
@@ -181,13 +229,17 @@ def main(argv: list[str]) -> int:
         return 2
 
     answer = load_answer(answer_path)
-    emails = load_emails(archive_path)
+    documents, texts = load_documents(archive_path)
     parser = BytesParser(policy=policy.default)
     rel_keys: dict[str, tuple] = {}
     mih_keys: dict[str, str | None] = {}
-    for doc_id, raw in emails.items():
+    for doc_id, (kind, raw) in documents.items():
+        if kind == "pdf":
+            rel_keys[doc_id] = ("pdf", hashlib.sha256(raw).hexdigest())
+            mih_keys[doc_id] = None
+            continue
         message = parser.parsebytes(raw)
-        rel_keys[doc_id] = relativity_key(message)
+        rel_keys[doc_id] = ("eml",) + relativity_key(message)
         mih_keys[doc_id] = edrm_mih(message)
 
     expected = answer_groups(answer)
@@ -208,10 +260,23 @@ def main(argv: list[str]) -> int:
             differences.append(
                 f"group {original}: extra={sorted(extra)} missing={sorted(missing)}"
             )
-        original_mih = mih_keys.get(original)
-        for copy_id in copies:
-            if mih_keys.get(copy_id) != original_mih:
-                differences.append(f"MIH mismatch {original} vs {copy_id}")
+        if documents.get(original, ("", b""))[0] == "eml":
+            original_mih = mih_keys.get(original)
+            for copy_id in copies:
+                if mih_keys.get(copy_id) != original_mih:
+                    differences.append(f"MIH mismatch {original} vs {copy_id}")
+
+    for doc_id, (kind, raw) in documents.items():
+        if kind != "pdf":
+            continue
+        pdf_words = extract_pdf_words(raw)
+        text_entry = texts.get(doc_id)
+        if text_entry is None:
+            differences.append(f"missing Extracted Text for {doc_id}")
+            continue
+        txt_words = text_entry.decode("utf-8", errors="replace").split()
+        if pdf_words != txt_words:
+            differences.append(f"PDF/text word mismatch {doc_id}")
 
     for key, members in found.items():
         if len(members) < 2:

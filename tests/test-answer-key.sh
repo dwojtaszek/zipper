@@ -60,4 +60,46 @@ if python3 "$REPO_ROOT/tests/verify_answer_key.py" "$ZIP_FILE" "$ANSWER_FILE"; t
     exit 1
 fi
 
+echo "Generating Answer Key PDF archive..."
+PDF_DIR="$TEST_DIR/pdf"
+mkdir -p "$PDF_DIR"
+zipper --type pdf --count 1000 --seed 42 --answer-key --duplicate-rate 20 --with-text --output-path "$PDF_DIR"
+
+PDF_ZIP=$(find "$PDF_DIR" -maxdepth 1 -name '*.zip' | head -n 1)
+PDF_ANSWER=$(find "$PDF_DIR" -maxdepth 1 -name '*_answer_key.json' | head -n 1)
+if [[ -z "$PDF_ZIP" || -z "$PDF_ANSWER" ]]; then
+    echo "✗ PDF Archive or Answer Key sidecar was not written."
+    exit 1
+fi
+
+echo "Verifying PDF duplicate groups and Extracted Text..."
+python3 "$REPO_ROOT/tests/verify_answer_key.py" "$PDF_ZIP" "$PDF_ANSWER"
+
+PDF_COPIES=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(sum(len(g['copies']) for g in d['duplicateGroups']))" "$PDF_ANSWER")
+if [[ "$PDF_COPIES" -ne 200 ]]; then
+    echo "✗ Expected 200 extra PDF copies, found $PDF_COPIES"
+    exit 1
+fi
+
+echo "Fail check: blanking one PDF Extracted Text entry..."
+BLANK_ZIP="$PDF_DIR/blanked.zip"
+python3 - <<PY
+import zipfile
+src, dst = "$PDF_ZIP", "$BLANK_ZIP"
+with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
+    blanked = False
+    for info in zin.infolist():
+        data = zin.read(info)
+        name = info.filename.replace("\\\\", "/").lower()
+        if not blanked and name.endswith(".txt") and "_attachment" not in name:
+            data = b""
+            blanked = True
+        zout.writestr(info, data)
+PY
+
+if python3 "$REPO_ROOT/tests/verify_answer_key.py" "$BLANK_ZIP" "$PDF_ANSWER"; then
+    echo "✗ Checker accepted a PDF archive with blank Extracted Text."
+    exit 1
+fi
+
 echo "✓ Answer Key tests passed."

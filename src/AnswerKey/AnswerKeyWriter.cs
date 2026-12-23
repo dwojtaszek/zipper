@@ -17,7 +17,7 @@ internal static class AnswerKeyWriter
             Path.GetDirectoryName(zipFilePath) ?? string.Empty,
             Path.GetFileNameWithoutExtension(zipFilePath) + "_answer_key.json");
 
-    internal static void Write(string destinationPath, AnswerKeyPlan plan)
+    internal static void Write(string destinationPath, AnswerKeyPlan plan, Func<long, bool>? exactCopyForRecord = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         ArgumentNullException.ThrowIfNull(plan);
@@ -39,6 +39,9 @@ internal static class AnswerKeyWriter
                 copiesByOriginal[original] = copies;
             }
 
+            var kind = exactCopyForRecord?.Invoke(record.RecordNumber) == true
+                ? AnswerKeyCopyKind.ExactCopy
+                : record.CopyKind!.Value;
             copies.Add(new AnswerKeyCopyJson(
                 AnswerKeyPlanner.FormatDocumentId(record.RecordNumber),
                 kind.ToString()));
