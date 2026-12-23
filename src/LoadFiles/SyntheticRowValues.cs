@@ -56,4 +56,25 @@ internal static class SyntheticRowValues
         var processingStatus = CollectionMetadataValues.ProcessingStatuses[random.Next(CollectionMetadataValues.ProcessingStatuses.Length)];
         return (dataSource, collectionDate, deNisted, dedupeGroupId, processingStatus);
     }
+
+    internal static (string DataSource, string CollectionDate, string DeNisted, string DedupeGroupId, string ProcessingStatus) CollectionMetadata(
+        FileWorkItem workItem,
+        Random random,
+        DateTime now,
+        FileGenerationRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var values = CollectionMetadata(workItem, random, now);
+        if (!request.Metadata.AnswerKey)
+        {
+            return values;
+        }
+
+        return (
+            values.DataSource,
+            values.CollectionDate,
+            values.DeNisted,
+            Zipper.AnswerKey.AnswerKeyDedupe.GroupId(request, workItem.Index),
+            values.ProcessingStatus);
+    }
 }

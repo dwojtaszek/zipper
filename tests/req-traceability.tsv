@@ -1089,6 +1089,11 @@ REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_SearchTerms_ExactHitList	Search-te
 REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_SearchTerm_DecoyNotListed	Decoy heliotropes documents are not listed for heliotrope
 REQ-280	e2e	test-answer-key.sh	Near misses rejected; search-term lists exact; grouped/truncated/swapped tampers fail
 REQ-280	e2e	test-answer-key.bat	Windows near-miss and search-term Answer Key checks
+REQ-282	unit	AnswerKeyCollectionMetadataTests.AnswerKey_CollectionMetadata_TrueGroupIds	Answer Key Dedupe Group ID matches duplicate groups
+REQ-282	unit	AnswerKeyCollectionMetadataTests.AnswerKey_CollectionMetadata_BlankForUnique	Unique records have a blank Dedupe Group ID
+REQ-282	unit	AnswerKeyCollectionMetadataTests.AnswerKey_CollectionMetadata_DefaultRandomUnchanged	Without --answer-key the GRP###### draw and other collection columns stay unchanged
+REQ-282	e2e	test-answer-key.sh	DAT Dedupe Group ID agrees with the Answer Key; blanking a grouped cell fails
+REQ-282	e2e	test-answer-key.bat	Windows DAT Dedupe Group ID agrees with the Answer Key
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_EveryDocumentHasUniqueText	Each Answer Key PDF has unique Extracted Text
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_CopiesAreByteIdentical	PDF copies are byte-identical ExactCopy members
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_DefaultOutputUnchanged	Default PDF output stays the placeholder

@@ -245,6 +245,50 @@ def extracted_text(doc_id: str, texts: dict[str, bytes]) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
+DAT_COL = "\x14"
+DAT_QUOTE = "\xfe"
+
+
+def unquote_dat(cell: str) -> str:
+    return cell.strip(DAT_QUOTE)
+
+
+def verify_dedupe_group_ids(dat_path: Path, expected: dict[str, set[str]]) -> list[str]:
+    text = dat_path.read_text(encoding="utf-8-sig")
+    lines = [line for line in text.splitlines() if line]
+    if not lines:
+        return [f"empty DAT {dat_path}"]
+    header = [unquote_dat(part) for part in lines[0].split(DAT_COL)]
+    try:
+        control_idx = header.index("Control Number")
+        group_idx = header.index("Dedupe Group ID")
+    except ValueError:
+        return []
+
+    grouped_to_original: dict[str, str] = {}
+    for original, copies in expected.items():
+        grouped_to_original[original] = original
+        for copy_id in copies:
+            grouped_to_original[copy_id] = original
+
+    differences: list[str] = []
+    for line in lines[1:]:
+        cells = [unquote_dat(part) for part in line.split(DAT_COL)]
+        if max(control_idx, group_idx) >= len(cells):
+            differences.append(f"DAT row too short: {line!r}")
+            continue
+        control = cells[control_idx]
+        group_id = cells[group_idx]
+        original = grouped_to_original.get(control)
+        if original is None:
+            if group_id:
+                differences.append(f"DAT {control} should be blank, has {group_id!r}")
+            continue
+        if group_id != original:
+            differences.append(f"DAT {control} group {group_id!r} != {original}")
+    return differences
+
+
 def term_pattern(term: str) -> re.Pattern[str]:
     stripped = term.strip('"')
     return re.compile(r"\b" + re.escape(stripped) + r"\b")
@@ -365,6 +409,10 @@ def main(argv: list[str]) -> int:
             differences.append(
                 f"search term {term}: extra={sorted(extra)} missing={sorted(missing)}"
             )
+
+    dat_path = archive_path.with_suffix(".dat")
+    if dat_path.is_file():
+        differences.extend(verify_dedupe_group_ids(dat_path, expected))
 
     extra_copies = sum(len(copies) for copies in expected.values())
     if differences:

@@ -348,7 +348,12 @@ internal sealed class DatStandardComposer
                 dest[p++] = idxDataSource >= 0 ? profileBuf![idxDataSource] : CollectionMetadataValues.DataSources[colRandom.Next(CollectionMetadataValues.DataSources.Length)];
                 dest[p++] = idxCollectionDate >= 0 ? profileBuf![idxCollectionDate] : DatComposerShared.EffectiveNow(this.request).AddDays(-colRandom.Next(1, 30)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
                 dest[p++] = idxDenisted >= 0 ? profileBuf![idxDenisted] : (colRandom.Next(100) < 85 ? "YES" : "NO");
-                dest[p++] = idxDedupeGroupId >= 0 ? profileBuf![idxDedupeGroupId] : $"GRP{colRandom.Next(1, 1000):D6}";
+                var drawnGroupId = $"GRP{colRandom.Next(1, 1000):D6}";
+                dest[p++] = idxDedupeGroupId >= 0
+                    ? profileBuf![idxDedupeGroupId]
+                    : (this.request.Metadata.AnswerKey
+                        ? Zipper.AnswerKey.AnswerKeyDedupe.GroupId(this.request, wi.Index)
+                        : drawnGroupId);
                 dest[p++] = idxProcessingStatus >= 0 ? profileBuf![idxProcessingStatus] : CollectionMetadataValues.ProcessingStatuses[colRandom.Next(CollectionMetadataValues.ProcessingStatuses.Length)];
             }
 
@@ -743,7 +748,11 @@ internal sealed class DatStandardComposer
             v.Add(profileValues?.GetValueOrDefault("DATA_SOURCE") ?? CollectionMetadataValues.DataSources[colRandom.Next(CollectionMetadataValues.DataSources.Length)]);
             v.Add(profileValues?.GetValueOrDefault("COLLECTION_DATE") ?? now.AddDays(-colRandom.Next(1, 30)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
             v.Add(profileValues?.GetValueOrDefault("DENISTED") ?? (colRandom.Next(100) < 85 ? "YES" : "NO"));
-            v.Add(profileValues?.GetValueOrDefault("DEDUPE_GROUP_ID") ?? $"GRP{colRandom.Next(1, 1000):D6}");
+            var drawnGroupId = $"GRP{colRandom.Next(1, 1000):D6}";
+            v.Add(profileValues?.GetValueOrDefault("DEDUPE_GROUP_ID")
+                ?? (this.request.Metadata.AnswerKey
+                    ? Zipper.AnswerKey.AnswerKeyDedupe.GroupId(this.request, wi.Index)
+                    : drawnGroupId));
             v.Add(profileValues?.GetValueOrDefault("PROCESSING_STATUS") ?? CollectionMetadataValues.ProcessingStatuses[colRandom.Next(CollectionMetadataValues.ProcessingStatuses.Length)]);
         }
 

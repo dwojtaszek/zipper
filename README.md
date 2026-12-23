@@ -266,7 +266,7 @@ All command-line flags recognized by Zipper:
 | `--encoding` | `UTF-8` (`ANSI` for OPT when omitted) | `UTF-8`, `UTF-16` (`UTF-16LE`, `UNICODE`), `ANSI` (`WINDOWS-1252`, `WESTERN EUROPEAN (WINDOWS)`), `ASCII` | Text encoding for Load Files. For seven-bit `ASCII` with DAT, select ASCII-compatible delimiters such as `--dat-delimiters csv`. |
 | `--distribution` | `proportional` | `proportional`, `gaussian`, `exponential` | Folder distribution algorithm |
 | `--with-metadata` | `false` | flag | Include standard metadata columns (incl. Compression Method reflecting `--compression`) |
-| `--with-collection-metadata` | `false` | flag | Include e-discovery collection metadata columns. Unless supplied by a column profile, Collection Date is 1–29 days before the current UTC date or, with `--seed`, 2025-01-01 (2024-12-03 through 2024-12-31 inclusive). Only seeded runs guarantee replay. |
+| `--with-collection-metadata` | `false` | flag | Include e-discovery collection metadata columns. Unless supplied by a column profile, Collection Date is 1–29 days before the current UTC date or, with `--seed`, 2025-01-01 (2024-12-03 through 2024-12-31 inclusive). Only seeded runs guarantee replay. Under `--answer-key`, `Dedupe Group ID` is the true group identifier (blank for unique records). |
 | `--with-text` | `false` | flag | Generate companion extracted text files |
 | `--attachment-rate` | `0` | `0` to `100` | Percentage of Emails containing attachments |
 | `--target-zip-size` | none | e.g. `500MB`, `10GB` | Target padded Archive size |
@@ -290,7 +290,7 @@ All command-line flags recognized by Zipper:
 | `--tiff-byte-order` | `ii` | `ii` (little-endian), `mm` (big-endian) | Byte order of realistic TIFF emission. Requires realism (`--tiff-realism`, `--with-tiff-realism`, or `--realistic-tiff`); default output is unchanged |
 | `--column-profile` | none | `minimal`, `standard`, `litigation`, `full`, or file path | Metadata column profile |
 | `--seed` | none (42 for Archive Test) | integer (non-negative for Archive Test) | Random seed for reproducible runs |
-| `--answer-key` | `false` | flag (requires `--seed`) | Opt-in Answer Key mode. Turns on Extracted Text. Standard mode, `eml` and `pdf` only. |
+| `--answer-key` | `false` | flag (requires `--seed`) | Opt-in Answer Key mode. Turns on Extracted Text and writes `<archive>_answer_key.json` with duplicate groups, near misses, and search term hits. Standard mode, `eml` and `pdf` only. |
 | `--duplicate-rate` | `0` | `0` to `100` | Percentage of records that are extra copies beyond the originals (Answer Key mode) |
 | `--date-format` | `yyyy-MM-dd` | format string | Override date format string |
 | `--empty-percentage` | `15` | `0` to `100` | Percentage of empty values for optional fields |
