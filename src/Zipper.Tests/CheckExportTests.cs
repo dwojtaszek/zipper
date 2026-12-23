@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Xunit;
@@ -98,7 +99,48 @@ public class CheckExportTests : TempDirectoryTestBase
         Assert.Contains("Unexpected", stderr, StringComparison.Ordinal);
     }
 
-    private async Task<string> GenerateDeliveryAsync(string name, int fileCount = 2, int duplicateRate = 20)
+    [Fact]
+    public async Task DamageMatrix_EachClassIsNamed()
+    {
+        var clean = await GenerateDeliveryAsync("matrix", fileCount: 8, duplicateRate: 0, withFamilies: true);
+        string[] classes =
+        [
+            "native-content-swapped",
+            "extracted-text-swapped",
+            "page-image-swapped",
+            "extracted-text-emptied",
+            "native-truncated",
+            "sent-time-shifted",
+            "custodian-blanked",
+            "attachment-reparented",
+            "native-deleted",
+            "dat-row-dropped",
+        ];
+
+        foreach (var damageClass in classes)
+        {
+            var damaged = Path.Combine(this.TempDir, "dmg-" + damageClass);
+            CopyTree(clean, damaged);
+            ApplyDamage(damaged, damageClass);
+            var reportPath = Path.Combine(this.TempDir, damageClass + ".json");
+            var (exit, stdout, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(
+                () => Program.Main(["--check-export", damaged, "--output", reportPath]));
+            var report = File.Exists(reportPath)
+                ? await File.ReadAllTextAsync(reportPath)
+                : $"missing report stdout={stdout} stderr={stderr}";
+            Assert.True(exit != 0, damageClass + " " + report);
+            using var json = JsonDocument.Parse(report);
+            Assert.Contains(
+                json.RootElement.GetProperty("findings").EnumerateArray(),
+                finding => finding.GetProperty("class").GetString() == damageClass);
+        }
+    }
+
+    private async Task<string> GenerateDeliveryAsync(
+        string name,
+        int fileCount = 2,
+        int duplicateRate = 20,
+        bool withFamilies = false)
     {
         var workDir = Path.Combine(this.TempDir, name);
         Directory.CreateDirectory(workDir);
@@ -118,8 +160,9 @@ public class CheckExportTests : TempDirectoryTestBase
                 AnswerKey = true,
                 DuplicateRate = duplicateRate,
                 RoundTripIdentity = true,
+                WithFamilies = withFamilies,
             },
-            LoadFile = new LoadFileConfig { AttachmentRate = 0 },
+            LoadFile = new LoadFileConfig { AttachmentRate = withFamilies ? 100 : 0 },
             Production = new ProductionConfig
             {
                 ProductionSet = true,
@@ -131,5 +174,154 @@ public class CheckExportTests : TempDirectoryTestBase
         var result = await ProductionSetOrchestrator.GenerateAsync(
             request, new ProductionFileMaterializer(), new HashComputer(), CancellationToken.None);
         return result.ProductionPath;
+    }
+
+    private static void CopyTree(string source, string dest)
+    {
+        foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(dest, Path.GetRelativePath(source, dir)));
+        }
+
+        Directory.CreateDirectory(dest);
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string target = Path.Combine(dest, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
+    }
+
+    private static void ApplyDamage(string root, string damageClass)
+    {
+        switch (damageClass)
+        {
+            case "native-content-swapped":
+                SwapDistinct(Directory.GetFiles(Path.Combine(root, "NATIVES"), "*.eml", SearchOption.AllDirectories));
+                return;
+            case "extracted-text-swapped":
+                SwapDistinct(Directory.GetFiles(Path.Combine(root, "TEXT"), "*.txt", SearchOption.AllDirectories));
+                return;
+            case "page-image-swapped":
+                SwapDistinct(Directory.GetFiles(Path.Combine(root, "IMAGES"), "*.tif", SearchOption.AllDirectories));
+                return;
+            case "extracted-text-emptied":
+                File.WriteAllBytes(Directory.GetFiles(Path.Combine(root, "TEXT"), "*.txt", SearchOption.AllDirectories)[0], []);
+                return;
+            case "native-truncated":
+                var native = Directory.GetFiles(Path.Combine(root, "NATIVES"), "*", SearchOption.AllDirectories)[0];
+                var blob = File.ReadAllBytes(native);
+                File.WriteAllBytes(native, blob[..Math.Max(1, blob.Length / 2)]);
+                return;
+            case "native-deleted":
+                File.Delete(Directory.GetFiles(Path.Combine(root, "NATIVES"), "*", SearchOption.AllDirectories)[0]);
+                return;
+        }
+
+        const char col = '\x14';
+        const char quote = '\xfe';
+        string datPath = Path.Combine(root, "DATA", "loadfile.dat");
+        var lines = File.ReadAllLines(datPath);
+        var header = lines[0].Split(col).Select(cell => cell.Trim(quote)).ToArray();
+        var rows = lines.Skip(1).Where(line => line.Length > 0).Select(line => line.Split(col).ToList()).ToList();
+
+        int IndexOf(params string[] names)
+        {
+            for (int i = 0; i < header.Length; i++)
+            {
+                foreach (var name in names)
+                {
+                    if (string.Equals(header[i], name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return i;
+                    }
+                }
+            }
+
+            throw new InvalidOperationException("missing " + string.Join(",", names));
+        }
+
+        string Strip(string cell) => cell.Trim(quote);
+
+        if (damageClass == "sent-time-shifted")
+        {
+            int idx = IndexOf("EmailSentDate", "Date Sent");
+            foreach (var row in rows)
+            {
+                string raw = Strip(row[idx]);
+                if (raw.Length == 0)
+                {
+                    continue;
+                }
+
+                var parsed = DateTime.ParseExact(raw, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                string shifted = parsed.AddHours(5).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                row[idx] = row[idx].StartsWith(quote) ? quote + shifted + quote : shifted;
+                break;
+            }
+        }
+        else if (damageClass == "custodian-blanked")
+        {
+            int idx = IndexOf("CUSTODIAN", "Custodian");
+            int blanked = 0;
+            foreach (var row in rows)
+            {
+                if (Strip(row[idx]).Length > 0)
+                {
+                    row[idx] = quote.ToString() + quote;
+                    blanked++;
+                }
+
+                if (blanked >= 10)
+                {
+                    break;
+                }
+            }
+        }
+        else if (damageClass == "attachment-reparented")
+        {
+            int parentIdx = IndexOf("PARENTDOCID");
+            int begIdx = IndexOf("BEGATTACH");
+            int batesIdx = IndexOf("BATES_NUMBER", "DOCID");
+            var parents = rows.Where(row => Strip(row[parentIdx]).Length == 0).Select(row => Strip(row[batesIdx])).ToList();
+            Assert.True(parents.Count >= 2, "need two family parents");
+            foreach (var row in rows)
+            {
+                if (Strip(row[parentIdx]) == parents[0])
+                {
+                    row[parentIdx] = parents[1];
+                    row[begIdx] = parents[1];
+                    break;
+                }
+            }
+        }
+        else if (damageClass == "dat-row-dropped")
+        {
+            rows.RemoveAt(rows.Count - 1);
+        }
+
+        var rendered = new List<string> { lines[0] };
+        rendered.AddRange(rows.Select(row => string.Join(col, row)));
+        File.WriteAllText(datPath, string.Join("\n", rendered) + "\n");
+    }
+
+    private static void SwapDistinct(string[] paths)
+    {
+        for (int i = 0; i < paths.Length; i++)
+        {
+            var left = File.ReadAllBytes(paths[i]);
+            for (int j = i + 1; j < paths.Length; j++)
+            {
+                var right = File.ReadAllBytes(paths[j]);
+                if (!left.AsSpan().SequenceEqual(right))
+                {
+                    File.WriteAllBytes(paths[i], right);
+                    File.WriteAllBytes(paths[j], left);
+                    return;
+                }
+            }
+        }
+
+        throw new InvalidOperationException("need two files with different bytes");
     }
 }

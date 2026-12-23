@@ -189,6 +189,55 @@ public class RoundTripIdentityTests : TempDirectoryTestBase
     }
 
     [Fact]
+    public async Task ProductionSet_WithFamilies_StampsChildPageImages()
+    {
+        var workDir = Path.Combine(this.TempDir, "round-trip-families");
+        Directory.CreateDirectory(workDir);
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                FileCount = 5,
+                FileType = "eml",
+                OutputPath = workDir,
+                WithText = true,
+            },
+            Bates = new BatesNumberConfig { Prefix = "RT", Start = 1, Digits = 8 },
+            Metadata = new MetadataConfig
+            {
+                Seed = 42,
+                AnswerKey = true,
+                DuplicateRate = 0,
+                RoundTripIdentity = true,
+                WithFamilies = true,
+            },
+            LoadFile = new LoadFileConfig { AttachmentRate = 100 },
+            Production = new ProductionConfig
+            {
+                ProductionSet = true,
+                ProductionId = "RTF",
+                VolumeSize = 10,
+            },
+        };
+
+        var result = await ProductionSetOrchestrator.GenerateAsync(
+            request, new ProductionFileMaterializer(), new HashComputer(), CancellationToken.None);
+
+        var childImages = Directory.GetFiles(
+            Path.Combine(result.ProductionPath, "IMAGES"),
+            "*_A001.tif",
+            SearchOption.AllDirectories);
+        Assert.NotEmpty(childImages);
+        int placeholderLength = PlaceholderFiles.GetContent("tiff").Length;
+        foreach (var path in childImages)
+        {
+            var bytes = await File.ReadAllBytesAsync(path);
+            Assert.True(bytes.Length > placeholderLength, path);
+            Assert.Equal((byte)'I', bytes[0]);
+        }
+    }
+
+    [Fact]
     public async Task ProductionSet_WithoutIdentityFlag_DoesNotStamp()
     {
         var workDir = Path.Combine(this.TempDir, "no-round-trip");

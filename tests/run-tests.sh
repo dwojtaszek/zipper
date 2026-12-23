@@ -732,6 +732,8 @@ run_standalone_suite "EML comprehensive tests" bash ./tests/test-eml-comprehensi
 
 run_standalone_suite "Answer Key tests" bash ./tests/test-answer-key.sh
 
+run_standalone_suite "Round-trip tests" bash ./tests/test-round-trip.sh
+
 # Test 2: Bates numbering tests
 run_standalone_suite "Bates Numbering Tests" bash ./tests/test-bates-numbering.sh
 

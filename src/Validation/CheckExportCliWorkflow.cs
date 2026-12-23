@@ -283,6 +283,7 @@ internal static class CheckExportCliWorkflow
                 AnswerKey = true,
                 DuplicateRate = plan.DuplicateRate,
                 RoundTripIdentity = true,
+                WithFamilies = exportRows.Any(row => row.BegAttach.Length > 0 || row.ParentDocId.Length > 0),
             },
             LoadFile = new LoadFileConfig { AttachmentRate = plan.AttachmentRate },
             Production = new ProductionConfig
@@ -453,12 +454,6 @@ internal static class CheckExportCliWorkflow
             return 1;
         }
 
-        if (truncated && actual.Length < expected.Length && !identityReadable(actual))
-        {
-            report.Add(truncateClass, "error", doc, relativePath, "Native is shorter than the regenerated file.");
-            return 1;
-        }
-
         foreach (var other in expectedIndex.Values)
         {
             if (!other.AsSpan().SequenceEqual(expected) && actual.AsSpan().SequenceEqual(other))
@@ -466,6 +461,12 @@ internal static class CheckExportCliWorkflow
                 report.Add(swapClass, "error", doc, relativePath, "Artifact bytes match a different regenerated record.");
                 return 1;
             }
+        }
+
+        if (truncated && actual.Length < expected.Length)
+        {
+            report.Add(truncateClass, "error", doc, relativePath, "Native is shorter than the regenerated file.");
+            return 1;
         }
 
         if (!identityReadable(actual))
