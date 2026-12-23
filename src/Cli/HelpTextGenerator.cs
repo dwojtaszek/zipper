@@ -116,6 +116,7 @@ internal static class HelpTextGenerator
                                        Or path to custom JSON profile file (within working directory)
               --seed <number>          Random seed for reproducible output
               --answer-key             Write an Answer Key sidecar (requires --seed; Standard eml/pdf only)
+              --round-trip-identity    Stamp per-document identity (requires --answer-key --seed --production-set)
               --duplicate-rate <n>     Percentage of extra duplicate copies (0-100, default: 0)
               --date-format <fmt>      Override date format (e.g., yyyy-MM-dd)
               --empty-percentage <n>   Override empty value percentage (0-100)

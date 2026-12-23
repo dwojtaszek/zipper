@@ -118,6 +118,10 @@ graph LR
         TIFF["TiffFileGenerator"]
         Office["OfficeFileGenerator"]
         Placeholder["PlaceholderFileGenerator"]
+        RT["RoundTripIdentity<br/>(payload + in-repo QR)"]
+        EML --> RT
+        PSO --> RT
+        TIFF --> RT
     end
 
     subgraph Load File Seam

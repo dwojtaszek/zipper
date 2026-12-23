@@ -1,5 +1,6 @@
 using Zipper.AnswerKey;
 using Zipper.Emails;
+using Zipper.RoundTrip;
 
 namespace Zipper;
 
@@ -63,6 +64,11 @@ internal sealed class EmlFileGenerator : IFileGenerator
             random);
 
         var bytes = EmailSerializer.ToEml(generated.Email, generated.Attachment, random);
+        if (request.Metadata.RoundTripIdentity)
+        {
+            bytes = RoundTripIdentity.StampEmail(bytes, RoundTripIdentity.ForNative(request, record.ContentIndex));
+        }
+
         if (record.CopyKind == AnswerKeyCopyKind.TransportHeader)
         {
             bytes = AnswerKeyContent.ApplyCopyKind(bytes, AnswerKeyCopyKind.TransportHeader);

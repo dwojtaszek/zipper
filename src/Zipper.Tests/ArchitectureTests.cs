@@ -177,7 +177,7 @@ public sealed class ArchitectureTests
     {
         var result = Types.InAssembly(ProductionAssembly)
             .That()
-            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|Utils)(\.|$)")
+            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|Utils|AnswerKey|RoundTrip)(\.|$)")
             .ShouldNot()
             .HaveDependencyOnAny("Zipper.ArchiveTests")
             .GetResult();
@@ -192,7 +192,7 @@ public sealed class ArchitectureTests
     {
         var result = Types.InAssembly(ProductionAssembly)
             .That()
-            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|Utils)(\.|$)")
+            .ResideInNamespaceMatching(@"^Zipper\.(Config|LoadFiles|Validation|Profiles|Emails|SourceInput|ManifestComparison|ArchiveTests|Utils|AnswerKey|RoundTrip)(\.|$)")
             .And()
             .DoNotHaveName("ArchiveTestCliWorkflow") // ADR-0008 pre-pipeline CLI adapter
             .ShouldNot()

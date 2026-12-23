@@ -290,7 +290,8 @@ All command-line flags recognized by Zipper:
 | `--tiff-byte-order` | `ii` | `ii` (little-endian), `mm` (big-endian) | Byte order of realistic TIFF emission. Requires realism (`--tiff-realism`, `--with-tiff-realism`, or `--realistic-tiff`); default output is unchanged |
 | `--column-profile` | none | `minimal`, `standard`, `litigation`, `full`, or file path | Metadata column profile |
 | `--seed` | none (42 for Archive Test) | integer (non-negative for Archive Test) | Random seed for reproducible runs |
-| `--answer-key` | `false` | flag (requires `--seed`) | Opt-in Answer Key mode. Turns on Extracted Text and writes `<archive>_answer_key.json` with duplicate groups, near misses, and search term hits. Standard mode, `eml` and `pdf` only. |
+| `--answer-key` | `false` | flag (requires `--seed`) | Opt-in Answer Key mode. Turns on Extracted Text and writes `<archive>_answer_key.json` with duplicate groups, near misses, and search term hits. Standard mode, `eml` and `pdf` only. Allowed with `--production-set` only when `--round-trip-identity` is also set. |
+| `--round-trip-identity` | `false` | flag (requires `--answer-key`, `--seed`, `--production-set`) | Stamp per-document identity on Native Files, Extracted Text, and page images (`X-Zipper-RoundTrip`, `ZIPPER-ROUNDTRIP:`, QR). |
 | `--duplicate-rate` | `0` | `0` to `100` | Percentage of records that are extra copies beyond the originals (Answer Key mode) |
 | `--date-format` | `yyyy-MM-dd` | format string | Override date format string |
 | `--empty-percentage` | `15` | `0` to `100` | Percentage of empty values for optional fields |

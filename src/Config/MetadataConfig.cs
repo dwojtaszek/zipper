@@ -16,6 +16,11 @@ public sealed record MetadataConfig
     /// <summary>Percentage of records that are extra copies beyond the originals (0-100). Default 0.</summary>
     public int DuplicateRate { get; init; }
 
+    /// <summary>
+    /// Opt-in Round-Trip Identity stamps (REQ-283). Requires Answer Key, Seed, and Production Set.
+    /// </summary>
+    public bool RoundTripIdentity { get; init; }
+
     public string? DateFormatOverride { get; init; }
 
     public int? EmptyPercentageOverride { get; init; }

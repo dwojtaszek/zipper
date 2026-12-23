@@ -1094,6 +1094,13 @@ REQ-282	unit	AnswerKeyCollectionMetadataTests.AnswerKey_CollectionMetadata_Blank
 REQ-282	unit	AnswerKeyCollectionMetadataTests.AnswerKey_CollectionMetadata_DefaultRandomUnchanged	Without --answer-key the GRP###### draw and other collection columns stay unchanged
 REQ-282	e2e	test-answer-key.sh	DAT Dedupe Group ID agrees with the Answer Key; blanking a grouped cell fails
 REQ-282	e2e	test-answer-key.bat	Windows DAT Dedupe Group ID agrees with the Answer Key
+REQ-283	unit	RoundTripIdentityTests.Format_RoundTripsThroughParse	ZPR1 payload encodes and parses
+REQ-283	unit	RoundTripIdentityTests.ExactCopyNatives_RemainByteIdentical	ExactCopy natives share the content-index header
+REQ-283	unit	RoundTripIdentityTests.AnswerKey_WithRoundTripIdentity_AllowsProductionSet	--round-trip-identity lifts the --production-set conflict
+REQ-283	unit	RoundTripIdentityTests.ProductionSet_StampsTextAndPageIdentity	Production Set TEXT and EML carry identity stamps
+REQ-283	unit	RoundTripIdentityTests.ProductionSet_WithoutIdentityFlag_DoesNotStamp	Default Production Set stays unstamped
+REQ-283	unit	RoundTripQrTests.Encode_ThenDecode_ReturnsPayload	QR encode/decode round-trips alphanumeric payloads
+REQ-283	unit	RoundTripQrTests.CreatePageRaster_WithIdentity_DecodesQrAndKeepsBatesBand	Page QR decodes and Bates band remains
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_EveryDocumentHasUniqueText	Each Answer Key PDF has unique Extracted Text
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_CopiesAreByteIdentical	PDF copies are byte-identical ExactCopy members
 REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_DefaultOutputUnchanged	Default PDF output stays the placeholder

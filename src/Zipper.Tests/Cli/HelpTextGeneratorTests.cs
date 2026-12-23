@@ -60,6 +60,7 @@ public class HelpTextGeneratorTests
         Assert.Contains("--record-indexes <list>", stderr, StringComparison.Ordinal);
         Assert.Contains("--bisect-timeout <sec>", stderr, StringComparison.Ordinal);
         Assert.Contains("--answer-key", stderr, StringComparison.Ordinal);
+        Assert.Contains("--round-trip-identity", stderr, StringComparison.Ordinal);
         Assert.Contains("--duplicate-rate <n>", stderr, StringComparison.Ordinal);
     }
 
