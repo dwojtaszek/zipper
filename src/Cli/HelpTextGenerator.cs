@@ -87,6 +87,8 @@ internal static class HelpTextGenerator
               --production-zip         Wrap production set output in a ZIP archive
               --volume-size <number>   Max files per volume subfolder (default: 5000)
               --redacted-production    Generate redacted image/text placeholders
+              --real-redaction         Remove per-document secret tokens from redacted text/images (requires --redacted-production)
+              --plant-redaction-leaks  Plant three known redaction leak kinds with an external answer-key sidecar (requires --real-redaction)
               --withheld-native-policy <keep-native|omit-native-path|replace-with-placeholder> Native path policy for redacted productions (default: keep-native)
               --supplemental-production Enable supplemental production set generation mode
               --prior-manifest <paths>  Comma-separated list of paths to prior production manifest files
