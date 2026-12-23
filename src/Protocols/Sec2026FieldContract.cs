@@ -32,7 +32,28 @@ public sealed record Sec2026FieldContract
     public required IReadOnlyList<Sec2026DatField> Fields { get; init; }
 
     /// <summary>
-    /// Parses a SEC 2026 field-contract JSON document. Does not emit or audit Production Set columns.
+    /// Returns the required DAT header column names in contract order: all 42 Addendum A
+    /// fields followed by the body-required <c>ALLCUSTODIANS</c> field.
+    /// </summary>
+    public IReadOnlyList<string> GetRequiredDatHeaders()
+    {
+        var headers = new List<string>(this.Fields.Count + 1);
+        foreach (var field in this.Fields)
+        {
+            headers.Add(field.DatHeader);
+        }
+
+        if (!string.IsNullOrWhiteSpace(this.Rules.AllCustodians.FieldName)
+            && !headers.Contains(this.Rules.AllCustodians.FieldName, StringComparer.OrdinalIgnoreCase))
+        {
+            headers.Add(this.Rules.AllCustodians.FieldName);
+        }
+
+        return headers;
+    }
+
+    /// <summary>
+    /// Parses a SEC 2026 field-contract JSON document.
     /// </summary>
     public static Sec2026FieldContract Parse(string json)
     {

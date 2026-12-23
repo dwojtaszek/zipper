@@ -677,7 +677,8 @@ internal sealed class ProductionSetPostValidator
     private static bool RecordWithheldNative(ValidationState state, DatHeaderSchema columns, List<string> fields, bool isChild, string? bates, string normalized)
     {
         bool withheld = !isChild && state.Request.Production.RedactedProduction
-            && string.Equals(fields.ElementAtOrDefault(columns.NativeWithheldIndex), "YES", StringComparison.OrdinalIgnoreCase);
+            && (columns.NativeWithheldIndex < 0
+                || string.Equals(fields.ElementAtOrDefault(columns.NativeWithheldIndex), "YES", StringComparison.OrdinalIgnoreCase));
         bool omission = withheld && normalized.Length == 0
             && string.Equals(state.Request.Production.WithheldNativePolicy, "omit-native-path", StringComparison.OrdinalIgnoreCase);
         bool placeholder = withheld && state.SkipNativePathValidation && IsPlaceholderPath(normalized);

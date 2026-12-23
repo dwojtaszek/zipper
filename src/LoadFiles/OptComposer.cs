@@ -163,7 +163,10 @@ internal sealed class OptComposer : ILoadFileComposer
             string baseImagePath = isProductionSet
                 ? fileData.ImageRelPath?.Replace('/', '\\')
                     ?? workItem.FilePathInZip.Replace("NATIVES", "IMAGES", StringComparison.OrdinalIgnoreCase)
-                        .Replace(Path.GetExtension(workItem.FilePathInZip) ?? string.Empty, ".tif", StringComparison.Ordinal)
+                        .Replace(
+                            Path.GetExtension(workItem.FilePathInZip) ?? string.Empty,
+                            ProductionSetPlanner.GetImageExtension(this.request, workItem.EffectiveFileType(this.request)),
+                            StringComparison.Ordinal)
                         .Replace('/', '\\') // FilePathInZip uses '/' (ZIP spec); normalize on all platforms incl. Windows
                 : $"IMAGES\\{baseBatesNumber}.tif";
 
@@ -192,9 +195,10 @@ internal sealed class OptComposer : ILoadFileComposer
                 {
                     string childBates = FamilyPlan.GetChildId(baseBatesNumber, attachmentIndex + 1);
                     string childVolume = attachments[attachmentIndex].VolumeName ?? volume;
+                    var childImageExt = ProductionSetPlanner.GetImageExtension(this.request, Path.GetExtension(attachments[attachmentIndex].FileName));
                     string childImagePath = isProductionSet
-                        ? Path.Combine("IMAGES", childVolume, $"{childBates}.tif").Replace('/', '\\')
-                        : $"IMAGES\\{childBates}.tif";
+                        ? Path.Combine("IMAGES", childVolume, $"{childBates}{childImageExt}").Replace('/', '\\')
+                        : $"IMAGES\\{childBates}{childImageExt}";
                     yield return MakeRecord(childBates, childVolume, childImagePath, "Y", "1");
                 }
             }

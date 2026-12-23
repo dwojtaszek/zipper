@@ -139,7 +139,7 @@ internal static class HelpTextGenerator
             ESI Protocol & Audit Options:
               --esi-protocol <id>        Apply regulatory ESI protocol profile (sec-2026, doj-atr) with --production-set
               --esi-protocol-file <path> Load custom declarative ESI protocol JSON file
-              --audit-production <dir>   Audit an external Production Set directory and emit Validation Report v2 JSON
+              --audit-production <dir>   Audit an external Production Set directory (including sec-2026 field contract compliance) and emit Validation Report v2 JSON
               --check-export <dir>       Compare a platform export with the generation (requires Round-Trip Identity)
 
             Conformance Options:

@@ -28,14 +28,24 @@ public sealed record EsiProtocolProfile
     [JsonPropertyName("archiveReader")]
     public string? ArchiveReader { get; init; } = "7zip";
 
+    [JsonPropertyName("contractSourceDate")]
+    public string? ContractSourceDate { get; init; }
+
+    [JsonIgnore]
+    public Sec2026FieldContract? FieldContract { get; init; }
+
+    private static readonly Lazy<Sec2026FieldContract> EmbeddedSec2026Contract = new(Sec2026FieldContract.LoadEmbedded);
+
     public static readonly EsiProtocolProfile Sec2026 = new()
     {
         Id = "sec-2026",
         Version = "2026-08",
+        ContractSourceDate = "August 2026",
         MaxFilesPerFolder = 2000,
         FilenamePattern = "^[A-Za-z0-9_.\\-]+$",
         RequireDatBom = true,
         ArchiveReader = "7zip",
+        FieldContract = EmbeddedSec2026Contract.Value,
     };
 
     public static readonly EsiProtocolProfile DojAtr = new()

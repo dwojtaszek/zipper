@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Zipper.Config;
 using Zipper.Protocols;
@@ -39,9 +41,212 @@ internal static class EsiProtocolValidator
         CheckFolderCaps(directoryPath, profile, report);
         CheckFilenamePolicy(directoryPath, profile, report);
         CheckDatBom(directoryPath, profile, report);
+        CheckFieldContract(directoryPath, profile, report);
         CheckArchive7Zip(directoryPath, profile, report, readerCandidates ?? ReaderCandidates());
         FinalizeStatus(report);
         return report;
+    }
+
+    private static readonly Regex TimeZonePattern = new(
+        @"^(GMT|UTC([+-]\d{2}:\d{2})?|[A-Z]{2,5})$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    private static readonly string[] ValidTimeFormats = ["hh:mm tt", "h:mm tt", "HH:mm:ss", "HH:mm"];
+
+    private static void CheckFieldContract(string root, EsiProtocolProfile profile, ProductionSetValidationReport report)
+    {
+        if (profile.FieldContract is not { } contract)
+        {
+            return;
+        }
+
+        string datPath = Path.Combine(root, ProductionSetPostValidator.DatRelativePath);
+        if (!File.Exists(datPath))
+        {
+            report.Checks["field-contract"] = "skipped-no-dat";
+            return;
+        }
+
+        var settings = ProductionManifestWriter.ReadSettings(Path.Combine(root, "_manifest.json"));
+        char colDelim = ProductionManifestWriter.ParseDelimiter(settings.ColumnDelimiter, '\x14');
+        char quoteDelim = settings.QuoteDelimiter is ""
+            ? '\0'
+            : ProductionManifestWriter.ParseDelimiter(settings.QuoteDelimiter, '\xfe');
+        Encoding encoding = EncodingHelper.GetEncoding(settings.Encoding ?? "UTF-8") ?? Encoding.UTF8;
+
+        string[] lines = File.ReadAllLines(datPath, encoding);
+        if (lines.Length == 0)
+        {
+            AddError(report, "ESI_MISSING_FIELD", $"DAT file '{ProductionSetPostValidator.DatRelativePath}' is empty.");
+            report.Checks["field-contract"] = "failed";
+            return;
+        }
+
+        bool violated = false;
+        List<string> headers = SplitDatLine(lines[0], colDelim, quoteDelim);
+        var headerIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < headers.Count; i++)
+        {
+            headerIndex.TryAdd(headers[i], i);
+        }
+
+        foreach (string requiredHeader in contract.GetRequiredDatHeaders())
+        {
+            if (!headerIndex.ContainsKey(requiredHeader))
+            {
+                violated = true;
+                AddError(
+                    report,
+                    "ESI_MISSING_FIELD",
+                    $"Missing required {profile.Id} DAT field '{requiredHeader}'.");
+            }
+        }
+
+        var fieldByHeader = contract.Fields.ToDictionary(f => f.DatHeader, StringComparer.OrdinalIgnoreCase);
+        string imagesRoot = Path.Combine(root, "IMAGES");
+        HashSet<string>? imageFilesLower = null;
+        if (Directory.Exists(imagesRoot))
+        {
+            imageFilesLower = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in Directory.EnumerateFiles(imagesRoot, "*", SearchOption.AllDirectories))
+            {
+                string name = Path.GetFileName(file);
+                imageFilesLower.Add(name);
+                if (name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    violated = true;
+                    AddError(
+                        report,
+                        "ESI_IMAGE_POLICY",
+                        $"PDF image '{Path.GetRelativePath(root, file)}' is not acceptable under {profile.Id}.");
+                }
+            }
+        }
+
+        headerIndex.TryGetValue("FIRSTBATES", out int firstBatesIdx);
+        bool hasFirstBates = headerIndex.ContainsKey("FIRSTBATES");
+        headerIndex.TryGetValue("FILE_EXTEN", out int fileExtenIdx);
+        bool hasFileExten = headerIndex.ContainsKey("FILE_EXTEN");
+        headerIndex.TryGetValue(contract.Rules.AllCustodians.FieldName, out int allCustodiansIdx);
+        bool hasAllCustodians = headerIndex.ContainsKey(contract.Rules.AllCustodians.FieldName);
+
+        for (int rowIdx = 1; rowIdx < lines.Length; rowIdx++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[rowIdx]))
+            {
+                continue;
+            }
+
+            List<string> values = SplitDatLine(lines[rowIdx], colDelim, quoteDelim);
+            int lineNum = rowIdx + 1;
+
+            foreach (var (colName, colPos) in headerIndex)
+            {
+                if (colPos >= values.Count || !fieldByHeader.TryGetValue(colName, out var spec))
+                {
+                    continue;
+                }
+
+                string val = values[colPos].Trim();
+                if (string.IsNullOrEmpty(val))
+                {
+                    continue;
+                }
+
+                if (string.Equals(spec.ValueKind, "date", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!DateOnly.TryParseExact(val, "MM/dd/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                    {
+                        violated = true;
+                        AddError(
+                            report,
+                            "ESI_INVALID_DATE",
+                            $"Row {lineNum} field '{colName}' value '{val}' must be a separate date in MM/dd/yyyy format.");
+                    }
+                }
+                else if (string.Equals(spec.ValueKind, "time", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (val.Contains('/', StringComparison.Ordinal) || val.Contains('-', StringComparison.Ordinal)
+                        || !TimeOnly.TryParseExact(val, ValidTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                    {
+                        violated = true;
+                        AddError(
+                            report,
+                            "ESI_INVALID_TIME",
+                            $"Row {lineNum} field '{colName}' value '{val}' must be a separate time value.");
+                    }
+                }
+                else if (string.Equals(spec.ValueKind, "timeZone", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!TimeZonePattern.IsMatch(val))
+                    {
+                        violated = true;
+                        AddError(
+                            report,
+                            "ESI_INVALID_TIMEZONE",
+                            $"Row {lineNum} field '{colName}' value '{val}' is not a valid separate time zone.");
+                    }
+                }
+            }
+
+            if (hasAllCustodians && (allCustodiansIdx >= values.Count || string.IsNullOrWhiteSpace(values[allCustodiansIdx])))
+            {
+                violated = true;
+                AddError(
+                    report,
+                    "ESI_MISSING_ALLCUSTODIANS",
+                    $"Row {lineNum} field '{contract.Rules.AllCustodians.FieldName}' must not be empty.");
+            }
+
+            if (imageFilesLower is not null && hasFirstBates && hasFileExten
+                && firstBatesIdx < values.Count && fileExtenIdx < values.Count)
+            {
+                string bates = values[firstBatesIdx].Trim();
+                string ext = values[fileExtenIdx].Trim();
+                if (!string.IsNullOrEmpty(bates) && !string.IsNullOrEmpty(ext))
+                {
+                    if (ProductionSetPlanner.IsSecColorImageType(ext) && !imageFilesLower.Contains($"{bates}.jpg"))
+                    {
+                        violated = true;
+                        AddError(
+                            report,
+                            "ESI_IMAGE_POLICY",
+                            $"Row {lineNum} color document '{bates}' (.{ext}) requires a JPEG image '{bates}.jpg' under {profile.Id}.");
+                    }
+                    else if (ProductionSetPlanner.IsExcelFileType(ext)
+                        && !imageFilesLower.Contains($"{bates}.tif")
+                        && !imageFilesLower.Contains($"{bates}.jpg"))
+                    {
+                        violated = true;
+                        AddError(
+                            report,
+                            "ESI_IMAGE_POLICY",
+                            $"Row {lineNum} Excel document '{bates}' requires a Bates-named placeholder image under {profile.Id}.");
+                    }
+                }
+            }
+        }
+
+        report.Checks["field-contract"] = violated ? "failed" : "checked";
+    }
+
+    private static List<string> SplitDatLine(string line, char colDelim, char quoteDelim)
+    {
+        var parts = line.Split(colDelim);
+        var result = new List<string>(parts.Length);
+        foreach (var part in parts)
+        {
+            string trimmed = part;
+            if (quoteDelim != '\0' && trimmed.Length >= 2 && trimmed[0] == quoteDelim && trimmed[^1] == quoteDelim)
+            {
+                trimmed = trimmed.Substring(1, trimmed.Length - 2);
+            }
+
+            result.Add(trimmed);
+        }
+
+        return result;
     }
 
     private static void CheckNativePaths(string root, ProductionSetValidationReport report)

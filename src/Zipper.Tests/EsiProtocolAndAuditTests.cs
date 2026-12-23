@@ -173,7 +173,7 @@ public sealed class EsiProtocolAndAuditTests : WorkingDirectoryTestBase
 
     [Theory]
     [InlineData(null)]
-    [InlineData("sec-2026")]
+    [InlineData("sec-2026", "--esi-protocol", "sec-2026")]
     [InlineData(null, "--encoding", "UTF-16", "--dat-delimiters", "csv")]
     [InlineData(null, "--encoding", "ANSI")]
     public async Task AuditProduction_ListedNativeFileMissing_FailsAndNamesFile(string? protocol, params string[] extraArgs)
@@ -205,13 +205,14 @@ public sealed class EsiProtocolAndAuditTests : WorkingDirectoryTestBase
     [InlineData("--type", "eml", "--attachment-rate", "100", "--with-families")]
     public async Task AuditProduction_CleanSet_Passes(params string[] extraArgs)
     {
-        var dir = await this.GenerateProductionAsync(extraArgs);
-
         foreach (var protocol in new[] { null, "sec-2026" })
         {
+            string[] genArgs = protocol is null ? extraArgs : [.. extraArgs, "--esi-protocol", protocol];
+            var dir = await this.GenerateProductionAsync(genArgs);
             var (exit, json) = await AuditAsync(dir, protocol);
             Assert.Equal(0, exit);
             Assert.Empty(json.GetProperty("findings").EnumerateArray());
+            Directory.Delete(Path.Combine(this.TempDir, "production"), recursive: true);
         }
     }
 

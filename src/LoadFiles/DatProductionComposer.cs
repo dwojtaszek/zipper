@@ -31,6 +31,11 @@ internal sealed class DatProductionComposer
     /// </summary>
     public static List<string> BuildHeaders(FileGenerationRequest request, string? namingConvention)
     {
+        if (request.Production.EsiProtocolProfile?.FieldContract is { } contract)
+        {
+            return contract.GetRequiredDatHeaders().ToList();
+        }
+
         var headers = new List<string> { "DOCID", "BATES_NUMBER", "VOLUME", "NATIVE_PATH", "TEXT_PATH", "IMAGE_PATH", "CUSTODIAN", "DATE_CREATED", "FILE_SIZE", "FILE_TYPE" };
         if (request.Production.RedactedProduction)
         {
@@ -59,6 +64,11 @@ internal sealed class DatProductionComposer
 
     public IEnumerable<LoadFileRecord> Compose(IReadOnlyList<FileData> processedFiles)
     {
+        var secContract = this.request.Production.EsiProtocolProfile?.FieldContract;
+        Dictionary<string, string>? allCustodiansMap = secContract is not null
+            ? Sec2026DatRowBuilder.BuildAllCustodiansMap(processedFiles, this.request)
+            : null;
+
         foreach (var fileData in processedFiles)
         {
             var (parentId, childId, hasAttachment) = DatComposerShared.GetFamilyIdentifiers(
@@ -68,10 +78,17 @@ internal sealed class DatProductionComposer
                 ? FamilyPlan.GetChildId(parentId, attachments.Count)
                 : childId;
 
+            var childBatesList = attachments.Count > 0
+                ? Enumerable.Range(1, attachments.Count).Select(i => FamilyPlan.GetChildId(parentId, i)).ToList()
+                : (IReadOnlyList<string>)Array.Empty<string>();
+
+            var parentCtx = new DatRowContext { IdOverride = parentId, BegAttach = parentId, EndAttach = endAttach, ParentDocId = string.Empty };
             yield return DatComposerShared.MakeRecord(
                 this.headerColumns,
                 parentId,
-                this.ProductionRowValues(fileData, new DatRowContext { IdOverride = parentId, BegAttach = parentId, EndAttach = endAttach, ParentDocId = string.Empty }));
+                secContract is not null
+                    ? Sec2026DatRowBuilder.BuildRow(fileData, parentCtx, this.request, secContract, allCustodiansMap!, childBatesList)
+                    : this.ProductionRowValues(fileData, parentCtx));
 
             if (hasAttachment)
             {
@@ -98,26 +115,29 @@ internal sealed class DatProductionComposer
                         ? Path.Combine("REDACTED", "TEXT", childVolume, $"{attachmentId}.txt").Replace('/', '\\')
                         : null;
 
+                    var childCtx = new DatRowContext
+                    {
+                        IdOverride = attachmentId,
+                        VolumeOverride = childVolume,
+                        NativePathOverride = childNativePath,
+                        TextPathOverride = childTextPath,
+                        ImagePathOverride = childImagePath,
+                        FileSizeOverride = attach.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        IsChild = true,
+                        BegAttach = parentId,
+                        EndAttach = endAttach,
+                        ParentDocId = parentId,
+                        RedactedImageRelPathOverride = childRedactedImageRelPath,
+                        RedactedTextRelPathOverride = childRedactedTextRelPath,
+                        NativeWithheldOverride = "NO",
+                        RedactionReasonOverride = fileData.RedactionReason,
+                    };
                     yield return DatComposerShared.MakeRecord(
                         this.headerColumns,
                         attachmentId,
-                        this.ProductionRowValues(childFileData, new DatRowContext
-                        {
-                            IdOverride = attachmentId,
-                            VolumeOverride = childVolume,
-                            NativePathOverride = childNativePath,
-                            TextPathOverride = childTextPath,
-                            ImagePathOverride = childImagePath,
-                            FileSizeOverride = attach.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                            IsChild = true,
-                            BegAttach = parentId,
-                            EndAttach = endAttach,
-                            ParentDocId = parentId,
-                            RedactedImageRelPathOverride = childRedactedImageRelPath,
-                            RedactedTextRelPathOverride = childRedactedTextRelPath,
-                            NativeWithheldOverride = "NO",
-                            RedactionReasonOverride = fileData.RedactionReason,
-                        }));
+                        secContract is not null
+                            ? Sec2026DatRowBuilder.BuildRow(childFileData, childCtx, this.request, secContract, allCustodiansMap!, Array.Empty<string>())
+                            : this.ProductionRowValues(childFileData, childCtx));
                 }
             }
         }
