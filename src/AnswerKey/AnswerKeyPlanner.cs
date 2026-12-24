@@ -1,4 +1,5 @@
 using System.Globalization;
+using Zipper.Config;
 
 namespace Zipper.AnswerKey;
 
@@ -26,7 +27,8 @@ internal readonly record struct AnswerKeyRecordPlan(
     AnswerKeyCopyKind? CopyKind,
     long? OriginalRecordNumber,
     AnswerKeyNearMissKind? NearMissKind = null,
-    long? ResemblesRecordNumber = null)
+    long? ResemblesRecordNumber = null,
+    int SearchOrdinal = 0)
 {
     internal bool IsNearMiss => this.NearMissKind is not null;
 }
@@ -35,13 +37,16 @@ internal sealed class AnswerKeyPlan
 {
     public required int Seed { get; init; }
 
-    public required long DocumentCount { get; init; }
+    public long DocumentCount => this.Records.Count;
 
     public required int DuplicateRate { get; init; }
 
     public required IReadOnlyList<AnswerKeyRecordPlan> Records { get; init; }
 
-    public AnswerKeyRecordPlan this[long recordNumber] => this.Records[checked((int)recordNumber - 1)];
+    public AnswerKeyRecordPlan this[long recordNumber] =>
+        recordNumber > 0 && recordNumber <= this.Records.Count && this.Records[(int)recordNumber - 1].RecordNumber == recordNumber
+            ? this.Records[(int)recordNumber - 1]
+            : this.Records.First(record => record.RecordNumber == recordNumber);
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
@@ -53,7 +58,42 @@ internal static class AnswerKeyPlanner
     internal const int NearMissKindCount = 6;
     internal const string DuplicateRule = "relativity-processing-2026";
 
-    internal static AnswerKeyPlan Create(int seed, long documentCount, int duplicateRate)
+    internal static AnswerKeyPlan ForRequest(FileGenerationRequest request)
+    {
+        var output = request.Output;
+        int seed = request.Metadata.Seed ?? throw new InvalidOperationException("Answer Key mode requires a Seed.");
+        int rate = request.Metadata.DuplicateRate;
+        if (output.RecordIndexes is not { Count: > 0 } indexes)
+        {
+            return Create(seed, output.FileCount, rate, output.FileTypePlan);
+        }
+
+        var selected = indexes.ToHashSet();
+        var representatives = new Dictionary<long, long>();
+        var records = new List<AnswerKeyRecordPlan>(selected.Count);
+        foreach (long index in selected.Order())
+        {
+            var record = PlanRecord(seed, output.FileCount, rate, index, output.FileTypePlan);
+            if (record.OriginalRecordNumber is { } original && !selected.Contains(original))
+            {
+                // Copies can survive replay without their original. Keep their content identity unchanged.
+                record = representatives.TryGetValue(original, out long representative)
+                    ? record with { OriginalRecordNumber = representative }
+                    : record with { IsCopy = false, OriginalRecordNumber = null };
+                representatives.TryAdd(original, index);
+            }
+            else if (record.ResemblesRecordNumber is { } resembles && !selected.Contains(resembles))
+            {
+                record = record with { ResemblesRecordNumber = null };
+            }
+
+            records.Add(record);
+        }
+
+        return new AnswerKeyPlan { Seed = seed, DuplicateRate = rate, Records = records };
+    }
+
+    internal static AnswerKeyPlan Create(int seed, long documentCount, int duplicateRate, FileTypePlan? mix = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(documentCount);
         ArgumentOutOfRangeException.ThrowIfNegative(duplicateRate);
@@ -62,19 +102,18 @@ internal static class AnswerKeyPlanner
         var records = new AnswerKeyRecordPlan[documentCount];
         for (long recordNumber = 1; recordNumber <= documentCount; recordNumber++)
         {
-            records[recordNumber - 1] = PlanRecord(seed, documentCount, duplicateRate, recordNumber);
+            records[recordNumber - 1] = PlanRecord(seed, documentCount, duplicateRate, recordNumber, mix);
         }
 
         return new AnswerKeyPlan
         {
             Seed = seed,
-            DocumentCount = documentCount,
             DuplicateRate = duplicateRate,
             Records = records,
         };
     }
 
-    internal static AnswerKeyRecordPlan PlanRecord(int seed, long documentCount, int duplicateRate, long recordNumber)
+    internal static AnswerKeyRecordPlan PlanRecord(int seed, long documentCount, int duplicateRate, long recordNumber, FileTypePlan? mix = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(documentCount);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(recordNumber);
@@ -86,6 +125,24 @@ internal static class AnswerKeyPlanner
         var layout = LayoutForBlock(thisBlockSize, duplicateRate);
 
         int[] order = ShuffleBlock(seed, blockIndex, thisBlockSize);
+        if (mix is not null)
+        {
+            long first = (blockIndex * BlockSize) + 1;
+            string type = mix.GetFileType(recordNumber);
+            int[] sameType = Array.FindAll(order, offset => mix.GetFileType(first + offset) == type);
+            if (sameType.Length != thisBlockSize)
+            {
+                // Split the block's copy budget, reserving one original per represented type.
+                int firstCount = mix.GetFileType(first) == type ? sameType.Length : thisBlockSize - sameType.Length;
+                int total = Math.Min(layout.CopyCount, thisBlockSize - 2);
+                int firstCopies = Math.Clamp(firstCount * duplicateRate / 100,
+                    Math.Max(0, total - (thisBlockSize - firstCount - 1)), Math.Min(total, firstCount - 1));
+                int copies = mix.GetFileType(first) == type ? firstCopies : total - firstCopies;
+                layout = LayoutForCopies(sameType.Length, copies);
+                order = sameType;
+            }
+        }
+
         int rank = Array.IndexOf(order, offsetInBlock);
         if (rank < 0)
         {
@@ -101,7 +158,8 @@ internal static class AnswerKeyPlanner
                 originalRecordNumber,
                 IsCopy: true,
                 kind,
-                originalRecordNumber);
+                originalRecordNumber,
+                SearchOrdinal: rank % layout.OriginalCount);
         }
 
         int nearMissIndex = rank - layout.CopyCount;
@@ -116,36 +174,26 @@ internal static class AnswerKeyPlanner
                 CopyKind: null,
                 OriginalRecordNumber: null,
                 kind,
-                originalRecordNumber);
+                originalRecordNumber,
+                nearMissIndex % layout.OriginalCount);
         }
 
-        return new AnswerKeyRecordPlan(recordNumber, recordNumber, IsCopy: false, CopyKind: null, OriginalRecordNumber: null);
+        return new AnswerKeyRecordPlan(recordNumber, recordNumber, IsCopy: false, CopyKind: null, OriginalRecordNumber: null,
+            SearchOrdinal: rank - layout.CopyCount - layout.NearMissCount);
     }
 
     internal static AnswerKeyBlockLayout LayoutForBlock(int blockSize, int duplicateRate)
     {
         int copyCount = Math.Min(blockSize * duplicateRate / 100, Math.Max(0, blockSize - 1));
+        return LayoutForCopies(blockSize, copyCount);
+    }
+
+    private static AnswerKeyBlockLayout LayoutForCopies(int blockSize, int copyCount)
+    {
         int remaining = blockSize - copyCount;
         int nearMissCount = Math.Min(NearMissKindCount, Math.Max(0, remaining - 1));
         int originalCount = remaining - nearMissCount;
         return new AnswerKeyBlockLayout(copyCount, nearMissCount, originalCount);
-    }
-
-    internal static int OriginalOrdinalInBlock(int seed, long documentCount, int duplicateRate, long originalRecordNumber)
-    {
-        var original = PlanRecord(seed, documentCount, duplicateRate, originalRecordNumber);
-        if (original.IsCopy || original.IsNearMiss)
-        {
-            throw new InvalidOperationException($"Record {originalRecordNumber} is not an original.");
-        }
-
-        long blockIndex = (originalRecordNumber - 1) / BlockSize;
-        int offsetInBlock = (int)((originalRecordNumber - 1) % BlockSize);
-        int thisBlockSize = (int)Math.Min(BlockSize, documentCount - (blockIndex * BlockSize));
-        var layout = LayoutForBlock(thisBlockSize, duplicateRate);
-        int[] order = ShuffleBlock(seed, blockIndex, thisBlockSize);
-        int rank = Array.IndexOf(order, offsetInBlock);
-        return rank - layout.CopyCount - layout.NearMissCount;
     }
 
     internal static string FormatDocumentId(long recordNumber)

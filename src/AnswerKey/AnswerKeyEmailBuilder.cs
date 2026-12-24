@@ -17,8 +17,6 @@ internal static class AnswerKeyEmailBuilder
 {
     internal static AnswerKeyGeneratedEmail Create(
         int seed,
-        long documentCount,
-        int duplicateRate,
         AnswerKeyRecordPlan record,
         double attachmentRate,
         bool timeZoneSpread = false)
@@ -28,8 +26,6 @@ internal static class AnswerKeyEmailBuilder
 #pragma warning restore S2245
         return Create(
             seed,
-            documentCount,
-            duplicateRate,
             record,
             attachmentRate,
             random,
@@ -39,8 +35,6 @@ internal static class AnswerKeyEmailBuilder
 
     internal static AnswerKeyGeneratedEmail Create(
         int seed,
-        long documentCount,
-        int duplicateRate,
         AnswerKeyRecordPlan record,
         double attachmentRate,
         Random random,
@@ -61,10 +55,9 @@ internal static class AnswerKeyEmailBuilder
             email = TimeZoneSpread.Apply(email, seed, record.ContentIndex);
         }
 
-        long originalRecordNumber = AnswerKeyContent.OriginalRecordNumber(record);
         email = AnswerKeyContent.PlantSearchTerms(
             email,
-            AnswerKeyContent.PlantedBodyFragment(seed, documentCount, duplicateRate, originalRecordNumber));
+            AnswerKeyContent.PlantedBodyFragment(record.SearchOrdinal));
         string originalSubject = email.Subject;
 
         if (record.NearMissKind is { } nearMissKind && nearMissKind != AnswerKeyNearMissKind.Attachment)

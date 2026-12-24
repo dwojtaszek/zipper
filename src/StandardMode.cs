@@ -63,9 +63,9 @@ internal sealed class StandardMode : IGenerationMode
         Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Archive created: {0}", result.ZipFilePath));
         Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Performance: {0:F1} files/second", result.FilesPerSecond));
 
-        if (request.Metadata.AnswerKey && request.Metadata.Seed is { } seed)
+        if (request.Metadata.AnswerKey && request.Metadata.Seed is not null)
         {
-            var plan = AnswerKeyPlanner.Create(seed, request.Output.FileCount, request.Metadata.DuplicateRate);
+            var plan = AnswerKeyPlanner.ForRequest(request);
             var answerKeyPath = AnswerKeyWriter.PathForArchive(result.ZipFilePath);
             AnswerKeyWriter.Write(answerKeyPath, plan, ExactCopyForRecord(request));
             Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Answer Key created: {0}", answerKeyPath));

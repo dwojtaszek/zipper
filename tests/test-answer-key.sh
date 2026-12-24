@@ -22,6 +22,12 @@ trap cleanup EXIT
 
 mkdir -p "$TEST_DIR"
 
+if [[ -n "${_ZIPPER_BIN:-}" ]]; then
+    python3 tests/answer_key_matrix.py "$TEST_DIR" "$_ZIPPER_BIN"
+else
+    python3 tests/answer_key_matrix.py "$TEST_DIR" dotnet run -c Release --project "$_zipper_project" --
+fi
+
 echo "Generating Answer Key archive..."
 zipper --type eml --count 100 --seed 42 --answer-key --duplicate-rate 20 --attachment-rate 30 --with-collection-metadata --output-path "$TEST_DIR"
 

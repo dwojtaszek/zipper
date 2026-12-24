@@ -26,9 +26,9 @@ public class AnswerKeyNearMissTests : TempDirectoryTestBase
         {
             var kind = record.NearMissKind!.Value;
             seen.Add(kind);
-            var miss = AnswerKeyEmailBuilder.Create(seed, count, rate, record, attachmentRate);
+            var miss = AnswerKeyEmailBuilder.Create(seed, record, attachmentRate);
             var original = AnswerKeyEmailBuilder.Create(
-                seed, count, rate, plan[record.ResemblesRecordNumber!.Value], attachmentRate);
+                seed, plan[record.ResemblesRecordNumber!.Value], attachmentRate);
             var missKey = RelativityTestHashes.Key(miss);
             var originalKey = RelativityTestHashes.Key(original);
             Assert.Equal(ExpectedComponent(kind), DifferingComponent(originalKey, missKey));
@@ -47,9 +47,9 @@ public class AnswerKeyNearMissTests : TempDirectoryTestBase
 
         foreach (var record in plan.Records.Where(item => item.IsNearMiss))
         {
-            var miss = AnswerKeyEmailBuilder.Create(seed, count, rate, record, attachmentRate: 30);
+            var miss = AnswerKeyEmailBuilder.Create(seed, record, attachmentRate: 30);
             var original = AnswerKeyEmailBuilder.Create(
-                seed, count, rate, plan[record.ResemblesRecordNumber!.Value], attachmentRate: 30);
+                seed, plan[record.ResemblesRecordNumber!.Value], attachmentRate: 30);
             Assert.Equal(AnswerKeyPlanner.FormatMessageId(record.RecordNumber, seed), miss.Email.MessageId);
             Assert.Equal(
                 AnswerKeyPlanner.FormatMessageId(record.ResemblesRecordNumber!.Value, seed),

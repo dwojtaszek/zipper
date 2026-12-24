@@ -59,10 +59,8 @@ internal static class AnswerKeyContent
             CultureInfo.InvariantCulture,
             $"Attachment {fileName} for document {contentIndex:D8} subject {originalSubject}.");
 
-    internal static string? PlantedBodyFragment(int seed, long documentCount, int duplicateRate, long originalRecordNumber)
+    internal static string? PlantedBodyFragment(int ordinal)
     {
-        int ordinal = AnswerKeyPlanner.OriginalOrdinalInBlock(
-            seed, documentCount, duplicateRate, originalRecordNumber);
         return (ordinal % 4) switch
         {
             0 => WordTerm,
@@ -111,7 +109,8 @@ internal static class AnswerKeyContent
     {
         if (original is null)
         {
-            const string fileName = "nearmiss.txt";
+            // The extracted text sibling reserves the .txt extension.
+            const string fileName = "nearmiss.text";
             var text = AttachmentExtractedText(contentIndex, fileName, originalSubject) + " " + ExtraBodyWord;
             return new EmailAttachment
             {
@@ -141,11 +140,6 @@ internal static class AnswerKeyContent
             ContentType = "text/plain",
         };
     }
-
-    internal static long OriginalRecordNumber(AnswerKeyRecordPlan record)
-        => record.OriginalRecordNumber
-            ?? record.ResemblesRecordNumber
-            ?? record.RecordNumber;
 
     private static string ToggleFirstLetter(string subject)
     {

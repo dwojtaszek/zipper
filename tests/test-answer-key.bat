@@ -28,6 +28,12 @@ if not defined PYCMD (
 echo Creating test directory: %TEST_DIR%
 mkdir "%TEST_DIR%" >nul 2>&1
 
+%PYCMD% "%REPO_ROOT%\tests\answer_key_matrix.py" "%TEST_DIR%" %ZIPPER_CMD%
+if errorlevel 1 (
+    rmdir /s /q "%TEST_DIR%" 2>nul
+    exit /b 1
+)
+
 echo Generating Answer Key archive...
 %ZIPPER_CMD% --type eml --count 100 --seed 42 --answer-key --duplicate-rate 20 --attachment-rate 30 --with-collection-metadata --output-path "%TEST_DIR%"
 if errorlevel 1 (
