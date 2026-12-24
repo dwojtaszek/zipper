@@ -185,6 +185,34 @@ internal sealed class ProductionSetPostValidator
         return state.Report;
     }
 
+    /// <summary>
+    /// Runs only the Native File path check over the DAT Load File, for auditing a Production Set
+    /// without its Generation Request.
+    /// </summary>
+    internal static List<ValidationReportFinding> FindNativePathErrors(string productionPath, FileGenerationRequest request)
+    {
+        var (productionRoot, resolvedProductionRoot) = ResolveProductionRoots(productionPath);
+        var state = new ValidationState
+        {
+            Request = request,
+            ProductionPath = productionRoot,
+            ProductionRoot = productionRoot,
+            ResolvedProductionRoot = resolvedProductionRoot,
+            NativePathsOnly = true,
+        };
+
+        try
+        {
+            ValidateDatLoadFile(state);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            state.Findings.Add(ValidationReportFinding.Error("MissingEvidence", state.DatRelPath, $"Could not read the DAT load file: {e.Message}"));
+        }
+
+        return state.Findings;
+    }
+
     // The production root is walked once; every referenced file compares against the
     // same resolved spelling. An untraversable root cannot be probed for artifacts, so
     // it fails as a ProductionPath error instead of reporting missing artifacts.
@@ -240,7 +268,8 @@ internal sealed class ProductionSetPostValidator
         public required string ProductionPath { get; init; }
         public required string ProductionRoot { get; init; }
         public required string ResolvedProductionRoot { get; init; }
-        public required bool SkipNativePathValidation { get; init; }
+        public bool SkipNativePathValidation { get; init; }
+        public bool NativePathsOnly { get; init; }
         public IReadOnlyList<FileData>? Evidence { get; init; }
         public bool DatHeaderRead { get; set; }
         public bool HasNativeColumn { get; set; }
@@ -483,8 +512,31 @@ internal sealed class ProductionSetPostValidator
         }
     }
 
+    /// <summary>
+    /// The Native File path check for one DAT row in audit mode: placeholder paths are
+    /// withheld on purpose, everything else must exist on disk. isChild comes from the
+    /// row, as in the full validation path, so RecordWithheldNative keeps its usual
+    /// input even without live evidence.
+    /// </summary>
+    private static void ValidateAuditNativePath(ValidationState state, DatHeaderSchema columns, List<string> fields, long lineNumber)
+    {
+        if (IsPlaceholderPath(fields.ElementAtOrDefault(columns.NativePathIndex)?.Replace('\\', '/')))
+        {
+            return;
+        }
+
+        bool rowIsChild = !string.IsNullOrWhiteSpace(fields.ElementAtOrDefault(columns.ParentDocIdIndex));
+        ValidateDatNativePath(state, columns, fields, lineNumber, rowIsChild, bates: null);
+    }
+
     private static void ValidateDatRow(ValidationState state, DatHeaderSchema columns, int headerCount, List<string> fields, long lineNumber)
     {
+        if (state.NativePathsOnly)
+        {
+            ValidateAuditNativePath(state, columns, fields, lineNumber);
+            return;
+        }
+
         if (fields.Count != headerCount)
         {
             state.Findings.Add(ValidationReportFinding.Error(
@@ -625,11 +677,11 @@ internal sealed class ProductionSetPostValidator
     private static bool RecordWithheldNative(ValidationState state, DatHeaderSchema columns, List<string> fields, bool isChild, string? bates, string normalized)
     {
         bool withheld = !isChild && state.Request.Production.RedactedProduction
-            && string.Equals(fields.ElementAtOrDefault(columns.NativeWithheldIndex), "YES", StringComparison.OrdinalIgnoreCase);
+            && (columns.NativeWithheldIndex < 0
+                || string.Equals(fields.ElementAtOrDefault(columns.NativeWithheldIndex), "YES", StringComparison.OrdinalIgnoreCase));
         bool omission = withheld && normalized.Length == 0
             && string.Equals(state.Request.Production.WithheldNativePolicy, "omit-native-path", StringComparison.OrdinalIgnoreCase);
-        bool placeholder = withheld && state.SkipNativePathValidation && normalized.StartsWith("PLACEHOLDER/", StringComparison.Ordinal)
-            && normalized.Split('/').All(segment => segment.Length > 0 && segment is not "." and not "..");
+        bool placeholder = withheld && state.SkipNativePathValidation && IsPlaceholderPath(normalized);
         if (!omission && !placeholder)
             return false;
 
@@ -649,6 +701,10 @@ internal sealed class ProductionSetPostValidator
         }
         return true;
     }
+
+    private static bool IsPlaceholderPath(string? normalized) =>
+        normalized is not null && normalized.StartsWith("PLACEHOLDER/", StringComparison.Ordinal)
+            && normalized.Split('/').All(segment => segment.Length > 0 && segment is not "." and not "..");
 
     private static void ValidateDatTextPath(ValidationState state, int textIdx, List<string> fields, long lineNumber)
     {

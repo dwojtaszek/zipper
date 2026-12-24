@@ -39,6 +39,13 @@ internal static class EmailFactory
     private static readonly List<EmailTemplateBase> EcommerceTemplates = TemplatesByCategory[EmailCategory.Ecommerce];
     private static readonly List<EmailTemplateBase> TravelTemplates = TemplatesByCategory[EmailCategory.Travel];
 
+    /// <summary>
+    /// Fixed reference clock for seeded email generation. Template placeholders
+    /// such as <c>{meeting}</c> embed hours and minutes, so two <see cref="DateTime.UtcNow"/>
+    /// captures on either side of a minute boundary would disagree.
+    /// </summary>
+    internal static readonly DateTime SeededReferenceDate = new(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+
     internal static Email Create(FileWorkItem item, FileGenerationRequest request, Random seeded)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -49,7 +56,7 @@ internal static class EmailFactory
         if (!request.Metadata.WithThreading)
         {
             var referenceDate = request.Metadata.Seed.HasValue
-                ? new DateTime(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc)
+                ? SeededReferenceDate
                 : DateTime.UtcNow;
             email = Create((int)item.Index, (int)item.Index, category: null, seeded, referenceDate);
         }
@@ -64,6 +71,14 @@ internal static class EmailFactory
         if (realism.IsEnabled)
         {
             email = ApplyRealism(email, realism, seeded);
+        }
+
+        if (request.Metadata.TimeZoneSpread)
+        {
+            email = TimeZoneSpread.Apply(
+                email,
+                request.Metadata.Seed.GetValueOrDefault(),
+                item.Index);
         }
 
         return email;
@@ -153,7 +168,7 @@ internal static class EmailFactory
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(random);
-        var referenceDate = DateTime.UtcNow;
+        var referenceDate = context.SentDate ?? DateTime.UtcNow;
         var baseTemplate = GetContextualBaseTemplate(context);
         return new Email
         {

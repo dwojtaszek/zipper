@@ -36,6 +36,8 @@
 | **Directory Template** | A directory recursively walked to derive **Source Records**: each file's relative path and extension-derived **File Type** (`.pdf` → `pdf`, `.jpg`/`.jpeg` → `jpg`, `.tif`/`.tiff` → `tiff`, `.eml` → `eml`, `.docx` → `docx`, `.xlsx` → `xlsx`) define one record. Files with unsupported extensions are rejected. | Template directory, folder template |
 | **Source Metadata** | Extra **Source CSV** columns beyond path, type, and identity. Surfaced in the **Load File** only through **Column Profile** mapping (**Concordance DAT**); unmatched keys are ignored. | Custom source columns |
 | **Source Path Mode** | Native File placement when **Source-Driven Generation** feeds a **Production Set** (`--source-path-mode`): `bates` (standard Volume layout, default), `preserve` (source subdirectories under the Volume, Bates-named file), or `originals` (full source path with original filename under ORIGINALS). | Path placement mode |
+| **Shape File** | A JSON description of a failing delivery's structure (column names, encodings, delimiters, value lengths and character-class shapes, record and family counts, error classes) with no cell values. Written by `--capture-shape`. Distinct from an **Answer Key**, **Expectation File**, and **Chaos Expectation Sidecar**. | Shape capture, delivery sketch, anonymized load file |
+| **Shape Review** | The human inspection of a **Shape File** before it leaves the machine. Rare column names, lengths, and counts can identify a client. Regeneration requires `--shape-reviewed` or `reviewed: true` on the Shape File. | Privacy review, export review |
 | **ORIGINALS** | The Production Set directory tree that mirrors **Source Record** relative paths verbatim in `originals` **Source Path Mode**. Derived artifacts (TEXT, IMAGES, REDACTED) and Attachment children never live there; they stay Volume-rooted and Bates-named. | Originals folder |
 | **Control Number** | A unique identifier for each **Native File** in the **Load File**. Required **Column**. | DOCID, document ID |
 | **File Path** | The relative path to a **Native File** within the **Archive** or production structure. | Item path, location, reference |
@@ -60,6 +62,12 @@
 | **Header Folding** | The RFC 5322 continuation of long header fields across multiple lines separated by CRLF and linear whitespace (space or tab). | MIME folding, line folding |
 | **Multipart Diversity** | The emission of structured MIME multipart structures (`multipart/alternative` for text/plain and text/html bodies, `multipart/mixed` for messages with multiple attachments). | Multipart email, alternate body |
 | **Nested RFC 822** | A bounded attached **Email** formatted as a `message/rfc822` part within a parent **Email**'s MIME container up to a configured nesting depth. | Attached email, embedded EML, recursive email |
+| **Answer Key** | An opt-in Standard-mode JSON sidecar (`<archive>_answer_key.json`) that records the correct content-level results for a generated **Archive**: duplicate groups under a named duplicate rule, near misses, and search term hits. Enabled by `--answer-key` (requires `--seed`). Distinct from an **Expectation File** (fixture-paired; records what a ZIP reader must do with an **Archive Test Fixture**), from a **Chaos Expectation Sidecar** (records expected consumer outcomes for injected **Anomalies**), and from an Overlay Sequence **Expected End State**. | Ground truth file, duplicate key, answer file |
+| **Round-Trip Identity** | An opt-in per-document stamp on Native Files, Extracted Text, and Production Set page images so an export can be compared back to the generation. Enabled by `--round-trip-identity` (requires `--answer-key`, `--seed`, and `--production-set`). Emails carry `X-Zipper-RoundTrip`; Extracted Text starts with `ZIPPER-ROUNDTRIP:`; page images carry a QR payload `ZPR1/...`. Distinct from the **Answer Key** sidecar. | identity stamp, roundtrip id, QR Bates |
+| **Round-Trip Check** | Standalone `--check-export` that reads a platform export (or a Zipper delivery used as a stand-in), regenerates each identified record from the Seed and **Round-Trip Identity**, and reports named damage classes. Distinct from `--audit-production` and `--compare-production-manifests`. | export check, roundtrip verify |
+| **Overlay Sequence** | An opt-in Program short-circuit (`--overlay-sequence`) that publishes a first Concordance DAT **Load File** plus Relativity Desktop Client correction files (Append Only, Overlay Only, Append/Overlay) and an **Expected End State** JSON sidecar. Not a generation mode. Closed flag set with `--seed` and `--output-path`. | Overlay test set, import-mode fixtures |
+| **Overlay Identifier** | The Relativity Desktop Client field that links an overlay Load File row to a workspace document. In Overlay Sequence files the Overlay Identifier is **Control Number**, except the shared-Overlay-Identifier error probe which uses Overlay Key. | Match field, overlay key |
+| **Expected End State** | The Overlay Sequence JSON sidecar (`expected-end-states.json`) that records the correct per-document, per-field values after each import step, plus planted error classes. Distinct from an **Answer Key** and from an **Expectation File**. | End-state file, overlay oracle manifest |
 
 ---
 
@@ -84,7 +92,7 @@ The delimited **Load File Formats** (DAT, OPT, CSV, Concordance) are produced by
 | **Column Delimiter** | The character separating **Columns** in a **Concordance DAT**. Default: ASCII 20 (DC4). | Field separator |
 | **Quote Delimiter** | The character used to enclose **Column** values containing **Column Delimiter** characters in a **Concordance DAT**. Default: ASCII 254 (Thorn). When the **Quote Delimiter** appears within a **Column** value, it is escaped (doubled). | Text qualifier, quote character |
 | **Newline Delimiter** | The character replacing actual newlines (`\n`, `\r`, `\r\n`) within **Metadata** values in a **Concordance DAT** (CLI `--load-file-format dat`). Default: ASCII 174 (®). Prevents **Load File** corruption. Not used in Concordance database-import (`concordance` format), which preserves embedded newlines within quote qualifiers. | Newline replacement, line-break escape |
-| **Extracted Text** | A companion `.txt` file for each **Native File**, containing placeholder text. Optional, controlled by `--with-text`. The **Load File** includes a **Text Path** column. | Text file, OCR text, content file |
+| **Extracted Text** | A companion `.txt` file for each **Native File**. Default runs write **Placeholder Text**. Under **Answer Key** mode, each Email's Extracted Text is the RFC 5322 header block plus the body. Optional, controlled by `--with-text` (turned on by `--answer-key`). The **Load File** includes a **Text Path** column. | Text file, OCR text, content file |
 | **Text Path** | The relative path to an **Extracted Text** file within the **Archive**. | Text file reference, text location |
 
 ---
@@ -261,6 +269,9 @@ The delimited **Load File Formats** (DAT, OPT, CSV, Concordance) are produced by
 - The **Chaos Engine** injects single-format **Anomalies** into **Load Files** in **Loadfile-Only Mode** (or emits parser-valid edge-case values via the `adversarial-values` **Chaos Scenario**); `cross-format-desync` and `broken-families` coordinate DAT/OPT **Anomalies** in **Loadfile-Only Mode** or a **Production Set**; Email MIME **Anomalies** (`--type eml`) and TIFF header/IFD **Anomalies** (`--type tiff`) mutate generated **Native Files** in Standard Mode and **Production Sets**. Delimited output uses the **Emitter**, while EDRM-XML stays inside the `XmlLoadFileWriter` carve-out
 - An **Audit File** (`_properties.json`) records all **Anomalies** injected by the **Chaos Engine**
 - A **Chaos Expectation Sidecar** (`_chaos_expectations.json`) records the expected consumer outcome class and invariants for each injected **Anomaly**, and `ChaosExpectationValidator` checks the produced **Load File** against it
+- An **Answer Key** (`<archive>_answer_key.json`) records planted duplicate groups, near misses, and search term hits for a Standard-mode **Archive** generated with `--answer-key`
+- An **Overlay Sequence** records Relativity Desktop Client Append / Overlay / Append/Overlay **Load Files** and an **Expected End State** for each step; `--answer-key` is rejected in that workflow
+- A **Shape File** records a failing delivery's structure without values so support can regenerate a synthetic delivery after **Shape Review**
 - A **Production Manifest** (`_manifest.json`) documents the **Volume** structure and **Bates Number** ranges of a **Production Set**
 - A **Validation Report** (`_validation_report.json`) verifies **Load File** and **Production Set** invariants after generation
 - **Redacted Production** adds `REDACTED/IMAGES/` and `REDACTED/TEXT/` subdirectories alongside the standard `DATA`, `IMAGES`, `NATIVES`, `TEXT` tree
@@ -290,6 +301,10 @@ The delimited **Load File Formats** (DAT, OPT, CSV, Concordance) are produced by
 > **Dev:** "And the **Production Manifest**?"
 >
 > **Expert:** "That's the `_manifest.json` at the root of the **Production Set**. It tells you exactly what's in each **Volume** — **Native File** counts, **Bates Number** ranges, directory paths, and Azure-safe **Production Metadata**. Think of it as the manifest for the entire **Production Set**."
+>
+> **Dev:** "How is an **Answer Key** different from an **Expectation File** or a **Chaos Expectation Sidecar**?"
+>
+> **Expert:** "An **Answer Key** is the ground truth for content in a generated **Archive**: which records are duplicates, which are near misses, and which documents hit each search term. An **Expectation File** is paired with an **Archive Test Fixture** and tells ZIP readers what to do with that fixture. A **Chaos Expectation Sidecar** records the expected consumer outcome of each injected **Anomaly**. A **Shape File** is none of those: it describes a failing delivery's structure without values so a synthetic delivery can be regenerated after **Shape Review**."
 
 ---
 

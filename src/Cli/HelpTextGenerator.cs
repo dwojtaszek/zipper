@@ -87,6 +87,8 @@ internal static class HelpTextGenerator
               --production-zip         Wrap production set output in a ZIP archive
               --volume-size <number>   Max files per volume subfolder (default: 5000)
               --redacted-production    Generate redacted image/text placeholders
+              --real-redaction         Remove per-document secret tokens from redacted text/images (requires --redacted-production)
+              --plant-redaction-leaks  Plant three known redaction leak kinds with an external answer-key sidecar (requires --real-redaction)
               --withheld-native-policy <keep-native|omit-native-path|replace-with-placeholder> Native path policy for redacted productions (default: keep-native)
               --supplemental-production Enable supplemental production set generation mode
               --prior-manifest <paths>  Comma-separated list of paths to prior production manifest files
@@ -115,6 +117,10 @@ internal static class HelpTextGenerator
               --column-profile <name>  Built-in profile: minimal, standard, litigation, full
                                        Or path to custom JSON profile file (within working directory)
               --seed <number>          Random seed for reproducible output
+              --answer-key             Write an Answer Key sidecar (requires --seed; Standard eml/pdf only)
+              --round-trip-identity    Stamp per-document identity (requires --answer-key --seed --production-set)
+              --duplicate-rate <n>     Percentage of extra duplicate copies (0-100, default: 0)
+              --time-zone-spread       Express Email Date headers with a fixed table of UTC offsets (compatible with --answer-key)
               --date-format <fmt>      Override date format (e.g., yyyy-MM-dd)
               --empty-percentage <n>   Override empty value percentage (0-100)
               --custodian-count <n>    Override custodian count (max: 1000)
@@ -135,7 +141,8 @@ internal static class HelpTextGenerator
             ESI Protocol & Audit Options:
               --esi-protocol <id>        Apply regulatory ESI protocol profile (sec-2026, doj-atr) with --production-set
               --esi-protocol-file <path> Load custom declarative ESI protocol JSON file
-              --audit-production <dir>   Audit an external Production Set directory and emit Validation Report v2 JSON
+              --audit-production <dir>   Audit an external Production Set directory (including sec-2026 field contract compliance) and emit Validation Report v2 JSON
+              --check-export <dir>       Compare a platform export with the generation (requires Round-Trip Identity)
 
             Conformance Options:
               --conformance-suite <s>  Publish smoke, metamorphic, paradox, containers, rsmf, cloud, or genai fixtures to a new --output-path.
@@ -149,6 +156,22 @@ internal static class HelpTextGenerator
               --seed <number>           Fixture Seed (non-negative integer, default: 42)
               --output-path <path>      New output directory for the fixture pairs (required)
                                        Only these flags may be combined with --archive-test-suite.
+
+            Overlay Sequence Options:
+              --overlay-sequence        Publish a first Concordance DAT Load File plus Relativity
+                                       Append, Overlay, and Append/Overlay corrections with
+                                       expected-end-states.json (requires --seed and a new --output-path).
+                                       Closed flag set: only --overlay-sequence, --seed, --output-path.
+
+            Shape Capture Options:
+              --capture-shape <path>    Write a Shape File from a failing delivery (DAT/CSV/OPT/directory).
+                                       Captures columns, encodings, delimiters, lengths, counts, error classes.
+                                       Never writes source values. Prints a Shape Review reminder.
+              --shape-output <path>     Shape File path (default: <stem>.shape.json in the working directory)
+              --regenerate-from-shape <path>
+                                       Write a synthetic delivery from a reviewed Shape File (requires --seed
+                                       and --output-path). Cells are a pure function of Seed and record number.
+              --shape-reviewed          Attest that Shape Review finished before regeneration.
 
             Utility Options:
               --benchmark              Run performance benchmark suite and exit

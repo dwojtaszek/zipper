@@ -41,6 +41,10 @@ public sealed record ProductionConfig
 
     public bool RedactedProduction { get; init; }
 
+    public bool RealRedaction { get; init; }
+
+    public bool PlantRedactionLeaks { get; init; }
+
     public string WithheldNativePolicy { get; init; } = "keep-native";
 
     public SourcePathMode SourcePathMode { get; init; } = SourcePathMode.Bates;

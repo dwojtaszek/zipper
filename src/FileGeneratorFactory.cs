@@ -16,7 +16,9 @@ internal static class FileGeneratorFactory
     {
         if (fileType.Equals("pdf", StringComparison.OrdinalIgnoreCase))
         {
-            return new PlaceholderFileGenerator("pdf");
+            return request.Metadata.AnswerKey
+                ? new AnswerKey.PdfAnswerKeyGenerator()
+                : new PlaceholderFileGenerator("pdf");
         }
 
         if (fileType.Equals("jpg", StringComparison.OrdinalIgnoreCase))

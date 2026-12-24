@@ -23,7 +23,10 @@ public static class Program
         if (ContainsFlag(args, "--audit-production"))
             return Validation.AuditProductionCliWorkflow.Run(args);
 
-        if (ContainsFlag(args, "--explain-request") && ContainsFlag(args, Benchmark, "--zip-workload", ChaosList, "--compare-production-manifests", "--archive-test-suite", "--archive-test-cases", "--version"))
+        if (ContainsFlag(args, "--check-export"))
+            return await Validation.CheckExportCliWorkflow.RunAsync(args).ConfigureAwait(false);
+
+        if (ContainsFlag(args, "--explain-request") && ContainsFlag(args, Benchmark, "--zip-workload", ChaosList, "--compare-production-manifests", "--archive-test-suite", "--archive-test-cases", "--overlay-sequence", "--capture-shape", "--regenerate-from-shape", "--version", "--check-export", "--audit-production"))
         {
             await Console.Error.WriteLineAsync("Error: --explain-request requires an ordinary generation request and cannot be combined with standalone commands.");
             return 1;
@@ -59,6 +62,20 @@ public static class Program
             && ContainsFlag(args, Benchmark, ChaosList))
         {
             Console.Error.WriteLine("Error: --archive-test-suite cannot be combined with --benchmark or --chaos-list.");
+            return 1;
+        }
+
+        if (ContainsFlag(args, "--overlay-sequence")
+            && ContainsFlag(args, Benchmark, ChaosList))
+        {
+            Console.Error.WriteLine("Error: --overlay-sequence cannot be combined with --benchmark or --chaos-list.");
+            return 1;
+        }
+
+        if (ContainsFlag(args, "--capture-shape", "--regenerate-from-shape")
+            && ContainsFlag(args, Benchmark, ChaosList))
+        {
+            Console.Error.WriteLine("Error: --capture-shape cannot be combined with --benchmark or --chaos-list.");
             return 1;
         }
 
@@ -126,6 +143,16 @@ public static class Program
         if (modules.ArchiveTest.IsRequested)
         {
             return await ArchiveTests.ArchiveTestCliWorkflow.RunAsync(modules, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (modules.OverlaySequence.IsRequested)
+        {
+            return await OverlaySequences.OverlaySequenceCliWorkflow.RunAsync(modules, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (modules.ShapeCapture.IsRequested)
+        {
+            return await ShapeCapture.ShapeCaptureCliWorkflow.RunAsync(modules, cancellationToken).ConfigureAwait(false);
         }
 
         if (!modules.Comparison.TryBuild(out var comparison))

@@ -244,6 +244,7 @@ public sealed class StreamingAndCliRulesPropertyTests
             Assert.Equal(original.Email.Subject, restored.Email.Subject);
             Assert.Equal(original.Email.SentDate.Ticks, restored.Email.SentDate.Ticks);
             Assert.Equal(DateTimeKind.Utc, restored.Email.SentDate.Kind);
+            Assert.Equal(original.Email.UtcOffset, restored.Email.UtcOffset);
             Assert.Equal(original.Email.Cc, restored.Email.Cc);
             Assert.Equal(original.Email.MessageId, restored.Email.MessageId);
             Assert.Equal(original.Email.InReplyTo, restored.Email.InReplyTo);

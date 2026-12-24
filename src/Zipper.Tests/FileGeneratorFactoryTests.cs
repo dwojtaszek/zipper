@@ -75,6 +75,19 @@ public class FileGeneratorFactoryTests
     }
 
     [Fact]
+    public void Create_Pdf_AnswerKey_UsesTextBearingGenerator()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileType = "pdf", FileCount = 1, Concurrency = 1 },
+            Metadata = new MetadataConfig { Seed = 1, AnswerKey = true },
+        };
+        var generator = FileGeneratorFactory.Create("pdf", request);
+        Assert.IsType<Zipper.AnswerKey.PdfAnswerKeyGenerator>(generator);
+        Assert.False(generator!.IsPlaceholderBased);
+    }
+
+    [Fact]
     public void Create_EmlGenerator_IsNotPlaceholderBased()
     {
         var gen = FileGeneratorFactory.Create("eml", MinimalRequest());

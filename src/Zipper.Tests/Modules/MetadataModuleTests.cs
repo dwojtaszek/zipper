@@ -37,6 +37,16 @@ public class MetadataModuleTests : WorkingDirectoryTestBase
         Assert.False(config.WithFamilies);
         Assert.False(config.WithCollectionMetadata);
         Assert.Null(config.Seed);
+        Assert.False(config.AnswerKey);
+        Assert.Equal(0, config.DuplicateRate);
+        Assert.False(config.TimeZoneSpread);
+    }
+
+    [Fact]
+    public void TryBuild_TimeZoneSpread_SetsConfig()
+    {
+        Assert.True(TryBuild(true, false, new[] { "--time-zone-spread" }, out var config));
+        Assert.True(config.TimeZoneSpread);
     }
 
     [Fact]

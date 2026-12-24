@@ -20,7 +20,7 @@ internal static class DatComposerShared
     /// </summary>
     internal static DateTime EffectiveNow(FileGenerationRequest request)
         => request.Metadata.Seed.HasValue
-            ? new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            ? DataGenerator.SeededUtcEpoch
             : request.Clock.GetUtcNow().UtcDateTime;
 
     /// <summary>

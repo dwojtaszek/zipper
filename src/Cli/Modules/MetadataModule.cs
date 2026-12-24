@@ -15,6 +15,10 @@ public sealed class MetadataModule : CliModule
     private string? _mimeRealism;
     private string? _columnProfile;
     private int? _seed;
+    private bool _answerKey;
+    private bool _roundTripIdentity;
+    private int _duplicateRate;
+    private bool _timeZoneSpread;
     private string? _dateFormat;
     private int? _emptyPercentage;
     private int? _custodianCount;
@@ -24,11 +28,11 @@ public sealed class MetadataModule : CliModule
     {
         "--with-metadata", "--with-collection-metadata", "--with-families", "--with-threading", "--with-email-threading", "--thread-realism",
         "--mime-realism", "--email-mime-realism", "--with-mime-realism",
-        "--column-profile", "--seed", "--date-format", "--empty-percentage", "--custodian-count",
+        "--column-profile", "--seed", "--answer-key", "--round-trip-identity", "--duplicate-rate", "--time-zone-spread", "--date-format", "--empty-percentage", "--custodian-count",
         "--attachment-rate",
     };
 
-    public override bool TakesValue(string flag) => flag is not "--with-metadata" and not "--with-collection-metadata" and not "--with-families" and not "--with-threading" and not "--with-email-threading" and not "--with-mime-realism";
+    public override bool TakesValue(string flag) => flag is not "--with-metadata" and not "--with-collection-metadata" and not "--with-families" and not "--with-threading" and not "--with-email-threading" and not "--with-mime-realism" and not "--answer-key" and not "--round-trip-identity" and not "--time-zone-spread";
 
     public override bool TryApply(string flag, string? value)
     {
@@ -77,6 +81,20 @@ public sealed class MetadataModule : CliModule
                 if (int.TryParse(value, CultureInfo.InvariantCulture, out var seed)) { _seed = seed; return true; }
                 Console.Error.WriteLine($"Error: Invalid value for --seed: '{value}'");
                 return false;
+            case "--answer-key":
+                _answerKey = true;
+                return true;
+            case "--round-trip-identity":
+                _roundTripIdentity = true;
+                return true;
+            case "--duplicate-rate":
+                if (value is null) { Console.Error.WriteLine("Error: --duplicate-rate requires a value."); return false; }
+                if (int.TryParse(value, CultureInfo.InvariantCulture, out var duplicateRate)) { _duplicateRate = duplicateRate; return true; }
+                Console.Error.WriteLine($"Error: Invalid value for --duplicate-rate: '{value}'");
+                return false;
+            case "--time-zone-spread":
+                _timeZoneSpread = true;
+                return true;
             case "--empty-percentage":
                 if (value is null) { Console.Error.WriteLine("Error: --empty-percentage requires a value."); return false; }
                 if (int.TryParse(value, CultureInfo.InvariantCulture, out var emptyPct)) { _emptyPercentage = emptyPct; return true; }
@@ -109,6 +127,11 @@ public sealed class MetadataModule : CliModule
     public int AttachmentRate => _attachmentRate;
     public string? ColumnProfile => _columnProfile;
     public int? Seed => _seed;
+    public bool AnswerKey => _answerKey;
+    public bool RoundTripIdentity => _roundTripIdentity;
+    public int DuplicateRate => _duplicateRate;
+    public bool TimeZoneSpread => _timeZoneSpread;
+    public string? ThreadRealism => _threadRealism;
     public string? DateFormat => _dateFormat;
     public int? EmptyPercentage => _emptyPercentage;
     public int? CustodianCount => _custodianCount;
@@ -120,6 +143,13 @@ public sealed class MetadataModule : CliModule
         if (_attachmentRate < 0 || _attachmentRate > 100)
         {
             Console.Error.WriteLine("Error: Attachment rate must be between 0 and 100.");
+            config = default!;
+            return false;
+        }
+
+        if (_duplicateRate < 0 || _duplicateRate > 100)
+        {
+            Console.Error.WriteLine("Error: Duplicate rate must be between 0 and 100.");
             config = default!;
             return false;
         }
@@ -213,6 +243,10 @@ public sealed class MetadataModule : CliModule
             WithMetadata = withMetadata,
             ColumnProfile = profile,
             Seed = _seed,
+            AnswerKey = _answerKey,
+            RoundTripIdentity = _roundTripIdentity,
+            DuplicateRate = _duplicateRate,
+            TimeZoneSpread = _timeZoneSpread,
             DateFormatOverride = _dateFormat,
             EmptyPercentageOverride = _emptyPercentage,
             CustodianCountOverride = _custodianCount,

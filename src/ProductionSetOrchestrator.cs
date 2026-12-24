@@ -1,5 +1,7 @@
 using System.Text;
 using Zipper.Profiles.Data;
+using Zipper.Redaction;
+using Zipper.RoundTrip;
 
 namespace Zipper;
 
@@ -301,6 +303,40 @@ internal static class ProductionSetOrchestrator
             : ChaosEngine.NativeAnomalies(emailChaosEngine, tiffChaosEngine);
         var (datPath, optPath) = await EmitLoadFilesAsync(dataDir, request, fileDataList, materializer, cancellationToken, nativeAnomalies).ConfigureAwait(false);
 
+        if (request.Production.PlantRedactionLeaks)
+        {
+            long seed = request.Metadata.Seed ?? 0;
+            var leaks = new List<RedactionLeakEntry>();
+            var clean = new List<RedactionCleanEntry>();
+            foreach (var p in plans)
+            {
+                string secret = RealRedactionService.BuildSecret(seed, p.BatesNumber);
+                var kind = RealRedactionService.GetLeakKindForIndex(p.Index, plans.Count);
+                if (kind == RedactionLeakKind.None)
+                {
+                    clean.Add(new RedactionCleanEntry(p.BatesNumber, secret));
+                }
+                else
+                {
+                    string artifactPath = kind switch
+                    {
+                        RedactionLeakKind.TextUnderBoxPdf => Path.ChangeExtension(p.RedactedImageRelPath!, ".pdf").Replace('\\', '/'),
+                        RedactionLeakKind.UnredactedTextLeft => p.TextRelPath.Replace('\\', '/'),
+                        RedactionLeakKind.MetadataLeak => "DATA/loadfile.dat",
+                        _ => string.Empty,
+                    };
+                    leaks.Add(new RedactionLeakEntry(p.BatesNumber, RealRedactionService.LeakKindName(kind), secret, artifactPath));
+                }
+            }
+
+            string sidecarDir = Path.GetDirectoryName(productionPath) ?? request.Output.OutputPath;
+            string sidecarPath = Path.Combine(sidecarDir, $"{Path.GetFileName(productionPath)}_redaction_answer_key.json");
+            await RealRedactionService.WriteAnswerKeySidecarAsync(
+                sidecarPath,
+                new RedactionAnswerKey(1, seed, leaks, clean),
+                cancellationToken).ConfigureAwait(false);
+        }
+
         // Write manifest
         var manifestPath = await WriteManifestAsync(
             productionPath,
@@ -504,6 +540,11 @@ internal static class ProductionSetOrchestrator
             cancellationToken.ThrowIfCancellationRequested();
 
             var plan = plans[i];
+
+            // Skipped records draw too: every record shares one sequence, so a sparse
+            // --record-indexes replay must advance it exactly as the full run does.
+            var (textParagraph, redactedTextParagraph) = DrawTextParagraphs(request, plan, random);
+
             if (selected is not null && !selected.Contains(plan.Index + 1))
             {
                 bool materializeChildren = request.Metadata.WithFamilies
@@ -524,7 +565,8 @@ internal static class ProductionSetOrchestrator
                 maxCreatedVolume,
                 fileGenerators,
                 encoding,
-                random,
+                textParagraph,
+                redactedTextParagraph,
                 materializer,
                 hashComputer,
                 cancellationToken,
@@ -546,6 +588,24 @@ internal static class ProductionSetOrchestrator
         return (fileDataList, Math.Max(precreatedVolumeCount, allocator.CurrentVolumeIndex));
     }
 
+    /// <summary>
+    /// Draws the Extracted Text paragraph and, for a redacted set with text output, the
+    /// Redacted Text paragraph, in the order the full run draws them. Called for every
+    /// planned record so a sparse --record-indexes replay advances the shared sequence
+    /// exactly as the full run does.
+    /// </summary>
+    private static (string TextParagraph, string? RedactedTextParagraph) DrawTextParagraphs(
+        FileGenerationRequest request,
+        ProductionNativeFilePlan plan,
+        Random random)
+    {
+        var textParagraph = LoremIpsum.GetParagraph(random);
+        var redactedTextParagraph = plan.RedactedTextRelPath is not null && request.Output.WithText
+            ? LoremIpsum.GetParagraph(random)
+            : null;
+        return (textParagraph, redactedTextParagraph);
+    }
+
     private static async Task<(FileData FileData, int MaxCreatedVolume)> GenerateDocumentFilesAsync(
         string productionPath,
         FileGenerationRequest request,
@@ -555,7 +615,8 @@ internal static class ProductionSetOrchestrator
         int maxCreatedVolume,
         IReadOnlyDictionary<string, IFileGenerator> fileGenerators,
         Encoding encoding,
-        Random random,
+        string textParagraph,
+        string? redactedTextParagraph,
         IFileMaterializer materializer,
         IHashComputer hashComputer,
         CancellationToken cancellationToken,
@@ -610,7 +671,7 @@ internal static class ProductionSetOrchestrator
                 FileType = plan.FileType,
                 NativeRelPath = ProductionSetPlanner.BuildNativeRelPath(request.Production.SourcePathMode, newVolName, plan.BatesNumber, plan.FileType, sourceRecord),
                 TextRelPath = Path.Combine("TEXT", newVolName, $"{plan.BatesNumber}.txt"),
-                ImageRelPath = Path.Combine("IMAGES", newVolName, $"{plan.BatesNumber}.tif"),
+                ImageRelPath = Path.Combine("IMAGES", newVolName, $"{plan.BatesNumber}{ProductionSetPlanner.GetImageExtension(request, plan.FileType)}"),
                 RedactedImageRelPath = isRedacted ? Path.Combine("REDACTED", "IMAGES", newVolName, $"{plan.BatesNumber}.tif") : null,
                 RedactedTextRelPath = isRedacted ? Path.Combine("REDACTED", "TEXT", newVolName, $"{plan.BatesNumber}.txt") : null,
             };
@@ -635,11 +696,28 @@ internal static class ProductionSetOrchestrator
             await materializer.CreateDirectoryAsync(Path.Combine(productionPath, nativeParentDir), cancellationToken).ConfigureAwait(false);
         }
 
-        await materializer.WriteBytesAsync(Path.Combine(productionPath, plan.NativeRelPath), nativeContent, cancellationToken).ConfigureAwait(false);
+        bool realRedaction = request.Production.RealRedaction;
+        bool omitUnredacted = realRedaction
+            && string.Equals(request.Production.WithheldNativePolicy, "omit-native-path", StringComparison.OrdinalIgnoreCase);
+        var leakKind = realRedaction && request.Production.PlantRedactionLeaks
+            ? RealRedactionService.GetLeakKindForIndex(plan.Index, request.Output.FileCount)
+            : RedactionLeakKind.None;
+        string? realSecret = realRedaction
+            ? RealRedactionService.BuildSecret(request.Metadata.Seed ?? 0, plan.BatesNumber)
+            : null;
 
-        var textContent = $"Extracted text for document {plan.BatesNumber}. " +
-                          LoremIpsum.GetParagraph(random);
-        await materializer.WriteTextAsync(Path.Combine(productionPath, plan.TextRelPath), textContent, encoding, cancellationToken).ConfigureAwait(false);
+        if (!omitUnredacted)
+        {
+            await materializer.WriteBytesAsync(Path.Combine(productionPath, plan.NativeRelPath), nativeContent, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!omitUnredacted || leakKind == RedactionLeakKind.UnredactedTextLeft)
+        {
+            var textContent = leakKind == RedactionLeakKind.UnredactedTextLeft && realSecret is not null
+                ? RealRedactionService.BuildUnredactedText(plan.BatesNumber, realSecret)
+                : DocumentExtractedText(request, plan, generated, textParagraph);
+            await materializer.WriteTextAsync(Path.Combine(productionPath, plan.TextRelPath), textContent, encoding, cancellationToken).ConfigureAwait(false);
+        }
 
         // Write TIFF page images (placeholder stub or realistic page image)
         await WriteTiffImagesAsync(
@@ -650,7 +728,9 @@ internal static class ProductionSetOrchestrator
             cancellationToken,
             request.Bates?.PageSuffix == true,
             plan.BatesNumber,
-            request.Tiff).ConfigureAwait(false);
+            request.Tiff,
+            workItem.Index,
+            request).ConfigureAwait(false);
 
         // Write redacted image/text files when redacted mode is on
         var (nativePathOverride, redactionReason) = await WriteRedactedDocumentFilesAsync(
@@ -658,7 +738,7 @@ internal static class ProductionSetOrchestrator
             request,
             plan,
             encoding,
-            random,
+            redactedTextParagraph,
             materializer,
             cancellationToken).ConfigureAwait(false);
 
@@ -680,9 +760,11 @@ internal static class ProductionSetOrchestrator
             RedactedImageRelPath = plan.RedactedImageRelPath,
             RedactedTextRelPath = plan.RedactedTextRelPath,
 
-            // Only source-driven runs override composer path derivation; legacy runs keep
-            // the historical NATIVES-rooted derivation byte-for-byte (Rule 6 quirk preservation).
-            TextRelPath = request.SourceRecords is not null ? plan.TextRelPath : null,
+            // Only source-driven runs (or real-redaction with omitted unredacted text) override
+            // composer path derivation; legacy runs keep historical NATIVES-rooted derivation byte-for-byte.
+            TextRelPath = omitUnredacted && plan.RedactedTextRelPath is not null
+                ? plan.RedactedTextRelPath
+                : (request.SourceRecords is not null ? plan.TextRelPath : null),
             ImageRelPath = request.SourceRecords is not null ? plan.ImageRelPath : null,
             NativePathOverride = nativePathOverride,
             RedactionReason = redactionReason,
@@ -709,6 +791,28 @@ internal static class ProductionSetOrchestrator
         return (fileData, maxCreatedVolume);
     }
 
+    private static string DocumentExtractedText(
+        FileGenerationRequest request,
+        ProductionNativeFilePlan plan,
+        GeneratedFileContent generated,
+        string textParagraph)
+    {
+        if (!request.Metadata.RoundTripIdentity)
+        {
+            return $"Extracted text for document {plan.BatesNumber}. {textParagraph}";
+        }
+
+        var body = !string.IsNullOrEmpty(generated.ExtractedText)
+            ? generated.ExtractedText
+            : $"Extracted text for document {plan.BatesNumber}. {textParagraph}";
+        return RoundTripIdentity.StampExtractedText(body, RoundTripIdentity.ForText(request, plan.Index + 1));
+    }
+
+    private static string? PageIdentityPayload(FileGenerationRequest request, long recordNumber, int page)
+        => request.Metadata.RoundTripIdentity
+            ? RoundTripIdentity.ForPage(request, recordNumber, page)
+            : null;
+
     private static async Task WriteTiffImagesAsync(
         string productionPath,
         string imageRelPath,
@@ -716,8 +820,10 @@ internal static class ProductionSetOrchestrator
         IFileMaterializer materializer,
         CancellationToken cancellationToken,
         bool pageSuffix,
-        string? batesNumber = null,
-        Config.TiffConfig? tiffConfig = null)
+        string? batesNumber,
+        Config.TiffConfig? tiffConfig,
+        long recordNumber,
+        FileGenerationRequest request)
     {
         // Page suffix mode names one-page documents' images with _001 too, matching their OPT page key (REQ-239).
         if (pageCount > 1 || pageSuffix)
@@ -729,23 +835,55 @@ internal static class ProductionSetOrchestrator
             {
                 var pageImageRelPath = $"{imagePathWithoutExt}_{pageIdx:D3}{imageExt}";
                 var pageBates = batesNumber is not null ? BatesSequence.FormatPageBates(batesNumber, pageIdx) : null;
-                byte[] content = TiffMultiPageGenerator.GeneratePage(pageBates, pageIdx, pageCount, tiffConfig);
+                byte[] content = TiffMultiPageGenerator.GeneratePage(
+                    pageBates,
+                    pageIdx,
+                    pageCount,
+                    tiffConfig,
+                    PageIdentityPayload(request, recordNumber, pageIdx));
                 await materializer.WriteBytesAsync(Path.Combine(productionPath, pageImageRelPath), content, cancellationToken).ConfigureAwait(false);
             }
         }
+        else if (imageRelPath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
+        {
+            await materializer.WriteBytesAsync(Path.Combine(productionPath, imageRelPath), MinimalJpegBytes, cancellationToken).ConfigureAwait(false);
+        }
         else
         {
-            byte[] content = TiffMultiPageGenerator.GeneratePage(batesNumber, 1, 1, tiffConfig);
+            byte[] content = TiffMultiPageGenerator.GeneratePage(
+                batesNumber,
+                1,
+                1,
+                tiffConfig,
+                PageIdentityPayload(request, recordNumber, 1));
             await materializer.WriteBytesAsync(Path.Combine(productionPath, imageRelPath), content, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Minimal valid 1x1 baseline JPEG (SOI..EOI) emitted for SEC 2026 color page images.
+    /// </summary>
+    private static readonly byte[] MinimalJpegBytes =
+    [
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
+        0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08,
+        0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
+        0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C, 0x1C, 0x20, 0x24, 0x2E, 0x27, 0x20,
+        0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29, 0x2C, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27,
+        0x39, 0x3D, 0x38, 0x32, 0x3C, 0x2E, 0x33, 0x34, 0x32, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01,
+        0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0xFF, 0xC4, 0x00, 0x14,
+        0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0xD2, 0xCF, 0x20, 0xFF,
+        0xD9,
+    ];
 
     private static async Task<(string? NativePathOverride, string? RedactionReason)> WriteRedactedDocumentFilesAsync(
         string productionPath,
         FileGenerationRequest request,
         ProductionNativeFilePlan plan,
         Encoding encoding,
-        Random random,
+        string? redactedTextParagraph,
         IFileMaterializer materializer,
         CancellationToken cancellationToken)
     {
@@ -755,17 +893,38 @@ internal static class ProductionSetOrchestrator
         }
 
         var redactionReason = RedactionReasons[plan.Index % RedactionReasons.Length];
+        bool realRedaction = request.Production.RealRedaction;
+        var leakKind = realRedaction && request.Production.PlantRedactionLeaks
+            ? RealRedactionService.GetLeakKindForIndex(plan.Index, request.Output.FileCount)
+            : RedactionLeakKind.None;
+        string? realSecret = realRedaction
+            ? RealRedactionService.BuildSecret(request.Metadata.Seed ?? 0, plan.BatesNumber)
+            : null;
 
         if (plan.RedactedImageRelPath is not null)
         {
             byte[] content = TiffMultiPageGenerator.GeneratePage(plan.BatesNumber, 1, 1, request.Tiff);
             await materializer.WriteBytesAsync(Path.Combine(productionPath, plan.RedactedImageRelPath), content, cancellationToken).ConfigureAwait(false);
+
+            if (leakKind == RedactionLeakKind.TextUnderBoxPdf && realSecret is not null)
+            {
+                string leakPdfRelPath = Path.ChangeExtension(plan.RedactedImageRelPath, ".pdf");
+                byte[] pdfBytes = RealRedactionService.BuildTextUnderBoxPdf(plan.BatesNumber, realSecret);
+                await materializer.WriteBytesAsync(Path.Combine(productionPath, leakPdfRelPath), pdfBytes, cancellationToken).ConfigureAwait(false);
+            }
         }
 
-        if (plan.RedactedTextRelPath is not null && request.Output.WithText)
+        if (plan.RedactedTextRelPath is not null && (realRedaction || redactedTextParagraph is not null))
         {
-            var redactedText = $"Redacted text for document {plan.BatesNumber}. {LoremIpsum.GetParagraph(random)}";
+            var redactedText = realRedaction && realSecret is not null
+                ? RealRedactionService.RedactText(RealRedactionService.BuildUnredactedText(plan.BatesNumber, realSecret), realSecret)
+                : $"Redacted text for document {plan.BatesNumber}. {redactedTextParagraph}";
             await materializer.WriteTextAsync(Path.Combine(productionPath, plan.RedactedTextRelPath), redactedText, encoding, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (leakKind == RedactionLeakKind.MetadataLeak && realSecret is not null)
+        {
+            redactionReason = $"{redactionReason} [{realSecret}]";
         }
 
         // Apply withheld native policy
@@ -817,14 +976,22 @@ internal static class ProductionSetOrchestrator
 
         var childNativeRelPath = Path.Combine("NATIVES", childVolumeName, $"{childBates}{childExt}");
         var childTextRelPath = Path.Combine("TEXT", childVolumeName, $"{childBates}.txt");
-        var childImageRelPath = Path.Combine("IMAGES", childVolumeName, $"{childBates}.tif");
+        var childImageExt = ProductionSetPlanner.GetImageExtension(request, childExt);
+        var childImageRelPath = Path.Combine("IMAGES", childVolumeName, $"{childBates}{childImageExt}");
 
         await materializer.WriteChildAttachmentAsync(Path.Combine(productionPath, childNativeRelPath), attach, cancellationToken).ConfigureAwait(false);
 
         var childTextContent = $"Extracted text for attachment {childBates}.";
         await materializer.WriteTextAsync(Path.Combine(productionPath, childTextRelPath), childTextContent, encoding, cancellationToken).ConfigureAwait(false);
 
-        byte[] childImageContent = TiffMultiPageGenerator.GeneratePage(childBates, 1, 1, request.Tiff);
+        byte[] childImageContent = childImageExt.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+            ? MinimalJpegBytes
+            : TiffMultiPageGenerator.GeneratePage(
+                childBates,
+                1,
+                1,
+                request.Tiff,
+                PageIdentityPayload(request, plan.Index + 1, page: 1 + attachmentNumber));
         await materializer.WriteBytesAsync(Path.Combine(productionPath, childImageRelPath), childImageContent, cancellationToken).ConfigureAwait(false);
 
         // Write redacted child files when redacted mode is on

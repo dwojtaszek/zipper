@@ -47,6 +47,16 @@ internal record GeneratedFileContent
     /// Page count (populated for TIFF with page range).
     /// </summary>
     public int PageCount { get; init; } = 1;
+
+    /// <summary>
+    /// Per-record Extracted Text written instead of the static placeholder when Answer Key mode is on.
+    /// </summary>
+    public string? ExtractedText { get; init; }
+
+    /// <summary>
+    /// Per-attachment Extracted Text aligned with <see cref="GetAttachments"/> when Answer Key mode is on.
+    /// </summary>
+    public IReadOnlyList<string> AttachmentExtractedTexts { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>

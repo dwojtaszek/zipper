@@ -10,6 +10,13 @@ internal class DataGenerator
 {
     private const string CustodianDataSourceName = "custodians";
 
+    /// <summary>
+    /// Fixed UTC epoch for seeded generation when the caller omits <c>now</c>.
+    /// Seeded DAT composers and XML load files use this same epoch so date columns
+    /// cannot straddle a wall-clock second boundary.
+    /// </summary>
+    internal static readonly DateTime SeededUtcEpoch = new(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     private readonly ColumnProfile profile;
     private readonly Random random;
     private readonly Dictionary<string, string[]> dataSources;
@@ -61,7 +68,7 @@ internal class DataGenerator
         this.dataSources = new Dictionary<string, string[]>(StringComparer.Ordinal);
         this.distributionIndices = new Dictionary<string, int[]>(StringComparer.Ordinal);
         this.columnGenerators = new Dictionary<string, IColumnValueGenerator>(StringComparer.Ordinal);
-        this.now = now ?? DateTime.UtcNow;
+        this.now = now ?? (seed.HasValue ? SeededUtcEpoch : DateTime.UtcNow);
         this.reusableContext = new ColumnGenerationContext
         {
             NativeFileIndex = 0,

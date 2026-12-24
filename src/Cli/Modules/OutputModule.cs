@@ -164,6 +164,9 @@ public sealed class OutputModule : CliModule
     public bool WithText => _withText;
     public string? Compression => _compression;
 
+    /// <summary>Raw --record-indexes parsed by this module; regeneration uses them without TryBuild.</summary>
+    public IReadOnlyList<long>? RecordIndexes => _recordIndexes;
+
     internal bool TryBuild(
         IReadOnlyList<SourceInput.SourceRecord>? sourceRecords,
         out OutputConfig config,

@@ -101,7 +101,7 @@ See [CI.md](../CI.md) for SonarCloud, CodeRabbit, CodeQL, and golden file proced
 | Path | Responsibility |
 |------|----------------|
 | `src/` | Entry point (`Program.cs`), mode adapters, generators, chaos engine, production orchestration |
-| `src/Cli/` | `CliModuleSet`, `CrossCuttingRules`, `Pipeline`, and twelve domain CLI modules under `Modules/` |
+| `src/Cli/` | `CliModuleSet`, `CrossCuttingRules`, `Pipeline`, and fourteen domain CLI modules under `Modules/` (generation/comparison/Archive Test plus Overlay Sequence and Shape Capture) |
 | `src/Config/` | Immutable request sub-configs (`OutputConfig`, `MetadataConfig`, `LoadFileConfig`, etc.) |
 | `src/LoadFiles/` | `composer → serializer → emitter` seam (`ILoadFileComposer`, `ILoadFileSerializer`, `LoadFileEmitter`, `XmlLoadFileWriter` carve-out) |
 | `src/Emails/` | Threaded/unthreaded email synthesis and MIME realism |
@@ -109,6 +109,8 @@ See [CI.md](../CI.md) for SonarCloud, CodeRabbit, CodeQL, and golden file proced
 | `src/SourceInput/` | Source CSV / directory template loaders |
 | `src/Validation/` | Post-generation, reconciliation, and chaos expectation validators |
 | `src/ArchiveTests/` & `src/ManifestComparison/` | Archive Test Suite fixtures/mutations and Production Manifest Comparison |
+| `src/OverlaySequences/` | Overlay Sequence short-circuit: Relativity Append/Overlay/Append-Overlay Concordance DAT files and expected end states |
+| `src/ShapeCapture/` | Shape File capture from a failing delivery and synthetic regeneration (REQ-287/REQ-288; not a generation mode) |
 | `src/Zipper.Tests/` | Unit, NetArchTest architecture (`ArchitectureTests.cs`), config contract (`EditorConfigTests.cs`, `BuildPropsTests.cs`), and FsCheck property tests (`Properties/`) |
 | `src/Zipper.Analyzers/` & `src/Zipper.Analyzers.Tests/` | Custom Roslyn analyzers (`ZIP001`–`ZIP004`, `FGR_FLAT_ACCESS`) and tests |
 | `.github/`, `.zipper-runner/`, `tests/` | CI workflows/scripts, autonomous runner, and E2E/CI test suites |

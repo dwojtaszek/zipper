@@ -58,6 +58,7 @@ internal sealed class DatComposer : ILoadFileComposer
             this.profileGenerator = new DataGenerator(
                 profile,
                 request.Metadata.Seed,
+                DatComposerShared.EffectiveNow(request),
                 custodianCountOverride: request.Metadata.CustodianCountOverride,
                 dateFormatOverride: request.Metadata.DateFormatOverride,
                 emptyPercentageOverride: request.Metadata.EmptyPercentageOverride);

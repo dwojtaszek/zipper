@@ -1,4 +1,6 @@
+using Zipper.AnswerKey;
 using Zipper.Emails;
+using Zipper.RoundTrip;
 
 namespace Zipper;
 
@@ -13,6 +15,11 @@ internal sealed class EmlFileGenerator : IFileGenerator
 
     public GeneratedFileContent Generate(FileWorkItem workItem, FileGenerationRequest request)
     {
+        if (request.Metadata.AnswerKey)
+        {
+            return GenerateAnswerKey(workItem, request);
+        }
+
         var random = request.Metadata.Seed.HasValue
             ? new Random(unchecked((int)(request.Metadata.Seed.Value + workItem.Index)))
             : Random.Shared;
@@ -37,6 +44,51 @@ internal sealed class EmlFileGenerator : IFileGenerator
         }
 
         return GenerateWithRealism(workItem, request, random, realism);
+    }
+
+    private static GeneratedFileContent GenerateAnswerKey(FileWorkItem workItem, FileGenerationRequest request)
+    {
+        int seed = request.Metadata.Seed
+            ?? throw new InvalidOperationException("Answer Key mode requires a Seed.");
+        var record = AnswerKeyPlanner.PlanRecord(
+            seed, request.Output.FileCount, request.Metadata.DuplicateRate, workItem.Index, request.Output.FileTypePlan);
+#pragma warning disable S2245 // Seeded replay, not cryptographic randomness.
+        var random = new Random(unchecked(seed + (int)record.ContentIndex));
+#pragma warning restore S2245
+        var generated = AnswerKeyEmailBuilder.Create(
+            seed,
+            record,
+            request.LoadFile.AttachmentRate,
+            random,
+            applyCopyTransformations: true,
+            request.Metadata.TimeZoneSpread);
+
+        var bytes = EmailSerializer.ToEml(generated.Email, generated.Attachment, random);
+        if (request.Metadata.RoundTripIdentity)
+        {
+            bytes = RoundTripIdentity.StampEmail(bytes, RoundTripIdentity.ForNative(request, record.ContentIndex));
+        }
+
+        if (record.CopyKind == AnswerKeyCopyKind.TransportHeader)
+        {
+            bytes = AnswerKeyContent.ApplyCopyKind(bytes, AnswerKeyCopyKind.TransportHeader);
+        }
+
+        var attachments = generated.Attachment is not null
+            ? new[] { (generated.Attachment.FileName, generated.Attachment.Content) }
+            : Array.Empty<(string filename, byte[] content)>();
+
+        return new GeneratedFileContent
+        {
+            Content = bytes,
+            Attachment = generated.Attachment is not null
+                ? (generated.Attachment.FileName, generated.Attachment.Content)
+                : null,
+            Attachments = attachments,
+            Email = generated.Email,
+            ExtractedText = generated.ExtractedText,
+            AttachmentExtractedTexts = generated.AttachmentExtractedTexts,
+        };
     }
 
     private static GeneratedFileContent GenerateWithRealism(

@@ -59,6 +59,15 @@ public class HelpTextGeneratorTests
         Assert.Contains("Utility Options:", stderr, StringComparison.Ordinal);
         Assert.Contains("--record-indexes <list>", stderr, StringComparison.Ordinal);
         Assert.Contains("--bisect-timeout <sec>", stderr, StringComparison.Ordinal);
+        Assert.Contains("--answer-key", stderr, StringComparison.Ordinal);
+        Assert.Contains("--round-trip-identity", stderr, StringComparison.Ordinal);
+        Assert.Contains("--check-export <dir>", stderr, StringComparison.Ordinal);
+        Assert.Contains("--duplicate-rate <n>", stderr, StringComparison.Ordinal);
+        Assert.Contains("--time-zone-spread", stderr, StringComparison.Ordinal);
+        Assert.Contains("--capture-shape <path>", stderr, StringComparison.Ordinal);
+        Assert.Contains("--regenerate-from-shape <path>", stderr, StringComparison.Ordinal);
+        Assert.Contains("--shape-reviewed", stderr, StringComparison.Ordinal);
+        Assert.Contains("Shape Review", stderr, StringComparison.Ordinal);
     }
 
     [Fact]

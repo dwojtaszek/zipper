@@ -119,8 +119,8 @@ class TestArtifactValidator(unittest.TestCase):
 
     def test_omitted_platform_fails(self):
         mutated_ci = self.ci_text.replace(
-            "- os: macos-latest\n            platform: osx-arm64\n            coverage: false",
-            "# omitted osx-arm64",
+            ',{"os":"macos-latest","platform":"osx-arm64","coverage":false}',
+            "",
         )
         parsed_ci = parse_workflow_yaml(mutated_ci)
         with self.assertRaises(WorkflowValidationError) as ctx:

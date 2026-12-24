@@ -1452,19 +1452,23 @@ internal static class ArchiveFixtureBuilder
         var tailOffset = checked(centralOffset + centralSize);
         var bytes = new byte[checked(tailOffset + framing.TailLength)];
         var contents = new byte[count][];
+        var crcs = new uint[count];
         contents[count - 1] = kernel;
+        crcs[count - 1] = Crc32(kernel);
         writeLocal(
-            bytes.AsSpan(offsets[count - 1]), Crc32(kernel), (uint)(dataEnd - kernelOffset),
+            bytes.AsSpan(offsets[count - 1]), crcs[count - 1], (uint)(dataEnd - kernelOffset),
             (uint)kernel.Length, names[count - 1]);
         for (var index = count - 2; index >= 0; index--)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var quoted = bytes.AsSpan(offsets[index + 1], lfhLens[index + 1]);
             contents[index] = new byte[checked(lfhLens[index + 1] + contents[index + 1].Length)];
             quoted.CopyTo(contents[index]);
             contents[index + 1].CopyTo(contents[index], lfhLens[index + 1]);
+            crcs[index] = Crc32(contents[index]);
             var dataOffset = checked(offsets[index] + lfhLens[index]);
             writeLocal(
-                bytes.AsSpan(offsets[index]), Crc32(contents[index]), (uint)(dataEnd - dataOffset),
+                bytes.AsSpan(offsets[index]), crcs[index], (uint)(dataEnd - dataOffset),
                 (uint)uncompSizes[index], names[index]);
             WriteStoredQuote(bytes, dataOffset, lfhLens[index + 1]);
         }
@@ -1475,7 +1479,7 @@ internal static class ArchiveFixtureBuilder
         {
             var dataOffset = checked(offsets[index] + lfhLens[index]);
             writeCentral(
-                bytes.AsSpan(centralCursor), Crc32(contents[index]), (uint)(dataEnd - dataOffset),
+                bytes.AsSpan(centralCursor), crcs[index], (uint)(dataEnd - dataOffset),
                 (uint)uncompSizes[index], names[index], (uint)offsets[index]);
             centralCursor = checked(centralCursor + 46 + names[index].Length + framing.CentralExtraLength);
         }
@@ -2409,22 +2413,12 @@ internal static class ArchiveFixtureBuilder
     }
 
     /// <summary>CRC-32 (IEEE, reflected, polynomial 0xEDB88320) over the payload; the
-    /// reference reader validates the same value on read. Internal so the orphan-hidden
-    /// mutation (ticket #869) builds a consistent hidden header without duplicating it.</summary>
-    internal static uint Crc32(ReadOnlySpan<byte> data)
-    {
-        var crc = 0xFFFF_FFFFu;
-        foreach (var value in data)
-        {
-            crc ^= value;
-            for (var bit = 0; bit < 8; bit++)
-            {
-                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB8_8320u : crc >> 1;
-            }
-        }
-
-        return ~crc;
-    }
+    /// reference reader validates the same value on read. Delegates to
+    /// <see cref="FastCrc32"/> (slicing-by-8) so quoted-overlap kernels (512 KiB × 32
+    /// and 1 MiB × 16) stay inside the REQ-213 per-fixture deadline. Internal so the
+    /// orphan-hidden mutation (ticket #869) builds a consistent hidden header without
+    /// duplicating it.</summary>
+    internal static uint Crc32(ReadOnlySpan<byte> data) => FastCrc32.Compute(data);
 
     /// <summary>
     /// A narrow non-seekable view over bounded owned memory: the standard writer sees

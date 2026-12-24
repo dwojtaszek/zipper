@@ -1,3 +1,4 @@
+using Zipper.AnswerKey;
 using Zipper.Validation;
 
 namespace Zipper;
@@ -62,6 +63,14 @@ internal sealed class StandardMode : IGenerationMode
         Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Archive created: {0}", result.ZipFilePath));
         Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Performance: {0:F1} files/second", result.FilesPerSecond));
 
+        if (request.Metadata.AnswerKey && request.Metadata.Seed is not null)
+        {
+            var plan = AnswerKeyPlanner.ForRequest(request);
+            var answerKeyPath = AnswerKeyWriter.PathForArchive(result.ZipFilePath);
+            AnswerKeyWriter.Write(answerKeyPath, plan, ExactCopyForRecord(request));
+            Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Answer Key created: {0}", answerKeyPath));
+        }
+
         // REQ-025: the final archive must fall within +/- 10% of --target-zip-size.
         // This is the success criterion for the operation; verify and report it.
         // Outside tolerance is warned (not a hard failure) because compression
@@ -92,6 +101,18 @@ internal sealed class StandardMode : IGenerationMode
         }
 
         ValidateLoadFiles(request, result);
+    }
+
+    private static Func<long, bool>? ExactCopyForRecord(FileGenerationRequest request)
+    {
+        if (request.Output.FileTypePlan is { } mix)
+        {
+            return index => string.Equals(mix.GetFileType(index), "pdf", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(request.Output.FileTypeLower, "pdf", StringComparison.Ordinal)
+            ? _ => true
+            : null;
     }
 
     private static void ValidateLoadFiles(FileGenerationRequest request, FileGenerationResult result)

@@ -1066,6 +1066,72 @@ REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_PreservesOriginalRecordIdent
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_SourceCsvKeepsOriginalBatesOnReplaySubset	Keep source Bates Numbers on ddmin subset
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StandardModePreservesOriginalRecordIdentity	Keep original Bates Numbers in Standard Mode ddmin
 REQ-255	unit	BisectTests.BisectCliWorkflow_RunAsync_StartsFromExistingRecordIndexes	Shrink only the original --record-indexes selection
+REQ-275	unit	ProductionSetVolumeSizeFamilyTests.GenerateAsync_RecordIndexes_WritesSameDocumentFilesAsFullRun	Replay writes full-run Extracted Text and Redacted Text bytes
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Requires_Seed	Answer Key requires --seed
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Production_Set	Answer Key rejects --production-set
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Chaos	Answer Key rejects --chaos-mode
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Target_Zip_Size	Answer Key rejects --target-zip-size
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Other_File_Types	Answer Key rejects File Types other than eml and pdf
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Edrm_Xml	Answer Key rejects EDRM-XML Load Files
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Simulated_Hashes	Answer Key rejects --hash-mode simulated
+REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Source_Input	Answer Key rejects Source-Driven Generation
+REQ-276	unit	MetadataConfigTests.DuplicateRate_Defaults_To_Zero	Duplicate rate defaults to 0
+REQ-276	unit	MetadataConfigTests.DuplicateRate_Rejects_Out_Of_Range	Duplicate rate rejects values outside 0-100
+REQ-277	unit	AnswerKeyPlannerTests.PlanRecord_MatchesFullPlan_ForAnyRecord	Per-record content plan is a pure function of Seed, count, and record number
+REQ-277	unit	AnswerKeyTests.AnswerKey_RecordIndexes_ReplayMatchesFullRun	Replay of named records matches the full-run Archive entries
+REQ-278	unit	AnswerKeyTests.AnswerKey_WritesSchemaVersionOneSidecar	Answer Key sidecar is schema version 1 with the named duplicate rule
+REQ-279	unit	AnswerKeyPlannerTests.Create_RateTwenty_OnFullBlock_PlantsTwentyCopies	Rate 20 plants 20 extra copies in a 100-record block
+REQ-279	e2e	test-answer-key.sh	Independent Relativity/EDRM checker matches the Answer Key; tamper fails
+REQ-279	e2e	test-answer-key.bat	Windows Answer Key generation and Relativity/EDRM checker
+REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_NearMiss_DiffersInOneComponent	Each near miss differs from its original in exactly one Relativity component
+REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_NearMiss_HasOwnMessageId	Near misses use their own Message-ID, not the original's
+REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_SearchTerms_ExactHitList	Search-term hit lists match Extracted Text word-boundary hits
+REQ-280	unit	AnswerKeyNearMissTests.AnswerKey_SearchTerm_DecoyNotListed	Decoy heliotropes documents are not listed for heliotrope
+REQ-280	e2e	test-answer-key.sh	Near misses rejected; search-term lists exact; grouped/truncated/swapped tampers fail
+REQ-280	e2e	test-answer-key.bat	Windows near-miss and search-term Answer Key checks
+REQ-282	unit	AnswerKeyCollectionMetadataTests.AnswerKey_CollectionMetadata_TrueGroupIds	Answer Key Dedupe Group ID matches duplicate groups
+REQ-282	unit	AnswerKeyCollectionMetadataTests.AnswerKey_CollectionMetadata_BlankForUnique	Unique records have a blank Dedupe Group ID
+REQ-282	unit	AnswerKeyCollectionMetadataTests.AnswerKey_CollectionMetadata_DefaultRandomUnchanged	Without --answer-key the GRP###### draw and other collection columns stay unchanged
+REQ-282	e2e	test-answer-key.sh	DAT Dedupe Group ID agrees with the Answer Key; blanking a grouped cell fails
+REQ-282	e2e	test-answer-key.bat	Windows DAT Dedupe Group ID agrees with the Answer Key
+REQ-283	unit	RoundTripIdentityTests.Format_RoundTripsThroughParse	ZPR1 payload encodes and parses
+REQ-283	unit	RoundTripIdentityTests.ExactCopyNatives_RemainByteIdentical	ExactCopy natives share the content-index header
+REQ-283	unit	RoundTripIdentityTests.AnswerKey_WithRoundTripIdentity_AllowsProductionSet	--round-trip-identity lifts the --production-set conflict
+REQ-283	unit	RoundTripIdentityTests.ProductionSet_StampsTextAndPageIdentity	Production Set TEXT and EML carry identity stamps
+REQ-283	unit	RoundTripIdentityTests.ProductionSet_WithoutIdentityFlag_DoesNotStamp	Default Production Set stays unstamped
+REQ-283	unit	RoundTripQrTests.Encode_ThenDecode_ReturnsPayload	QR encode/decode round-trips alphanumeric payloads
+REQ-283	unit	RoundTripQrTests.CreatePageRaster_WithIdentity_DecodesQrAndKeepsBatesBand	Page QR decodes and Bates band remains
+REQ-284	unit	CheckExportTests.CleanDelivery_StatusPassed	Clean round-trip delivery reports passed
+REQ-284	unit	CheckExportTests.UnreadIdentity_UnverifiedAndNonzeroExit	Unread identity is unverified and fails
+REQ-284	unit	CheckExportTests.SwappedNatives_ReportsNativeContentSwapped	Swapped natives name native-content-swapped
+REQ-284	unit	CheckExportTests.ExactCopyPairWithoutDat_ReportsCopyIndistinguishable	Loose ExactCopy natives are copy-indistinguishable
+REQ-284	unit	CheckExportTests.ExplainRequest_ConflictsWithCheckExport	--check-export rejects --explain-request
+REQ-284	unit	CheckExportTests.DamageMatrix_EachClassIsNamed	Each of the ten damage classes is named in the report
+REQ-284	e2e	test-round-trip.sh	Independent damage script plus --check-export names every class; clean copy passes
+REQ-284	e2e	test-round-trip.bat	Windows round-trip damage matrix and clean delivery
+REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_EveryDocumentHasUniqueText	Each Answer Key PDF has unique Extracted Text
+REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_CopiesAreByteIdentical	PDF copies are byte-identical ExactCopy members
+REQ-281	unit	AnswerKeyPdfTests.AnswerKeyPdf_DefaultOutputUnchanged	Default PDF output stays the placeholder
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_TwelveOffsetsIncludingHalfAndQuarterHour	Date headers use at least 12 fixed offsets including half-hour and quarter-hour zones
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_DaylightSavingPair	America/New_York pair straddles the 2024-03-10 DST change
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_RecordIndexesReplayMatches	--record-indexes replay matches the full run
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_DefaultUnchanged	Without the flag, dates stay +00:00 and output is byte-identical
+REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_AnswerKeyGroupsUnchanged	Answer Key copies share instant and zone; duplicate groups stay unchanged
+REQ-287	unit	ShapeCaptureTests.CaptureFile_DatDelivery_WritesColumnsEncodingsDelimitersCountsAndNoValues	Shape File captures columns, encoding, delimiters, counts, never values
+REQ-287	unit	ShapeCaptureTests.CaptureFile_NeverWritesSourceValuesOfFourOrMoreCharacters	No source value of 4+ characters in any captured Shape File
+REQ-287	unit	ShapeCaptureTests.FileGenerationRequest_HasNoShapeCaptureFields	Capture does not extend FileGenerationRequest
+REQ-287	unit	ShapeCaptureModuleTests.RunAsync_Capture_WritesShapeFileAndPrintsShapeReviewReminder	Capture prints the Shape Review reminder
+REQ-287	unit	ShapeCaptureModuleTests.RunAsync_CaptureCombinedWithGenerationFlag_Fails	Capture is a closed flag set
+REQ-287	unit	ArchitectureTests.GenerationModes_ShouldBeExactlyThreeSealedModes	Still exactly three IGenerationMode types
+REQ-287	e2e	test-shape-capture.sh	Capture a failing DAT, Shape Review reminder, leak check
+REQ-287	e2e	test-shape-capture.bat	Windows capture and leak check
+REQ-288	unit	ShapeRegenerationTests.Regenerate_SameSeedAndRecord_EmitsIdenticalCells	Synthetic cells are a pure function of Seed and record number
+REQ-288	unit	ShapeRegenerationTests.Regenerate_RecordIndexes_MatchFullRunCells	--record-indexes replays the same cells as a full run
+REQ-288	unit	ShapeRegenerationTests.Regenerate_ContainsNoSourceValues	Regenerated delivery contains no source values
+REQ-288	unit	ShapeRegenerationTests.Workflow_RegenerateWithoutShapeReview_Fails	Regeneration requires Shape Review
+REQ-288	unit	ShapeReproductionTests.Regeneration_ReproducesStructuralErrorClasses_AtLeastFloorOfTwenty	Reproduction floor 10 of 20 known failing cases
+REQ-288	e2e	test-shape-capture.sh	Regenerate with --shape-reviewed; leak check on synthetic delivery
+REQ-288	e2e	test-shape-capture.bat	Windows regenerate and leak check
 REQ-255	unit	BisectTests.ProgramMain_StandardSparseHighIndex_CompletesWithoutOrderingWindowStall	Sparse high original index still generates
 REQ-255	unit	BisectTests.ProgramMain_LoadfileOnlyOpt_RecordIndexesKeepsOriginalBates	Keep original Bates Numbers in Loadfile-Only OPT
 REQ-246	unit	ChaosSamplerTests.Constructor_VolumeClusterWithSliceSize_TargetsThatVolumeWindow	volume:N with VolumeSize uses contiguous slices
@@ -1097,6 +1163,9 @@ REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_RejectsDatEncodingIncompatibleWit
 REQ-257	unit	EsiProtocolAndAuditTests.Pipeline_AllowsUtf8AliasAndNoProtocolAnsi	UTF-8 alias and no-protocol ANSI pass
 REQ-258	unit	EsiProtocolAndAuditTests.ProductionModule_AppliesSec2026DefaultVolumeSizeAndRejectsConflict	Apply sec-2026 VolumeSize default and reject conflicts
 REQ-259	unit	EsiProtocolAndAuditTests.AuditProductionCliWorkflow_ReturnsZeroOnCompliantAndOneOnFailure	Audit external Production Set via --audit-production
+REQ-259	unit	EsiProtocolAndAuditTests.AuditProduction_ListedNativeFileMissing_FailsAndNamesFile	Report each missing listed Native File with and without a protocol
+REQ-259	unit	EsiProtocolAndAuditTests.AuditProduction_CleanSet_Passes	Pass clean sets including withheld native policies
+REQ-261	unit	EsiProtocolAndAuditTests.AuditProduction_CleanSetWithoutProtocol_KeepsReportBytes	No-protocol audit report bytes for a clean set
 REQ-260	unit	EsiProtocolAndAuditTests.AuditDirectory_WithZipAndNoInstalledReader_ReportsUnavailable	Record unavailable 7-Zip reader
 REQ-260	e2e	test-argument-interactions.sh	Verify native 7-Zip success and damaged ZIP rejection
 REQ-257	unit	EsiProtocolAndAuditTests.EsiProtocolProfile_RejectsMalformedAndNullFilenamePattern	Reject malformed and null ESI filenamePattern
@@ -1127,3 +1196,29 @@ REQ-273	unit	ArchiveResourceCaseTests.Build_NestedFanoutDepthThree_WalksFourByFo
 REQ-273	e2e	archive-tests/test_verify_fixtures.py	Independent 4x4x4 nested Archive walk
 REQ-273	e2e	test-archive-test-suites.sh	Published nested-archives-fanout-depth-three fixture
 REQ-273	e2e	test-archive-test-suites.bat	Windows published nested-archives-fanout-depth-three fixture
+REQ-289	unit	OverlaySequenceModuleTests.RunAsync_SeededSequence_PublishesDatStepsAndEndStates	Closed-flag Overlay Sequence publishes DAT steps and expected-end-states.json
+REQ-289	unit	OverlaySequenceModuleTests.RunAsync_SameSeed_IsByteIdentical	Same Seed produces byte-identical Overlay Sequence files
+REQ-289	unit	OverlaySequenceModuleTests.RunAsync_AnswerKeyRejected_ReturnsError	--overlay-sequence rejects --answer-key
+REQ-289	unit	OverlaySequenceModuleTests.RunAsync_BatesPrefixRejected_ReturnsError	--overlay-sequence rejects --bates-prefix
+REQ-289	unit	OverlaySequenceModuleTests.OverlaySequence_IsNotAGenerationMode	Overlay Sequence is not a fourth IGenerationMode
+REQ-289	unit	OverlaySequencePlannerTests.Create_OverlayReplace_ClearsBlankCustodianAndReplacesTags	Blank overlay overwrites Custodian; Replace Values replaces Tags
+REQ-289	unit	OverlaySequencePlannerTests.Create_OverlayMerge_UnionsTagsWithoutFourthImportMode	Merge Values unions Tags; still one of Relativity's three modes
+REQ-289	unit	OverlaySequencePlannerTests.Create_AppendOverlay_UpdatesExistingAndInsertsNew	Append/Overlay updates existing and inserts new records
+REQ-289	unit	OverlaySequencePlannerTests.Create_ErrorProbes_CoverRelativityClasses	Planted bad records carry Relativity error classes
+REQ-289	e2e	test-overlay-sequence.sh	Generate Overlay Sequence; oracle pass; field-tamper fail; planted-load fail
+REQ-289	e2e	test-overlay-sequence.bat	Windows Overlay Sequence generation and oracle pass/fail
+REQ-290	unit	OverlaySequencePlannerTests.Create_ErrorProbes_CoverRelativityClasses	Oracle expected classes: shared Overlay Identifier and identifier errors
+REQ-290	e2e	test-overlay-sequence.sh	SQLite oracle matches all fields in all three modes; planted records rejected
+REQ-290	e2e	test-overlay-sequence.bat	Windows SQLite oracle pass and fail checks
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_AllFieldsPresent	SEC 2026 Production Set DAT emits all 42 Addendum A fields plus ALLCUSTODIANS
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_DateTimeZoneSplit	SEC 2026 date, time, and time zone values emitted in separate fields
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_AllCustodians	SEC 2026 ALLCUSTODIANS populated across duplicate groups
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_NoProtocolUnchanged	Non-protocol Production Set DAT remains byte-identical
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_ImageRules_ColorJpegAndExcelPlaceholder	SEC 2026 emits JPEG for color types and Bates-named placeholder for Excel
+REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_MissingFieldFails	SEC 2026 audit rejects every single-field removal with the field named
+REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_MalformedDateFails	SEC 2026 audit rejects combined or malformed date values
+REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_NoProtocolUnchanged	Audit without protocol preserves existing skipped-no-protocol behavior
+REQ-292	unit	RealRedactionTests.RealRedaction_RemovesSecrets_NoSurvivingSecretsInDelivery	Real redaction removes secrets from text/images and omits unredacted natives/text under omit-native-path
+REQ-292	unit	RealRedactionTests.RealRedaction_SameSeed_DeterministicBytes	Real redaction is deterministic for a fixed Seed
+REQ-292	unit	RealRedactionTests.RealRedaction_FlagValidation_RequiresParentFlags	--real-redaction and --plant-redaction-leaks validate required parent flags
+REQ-293	unit	RealRedactionTests.PlantedRedactionLeaks_AllThreeKindsDetected_AndCleanDocsClean	Planted redaction leaks emit all 3 leak kinds with external sidecar and clean non-leaked docs

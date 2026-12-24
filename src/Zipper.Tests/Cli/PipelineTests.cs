@@ -6,6 +6,23 @@ namespace Zipper.Tests;
 public class PipelineTests : WorkingDirectoryTestBase
 {
     [Fact]
+    public void Build_AnswerKey_TurnsOnExtractedText()
+    {
+        var (ok, modules) = PipelineTestHelper.Parse(new[]
+        {
+            "--type", "eml", "--count", "10", "--seed", "1", "--answer-key",
+            "--output-path", Directory.GetCurrentDirectory(),
+        });
+        Assert.True(ok);
+        var result = PipelineTestHelper.Build(modules: modules);
+
+        Assert.NotNull(result);
+        Assert.True(result!.Metadata.AnswerKey);
+        Assert.Equal(0, result.Metadata.DuplicateRate);
+        Assert.True(result.Output.WithText);
+    }
+
+    [Fact]
     public void Build_StandardMode_SetsAllDefaults()
     {
         var (ok, modules) = PipelineTestHelper.Parse(new[] { "--type", "pdf", "--count", "100", "--output-path", Directory.GetCurrentDirectory() });

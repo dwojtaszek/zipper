@@ -135,6 +135,16 @@ Publish the frozen smoke suite (five cases: three valid controls plus a CRC lie 
 zipper --archive-test-suite smoke --seed 42 --output-path ./archive-cases
 ```
 For Archive Test workflows, `--seed` accepts only non-negative integers and defaults to 42; negative values fail before output generation.
+
+#### 8b. Publish Overlay Sequence Load Files
+Publish a first Concordance DAT Load File plus Relativity Desktop Client Append, Overlay, and Append/Overlay corrections with `expected-end-states.json`. Independently verify with the SQLite oracle:
+
+```bash
+zipper --overlay-sequence --seed 42 --output-path ./overlay-sequence
+python3 tests/verify_overlay_oracle.py ./overlay-sequence
+```
+
+`--overlay-sequence` is a closed flag set (`--seed` required, new `--output-path`). It is not a generation mode and does not change default Archive output.
 Generate the ZIP producer compatibility controls at Seed 42 to compare seekable and streamed payloads and inspect archive comments, directory attributes, and unknown extra fields.
 
 ```bash
@@ -266,7 +276,7 @@ All command-line flags recognized by Zipper:
 | `--encoding` | `UTF-8` (`ANSI` for OPT when omitted) | `UTF-8`, `UTF-16` (`UTF-16LE`, `UNICODE`), `ANSI` (`WINDOWS-1252`, `WESTERN EUROPEAN (WINDOWS)`), `ASCII` | Text encoding for Load Files. For seven-bit `ASCII` with DAT, select ASCII-compatible delimiters such as `--dat-delimiters csv`. |
 | `--distribution` | `proportional` | `proportional`, `gaussian`, `exponential` | Folder distribution algorithm |
 | `--with-metadata` | `false` | flag | Include standard metadata columns (incl. Compression Method reflecting `--compression`) |
-| `--with-collection-metadata` | `false` | flag | Include e-discovery collection metadata columns. Unless supplied by a column profile, Collection Date is 1–29 days before the current UTC date or, with `--seed`, 2025-01-01 (2024-12-03 through 2024-12-31 inclusive). Only seeded runs guarantee replay. |
+| `--with-collection-metadata` | `false` | flag | Include e-discovery collection metadata columns. Unless supplied by a column profile, Collection Date is 1–29 days before the current UTC date or, with `--seed`, 2025-01-01 (2024-12-03 through 2024-12-31 inclusive). Only seeded runs guarantee replay. Under `--answer-key`, `Dedupe Group ID` is the true group identifier (blank for unique records). |
 | `--with-text` | `false` | flag | Generate companion extracted text files |
 | `--attachment-rate` | `0` | `0` to `100` | Percentage of Emails containing attachments |
 | `--target-zip-size` | none | e.g. `500MB`, `10GB` | Target padded Archive size |
@@ -289,7 +299,11 @@ All command-line flags recognized by Zipper:
 | `--tiff-compression` | `group4` (`uncompressed` under `--tiff-realism uncompressed`) | `group4`, `uncompressed` | Compression scheme for realistic TIFF emission. Requires realism (`--tiff-realism`, `--with-tiff-realism`, or `--realistic-tiff`); a `--tiff-realism` value of `group4` or `uncompressed` conflicts with the other compression value |
 | `--tiff-byte-order` | `ii` | `ii` (little-endian), `mm` (big-endian) | Byte order of realistic TIFF emission. Requires realism (`--tiff-realism`, `--with-tiff-realism`, or `--realistic-tiff`); default output is unchanged |
 | `--column-profile` | none | `minimal`, `standard`, `litigation`, `full`, or file path | Metadata column profile |
-| `--seed` | none (42 for Archive Test) | integer (non-negative for Archive Test) | Random seed for reproducible runs |
+| `--seed` | none (42 for Archive Test) | integer (required and non-negative for Overlay Sequence; non-negative for Archive Test) | Random seed for reproducible runs |
+| `--answer-key` | `false` | flag (requires `--seed`) | Opt-in Answer Key mode. Turns on Extracted Text and writes `<archive>_answer_key.json` with duplicate groups, near misses, and search term hits. Standard mode, `eml` and `pdf` only. Allowed with `--production-set` only when `--round-trip-identity` is also set. |
+| `--round-trip-identity` | `false` | flag (requires `--answer-key`, `--seed`, `--production-set`) | Stamp per-document identity on Native Files, Extracted Text, and page images (`X-Zipper-RoundTrip`, `ZIPPER-ROUNDTRIP:`, QR). |
+| `--duplicate-rate` | `0` | `0` to `100` | Percentage of records that are extra copies beyond the originals (Answer Key mode) |
+| `--time-zone-spread` | `false` | flag | When set, each Email Date header and Load File `Sent Date` / `EmailSentDate` uses a UTC offset from a fixed table of at least 12 offsets (including a half-hour zone, `+05:45`, and an America/New_York pair across 2024-03-10 daylight saving). The offset is a pure function of the Seed and the record's own number. Compatible with `--answer-key`. Without the flag, dates stay `+00:00`. |
 | `--date-format` | `yyyy-MM-dd` | format string | Override date format string |
 | `--empty-percentage` | `15` | `0` to `100` | Percentage of empty values for optional fields |
 | `--custodian-count` | `10` | `1` to `1000` | Number of custodians in data pool |
@@ -337,10 +351,16 @@ All command-line flags recognized by Zipper:
 | `--record-indexes` | all records | comma-separated 1-based indexes | Emit the named original records without compacting their identities. Bisection writes this flag into the replay command. |
 | `--esi-protocol` | — | `sec-2026`, `doj-atr` | Apply declarative ESI protocol defaults/constraints to `--production-set` or `--audit-production` |
 | `--esi-protocol-file` | — | file path | Load a custom declarative ESI protocol JSON contract |
-| `--audit-production` | — | directory path | Standalone pre-dispatch auditor emitting unified Validation Report v2 JSON. Under `sec-2026`, ZIP verification uses `7z` or `7zz` from standard installation directories or absolute PATH entries. An absent reader yields `skipped-tool-unavailable`. |
+| `--audit-production` | — | directory path | Standalone pre-dispatch auditor emitting unified Validation Report v2 JSON. Pass the Production Set directory itself. With or without a protocol, a Native File that `DATA/loadfile.dat` lists but the Production Set does not contain is an error; the content of Native Files is not checked. Under `sec-2026`, ZIP verification uses `7z` or `7zz` from standard installation directories or absolute PATH entries. An absent reader yields `skipped-tool-unavailable`. |
+| `--check-export` | — | directory path | Standalone pre-dispatch Round-Trip Check. Regenerates from Seed + identity and writes a JSON report to stdout (or `--output`). Unread identity is `unverified` and fails the run. Optional `--seed`, `--count`, `--duplicate-rate`, `--attachment-rate`, `--type`. |
 | `--explain-request` | off | generation flag | Validate and explain without writing files. Example: `zipper --type eml --count 1 --output-path out --explain-request`. Encoding describes the output setting; individual formats can override it. |
 | `--archive-test-suite` | none | `smoke`, `compatibility`, `malformed`, `security`, `encoding`, `directory-workload`, `all` | Publish an Archive Test Fixture suite (the `security` suite includes `name-sibling-prefix-traversal`; the `encoding` suite includes local/central codec divergence; closed flag set: requires `--output-path` pointing to a new directory; accepts only `--archive-test-suite`, `--archive-test-cases`, `--seed`, `--output-path`; see [Archive Test Suites](docs/archive-test-suites.md)) |
 | `--archive-test-cases` | none | comma-separated Case Keys | Filter the suite to the named cases (closed flag set; requires `--archive-test-suite`) |
+| `--overlay-sequence` | `false` | flag (requires `--seed` and a new `--output-path`) | Publish a first Concordance DAT Load File plus Relativity Desktop Client Append, Overlay, and Append/Overlay corrections with `expected-end-states.json`. Closed flag set: only `--overlay-sequence`, `--seed`, `--output-path`. Not a generation mode. Bates Numbers in the sequence use prefix `SEQ` and Control Number is the Overlay Identifier; `--bates-prefix` and `--answer-key` are rejected. |
+| `--capture-shape` | none | file or directory path | Write a Shape File from a failing delivery (columns, encodings, delimiters, lengths, counts, error classes; never values). Closed flag set with `--shape-output`. Prints a Shape Review reminder. Not a generation mode. |
+| `--shape-output` | `<stem>.shape.json` | file path inside the working directory | Destination Shape File for `--capture-shape`. Capture never overwrites an existing file. |
+| `--regenerate-from-shape` | none | Shape File path | Write a synthetic delivery from a reviewed Shape File. Requires `--seed` and `--output-path` (new directory). Cells are a pure function of Seed and record number. Closed flag set with `--shape-reviewed` and `--record-indexes`. |
+| `--shape-reviewed` | `false` | flag | Attest that Shape Review finished before regeneration. Also accepted when the Shape File has `reviewed: true`. |
 | `--version` | `false` | flag | Print full embedded version string and exit |
 
 Every Rolling Production Set runs structural, Line Ending, and eligible Chaos Expectation Sidecar validation before ZIP creation. Email and TIFF chaos retain normal Load File validation.

@@ -577,11 +577,12 @@ public class ProductionSetTests : WorkingDirectoryTestBase
             // Start the generation task in the background
             var generateTask = ProductionSetGenerator.GenerateAsync(request);
 
-            // Poll until the production directory and VOL002 are created
+            // Poll until the production directory and VOL002 are created.
+            // Coverage collection can delay directory setup well past 10s.
             string? productionDir = null;
             var vol2Deleted = false;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (sw.ElapsedMilliseconds < 10000)
+            while (sw.ElapsedMilliseconds < 60000)
             {
                 var dirs = Directory.GetDirectories(outputPath, "PRODUCTION_*");
                 if (dirs.Length > 0)

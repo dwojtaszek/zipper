@@ -20,6 +20,8 @@ public sealed class ProductionModule : CliModule
     private string _rollingBatesMode = "continuous";
     private bool _rollingBatesModeSpecified;
     private bool _redactedProduction;
+    private bool _realRedaction;
+    private bool _plantRedactionLeaks;
     private string? _withheldNativePolicy;
     private string? _sourcePathMode;
     private string? _esiProtocol;
@@ -29,11 +31,11 @@ public sealed class ProductionModule : CliModule
     {
         "--production-set", "--production-zip", "--volume-size", "--supplemental-production",
         "--prior-manifest", "--supplemental-gap-policy", "--production-id", "--rolling-count",
-        "--rolling-bates-mode", "--redacted-production", "--withheld-native-policy", "--source-path-mode",
+        "--rolling-bates-mode", "--redacted-production", "--real-redaction", "--plant-redaction-leaks", "--withheld-native-policy", "--source-path-mode",
         "--esi-protocol", "--esi-protocol-file",
     };
 
-    public override bool TakesValue(string flag) => flag is not "--production-set" and not "--production-zip" and not "--supplemental-production" and not "--redacted-production";
+    public override bool TakesValue(string flag) => flag is not "--production-set" and not "--production-zip" and not "--supplemental-production" and not "--redacted-production" and not "--real-redaction" and not "--plant-redaction-leaks";
 
     public override bool TryApply(string flag, string? value)
     {
@@ -43,6 +45,8 @@ public sealed class ProductionModule : CliModule
             case "--production-zip": _productionZip = true; return true;
             case "--supplemental-production": _supplementalProduction = true; return true;
             case "--redacted-production": _redactedProduction = true; return true;
+            case "--real-redaction": _realRedaction = true; return true;
+            case "--plant-redaction-leaks": _plantRedactionLeaks = true; return true;
             case "--volume-size":
                 if (value is null)
                 {
@@ -224,6 +228,20 @@ public sealed class ProductionModule : CliModule
             return false;
         }
 
+        if (_realRedaction && !_redactedProduction)
+        {
+            Console.Error.WriteLine("Error: --real-redaction requires --redacted-production.");
+            config = default!;
+            return false;
+        }
+
+        if (_plantRedactionLeaks && !_realRedaction)
+        {
+            Console.Error.WriteLine("Error: --plant-redaction-leaks requires --real-redaction.");
+            config = default!;
+            return false;
+        }
+
         if (!string.IsNullOrEmpty(_withheldNativePolicy))
         {
             if (!_redactedProduction)
@@ -327,6 +345,8 @@ public sealed class ProductionModule : CliModule
                 ? Zipper.Config.RollingBatesMode.Restart
                 : Zipper.Config.RollingBatesMode.Continuous,
             RedactedProduction = _redactedProduction,
+            RealRedaction = _realRedaction,
+            PlantRedactionLeaks = _plantRedactionLeaks,
             WithheldNativePolicy = ResolveWithheldNativePolicy(_withheldNativePolicy),
             SourcePathMode = ResolveSourcePathMode(_sourcePathMode),
         };

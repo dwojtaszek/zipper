@@ -114,7 +114,7 @@ internal static class ProductionSetPlanner
                 FileType = nativeExt,
                 NativeRelPath = BuildNativeRelPath(request.Production.SourcePathMode, volName, batesNumber, nativeExt, sourceRecord),
                 TextRelPath = Path.Combine("TEXT", volName, $"{batesNumber}.txt"),
-                ImageRelPath = Path.Combine("IMAGES", volName, $"{batesNumber}.tif"),
+                ImageRelPath = Path.Combine("IMAGES", volName, $"{batesNumber}{GetImageExtension(request, nativeExt)}"),
                 RedactedImageRelPath = isRedacted ? Path.Combine("REDACTED", "IMAGES", volName, $"{batesNumber}.tif") : null,
                 RedactedTextRelPath = isRedacted ? Path.Combine("REDACTED", "TEXT", volName, $"{batesNumber}.txt") : null,
             });
@@ -122,6 +122,22 @@ internal static class ProductionSetPlanner
 
         return plans;
     }
+
+    internal static string GetImageExtension(FileGenerationRequest request, string fileType)
+    {
+        if (request.Production.EsiProtocolProfile?.FieldContract is not null && IsSecColorImageType(fileType))
+        {
+            return ".jpg";
+        }
+
+        return ".tif";
+    }
+
+    internal static bool IsSecColorImageType(string fileType) =>
+        fileType.TrimStart('.').ToLowerInvariant() is "jpg" or "jpeg" or "png" or "gif" or "bmp";
+
+    internal static bool IsExcelFileType(string fileType) =>
+        fileType.TrimStart('.').ToLowerInvariant() is "xls" or "xlsx" or "xlsm" or "xlsb";
 
     internal static string BuildNativeRelPath(Config.SourcePathMode mode, string volName, string batesNumber, string nativeExt, SourceInput.SourceRecord? sourceRecord)
     {

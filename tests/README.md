@@ -64,6 +64,8 @@ Each script below is called by `run-tests.sh` and has a `.bat` parity file.
 
 | Script | Covers |
 |--------|--------|
+| `test-answer-key` | Answer Key sidecar: seeded EML/PDF duplicates, near misses, search terms, Relativity/EDRM/SHA-256 independent checker, tamper fail |
+| `test-overlay-sequence` | Overlay Sequence: Relativity Append/Overlay/Append-Overlay Concordance DAT files, expected end states, SQLite oracle pass/fail |
 | `test-archive-test-suites` | Archive test suites: publication, validation, exit codes, frozen smoke membership, replay determinism, and byte goldens |
 | `test-argument-interactions` | Combinations of flags that interact (e.g., `--attachment-rate` + `--with-families`) |
 | `test-artifact-handling` | Zip structure, file paths, embedded load files |
@@ -82,7 +84,9 @@ Each script below is called by `run-tests.sh` and has a `.bat` parity file.
 | `test-office-formats` | DOCX/XLSX generation |
 | `test-path-traversal-security` | Rejects paths that would escape the output directory |
 | `test-production-sets` | Production Set directory tree + manifest |
+| `test-round-trip` | Round-trip `--check-export`: clean delivery plus independent damage-matrix classes |
 | `test-run-tests-guard-parity` | E2E parity validator: verifies that unguarded `.bat` child calls are caught (#1040) |
+| `test-shape-capture` | Shape Capture: capture a failing DAT, Shape Review reminder, leak check, regenerate, default generation unchanged |
 | `test-source-driven` | Source-driven generation: input CSV validation, archive structure, and metadata mapping |
 | `test-target-zip-size` | `--target-zip-size` accuracy within tolerance |
 | `test-typesafe-audit` | TypeSafe audit runner: unit tests, fixture-mode execution, and workflow structure checks |
