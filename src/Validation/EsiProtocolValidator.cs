@@ -91,7 +91,8 @@ internal static class EsiProtocolValidator
             headerIndex.TryAdd(headers[i], i);
         }
 
-        foreach (string requiredHeader in contract.GetRequiredDatHeaders())
+        var requiredHeaders = contract.GetRequiredDatHeaders();
+        foreach (string requiredHeader in requiredHeaders)
         {
             if (!headerIndex.ContainsKey(requiredHeader))
             {
@@ -101,6 +102,12 @@ internal static class EsiProtocolValidator
                     "ESI_MISSING_FIELD",
                     $"Missing required {profile.Id} DAT field '{requiredHeader}'.");
             }
+        }
+
+        if (!violated && !headers.SequenceEqual(requiredHeaders, StringComparer.Ordinal))
+        {
+            violated = true;
+            AddError(report, "ESI_INVALID_HEADER", $"DAT header must match the exact {profile.Id} field names and order.");
         }
 
         var fieldByHeader = contract.Fields.ToDictionary(f => f.DatHeader, StringComparer.OrdinalIgnoreCase);

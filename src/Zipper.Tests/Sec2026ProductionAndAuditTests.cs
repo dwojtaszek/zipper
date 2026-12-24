@@ -204,6 +204,20 @@ public sealed class Sec2026ProductionAndAuditTests : IDisposable
                 f => f.Code == "ESI_MISSING_FIELD" && f.Message.Contains(field.DatHeader, StringComparison.Ordinal));
         }
 
+        foreach (List<string> invalid in new List<string>[]
+        {
+            [headers[1], headers[0], .. headers.Skip(2)],
+            [.. headers, headers[0]],
+            [.. headers, "EXTRA"],
+        })
+        {
+            WriteDat(datPath, invalid, rows);
+            var report = EsiProtocolValidator.AuditDirectory(prodDir, EsiProtocolProfile.Sec2026);
+            Assert.Equal("failed", report.Status);
+            Assert.Equal("failed", report.Checks["field-contract"]);
+            Assert.Contains(report.Findings, f => f.Code == "ESI_INVALID_HEADER");
+        }
+
         await File.WriteAllBytesAsync(datPath, originalBytes);
     }
 
