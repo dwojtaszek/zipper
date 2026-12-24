@@ -1,65 +1,65 @@
 {
-  "_captured_on": "ubuntu-latest (5-run median, 2026-12-14)",
+  "_captured_on": "ubuntu-latest (5-run median, 2026-12-21)",
   "_methodology": "Run measure.sh 5x with --seed 42, take median(wall_s) and median(rss_kb) per scenario.",
   "_context": {
     "runner_os": "Linux",
-    "runner_image": "ubuntu26 (20261129.15.1)",
+    "runner_image": "ubuntu26 (20261214.36.1)",
     "dotnet_sdk": "11.0.101",
     "seed": 42
   },
   "_variability": {
     "pdf_50k": {
       "wall_s": {
-        "median": 0.36,
-        "min": 0.35,
-        "max": 0.37,
-        "spread": 0.02,
-        "spread_pct": 5.6
+        "median": 0.51,
+        "min": 0.48,
+        "max": 0.64,
+        "spread": 0.16,
+        "spread_pct": 31.4
       },
       "rss_kb": {
-        "median": 88484,
-        "min": 87744,
-        "max": 88964,
-        "spread": 1220,
-        "spread_pct": 1.4
+        "median": 89680,
+        "min": 89220,
+        "max": 90656,
+        "spread": 1436,
+        "spread_pct": 1.6
       }
     },
     "eml_20k": {
       "wall_s": {
-        "median": 0.48,
-        "min": 0.47,
-        "max": 0.48,
-        "spread": 0.01,
-        "spread_pct": 2.1
+        "median": 0.7,
+        "min": 0.7,
+        "max": 0.76,
+        "spread": 0.06,
+        "spread_pct": 8.6
       },
       "rss_kb": {
-        "median": 79292,
-        "min": 78284,
-        "max": 82848,
-        "spread": 4564,
-        "spread_pct": 5.8
+        "median": 80724,
+        "min": 80604,
+        "max": 83912,
+        "spread": 3308,
+        "spread_pct": 4.1
       }
     },
     "loadfile_200k": {
       "wall_s": {
-        "median": 0.82,
-        "min": 0.81,
-        "max": 0.82,
-        "spread": 0.01,
-        "spread_pct": 1.2
+        "median": 1.15,
+        "min": 1.11,
+        "max": 1.23,
+        "spread": 0.12,
+        "spread_pct": 10.4
       },
       "rss_kb": {
-        "median": 105428,
-        "min": 105224,
-        "max": 105808,
-        "spread": 584,
-        "spread_pct": 0.6
+        "median": 106320,
+        "min": 106272,
+        "max": 106448,
+        "spread": 176,
+        "spread_pct": 0.2
       }
     }
   },
   "pdf_50k": {
-    "wall_s": 0.36,
-    "rss_kb": 88484,
+    "wall_s": 0.51,
+    "rss_kb": 89680,
     "workload": {
       "version": 1,
       "type": "pdf",
@@ -71,8 +71,8 @@
     }
   },
   "eml_20k": {
-    "wall_s": 0.48,
-    "rss_kb": 79292,
+    "wall_s": 0.7,
+    "rss_kb": 80724,
     "workload": {
       "version": 1,
       "type": "eml",
@@ -83,8 +83,8 @@
     }
   },
   "loadfile_200k": {
-    "wall_s": 0.82,
-    "rss_kb": 105428,
+    "wall_s": 1.15,
+    "rss_kb": 106320,
     "workload": {
       "version": 1,
       "count": 200000,
