@@ -6,6 +6,20 @@ namespace Zipper.Tests;
 public class AnswerKeyPlannerTests
 {
     [Fact]
+    public void ForRequest_SparseReplay_IndexesByRecordNumber()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new() { FileCount = 100, RecordIndexes = [2, 3] },
+            Metadata = new() { Seed = 42, AnswerKey = true },
+        };
+        var plan = AnswerKeyPlanner.ForRequest(request);
+        Assert.Equal(2, plan[2].RecordNumber);
+        Assert.Equal(3, plan[3].RecordNumber);
+        Assert.Throws<InvalidOperationException>(() => plan[1]);
+    }
+
+    [Fact]
     public void PlanRecord_MatchesFullPlan_ForAnyRecord()
     {
         const int seed = 42;

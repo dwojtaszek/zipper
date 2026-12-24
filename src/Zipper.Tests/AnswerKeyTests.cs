@@ -95,9 +95,18 @@ public class AnswerKeyTests : TempDirectoryTestBase
         Assert.Equal(2, root.GetProperty("searchTerms").GetArrayLength());
     }
 
+    [Fact]
+    public async Task AnswerKey_NoAttachments_NearMissHasSeparateText()
+    {
+        var (entries, _) = await GenerateAsync("no-attachments", null, attachmentRate: 0);
+        var native = Assert.Single(entries.Keys, name => name.EndsWith("_nearmiss.text", StringComparison.Ordinal));
+        Assert.Contains(Path.ChangeExtension(native, ".txt"), entries.Keys);
+    }
+
     private async Task<(Dictionary<string, byte[]> Entries, string AnswerKeyJson)> GenerateAsync(
         string name,
-        IReadOnlyList<long>? recordIndexes)
+        IReadOnlyList<long>? recordIndexes,
+        int attachmentRate = 30)
     {
         var output = Path.Combine(this.TempDir, name);
         Directory.CreateDirectory(output);
@@ -119,7 +128,7 @@ public class AnswerKeyTests : TempDirectoryTestBase
                 AnswerKey = true,
                 DuplicateRate = 20,
             },
-            LoadFile = new LoadFileConfig { AttachmentRate = 30 },
+            LoadFile = new LoadFileConfig { AttachmentRate = attachmentRate },
         };
 
         var mode = new StandardMode((req, ct) => new ParallelFileGenerator().GenerateFilesAsync(req, ct));

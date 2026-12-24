@@ -1,65 +1,52 @@
+using System.Runtime.CompilerServices;
+using Zipper.Config;
+
 namespace Zipper.AnswerKey;
 
 internal static class AnswerKeyDedupe
 {
-    private static readonly object Gate = new();
-    private static AnswerKeyPlan? cachedPlan;
-    private static HashSet<long>? cachedOriginalsWithCopies;
+    private static readonly ConditionalWeakTable<OutputConfig, GroupCache> Groups = new();
 
     internal static string GroupId(FileGenerationRequest request, long recordNumber)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!request.Metadata.AnswerKey || request.Metadata.Seed is not { } seed)
+        if (!request.Metadata.AnswerKey || request.Metadata.Seed is null)
         {
             return string.Empty;
         }
 
-        var (plan, originalsWithCopies) = Plan(seed, request.Output.FileCount, request.Metadata.DuplicateRate);
-        var record = plan[recordNumber];
-        if (record.IsCopy && record.OriginalRecordNumber is { } original)
+        var cache = Groups.GetValue(request.Output, static _ => new GroupCache());
+        lock (cache)
         {
-            return AnswerKeyPlanner.FormatDocumentId(original);
-        }
+            if (!ReferenceEquals(cache.Metadata, request.Metadata))
+            {
+                cache.Ids = BuildGroups(request);
+                cache.Metadata = request.Metadata;
+            }
 
-        if (record.IsNearMiss)
-        {
-            return string.Empty;
+            return cache.Ids.GetValueOrDefault(recordNumber, string.Empty);
         }
-
-        return originalsWithCopies.Contains(record.RecordNumber)
-            ? AnswerKeyPlanner.FormatDocumentId(record.RecordNumber)
-            : string.Empty;
     }
 
-    private static (AnswerKeyPlan Plan, HashSet<long> OriginalsWithCopies) Plan(
-        int seed,
-        long documentCount,
-        int duplicateRate)
+    private static Dictionary<long, string> BuildGroups(FileGenerationRequest request)
     {
-        lock (Gate)
+        var groups = new Dictionary<long, string>();
+        foreach (var record in AnswerKeyPlanner.ForRequest(request).Records)
         {
-            if (cachedPlan is { } plan
-                && plan.Seed == seed
-                && plan.DocumentCount == documentCount
-                && plan.DuplicateRate == duplicateRate
-                && cachedOriginalsWithCopies is not null)
+            if (record.OriginalRecordNumber is { } original)
             {
-                return (plan, cachedOriginalsWithCopies);
+                string id = AnswerKeyPlanner.FormatDocumentId(original);
+                groups[original] = id;
+                groups[record.RecordNumber] = id;
             }
-
-            plan = AnswerKeyPlanner.Create(seed, documentCount, duplicateRate);
-            var originals = new HashSet<long>();
-            foreach (var record in plan.Records)
-            {
-                if (record.IsCopy && record.OriginalRecordNumber is { } original)
-                {
-                    originals.Add(original);
-                }
-            }
-
-            cachedPlan = plan;
-            cachedOriginalsWithCopies = originals;
-            return (plan, originals);
         }
+
+        return groups;
+    }
+
+    private sealed class GroupCache
+    {
+        public MetadataConfig? Metadata { get; set; }
+        public Dictionary<long, string> Ids { get; set; } = [];
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Xunit;
+using Zipper.AnswerKey;
 using Zipper.Config;
 
 namespace Zipper.Tests;
@@ -8,6 +9,28 @@ namespace Zipper.Tests;
 public class AnswerKeyCollectionMetadataTests : TempDirectoryTestBase
 {
     private const char DatCol = '\u0014';
+
+    [Fact]
+    public void AnswerKey_ReusedRequest_RefreshesGroupsAfterRateAndSelectionChanges()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig { FileCount = 100, FileType = "eml" },
+            Metadata = new MetadataConfig { Seed = 42, AnswerKey = true, DuplicateRate = 100 },
+        };
+        Assert.NotEmpty(AnswerKeyDedupe.GroupId(request, 1));
+        request.Metadata = request.Metadata with { AnswerKey = false };
+        Assert.Empty(AnswerKeyDedupe.GroupId(request, 1));
+        request.Metadata = request.Metadata with { AnswerKey = true, Seed = null };
+        Assert.Empty(AnswerKeyDedupe.GroupId(request, 1));
+        request.Metadata = request.Metadata with { Seed = 42, DuplicateRate = 0 };
+        Assert.Empty(AnswerKeyDedupe.GroupId(request, 1));
+        request.Metadata = request.Metadata with { DuplicateRate = 100 };
+        request.Output = request.Output with { RecordIndexes = [1] };
+        Assert.Empty(AnswerKeyDedupe.GroupId(request, 1));
+        request.Output = request.Output with { RecordIndexes = [1, 2] };
+        Parallel.For(0, 32, i => Assert.NotEmpty(AnswerKeyDedupe.GroupId(request, (i % 2) + 1)));
+    }
 
     [Fact]
     public async Task AnswerKey_CollectionMetadata_TrueGroupIds()

@@ -66,7 +66,7 @@ public class RoundTripIdentityTests : TempDirectoryTestBase
     {
         var request = AnswerKeyRequest();
         var record = AnswerKeyPlanner.PlanRecord(42, 100, 20, 1);
-        var generated = AnswerKeyEmailBuilder.Create(42, 100, 20, record, 30);
+        var generated = AnswerKeyEmailBuilder.Create(42, record, 30);
         var without = EmailSerializer.ToEml(generated.Email, generated.Attachment, seeded: null);
         var with = RoundTripIdentity.StampEmail(without, RoundTripIdentity.ForNative(request, record.ContentIndex));
         Assert.NotEqual(without, with);

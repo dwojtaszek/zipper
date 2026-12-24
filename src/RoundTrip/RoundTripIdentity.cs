@@ -107,7 +107,8 @@ internal static class RoundTripIdentity
             seed,
             request.Output.FileCount,
             request.Metadata.DuplicateRate,
-            recordNumber).ContentIndex;
+            recordNumber,
+            request.Output.FileTypePlan).ContentIndex;
     }
 
     private static string FormatFrom(

@@ -108,7 +108,7 @@ internal static class AnswerKeyWriter
         var hits = new List<string>();
         foreach (var record in plan.Records)
         {
-            if (!ContainsFragment(plan, record, fragment, exactCopyForRecord))
+            if (!ContainsFragment(record, fragment, exactCopyForRecord))
             {
                 continue;
             }
@@ -120,16 +120,11 @@ internal static class AnswerKeyWriter
     }
 
     private static bool ContainsFragment(
-        AnswerKeyPlan plan,
         AnswerKeyRecordPlan record,
         string fragment,
         Func<long, bool>? exactCopyForRecord)
     {
-        var planted = AnswerKeyContent.PlantedBodyFragment(
-            plan.Seed,
-            plan.DocumentCount,
-            plan.DuplicateRate,
-            AnswerKeyContent.OriginalRecordNumber(record));
+        var planted = AnswerKeyContent.PlantedBodyFragment(record.SearchOrdinal);
         if (!string.Equals(planted, fragment, StringComparison.Ordinal))
         {
             return false;
