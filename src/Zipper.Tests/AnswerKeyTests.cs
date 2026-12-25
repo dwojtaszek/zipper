@@ -36,7 +36,8 @@ public class AnswerKeyTests : TempDirectoryTestBase
         string path = Path.Combine(this.TempDir, "blocked.json");
         Directory.CreateDirectory(path);
         var plan = AnswerKeyPlanner.Create(42, 7, 0);
-        await Assert.ThrowsAnyAsync<IOException>(() => AnswerKeyWriter.WriteAsync(path, plan, null, CancellationToken.None));
+        var expected = OperatingSystem.IsWindows() ? typeof(UnauthorizedAccessException) : typeof(IOException);
+        await Assert.ThrowsAsync(expected, () => AnswerKeyWriter.WriteAsync(path, plan, null, CancellationToken.None));
         Assert.Empty(Directory.GetFiles(this.TempDir));
         Directory.Delete(path);
         await AnswerKeyWriter.WriteAsync(path, plan, null, CancellationToken.None);
