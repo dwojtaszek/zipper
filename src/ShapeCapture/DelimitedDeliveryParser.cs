@@ -18,7 +18,6 @@ internal static class DelimitedDeliveryParser
         bool inQuotes = false;
         bool fieldWasQuoted = false;
         bool afterClosingQuote = false;
-        bool sawCr = false;
         char quote = quoteDelimiter ?? '\0';
         bool hasQuote = quoteDelimiter.HasValue && quote != '\0';
 
@@ -116,7 +115,6 @@ internal static class DelimitedDeliveryParser
 
             if (c == '\r')
             {
-                sawCr = true;
                 if (reader.Peek() == '\n')
                 {
                     _ = reader.Read();
@@ -128,16 +126,12 @@ internal static class DelimitedDeliveryParser
                 }
 
                 EndRow(hadNewline: true);
-                sawCr = false;
                 continue;
             }
 
             if (c == '\n')
             {
-                if (!sawCr)
-                {
-                    intake.NoteLineEnding(crlf: false);
-                }
+                intake.NoteLineEnding(crlf: false);
 
                 EndRow(hadNewline: true);
                 continue;

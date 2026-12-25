@@ -1,0 +1,208 @@
+// FastZipWriter and StreamingEntryStream lifecycle state machine.
+// Source map: src/FastZipWriter.cs
+//   - WritePrecompressedEntry (lines 366-470)
+//   - OpenEntryStream         (lines 485-562)
+//   - CompleteStreamingEntry  (lines 564-629)
+//   - Dispose / DisposeAsync  (lines 810-872)
+//   - CountingStream failure  (lines 897-925)
+//   - StreamingEntryStream    (lines 960-1192)
+const MaxEntries: Nat;
+const AllowIoFault: Bool;
+const AllowFinalizationFault: Bool;
+const AllowFinishWithOpenEntry: Bool;
+const IgnoreFinalizationFailure: Bool;
+const AllowDoubleFinish: Bool;
+
+struct State {
+    has_open_entry: Bool,
+    entry_live: Bool,
+    entry_closed: Bool,
+    finalization_failed: Bool,
+    faulted: Bool,
+    disposed: Bool,
+    finished_archive: Bool,
+    finish_count: Nat,
+    entries_written: Nat,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            has_open_entry: false,
+            entry_live: false,
+            entry_closed: true,
+            finalization_failed: false,
+            faulted: false,
+            disposed: false,
+            finished_archive: false,
+            finish_count: 0,
+            entries_written: 0,
+        }
+    }
+
+    action write_precompressed_ok(self) -> State {
+        require !self.disposed && !self.has_open_entry && !self.faulted && self.entries_written < MaxEntries;
+        Self { ..self, entries_written: self.entries_written + 1 }
+    }
+
+    action write_precompressed_fault(self) -> State {
+        require AllowIoFault && !self.disposed && !self.has_open_entry && !self.faulted;
+        Self { ..self, faulted: true }
+    }
+
+    action open_entry_ok(self) -> State {
+        require !self.disposed && !self.has_open_entry && !self.faulted && self.entries_written < MaxEntries;
+        Self {
+            ..self,
+            has_open_entry: true,
+            entry_live: true,
+            entry_closed: false,
+        }
+    }
+
+    action open_entry_header_fault(self) -> State {
+        require AllowIoFault && !self.disposed && !self.has_open_entry && !self.faulted;
+        Self { ..self, faulted: true }
+    }
+
+    // StreamingEntryStream.Write / Flush catches IO errors and sets owner.faulted = true
+    // while leaving owner.hasOpenEntryStream = true until Dispose runs.
+    action entry_write_fault(self) -> State {
+        require AllowIoFault && self.entry_live && !self.entry_closed;
+        Self { ..self, faulted: true }
+    }
+
+    // SharpZipLib's BZip2OutputStream suppresses final write/flush failures in Dispose;
+    // CountingStream captures FinalizationFailure so CompleteEntry can rethrow it.
+    action entry_finalization_failure(self) -> State {
+        require AllowFinalizationFault && self.entry_live && !self.entry_closed && !self.faulted;
+        Self { ..self, finalization_failed: true }
+    }
+
+    action entry_close_ok(self) -> State {
+        require self.entry_live && !self.entry_closed && !self.faulted;
+        require IgnoreFinalizationFailure || !self.finalization_failed;
+        Self {
+            ..self,
+            has_open_entry: false,
+            entry_live: false,
+            entry_closed: true,
+            entries_written: self.entries_written + 1,
+        }
+    }
+
+    action entry_close_after_fault(self) -> State {
+        require self.entry_live && !self.entry_closed && self.faulted;
+        Self {
+            ..self,
+            has_open_entry: false,
+            entry_live: false,
+            entry_closed: true,
+        }
+    }
+
+    action entry_close_fault(self) -> State {
+        require self.entry_live && !self.entry_closed && !self.faulted;
+        require self.finalization_failed || AllowIoFault;
+        Self {
+            ..self,
+            has_open_entry: false,
+            entry_live: false,
+            entry_closed: true,
+            faulted: true,
+        }
+    }
+
+    // FastZipWriter.Dispose / DisposeAsync coerces an open streaming entry into faulted = true
+    // and only calls FinishArchive when !faulted.
+    action writer_dispose(self) -> State {
+        require !self.disposed || AllowDoubleFinish;
+        let next_faulted = if self.has_open_entry && !AllowFinishWithOpenEntry { true } else { self.faulted };
+        let finishes = !next_faulted;
+        Self {
+            ..self,
+            faulted: next_faulted,
+            disposed: true,
+            finished_archive: self.finished_archive || finishes,
+            finish_count: if finishes { self.finish_count + 1 } else { self.finish_count },
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.write_precompressed_ok(),
+            self.write_precompressed_fault(),
+            self.open_entry_ok(),
+            self.open_entry_header_fault(),
+            self.entry_write_fault(),
+            self.entry_finalization_failure(),
+            self.entry_close_ok(),
+            self.entry_close_after_fault(),
+            self.entry_close_fault(),
+            self.writer_dispose(),
+            { require self.disposed && !self.entry_live; self },
+        }
+    }
+
+    fn no_finish_when_faulted(self) -> Bool {
+        !self.finished_archive || !self.faulted
+    }
+
+    fn no_finish_with_open_entry(self) -> Bool {
+        !self.finished_archive || !self.has_open_entry
+    }
+
+    fn no_finish_with_finalization_failure(self) -> Bool {
+        !self.finished_archive || !self.finalization_failed
+    }
+
+    fn at_most_one_finish(self) -> Bool {
+        self.finish_count <= 1
+    }
+
+    fn entry_flag_consistent(self) -> Bool {
+        self.has_open_entry == self.entry_live && self.entry_live == !self.entry_closed
+    }
+
+    fn clean_dispose_finishes(self) -> Bool {
+        !self.disposed || self.faulted || self.finish_count >= 1
+    }
+}
+
+model lifecycle {
+    const MaxEntries = 2;
+    const AllowIoFault = true;
+    const AllowFinalizationFault = true;
+    const AllowFinishWithOpenEntry = false;
+    const IgnoreFinalizationFailure = false;
+    const AllowDoubleFinish = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::no_finish_when_faulted,
+        State::no_finish_with_open_entry,
+        State::no_finish_with_finalization_failure,
+        State::at_most_one_finish,
+        State::entry_flag_consistent,
+        State::clean_dispose_finishes,
+    ];
+    deadlock = false;
+}
+
+model finish_with_open_entry {
+    ..lifecycle;
+    const AllowFinishWithOpenEntry = true;
+    expect = invariant(State::no_finish_with_open_entry);
+}
+
+model ignore_finalization_failure {
+    ..lifecycle;
+    const IgnoreFinalizationFailure = true;
+    expect = invariant(State::no_finish_with_finalization_failure);
+}
+
+model double_finish_on_dispose {
+    ..lifecycle;
+    const AllowDoubleFinish = true;
+    expect = invariant(State::at_most_one_finish);
+}

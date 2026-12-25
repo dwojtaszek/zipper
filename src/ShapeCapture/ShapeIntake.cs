@@ -22,6 +22,7 @@ internal sealed class ShapeIntake
     private bool sawLf;
     private bool truncatedRecord;
     private bool unterminatedQuote;
+    private bool finalized;
     private int? expectedColumnCount;
     private int identityColumn = -1;
     private int parentColumn = -1;
@@ -70,6 +71,12 @@ internal sealed class ShapeIntake
 
     internal ShapeFile Build(string zipperVersion, string sourceFormat, string encoding, bool bom, ShapeDelimiters delimiters)
     {
+        if (this.finalized)
+        {
+            throw new InvalidOperationException("ShapeIntake.Build has already been called.");
+        }
+
+        this.finalized = true;
         this.FinalizeErrors(sourceFormat, encoding);
 
         var lineEnding = this.sawCrLf && this.sawLf
@@ -156,10 +163,6 @@ internal sealed class ShapeIntake
             else if (role == ColumnRole.FamilyParent)
             {
                 this.parentColumn = i;
-            }
-            else if (role == ColumnRole.FamilyRange)
-            {
-                this.familyHintCount = Math.Max(this.familyHintCount, 0);
             }
         }
 
