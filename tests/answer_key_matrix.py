@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
+import answer_key_golden
 from verify_answer_key import main as verify
 
 
@@ -37,6 +38,7 @@ def check(types, count, rate, seed, compression="deflate", indexes=()):
 
 
 def main():
+    answer_key_golden.run(sys.argv[1])
     boundaries = [(1, 0), (7, 0), (99, 20), (100, 93), (100, 98), (101, 100), (203, 50), (1000, 20)]
     cases = itertools.product(("eml", "pdf"), ("store", "deflate", "bzip2"), boundaries)
     for seed, (kind, compression, (count, rate)) in enumerate(cases, 1):

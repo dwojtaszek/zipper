@@ -6,6 +6,27 @@ namespace Zipper.Tests;
 public class AnswerKeyPlannerTests
 {
     [Fact]
+    public void ForRequest_ReplayWithoutOriginal_PromotesFirstCopyAndDropsDanglingReferences()
+    {
+        var request = new FileGenerationRequest
+        {
+            Output = new() { FileCount = 100, RecordIndexes = [1, 2] },
+            Metadata = new() { Seed = 42, AnswerKey = true, DuplicateRate = 100 },
+        };
+        var plan = AnswerKeyPlanner.ForRequest(request);
+        Assert.False(plan[1].IsCopy);
+        Assert.True(plan[2].IsCopy);
+        Assert.Equal(1, plan[2].OriginalRecordNumber);
+        request.Metadata = request.Metadata with { DuplicateRate = 20 };
+        var full = AnswerKeyPlanner.Create(42, 100, 20);
+        var miss = full.Records.First(record => record.IsNearMiss);
+        request.Output = request.Output with { RecordIndexes = [miss.RecordNumber] };
+        Assert.Null(Assert.Single(AnswerKeyPlanner.ForRequest(request).Records).ResemblesRecordNumber);
+        request.Output = request.Output with { RecordIndexes = [miss.RecordNumber, miss.ContentIndex] };
+        Assert.Equal(miss.ContentIndex, AnswerKeyPlanner.ForRequest(request)[miss.RecordNumber].ResemblesRecordNumber);
+    }
+
+    [Fact]
     public void ForRequest_SparseReplay_IndexesByRecordNumber()
     {
         var request = new FileGenerationRequest

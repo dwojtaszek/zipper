@@ -17,10 +17,11 @@ internal static class AnswerKeyWriter
             Path.GetDirectoryName(zipFilePath) ?? string.Empty,
             Path.GetFileNameWithoutExtension(zipFilePath) + "_answer_key.json");
 
-    internal static void Write(string destinationPath, AnswerKeyPlan plan, Func<long, bool>? exactCopyForRecord = null)
+    internal static async Task WriteAsync(string destinationPath, AnswerKeyPlan plan, Func<long, bool>? exactCopyForRecord, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         ArgumentNullException.ThrowIfNull(plan);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var groups = new List<AnswerKeyDuplicateGroupJson>();
         var copiesByOriginal = new Dictionary<long, List<AnswerKeyCopyJson>>();
@@ -63,7 +64,23 @@ internal static class AnswerKeyWriter
             NearMisses: NearMisses(plan),
             SearchTerms: SearchTerms(plan, exactCopyForRecord));
 
-        File.WriteAllText(destinationPath, JsonSerializer.Serialize(document, JsonOptions));
+        string staging = destinationPath + "." + Path.GetRandomFileName();
+        var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous);
+        try
+        {
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer.SerializeAsync(stream, document, JsonOptions, cancellationToken).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(staging, destinationPath, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(staging);
+            throw;
+        }
     }
 
     private static IReadOnlyList<AnswerKeyNearMissJson> NearMisses(AnswerKeyPlan plan)

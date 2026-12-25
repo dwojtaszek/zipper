@@ -43,10 +43,9 @@ internal sealed class AnswerKeyPlan
 
     public required IReadOnlyList<AnswerKeyRecordPlan> Records { get; init; }
 
-    public AnswerKeyRecordPlan this[long recordNumber] =>
-        recordNumber > 0 && recordNumber <= this.Records.Count && this.Records[(int)recordNumber - 1].RecordNumber == recordNumber
-            ? this.Records[(int)recordNumber - 1]
-            : this.Records.First(record => record.RecordNumber == recordNumber);
+    public AnswerKeyRecordPlan this[long recordNumber] => this.Records is AnswerKeyRecordPlan[] full
+        ? full[checked((int)recordNumber - 1)]
+        : this.Records.First(record => record.RecordNumber == recordNumber);
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]

@@ -10,6 +10,41 @@ namespace Zipper.Tests;
 public class AnswerKeyTests : TempDirectoryTestBase
 {
     [Fact]
+    public async Task AnswerKey_CancelledPublication_PreservesPriorKeyAndAllowsRetry()
+    {
+        string path = Path.Combine(this.TempDir, "answer.json");
+        var plan = AnswerKeyPlanner.Create(42, 100, 20);
+        await File.WriteAllTextAsync(path, "previous");
+        using var cancellation = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            AnswerKeyWriter.WriteAsync(path, plan, _ =>
+            {
+                cancellation.Cancel();
+                return false;
+            }, cancellation.Token));
+        Assert.Equal("previous", await File.ReadAllTextAsync(path));
+        Assert.Single(Directory.GetFiles(this.TempDir));
+        await AnswerKeyWriter.WriteAsync(path, plan, null, CancellationToken.None);
+        using var key = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        Assert.Equal(100, key.RootElement.GetProperty("documents").GetInt32());
+        Assert.Single(Directory.GetFiles(this.TempDir));
+    }
+
+    [Fact]
+    public async Task AnswerKey_FailedRename_RemovesStagingFileAndAllowsRetry()
+    {
+        string path = Path.Combine(this.TempDir, "blocked.json");
+        Directory.CreateDirectory(path);
+        var plan = AnswerKeyPlanner.Create(42, 7, 0);
+        var expected = OperatingSystem.IsWindows() ? typeof(UnauthorizedAccessException) : typeof(IOException);
+        await Assert.ThrowsAsync(expected, () => AnswerKeyWriter.WriteAsync(path, plan, null, CancellationToken.None));
+        Assert.Empty(Directory.GetFiles(this.TempDir));
+        Directory.Delete(path);
+        await AnswerKeyWriter.WriteAsync(path, plan, null, CancellationToken.None);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
     public async Task AnswerKey_SameSeed_ProducesIdenticalArchive()
     {
         var first = await GenerateAsync("run-a", recordIndexes: null);
@@ -49,7 +84,7 @@ public class AnswerKeyTests : TempDirectoryTestBase
     {
         var output = Path.Combine(this.TempDir, "default");
         Directory.CreateDirectory(output);
-        var result = await new ParallelFileGenerator().GenerateFilesAsync(new FileGenerationRequest
+        var request = new FileGenerationRequest
         {
             Output = new OutputConfig
             {
@@ -62,10 +97,12 @@ public class AnswerKeyTests : TempDirectoryTestBase
             },
             Metadata = new MetadataConfig { Seed = 42 },
             LoadFile = new LoadFileConfig { AttachmentRate = 30 },
-        });
-
-        Assert.False(File.Exists(AnswerKeyWriter.PathForArchive(result.ZipFilePath)));
-        using var archive = ZipFile.OpenRead(result.ZipFilePath);
+        };
+        var mode = new StandardMode((req, ct) => new ParallelFileGenerator().GenerateFilesAsync(req, ct));
+        await ConsoleOutputCapture.RunWithCapturedOutputAsync(() => mode.RunAsync(request, CancellationToken.None));
+        string zip = Assert.Single(Directory.GetFiles(output, "*.zip"));
+        Assert.False(File.Exists(AnswerKeyWriter.PathForArchive(zip)));
+        using var archive = ZipFile.OpenRead(zip);
         var textEntries = archive.Entries.Where(entry => entry.FullName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.NotEmpty(textEntries);
         foreach (var entry in textEntries)
