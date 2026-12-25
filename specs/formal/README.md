@@ -18,6 +18,7 @@ NDJSON traces (`{"state":...}` then `{"action":"...","state":...}`) are checked 
 | `LoadFileBackgroundWriter.spock` | `src/LoadFiles/LoadFileEmitter.cs` | `queue_bounds`, `single_reader`, `no_buffer_leak`, `clean_finish`, `writer_fault_surfaces`, `producer_fault_preserved`; liveness `eventually_surfaces` / `coordinator_prompt`; mutant `drain_reader` |
 | `ReleaseIntent.spock` | `.github/scripts/release.py` | `seal_before_complete`; past-time `seal_precedes_complete`; mutant `skip_seal` |
 | `ProductionSet.spock` | `src/ProductionSetOrchestrator.cs` | `validation_keeps_zips`, `io_rolls_back`; mutant `io_without_rollback` |
+| `FastZipWriter.spock` | `src/FastZipWriter.cs` | `no_finish_when_faulted`, `no_finish_with_open_entry`, `no_finish_with_finalization_failure`, `at_most_one_finish`, `entry_flag_consistent`, `clean_dispose_finishes`; mutants `finish_with_open_entry`, `ignore_finalization_failure`, `double_finish_on_dispose` |
 
 ## Running
 

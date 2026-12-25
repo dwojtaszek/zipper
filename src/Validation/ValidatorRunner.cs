@@ -1991,8 +1991,9 @@ public sealed class ValidatorRunner
             while (!eol.Failed && (charsRead = reader.Read(buffer, 0, buffer.Length)) > 0)
             {
                 var span = buffer.AsSpan(0, charsRead);
+                bool hadPendingCr = eol.PendingCr;
                 int idx = eol.ConsumePendingCr(span, lineNumber);
-                if (idx > 0 || (eol.Failed))
+                if (hadPendingCr)
                 {
                     lineNumber++;
                 }
