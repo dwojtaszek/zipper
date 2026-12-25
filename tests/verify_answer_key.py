@@ -2,11 +2,16 @@
 """Independent Relativity + EDRM checker for Zipper Answer Key archives.
 
 Usage:
-    python3 tests/verify_answer_key.py ARCHIVE.zip ARCHIVE_answer_key.json
+    python3 tests/verify_answer_key.py ARCHIVE.zip ARCHIVE_answer_key.json [PROCESSING.csv]
+
+Optional normalized global processing export: Control Number,Group,heliotrope,amber lantern.
+Use the same nonempty Group for every member including the original, blank for unique
+records, and 0/1 for the two search results. Include every record before suppression.
 """
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import re
@@ -187,12 +192,17 @@ def load_documents(archive_path: Path) -> tuple[dict[str, tuple[str, bytes]], di
             if lower.endswith(".txt"):
                 match = TXT_ID_RE.search(name)
                 if match:
-                    texts[f"DOC{match.group(1)}"] = archive.read(info)
+                    key = f"DOC{match.group(1)}"
+                    if key in texts:
+                        raise ValueError(f"duplicate text {key}")
+                    texts[key] = archive.read(info)
                 continue
             parsed = document_id(name)
             if parsed is None:
                 continue
             doc_id, kind = parsed
+            if doc_id in documents:
+                raise ValueError(f"duplicate native {doc_id}")
             documents[doc_id] = (kind, archive.read(info))
     return documents, texts
 
@@ -253,17 +263,19 @@ def unquote_dat(cell: str) -> str:
     return cell.strip(DAT_QUOTE)
 
 
-def verify_dedupe_group_ids(dat_path: Path, expected: dict[str, set[str]]) -> list[str]:
+def verify_dedupe_group_ids(dat_path: Path, expected: dict[str, set[str]], documents: dict) -> list[str]:
     text = dat_path.read_text(encoding="utf-8-sig")
     lines = [line for line in text.splitlines() if line]
     if not lines:
         return [f"empty DAT {dat_path}"]
     header = [unquote_dat(part) for part in lines[0].split(DAT_COL)]
-    try:
-        control_idx = header.index("Control Number")
-        group_idx = header.index("Dedupe Group ID")
-    except ValueError:
+    control_idx = header.index("Control Number")
+    controls = [unquote_dat(line.split(DAT_COL)[control_idx]) for line in lines[1:]]
+    if len(controls) != len(documents) or set(controls) != documents.keys():
+        return ["DAT control numbers differ from archive"]
+    if "Dedupe Group ID" not in header:
         return []
+    group_idx = header.index("Dedupe Group ID")
 
     grouped_to_original: dict[str, str] = {}
     for original, copies in expected.items():
@@ -294,9 +306,80 @@ def term_pattern(term: str) -> re.Pattern[str]:
     return re.compile(r"\b" + re.escape(stripped) + r"\b")
 
 
+def validate_contract(answer, documents, texts):
+    def require(condition, field):
+        if not condition:
+            raise ValueError(f"invalid Answer Key: {field}")
+
+    require(type(answer["schemaVersion"]) is int and answer["schemaVersion"] == 1, "schemaVersion")
+    require(type(answer["seed"]) is int and -(2**31) <= answer["seed"] < 2**31, "seed")
+    require(answer["duplicateRule"] == "relativity-processing-2026", "duplicateRule")
+    require(type(answer["documents"]) is int and answer["documents"] == len(documents) > 0, "documents")
+    require(texts.keys() == documents.keys() and all(value.strip() for value in texts.values()), "Extracted Text")
+    for field in ("duplicateGroups", "nearMisses", "searchTerms"):
+        require(isinstance(answer[field], list), field)
+    grouped = set()
+    for group in answer["duplicateGroups"]:
+        original = group["original"]
+        require(original in documents and original not in grouped, "original")
+        grouped.add(original)
+        require(isinstance(group["copies"], list) and group["copies"], "copies")
+        for copy in group["copies"]:
+            member = copy["id"]
+            require(member in documents and member not in grouped, "copy id")
+            grouped.add(member)
+            kind, raw = documents[member]
+            require(copy["kind"] in {"ExactCopy", "TransportHeader", "BodySpacing"}, "copy kind")
+            if kind == "pdf":
+                require(copy["kind"] == "ExactCopy", "PDF copy kind")
+            else:
+                require((copy["kind"] == "TransportHeader") == raw.startswith(b"Received:"), "transport header")
+    seen = set()
+    for miss in answer["nearMisses"]:
+        member, original = miss["id"], miss["resembles"]
+        require(member not in seen and member != original, "near miss id")
+        seen.add(member)
+        require(documents[member][0] == documents[original][0], "near miss type")
+        require(miss["difference"] in NEAR_MISS_COMPONENT, "difference")
+    require(sorted(item["term"] for item in answer["searchTerms"]) == ['"amber lantern"', "heliotrope"], "terms")
+    for item in answer["searchTerms"]:
+        hits = item["documents"]
+        require(isinstance(hits, list) and len(hits) == len(set(hits)), "term documents")
+
+
+def compare_processing(path, answer, documents):
+    groups = {}
+    seen = set()
+    hits = {term["term"].strip('"'): set(term["documents"]) for term in answer["searchTerms"]}
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            control = row["Control Number"]
+            if control in seen or control not in documents:
+                raise ValueError("duplicate or unexpected export control number")
+            seen.add(control)
+            if row["Group"]:
+                groups.setdefault(row["Group"], set()).add(control)
+            for term, expected in hits.items():
+                if row[term] != str(int(control in expected)):
+                    raise ValueError(f"processing search mismatch {control}: {term}")
+    if seen != documents.keys():
+        raise ValueError("incomplete processing export")
+    expected_groups = {frozenset({original} | copies) for original, copies in answer_groups(answer).items()}
+    if {frozenset(group) for group in groups.values()} != expected_groups:
+        raise ValueError("processing duplicate groups differ")
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print("Usage: verify_answer_key.py ARCHIVE.zip ARCHIVE_answer_key.json", file=sys.stderr)
+    try:
+        return verify(argv)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, zipfile.BadZipFile) as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+
+
+def verify(argv: list[str]) -> int:
+    if len(argv) not in (3, 4):
+        print("Usage: verify_answer_key.py ARCHIVE.zip ARCHIVE_answer_key.json [PROCESSING.csv]", file=sys.stderr)
         return 2
 
     archive_path = Path(argv[1])
@@ -307,6 +390,9 @@ def main(argv: list[str]) -> int:
 
     answer = load_answer(answer_path)
     documents, texts = load_documents(archive_path)
+    validate_contract(answer, documents, texts)
+    if len(argv) == 4:
+        compare_processing(Path(argv[3]), answer, documents)
     parser = BytesParser(policy=policy.default)
     rel_keys: dict[str, tuple] = {}
     mih_keys: dict[str, str | None] = {}
@@ -316,6 +402,8 @@ def main(argv: list[str]) -> int:
             mih_keys[doc_id] = None
             continue
         message = parser.parsebytes(raw)
+        if not re.fullmatch(r"<doc\d{8}\." + str(answer["seed"]) + r"@mail\.example\.com>", str(message["Message-ID"])):
+            raise ValueError(f"Message-ID/seed mismatch {doc_id}")
         rel_keys[doc_id] = ("eml",) + relativity_key(message)
         mih_keys[doc_id] = edrm_mih(message)
 
@@ -394,6 +482,17 @@ def main(argv: list[str]) -> int:
             if not should_differ and not same:
                 differences.append(f"near miss {doc_id} {difference} also changed {name}")
 
+    # Distinct unclaimed originals must not differ in just one processing component.
+    for omitted in range(1, 5):
+        signatures = {}
+        for control, key in rel_keys.items():
+            if key[0] != "eml" or control in claimed_near_misses:
+                continue
+            signature = key[:omitted] + key[omitted + 1:]
+            prior = signatures.setdefault(signature, control)
+            if rel_keys[prior] != key:
+                differences.append(f"unreported near miss: {prior} and {control}")
+
     for term_entry in answer.get("searchTerms", []):
         term = term_entry["term"]
         expected_hits = set(term_entry.get("documents", []))
@@ -411,8 +510,7 @@ def main(argv: list[str]) -> int:
             )
 
     dat_path = archive_path.with_suffix(".dat")
-    if dat_path.is_file():
-        differences.extend(verify_dedupe_group_ids(dat_path, expected))
+    differences.extend(verify_dedupe_group_ids(dat_path, expected, documents))
 
     extra_copies = sum(len(copies) for copies in expected.values())
     if differences:

@@ -65,9 +65,10 @@ internal sealed class StandardMode : IGenerationMode
 
         if (request.Metadata.AnswerKey && request.Metadata.Seed is not null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var plan = AnswerKeyPlanner.ForRequest(request);
             var answerKeyPath = AnswerKeyWriter.PathForArchive(result.ZipFilePath);
-            AnswerKeyWriter.Write(answerKeyPath, plan, ExactCopyForRecord(request));
+            await AnswerKeyWriter.WriteAsync(answerKeyPath, plan, ExactCopyForRecord(request), cancellationToken).ConfigureAwait(false);
             Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  Answer Key created: {0}", answerKeyPath));
         }
 
