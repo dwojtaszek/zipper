@@ -1,11 +1,11 @@
 // FastZipWriter and StreamingEntryStream lifecycle state machine.
-// Source map:
-//   - WritePrecompressedEntry: src/FastZipWriter.cs (lines 366-470)
-//   - OpenEntryStream:         src/FastZipWriter.cs (lines 485-562)
-//   - CompleteStreamingEntry:  src/FastZipWriter.cs (lines 564-629)
-//   - Dispose / DisposeAsync:  src/FastZipWriter.cs (lines 810-872)
-//   - CountingStream failure:  src/FastZipWriter.cs (lines 897-925)
-//   - StreamingEntryStream:    src/FastZipWriter.cs (lines 960-1192)
+// Source map: src/FastZipWriter.cs
+//   - WritePrecompressedEntry (lines 366-470)
+//   - OpenEntryStream         (lines 485-562)
+//   - CompleteStreamingEntry  (lines 564-629)
+//   - Dispose / DisposeAsync  (lines 810-872)
+//   - CountingStream failure  (lines 897-925)
+//   - StreamingEntryStream    (lines 960-1192)
 const MaxEntries: Nat;
 const AllowIoFault: Bool;
 const AllowFinalizationFault: Bool;
