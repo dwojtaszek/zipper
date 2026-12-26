@@ -286,21 +286,27 @@ if [[ "$RUN_UNIT_TESTS" == "true" ]]; then
               "$VERIFIED_SCOPE:$ANY_RUNNER_ONLY:$ANY_CI_ONLY" == "docs:false:false" ]]; then
             echo "✓ Scoped tests already passed for this clean HEAD; skipping duplicate checks."
         else
-            echo ""
-            echo "▶ Documentation/runner/CI-only branch diff detected; running DocsDriftTests..."
-            DRIFT_ARGS=(dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter "FullyQualifiedName~DocsDriftTests" --logger "console;verbosity=quiet" --nologo)
-            if ! "${DRIFT_ARGS[@]}"; then
+            # A docs-only follow-up already checked drift on this exact tree.
+            if [[ "$VERIFIED_SCOPE" != "docs" ]]; then
                 echo ""
-                echo "❌ DocsDriftTests failed. Push aborted."
-                exit 1
+                echo "▶ Documentation/runner/CI-only branch diff detected; running DocsDriftTests..."
+                DRIFT_ARGS=(dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter "FullyQualifiedName~DocsDriftTests" --logger "console;verbosity=quiet" --nologo)
+                if ! "${DRIFT_ARGS[@]}"; then
+                    echo ""
+                    echo "❌ DocsDriftTests failed. Push aborted."
+                    exit 1
+                fi
+                echo "✓ DocsDriftTests passed (skipping full unit suite for scoped branch)"
             fi
-            echo "✓ DocsDriftTests passed (skipping full unit suite for scoped branch)"
             if [[ "$ANY_RUNNER_ONLY" == "true" ]]; then
                 (
                     # Fixtures create other repositories; hook-local Git variables must stay here.
                     while IFS= read -r git_env; do unset "$git_env"; done < <(git rev-parse --local-env-vars)
-                    python3 .github/scripts/run-check.py --log "$(mktemp -t zipper-runner-check.XXXXXX)" -- \
-                        python3 -m unittest discover -s .zipper-runner/tests -p 'test_*.py'
+                    runner_command=(python3 -m unittest discover -s .zipper-runner/tests -p 'test_*.py')
+                    if [[ -f .zipper-runner/run-tests.sh && "$OSTYPE" != msys* && "$OSTYPE" != cygwin* ]]; then
+                        runner_command=(bash .zipper-runner/run-tests.sh)
+                    fi
+                    python3 .github/scripts/run-check.py --log "$(mktemp -t zipper-runner-check.XXXXXX)" -- "${runner_command[@]}"
                 ) || exit 1
             fi
             if [[ "$ANY_CI_ONLY" == "true" ]]; then
