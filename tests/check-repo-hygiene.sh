@@ -16,21 +16,25 @@ cd "$REPO_ROOT"
 MAX_BYTES=$((500 * 1024))  # 500 KB
 # Only tracked files count: a clean CI checkout and a dirty local workspace
 # (bin/, obj/, TestResults/) must see the same repo.
-oversized=""
-while IFS= read -r -d '' file; do
-    case "$file" in
-        *.json|*.dat|*.opt) continue ;;
-    esac
-    size=$(wc -c <"$file" 2>/dev/null || echo 0)
-    if [[ "$size" -gt "$MAX_BYTES" ]]; then
-        oversized+="$file"$'\n'
-    fi
-done < <(git ls-files -z -- 'src/*')
-if [[ -n "$oversized" ]]; then
-    echo "ERROR: Files exceeding ${MAX_BYTES} bytes found:" >&2
-    printf '%s' "$oversized" >&2
-    exit 1
-fi
+git ls-files -z -- 'src/*' | python3 -c '
+import os
+import sys
+
+limit = int(sys.argv[1])
+oversized = []
+for path in sys.stdin.buffer.read().split(b"\0"):
+    if not path or path.endswith((b".json", b".dat", b".opt")):
+        continue
+    try:
+        if os.path.getsize(path) > limit:
+            oversized.append(os.fsdecode(path))
+    except FileNotFoundError:
+        continue  # Tracked file deleted in the working tree.
+if oversized:
+    print(f"ERROR: Files exceeding {limit} bytes found:", file=sys.stderr)
+    print(*oversized, sep="\n", file=sys.stderr)
+    sys.exit(1)
+' "$MAX_BYTES"
 echo "No oversized files detected (limit: ${MAX_BYTES} bytes)."
 
 # unittest and runner.py output must never go to /dev/null — #973 needed an
