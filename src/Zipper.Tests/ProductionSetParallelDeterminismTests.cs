@@ -26,6 +26,16 @@ public class ProductionSetParallelDeterminismTests : IDisposable
     }
 
     [Fact]
+    public void SupportsParallelWrites_DefaultsFalseAndEnabledOnProductionFileMaterializer()
+    {
+        IFileMaterializer minimal = new MinimalMaterializer();
+        IFileMaterializer production = new ProductionFileMaterializer();
+
+        Assert.False(minimal.SupportsParallelWrites);
+        Assert.True(production.SupportsParallelWrites);
+    }
+
+    [Fact]
     public async Task ParallelExecution_MatchesSequentialByteForByte_WithFamiliesAndVolumeRollover()
     {
         await this.AssertParallelMatchesSequentialAsync(
