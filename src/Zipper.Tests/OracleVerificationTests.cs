@@ -105,6 +105,32 @@ public sealed class OracleVerificationTests : IDisposable
         string truncated = Path.Combine(this._tempDir, "truncated.csv");
         File.WriteAllText(truncated, "docid,predicted\nDOC00000001\n");
         Assert.Throws<InvalidOperationException>(() => AnswerKeyScorer.ReadPredictedIds(truncated));
+
+        string predFirst = Path.Combine(this._tempDir, "pred_first.csv");
+        File.WriteAllText(predFirst, "predicted,docid\ntrue,DOC00000001\nfalse,DOC00000002\n");
+        Assert.Equal(new HashSet<string>(["DOC00000001"], StringComparer.OrdinalIgnoreCase), AnswerKeyScorer.ReadPredictedIds(predFirst));
+    }
+
+    [Fact]
+    public void AnswerKeyScorer_LoadsAnswerKeyCaseInsensitively()
+    {
+        string keyPath = Path.Combine(this._tempDir, "upper_key.json");
+        File.WriteAllText(
+            keyPath,
+            """
+            {
+              "SCHEMAVERSION": 1,
+              "SEED": 42,
+              "DOCUMENTS": 1,
+              "DUPLICATEGROUPS": [],
+              "NEARMISSES": [],
+              "SEARCHTERMS": []
+            }
+            """);
+        var loaded = AnswerKeyScorer.LoadAnswerKey(keyPath);
+        Assert.Equal(1, loaded.SchemaVersion);
+        Assert.Equal(42, loaded.Seed);
+        Assert.Equal(1, loaded.Documents);
     }
 
     [Fact]
