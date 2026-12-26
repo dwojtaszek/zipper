@@ -25,6 +25,20 @@ public class CheckExportTests : TempDirectoryTestBase
     }
 
     [Fact]
+    public async Task CleanDeliveryWithEarlierNonParentNative_InfersParentFileType()
+    {
+        var delivery = await GenerateDeliveryAsync("parent-type");
+        var earlyAttachment = Path.Combine(delivery, "NATIVES", "00000000.pdf");
+        await File.WriteAllBytesAsync(earlyAttachment, "%PDF-1.4\n"u8.ToArray());
+        var reportPath = Path.Combine(this.TempDir, "parent-type.json");
+        var (exit, _, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(
+            () => Program.Main(["--check-export", delivery, "--output", reportPath]));
+        Assert.Equal(0, exit);
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(reportPath));
+        Assert.Equal("passed", json.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task UnreadIdentity_UnverifiedAndNonzeroExit()
     {
         var delivery = await GenerateDeliveryAsync("unread");
@@ -87,6 +101,22 @@ public class CheckExportTests : TempDirectoryTestBase
             finding => finding.GetProperty("class").GetString() == "copy-indistinguishable"
                 && finding.GetProperty("severity").GetString() == "info");
         _ = exit;
+    }
+
+    [Fact]
+    public async Task EmptyDirectoryWithSeedOnly_RequiresCount()
+    {
+        var emptyDir = Path.Combine(this.TempDir, "empty");
+        Directory.CreateDirectory(emptyDir);
+        var reportPath = Path.Combine(this.TempDir, "empty.json");
+        var (exit, _, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(
+            () => Program.Main(["--check-export", emptyDir, "--seed", "42", "--output", reportPath]));
+        Assert.Equal(1, exit);
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(reportPath));
+        Assert.Contains(
+            json.RootElement.GetProperty("findings").EnumerateArray(),
+            finding => finding.GetProperty("class").GetString() == "identity-unread"
+                && (finding.GetProperty("detail").GetString() ?? string.Empty).Contains("--count is required", StringComparison.Ordinal));
     }
 
     [Fact]
