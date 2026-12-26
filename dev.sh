@@ -443,7 +443,7 @@ run_check() {
 
 
     if [[ "$need_runner_tests" -eq 1 ]]; then
-        run_step "Run zipper-runner tests" python3 -m unittest discover -s .zipper-runner/tests -p "test_*.py"
+        run_step "Run zipper-runner tests" bash .zipper-runner/run-tests.sh
     fi
 
     if [[ "$need_typesafe_audit" -eq 1 ]]; then
@@ -610,7 +610,7 @@ PY
         fi
         run_step "Run CI workflow contract tests" python3 -m unittest discover -s tests/ci -p "test_*.py"
         run_step "Run golden helper and runner tests" python3 -m unittest discover -s tests/goldens/lib/_test -p 'test_*.py'
-        run_step "Run zipper-runner tests" python3 -m unittest discover -s .zipper-runner/tests -p "test_*.py"
+        run_step "Run zipper-runner tests" bash .zipper-runner/run-tests.sh
         run_step "Run workflow artifact handling check" bash tests/test-artifact-handling.sh
         run_step "Run coverage gate action tests" bash .github/actions/coverage-gate/test-coverage-gate.sh
         run_step "Validate candidate Git hooks" python3 .github/scripts/validate-hooks.py

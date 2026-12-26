@@ -162,6 +162,9 @@ class _RunnerFixture:
         spec.loader.exec_module(self.runner)
         runner = self.runner
         runner.REPO_PATH = str(self.repo)
+        # Recovery can dispatch a mission even when a test only exercises PR lookup.
+        runner.AGENT_CANDIDATES = [("fake", "model")]
+        runner.AGENT_PLUGINS = {"fake": _FakePlugin(root / "mission-dispatched")}
         runner.STATE_DIR = str(root / "state")
         runner.WORKTREES_BASE = str(root / "worktrees")
         runner.TRUSTED_AUTHORS = {"dwojtaszek"}

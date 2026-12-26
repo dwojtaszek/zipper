@@ -166,7 +166,7 @@ jobs:
       # already runs with -e -o pipefail, so a failing child fails the step.
       - name: Run zipper-runner unit tests
         shell: bash
-        run: python3 -m unittest discover -s .zipper-runner/tests 2>&1 | tee zipper-runner-tests.log
+        run: bash .zipper-runner/run-tests.sh 2>&1 | tee zipper-runner-tests.log
 
       - name: Run release recovery and executable override regressions
         shell: bash
