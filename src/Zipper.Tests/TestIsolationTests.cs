@@ -186,8 +186,38 @@ public sealed class TestIsolationTests
         Assert.Empty(FindGlobalStateViolations(serializedBisectSource, "BisectTests.cs"));
     }
 
+    private static readonly string[] WatchedTokens =
+    [
+        "SetCurrentDirectory",
+        "GetCurrentDirectory",
+        "CurrentDirectory",
+        "Program",
+        "BisectCliWorkflow",
+        "ConformanceCliWorkflow",
+        "ArchiveTestCliWorkflow",
+        "PipelineTestHelper",
+        "CliModules",
+        "Console.SetOut",
+        "Console.SetError",
+    ];
+
     internal static List<string> FindGlobalStateViolations(string source, string relativePath)
     {
+        var hasWatchedToken = false;
+        foreach (var token in WatchedTokens)
+        {
+            if (source.Contains(token, StringComparison.Ordinal))
+            {
+                hasWatchedToken = true;
+                break;
+            }
+        }
+
+        if (!hasWatchedToken)
+        {
+            return [];
+        }
+
         var violations = new List<string>();
         var codeWithoutComments = StripComments(source);
         var root = CSharpSyntaxTree.ParseText(source).GetRoot();

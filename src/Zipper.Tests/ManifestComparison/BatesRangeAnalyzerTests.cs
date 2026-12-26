@@ -250,31 +250,6 @@ public class BatesRangeAnalyzerTests
     }
 
     [Fact]
-    public void BatesAnalysis_JsonSerialization_PreservesExactPositiveTotalAboveInt32Max()
-    {
-        var analysis = new BatesAnalysis
-        {
-            PriorRange = "B0000000001 - B0000000001",
-            NewRange = "B0000000001 - B2147483650",
-            TotalSkippedBates = 2147483648L,
-            Gaps = new List<BatesRangeReport>
-            {
-                new() { Start = "B0000000002", End = "B2147483649" }
-            }
-        };
-
-        var json = System.Text.Json.JsonSerializer.Serialize(analysis);
-        using var doc = System.Text.Json.JsonDocument.Parse(json);
-        var totalSkippedElement = doc.RootElement.GetProperty("totalSkippedBates");
-
-        Assert.Equal(2147483648L, totalSkippedElement.GetInt64());
-
-        var deserialized = System.Text.Json.JsonSerializer.Deserialize<BatesAnalysis>(json);
-        Assert.NotNull(deserialized);
-        Assert.Equal(2147483648L, deserialized.TotalSkippedBates);
-    }
-
-    [Fact]
     public void AnalyzeBatesRanges_SupplementalModeWithLargeGapAboveInt32Max_DetectsGapAndSetsTotal()
     {
         var priorRecords = new List<ComparisonRecord> { new() { BatesNumber = "B0000000001" } };

@@ -191,7 +191,7 @@ REQ-076	unit	DatComposingWriterTests.WriteAsync_StandardMode_WithColumnProfile_U
 REQ-077	unit	DatComposingWriterTests.WriteAsync_WithEmailType_IncludesEmlColumns	Email columns always included with eml
 REQ-078	unit	ColumnProfileLoaderTests.Validate_WithTooManyColumns_ThrowsInvalidOperationException	Max 200 columns validation
 REQ-079	unit	ColumnProfileLoaderTests.LoadFromFile_WithInvalidJson_ThrowsInvalidOperationException	Custom profile JSON validation
-REQ-080	unit	ColumnProfileTests.MinimalProfile_HasExpectedColumns	Built-in profiles minimal/standard/litigation/full
+REQ-080	unit	BuiltInProfilesResourceTests.BuiltInProfiles_AllSevenProfiles_LoadWithExpectedNameAndColumnCount	Built-in profiles minimal/standard/litigation/full
 REQ-081	unit	DelimiterModuleTests.TryApply_DelimiterArgs_ParsesCorrectly	Custom DAT delimiter arguments
 REQ-081	unit	DatComposingWriterTests.WriteAsync_DefaultDelimiters_UseNonPrintingChars	DAT writer delimiter configuration
 REQ-081	unit	LoadFileSerializationPropertyTests.DatSerializer_FromRequest_ShouldMatchExplicitConstructorOutput	Property: DatSerializer.FromRequest matches explicit delimiter constructor output
@@ -233,7 +233,6 @@ REQ-095	unit	ChaosSamplerTests.ParseChaosAmount_NaNPercentage_ThrowsArgumentExce
 REQ-095	unit	ChaosAndComparisonPropertyTests.ChaosSampler_ParseLongPercentage_ShouldTruncateExactCount	Property: long Chaos Engine percentage counts use exact decimal arithmetic
 REQ-095	unit	ChaosSamplerTests.ParseChaosAmount_IntMaxBoundary_PreservesHistoricalDoubleRounding	Int32.MaxValue preserves historical percentage rounding behavior
 REQ-096	unit	ChaosEngineTests.ChaosTypes_Filtering_OnlyUsesSpecifiedTypes	--chaos-types filter
-REQ-097	unit	ChaosAnomalyTypesTests.Dat_ContainsExpectedTypes	DAT chaos anomaly types
 REQ-097	unit	ChaosAndComparisonPropertyTests.DatAnomalyApplier_Apply_ShouldMutateLineAndRecordAnomalyMetadata	Property: DatAnomalyApplier mutates DAT line and records anomaly metadata
 REQ-097	unit	ChaosEngineBuilderTests.Build_DateFormat_UsesProfileTypesWithoutNameHeuristics	date-format recognizes all supported date Column generator types
 REQ-097	unit	ChaosEngineBuilderTests.Build_DateFormat_UsesProfileDateColumnByIndex_WhenNamesNormalizeTheSame	date-format targets the profile date Column even when normalized names collide
@@ -273,7 +272,6 @@ REQ-097	unit	ChaosEngineTests.DatRecordAnomalies_OnlyInterceptDataRecords_AndAud
 REQ-097	unit	ChaosEngineTests.DatRecordAnomalies_HeaderOnlyFile_DoesNotInterceptHeader	Record-only DAT anomalies do not target a header without records
 REQ-097	unit	ChaosEngineTests.DatDefaultAnomalies_PreservePreviouslyEnabledTypes	Default Chaos Engine output type set is preserved
 REQ-097	unit	ChaosScenarioTests.ChaosScenario_RealisticImportFailures_GeneratesAllAuditedAnomalies	realistic-import-failures runs all five DAT anomaly types through Loadfile-Only Mode
-REQ-098	unit	ChaosAnomalyTypesTests.Opt_ContainsExpectedTypes	OPT chaos anomaly types
 REQ-098	unit	ChaosAndComparisonPropertyTests.OptAnomalyApplier_Apply_ShouldMutateOptLineAndRecordAnomalyMetadata	Property: OptAnomalyApplier mutates OPT line and records anomaly metadata
 REQ-098	unit	OptAnomalyApplierTests.Apply_UnknownType_ReturnsUnchangedLine_AndDoesNotRecordAnomaly	unknown OPT chaos types leave the line unchanged
 REQ-098	unit	OptAnomalyApplierTests.Apply_OptBoundary_ExactlyFourFields_FlipsYToEmpty	opt-boundary flips Y on a 4-field OPT line
@@ -284,16 +282,13 @@ REQ-098	unit	OptAnomalyApplierTests.Apply_OptPagecount_CommaAtIndexZero_Corrupts
 REQ-098	unit	OptAnomalyApplierTests.Apply_OptPath_ExactlyThreeFields_CorruptsPath	opt-path corrupts Column 3 on a 3-field OPT line
 REQ-098	unit	OptAnomalyApplierTests.Apply_OptBatesNumber_LeadingComma_LeavesLineUnchanged	opt-batesnumber is a no-op when Bates Number is already empty
 REQ-098	unit	OptAnomalyApplierTests.GetEncodingAnomaly_IncludesReaderEncodingWebName	opt-encoding names the reader encoding in the audit
-REQ-227	unit	ChaosAnomalyTypesTests.Csv_ContainsExpectedFormatSpecificTypes	CSV RFC 4180 chaos anomaly types
 REQ-227	unit	CsvAnomalyApplierTests.Apply_CsvQuoteEscape_WhenFieldHasDoubledQuote_ProducesUnbalancedQuote_AndRecordsAnomaly	csv-quote-escape breaks doubled-quote escaping
 REQ-227	unit	CsvAnomalyApplierTests.Apply_CsvEmbeddedNewline_InjectsRawNewlineInsideQuotedField_AndRecordsAnomaly	csv-embedded-newline injects a raw newline in a quoted field
 REQ-227	unit	CsvAnomalyApplierTests.Apply_CsvBom_DoesNotChangeLine_RecordsAnomalyInGetEncodingAnomaly	csv-bom emits mid-file BOM bytes
 REQ-227	unit	ChaosAndComparisonPropertyTests.CsvAnomalyApplier_Apply_ShouldMutateAndReplayFormatSpecificAnomalies	CSV anomalies mutate deterministically and populate audit metadata
-REQ-228	unit	ChaosAnomalyTypesTests.Concordance_ContainsExpectedFormatSpecificTypes	Concordance chaos anomaly types
 REQ-228	unit	ConcordanceAnomalyApplierTests.Apply_ConcordanceDelimiter_ReplacesOneFieldDelimiter_AndRecordsAnomaly	concordance-delimiter uses the configured Concordance delimiter
 REQ-228	unit	ConcordanceAnomalyApplierTests.Apply_ConcordanceQuoteEscape_DropsOneQuoteDelimiter_AndRecordsAnomaly	concordance-quote-escape breaks quote wrapping
 REQ-228	unit	ChaosAndComparisonPropertyTests.ConcordanceAnomalyApplier_Apply_ShouldMutateAndReplayFormatSpecificAnomalies	Concordance anomalies mutate deterministically and populate audit metadata
-REQ-229	unit	ChaosAnomalyTypesTests.EdrmXml_ContainsExpectedFormatSpecificTypes	EDRM-XML chaos anomaly types
 REQ-229	unit	XmlChaosAnomalyApplierTests.TryApplyToDocument_UnclosedTag_RemovesClosingDocumentTag	xml-unclosed-tag removes the closing document element
 REQ-229	unit	XmlChaosAnomalyApplierTests.TryApplyToDocument_BadEntity_InsertsUndefinedEntityReference	xml-bad-entity inserts an undefined entity reference
 REQ-229	unit	ChaosEngineTests.ApplyXmlChaos_WithEncodingLie_ChangesDeclaration_AndAuditsAnomaly	xml-encoding-lie rewrites the XML declaration and audits it
@@ -670,7 +665,6 @@ REQ-220	unit	ArchiveTestCodecTests.WireCode_KnownPayloadCodec_MapsHeaderVersionA
 REQ-223	unit	HelpTextGeneratorTests.Show_MarksDeflate64AsNotYetSupported	Help text documents supported methods and rejects deflate64
 REQ-148	unit	ColumnCountValidatorTests.ColumnCountValidator_ValidatesDatColumns	Post-generation validation DAT load file column count verification
 REQ-148	unit	LineEndingValidatorTests.LineEndingValidator_DetectsInconsistentEol	Post-generation validation detects inconsistent line endings in DAT files
-REQ-148	unit	ValidationReportFindingTests.Error_WithLine_InitializesAllPropertiesAndEnforcesErrorSeverity	Validation report findings severity and structured line error recording
 REQ-148	unit	ValidationResultTests.Result_GetSummary_GroupsByCategory	Validation result error categorization and summary reporting
 REQ-149	unit	ColumnCountValidatorTests.ColumnCountValidator_ValidatesCsvColumns	Post-generation validation CSV load file column count verification
 REQ-149	unit	LineEndingValidatorTests.LineEndingValidator_DetectsInconsistentEol	Post-generation validation detects inconsistent line endings in CSV files
@@ -873,8 +867,6 @@ REQ-237	unit	EmailAnomalyApplierTests.Apply_HeaderFold_AcrossSeeds_InjectsIllega
 REQ-237	unit	EmailAnomalyApplierTests.Apply_Rfc822Depth_WrapsMessageInTwentyFiveNestedRfc822Parts	rf822-depth anomaly wraps the message in twenty-five nested message/rfc822 parts
 REQ-237	unit	EmailAnomalyApplierTests.Apply_NonUtf8Payload_SurvivesEveryType	Email anomalies preserve non-UTF-8 payload bytes byte-for-byte outside the mutation
 REQ-237	unit	EmailAnomalyApplierTests.Apply_SameInputSeedAndIndex_ProducesIdenticalOutputAndAudit	Same seed and work item index produce identical mutated bytes and audit entries
-REQ-237	unit	ChaosAnomalyTypesTests.Email_ContainsExpectedTypes	Email anomaly type catalog contains the four canonical email types
-REQ-237	unit	ChaosAnomalyTypesTests.IsEmail_EmailTypeName_ReturnsTrue	Email anomaly type names, including the rfc822-depth alias, are classified as email types
 REQ-237	unit	ChaosEngineTests.EmailChaos_ShouldInterceptAndApplyAnomalies	ChaosEngine email anomaly dispatch and audit tracking
 REQ-237	unit	ChaosEngineTests.ApplyEmailChaos_ConcurrentCalls_MatchSequentialOutputAndAudit	Concurrent email chaos calls produce the same output and audit as sequential calls
 REQ-237	unit	ChaosEngineTests.ApplyEmailChaos_ResultDoesNotDependOnCallOrder_ForSameSeed	Email chaos result for a seed does not depend on the order of calls
@@ -989,8 +981,6 @@ REQ-241	unit	TiffModuleTests.TryBuild_Default_ByteOrderIsLittleEndian	Default TI
 REQ-241	unit	TiffModuleTests.TryBuild_TiffByteOrderWithRealism_SetsByteOrder	--tiff-byte-order with realism sets the byte order, case-insensitively
 REQ-241	unit	TiffModuleTests.TryBuild_TiffByteOrderWithoutRealism_ReturnsFalse	--tiff-byte-order without realism fails validation
 REQ-241	unit	TiffModuleTests.TryApply_InvalidByteOrder_ReturnsFalse	Invalid --tiff-byte-order value fails validation
-REQ-241	unit	ChaosAnomalyTypesTests.Tiff_ContainsExpectedTypes	TIFF anomaly type catalog contains the four canonical TIFF types
-REQ-241	unit	ChaosAnomalyTypesTests.IsTiff_TiffTypeName_ReturnsTrue	TIFF anomaly type names are classified as TIFF types
 REQ-241	unit	ChaosEngineTests.ApplyTiffChaos_ResultDoesNotDependOnCallOrder_ForSameSeed	TIFF chaos result for a seed does not depend on the order of calls
 REQ-241	unit	ChaosEngineTests.ApplyTiffChaos_ConcurrentCalls_MatchSequentialOutputAndAudit	Concurrent TIFF chaos calls produce the same output and audit as sequential calls
 REQ-241	unit	ChaosEngineTests.ApplyTiffChaos_WithItemIndexes_SamplesOnlyEligibleItems	TIFF chaos samples only the eligible work item indexes
@@ -1075,7 +1065,6 @@ REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Other_File_Types	Answer Ke
 REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Edrm_Xml	Answer Key rejects EDRM-XML Load Files
 REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Simulated_Hashes	Answer Key rejects --hash-mode simulated
 REQ-276	unit	CrossCuttingRulesTests.AnswerKey_Rejects_Source_Input	Answer Key rejects Source-Driven Generation
-REQ-276	unit	MetadataConfigTests.DuplicateRate_Defaults_To_Zero	Duplicate rate defaults to 0
 REQ-276	unit	MetadataConfigTests.DuplicateRate_Rejects_Out_Of_Range	Duplicate rate rejects values outside 0-100
 REQ-277	unit	AnswerKeyPlannerTests.PlanRecord_MatchesFullPlan_ForAnyRecord	Per-record content plan is a pure function of Seed, count, and record number
 REQ-277	unit	AnswerKeyTests.AnswerKey_RecordIndexes_ReplayMatchesFullRun	Replay of named records matches the full-run Archive entries
@@ -1119,7 +1108,6 @@ REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_DefaultUnchanged	Without the fla
 REQ-291	unit	TimeZoneSpreadTests.TimeZoneSpread_AnswerKeyGroupsUnchanged	Answer Key copies share instant and zone; duplicate groups stay unchanged
 REQ-287	unit	ShapeCaptureTests.CaptureFile_DatDelivery_WritesColumnsEncodingsDelimitersCountsAndNoValues	Shape File captures columns, encoding, delimiters, counts, never values
 REQ-287	unit	ShapeCaptureTests.CaptureFile_NeverWritesSourceValuesOfFourOrMoreCharacters	No source value of 4+ characters in any captured Shape File
-REQ-287	unit	ShapeCaptureTests.FileGenerationRequest_HasNoShapeCaptureFields	Capture does not extend FileGenerationRequest
 REQ-287	unit	ShapeCaptureModuleTests.RunAsync_Capture_WritesShapeFileAndPrintsShapeReviewReminder	Capture prints the Shape Review reminder
 REQ-287	unit	ShapeCaptureModuleTests.RunAsync_CaptureCombinedWithGenerationFlag_Fails	Capture is a closed flag set
 REQ-287	unit	ArchitectureTests.GenerationModes_ShouldBeExactlyThreeSealedModes	Still exactly three IGenerationMode types

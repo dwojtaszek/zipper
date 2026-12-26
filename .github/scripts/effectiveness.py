@@ -13,7 +13,7 @@ import unittest
 
 REPO = "dwojtaszek/zipper"
 BACKLOG_ISSUE = 1456
-PLATFORM_RE = re.compile(r"build-and-test \(([^,]+),\s*([^,)]+)")
+PLATFORM_RE = re.compile(r"(?:build-and-test|e2e-unix) \(([^,]+),\s*([^,)]+)")
 SHARD_RE = re.compile(r"quality-audit \((shard \d+)\)")
 BACKLOG_COMMIT_RE = re.compile(r"\*\*Commit:\*\*\s*`([0-9a-f]+)`")
 BACKLOG_RUN_RE = re.compile(r"\*\*Workflow run:\*\*\s*(\S+)")

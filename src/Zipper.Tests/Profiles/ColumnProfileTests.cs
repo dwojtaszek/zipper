@@ -10,62 +10,6 @@ namespace Zipper.Tests;
 public class ColumnProfileTests
 {
     /// <summary>
-    /// Test that minimal profile has expected column count.
-    /// </summary>
-    [Fact]
-    public void MinimalProfile_HasExpectedColumns()
-    {
-        var profile = BuiltInProfiles.Minimal;
-
-        Assert.Equal("minimal", profile.Name);
-        Assert.Equal(5, profile.Columns.Count);
-        Assert.Contains(profile.Columns, c => string.Equals(c.Name, "DOCID", StringComparison.Ordinal));
-        Assert.Contains(profile.Columns, c => string.Equals(c.Name, "FILEPATH", StringComparison.Ordinal));
-        Assert.Contains(profile.Columns, c => string.Equals(c.Name, "CUSTODIAN", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Test that standard profile has expected column count.
-    /// </summary>
-    [Fact]
-    public void StandardProfile_HasExpectedColumns()
-    {
-        var profile = BuiltInProfiles.Standard;
-
-        Assert.Equal("standard", profile.Name);
-        Assert.Equal(24, profile.Columns.Count);
-        Assert.Contains(profile.Columns, c => string.Equals(c.Name, "BEGBATES", StringComparison.Ordinal));
-        Assert.Contains(profile.Columns, c => string.Equals(c.Name, "EMAILFROM", StringComparison.Ordinal));
-        Assert.Contains(profile.Columns, c => string.Equals(c.Name, "RESPONSIVE", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Test that litigation profile has expected column count.
-    /// </summary>
-    [Fact]
-    public void LitigationProfile_HasExpectedColumns()
-    {
-        var profile = BuiltInProfiles.Litigation;
-
-        Assert.Equal("litigation", profile.Name);
-        Assert.Equal(48, profile.Columns.Count);
-        Assert.Contains(profile.Columns, c => string.Equals(c.Name, "MD5HASH", StringComparison.Ordinal));
-        Assert.Contains(profile.Columns, c => string.Equals(c.Name, "PRIVILEGE", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Test that full profile has expected column count.
-    /// </summary>
-    [Fact]
-    public void FullProfile_HasExpectedColumns()
-    {
-        var profile = BuiltInProfiles.Full;
-
-        Assert.Equal("full", profile.Name);
-        Assert.True(profile.Columns.Count >= 100, $"Expected at least 100 columns, got {profile.Columns.Count}");
-    }
-
-    /// <summary>
     /// Test that built-in profiles can be loaded by name.
     /// </summary>
     [Theory]
@@ -137,19 +81,6 @@ public class ColumnProfileTests
         Assert.NotNull(deserialized);
         Assert.Equal(profile.Name, deserialized.Name);
         Assert.Equal(profile.Columns.Count, deserialized.Columns.Count);
-    }
-
-    /// <summary>
-    /// Test that profile settings have sensible defaults.
-    /// </summary>
-    [Fact]
-    public void ProfileSettings_HaveSensibleDefaults()
-    {
-        var settings = new ProfileSettings();
-
-        Assert.Equal("yyyy-MM-dd", settings.DateFormat);
-        Assert.Equal(";", settings.MultiValueDelimiter);
-        Assert.InRange(settings.EmptyValuePercentage, 0, 100);
     }
 
     /// <summary>

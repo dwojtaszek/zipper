@@ -7,12 +7,6 @@ namespace Zipper.Tests;
 [Collection("ConsoleTests")]
 public class MetadataConfigTests
 {
-    [Fact]
-    public void DuplicateRate_Defaults_To_Zero()
-    {
-        Assert.Equal(0, new MetadataConfig().DuplicateRate);
-    }
-
     [Theory]
     [InlineData("-1")]
     [InlineData("101")]

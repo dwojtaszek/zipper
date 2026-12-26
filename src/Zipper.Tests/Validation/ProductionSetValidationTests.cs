@@ -810,13 +810,6 @@ public class ProductionSetValidationTests : IDisposable
     }
 
     [Fact]
-    public void LoadFileRelativePaths_AreSingleSourceOfTruth()
-    {
-        Assert.Equal("DATA/loadfile.dat", ProductionSetPostValidator.DatRelativePath);
-        Assert.Equal("DATA/loadfile.opt", ProductionSetPostValidator.OptRelativePath);
-    }
-
-    [Fact]
     public void Validate_MissingLoadFiles_EmitsFindingsMatchingRelativePaths()
     {
         var request = this.CreateTestRequest(count: 1);

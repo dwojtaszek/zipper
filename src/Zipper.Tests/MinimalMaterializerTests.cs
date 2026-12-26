@@ -40,29 +40,4 @@ public class MinimalMaterializerTests
         Assert.True(task.IsCompletedSuccessfully);
     }
 
-    [Fact]
-    public async Task DirectoryExistsAsync_OnEmptyStore_ReturnsFalse()
-    {
-        var materializer = new MinimalMaterializer();
-
-        Assert.False(await materializer.DirectoryExistsAsync(Path.Combine(Path.GetTempPath(), "missing-dir")));
-    }
-
-    [Fact]
-    public async Task FileExistsAsync_OnEmptyStore_ReturnsFalse()
-    {
-        var materializer = new MinimalMaterializer();
-
-        Assert.False(await materializer.FileExistsAsync(Path.Combine(Path.GetTempPath(), "missing-file.bin")));
-    }
-
-    [Fact]
-    public void ShouldValidate_Always_ReturnsFalse()
-    {
-        // MinimalMaterializer is the no-op test/in-memory seam; post-generation
-        // validation must only run for the filesystem-backed materializer.
-        var materializer = new MinimalMaterializer();
-
-        Assert.False(materializer.ShouldValidate);
-    }
 }

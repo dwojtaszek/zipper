@@ -126,14 +126,6 @@ if errorlevel 1 (
 REM Check job dependencies
 echo.
 echo 6. Checking job dependencies...
-findstr /C:"needs: lint" "%SHARED_WORKFLOW_FILE%" > nul
-if errorlevel 1 (
-    echo [FAIL] Build-and-test job missing correct dependencies
-    exit /b 1
-) else (
-    echo [OK] Build-and-test job depends on lint
-)
-
 findstr /C:"needs: [prepare, ci]" "%CALLER_WORKFLOW_FILE%" > nul
 if errorlevel 1 (
     echo [FAIL] Release job missing dependencies

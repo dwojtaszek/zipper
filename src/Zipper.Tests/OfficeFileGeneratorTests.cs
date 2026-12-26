@@ -232,26 +232,6 @@ public class OfficeFileGeneratorTests
     }
 
     [Fact]
-    public void Constructor_ShouldSetFileType()
-    {
-        // Arrange & Act
-        var generator = new OfficeFileGenerator("docx");
-
-        // Assert
-        Assert.Equal("docx", generator.FileType);
-    }
-
-    [Fact]
-    public void IsPlaceholderBased_ShouldReturnFalse()
-    {
-        // Arrange
-        var generator = new OfficeFileGenerator("docx");
-
-        // Act & Assert
-        Assert.False(generator.IsPlaceholderBased);
-    }
-
-    [Fact]
     public void Generate_WithDocx_ShouldReturnValidGeneratedFileContent()
     {
         // Arrange

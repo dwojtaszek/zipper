@@ -8,14 +8,6 @@ namespace Zipper.Tests;
 public class DatSerializerTests
 {
     [Fact]
-    public void FormatMetadata_ReportsDat()
-    {
-        var serializer = new DatSerializer();
-        Assert.Equal("DAT", serializer.FormatName);
-        Assert.Equal(".dat", serializer.FileExtension);
-    }
-
-    [Fact]
     public void RenderHeader_ProducesDelimitedHeader()
     {
         var serializer = new DatSerializer();

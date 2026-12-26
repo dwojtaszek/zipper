@@ -110,13 +110,6 @@ done
 
 # Check job dependencies
 echo "6. Checking job dependencies..."
-if grep -q "needs: lint" "$SHARED_WORKFLOW_FILE"; then
-    echo "✓ Build-and-test job depends on lint"
-else
-    echo "✗ Build-and-test job missing correct dependencies"
-    exit 1
-fi
-
 if grep -q "needs: \[prepare, ci\]" "$CALLER_WORKFLOW_FILE"; then
     echo "✓ Release job depends on all previous jobs"
 else

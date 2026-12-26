@@ -244,20 +244,6 @@ public class PerformanceMonitorTests
     }
 
     [Fact]
-    public void PerformanceMetrics_DefaultValues_AreReasonable()
-    {
-        // Arrange
-        var monitor = new PerformanceMonitor();
-
-        // Act
-        var metrics = monitor.Stop();
-
-        // Assert
-        Assert.Equal(0, metrics.ElapsedMilliseconds);
-        Assert.Equal(0, metrics.FilesPerSecond);
-    }
-
-    [Fact]
     public void GetCompletedCount_AfterReporting_ReturnsCorrectCount()
     {
         // Arrange

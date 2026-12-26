@@ -196,7 +196,6 @@ jobs:
     if: ${{ !inputs.runner_only && !inputs.scripts_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: lint
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -426,46 +425,6 @@ jobs:
         if: matrix.coverage != true
         run: dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
 
-      # Full E2E suite runs on every OS on main/releases (`e2e_scope: all`),
-      # and on Linux only on PRs (`e2e_scope: linux-only`) to keep PR feedback
-      # under 10 minutes while Windows/macOS still run Release build + unit tests.
-      - name: Run full E2E suite (Unix)
-        if: runner.os != 'Windows' && (inputs.e2e_scope != 'linux-only' || matrix.coverage == true)
-        shell: bash
-        env:
-          # golden-tests owns the same discovery on Linux. Keep native macOS and local coverage.
-          GOLDEN_HELPERS_SEPARATE: ${{ runner.os == 'Linux' }}
-          BUILD_VERSION: ${{ inputs.version }}
-          # Same checkout and version as the Release solution build in this job.
-          ZIPPER_RELEASE_HARNESS: '1'
-        run: |
-          export ZIPPER_EVIDENCE="$RUNNER_TEMP/runner-$GITHUB_RUN_ATTEMPT.txt"
-          : > "$ZIPPER_EVIDENCE"
-          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 tests/time_suite.py sh total bash ./tests/run-tests.sh
-          python3 .github/scripts/execution_evidence.py sh "$ZIPPER_EVIDENCE"
-
-      - name: Verify Conformance Suites (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          output=$(mktemp -d ./conformance.XXXXXXXX)
-          trap 'rm -rf "$output"' EXIT
-          for suite in smoke metamorphic paradox containers rsmf cloud genai; do
-            echo "Verifying $suite"
-            src/bin/Release/net10.0/Zipper --conformance-suite "$suite" --output-path "$output/$suite"
-            python3 tests/conformance/verify-conformance.py --print-keys "$output/$suite" > "$output/$suite.keys"
-            echo "$suite" >> "$output/verified.txt"
-          done
-          python3 .github/scripts/execution_evidence.py conformance "$output/verified.txt" "$output"
-
-      - name: Run Conformance Verifier Tests (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          test_files=(tests/conformance/test_*.py)
-          test -e "${test_files[0]}" || { echo "No conformance verifier test modules found" >&2; exit 1; }
-          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 .github/scripts/execution_evidence.py verifiers
-
       - name: Run full E2E suite (Windows)
         if: runner.os == 'Windows' && inputs.e2e_scope != 'linux-only'
         shell: cmd
@@ -610,6 +569,100 @@ jobs:
           name: test-diagnostics-${{ matrix.platform }}
           path: |
             TestResults
+            test_output
+            results
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Run Unix E2E + Linux conformance in parallel with `build-and-test` so PR
+  # wall-clock does not serialize ~5 minutes of E2E/conformance behind unit
+  # tests, coverage, and self-contained publishing. Only builds `src/Zipper.csproj`.
+  e2e-unix:
+    if: ${{ !inputs.runner_only && !inputs.scripts_only }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.include_macos && inputs.e2e_scope != 'linux-only' && '[{"os":"ubuntu-latest","platform":"linux-x64"},{"os":"macos-latest","platform":"osx-arm64"}]' || '[{"os":"ubuntu-latest","platform":"linux-x64"}]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.source_sha || github.sha }}
+
+      - name: Initialize missing Git identity for CI fixtures
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! git config user.name >/dev/null; then
+            git config --global user.name 'github-actions[bot]'
+          fi
+          if ! git config user.email >/dev/null; then
+            git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+          fi
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore CLI (locked)
+        run: dotnet restore src/Zipper.csproj --locked-mode
+
+      - name: Build CLI (Release)
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+        run: |
+          flags=("-p:SourceRevisionId=$SOURCE_SHA")
+          if [[ -n "$BUILD_VERSION" ]]; then flags+=("-p:Version=$BUILD_VERSION"); fi
+          dotnet build src/Zipper.csproj -c Release --no-restore "${flags[@]}"
+
+      - name: Run full E2E suite (Unix)
+        shell: bash
+        env:
+          # golden-tests owns the same discovery on Linux. Keep native macOS and local coverage.
+          GOLDEN_HELPERS_SEPARATE: ${{ runner.os == 'Linux' }}
+          BUILD_VERSION: ${{ inputs.version }}
+          # Same checkout and version as the Release CLI build in this job.
+          ZIPPER_RELEASE_HARNESS: '1'
+        run: |
+          export ZIPPER_EVIDENCE="$RUNNER_TEMP/runner-$GITHUB_RUN_ATTEMPT.txt"
+          : > "$ZIPPER_EVIDENCE"
+          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 tests/time_suite.py sh total bash ./tests/run-tests.sh
+          python3 .github/scripts/execution_evidence.py sh "$ZIPPER_EVIDENCE"
+
+      - name: Verify Conformance Suites (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          output=$(mktemp -d ./conformance.XXXXXXXX)
+          trap 'rm -rf "$output"' EXIT
+          for suite in smoke metamorphic paradox containers rsmf cloud genai; do
+            echo "Verifying $suite"
+            src/bin/Release/net10.0/Zipper --conformance-suite "$suite" --output-path "$output/$suite"
+            python3 tests/conformance/verify-conformance.py --print-keys "$output/$suite" > "$output/$suite.keys"
+            echo "$suite" >> "$output/verified.txt"
+          done
+          python3 .github/scripts/execution_evidence.py conformance "$output/verified.txt" "$output"
+
+      - name: Run Conformance Verifier Tests (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          test_files=(tests/conformance/test_*.py)
+          test -e "${test_files[0]}" || { echo "No conformance verifier test modules found" >&2; exit 1; }
+          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 .github/scripts/execution_evidence.py verifiers
+
+      - name: Upload failure diagnostics (E2E)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-diagnostics-${{ matrix.platform }}
+          path: |
             test_output
             results
           if-no-files-found: ignore

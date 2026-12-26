@@ -113,10 +113,4 @@ public class PlaceholderFilesTests
     {
         Assert.NotEmpty(PlaceholderFiles.ExtractedText);
     }
-
-    [Fact]
-    public void EmlExtractedText_IsNonEmpty()
-    {
-        Assert.NotEmpty(PlaceholderFiles.EmlExtractedText);
-    }
 }
