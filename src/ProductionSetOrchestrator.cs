@@ -530,6 +530,74 @@ internal static class ProductionSetOrchestrator
 #pragma warning restore S2245
 
         var selected = request.Output.RecordIndexes is { Count: > 0 } indexes ? indexes.ToHashSet() : null;
+        int maxDegreeOfParallelism = ResolveMaxDegreeOfParallelism(request, materializer, plans.Count);
+        if (maxDegreeOfParallelism <= 1)
+        {
+            return await GenerateVolumeFilesSequentialAsync(
+                productionPath,
+                request,
+                plans,
+                precreatedVolumeCount,
+                encoding,
+                fileGenerators,
+                random,
+                selected,
+                materializer,
+                hashComputer,
+                cancellationToken,
+                emailChaosEngine,
+                tiffChaosEngine).ConfigureAwait(false);
+        }
+
+        return await GenerateVolumeFilesParallelAsync(
+            productionPath,
+            request,
+            plans,
+            precreatedVolumeCount,
+            encoding,
+            fileGenerators,
+            random,
+            selected,
+            maxDegreeOfParallelism,
+            materializer,
+            hashComputer,
+            cancellationToken,
+            emailChaosEngine,
+            tiffChaosEngine).ConfigureAwait(false);
+    }
+
+    private static int ResolveMaxDegreeOfParallelism(
+        FileGenerationRequest request,
+        IFileMaterializer materializer,
+        int planCount)
+    {
+        if (!materializer.SupportsParallelWrites || planCount <= 1)
+        {
+            return 1;
+        }
+
+        int requested = request.Output.Concurrency;
+        int target = requested <= 0 || requested == PerformanceConstants.DefaultConcurrency
+            ? Environment.ProcessorCount
+            : requested;
+        return Math.Max(1, Math.Min(Environment.ProcessorCount, target));
+    }
+
+    private static async Task<(List<FileData> FileDataList, int VolumeCount)> GenerateVolumeFilesSequentialAsync(
+        string productionPath,
+        FileGenerationRequest request,
+        IReadOnlyList<ProductionNativeFilePlan> plans,
+        int precreatedVolumeCount,
+        Encoding encoding,
+        IReadOnlyDictionary<string, IFileGenerator> fileGenerators,
+        Random random,
+        HashSet<long>? selected,
+        IFileMaterializer materializer,
+        IHashComputer hashComputer,
+        CancellationToken cancellationToken,
+        ChaosEngine? emailChaosEngine,
+        ChaosEngine? tiffChaosEngine)
+    {
         var fileDataList = new List<FileData>(selected?.Count ?? plans.Count);
         var allocator = new VolumeAllocator(request.Production.VolumeSize);
         var createdNativeSubdirs = new HashSet<string>(StringComparer.Ordinal);
@@ -588,42 +656,297 @@ internal static class ProductionSetOrchestrator
         return (fileDataList, Math.Max(precreatedVolumeCount, allocator.CurrentVolumeIndex));
     }
 
-    /// <summary>
-    /// Draws the Extracted Text paragraph and, for a redacted set with text output, the
-    /// Redacted Text paragraph, in the order the full run draws them. Called for every
-    /// planned record so a sparse --record-indexes replay advances the shared sequence
-    /// exactly as the full run does.
-    /// </summary>
-    private static (string TextParagraph, string? RedactedTextParagraph) DrawTextParagraphs(
-        FileGenerationRequest request,
-        ProductionNativeFilePlan plan,
-        Random random)
-    {
-        var textParagraph = LoremIpsum.GetParagraph(random);
-        var redactedTextParagraph = plan.RedactedTextRelPath is not null && request.Output.WithText
-            ? LoremIpsum.GetParagraph(random)
-            : null;
-        return (textParagraph, redactedTextParagraph);
-    }
+    private readonly record struct PreparedDocumentWork(
+        int PlanIndex,
+        int ResultSlot,
+        ProductionNativeFilePlan Plan,
+        string TextParagraph,
+        string? RedactedTextParagraph,
+        bool Selected,
+        bool MaterializeChildren);
 
-    private static async Task<(FileData FileData, int MaxCreatedVolume)> GenerateDocumentFilesAsync(
+    private readonly record struct AllocatedDocumentWork(
+        int ResultSlot,
+        ProductionNativeFilePlan Plan,
+        FileWorkItem WorkItem,
+        GeneratedFileContent Generated,
+        IReadOnlyList<(string filename, byte[] content)> Attachments,
+        int[] ChildVolumeIndices,
+        bool MaterializeChildren,
+        string TextParagraph,
+        string? RedactedTextParagraph);
+
+    private static async Task<(List<FileData> FileDataList, int VolumeCount)> GenerateVolumeFilesParallelAsync(
         string productionPath,
         FileGenerationRequest request,
-        ProductionNativeFilePlan plan,
-        VolumeAllocator allocator,
-        HashSet<string> createdNativeSubdirs,
-        int maxCreatedVolume,
-        IReadOnlyDictionary<string, IFileGenerator> fileGenerators,
+        IReadOnlyList<ProductionNativeFilePlan> plans,
+        int precreatedVolumeCount,
         Encoding encoding,
-        string textParagraph,
-        string? redactedTextParagraph,
+        IReadOnlyDictionary<string, IFileGenerator> fileGenerators,
+        Random random,
+        HashSet<long>? selected,
+        int maxDegreeOfParallelism,
         IFileMaterializer materializer,
         IHashComputer hashComputer,
         CancellationToken cancellationToken,
-        ChaosEngine? emailChaosEngine = null,
-        ChaosEngine? tiffChaosEngine = null)
+        ChaosEngine? emailChaosEngine,
+        ChaosEngine? tiffChaosEngine)
     {
-        var workItem = new FileWorkItem
+        // Phase 1 (sequential): draw all shared RNG text paragraphs in exact 0..plans.Count-1 order.
+        var prepared = new PreparedDocumentWork[plans.Count];
+        int selectedCount = 0;
+        bool anyMaterializeChildren = false;
+
+        for (int i = 0; i < plans.Count; i++)
+        {
+            var plan = plans[i];
+            var (textParagraph, redactedTextParagraph) = DrawTextParagraphs(request, plan, random);
+            bool isSelected = selected is null || selected.Contains(plan.Index + 1);
+            bool materializeChildren = request.Metadata.WithFamilies
+                && string.Equals(plan.FileType, "eml", StringComparison.Ordinal);
+            if (isSelected && materializeChildren)
+            {
+                anyMaterializeChildren = true;
+            }
+
+            prepared[i] = new PreparedDocumentWork(
+                i,
+                isSelected ? selectedCount++ : -1,
+                plan,
+                textParagraph,
+                redactedTextParagraph,
+                isSelected,
+                materializeChildren);
+        }
+
+        var results = new FileData[selectedCount];
+        var allocator = new VolumeAllocator(request.Production.VolumeSize);
+        var createdNativeSubdirs = new HashSet<string>(StringComparer.Ordinal);
+        int maxCreatedVolume = precreatedVolumeCount;
+        int completedCount = 0;
+        var parallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = maxDegreeOfParallelism,
+            CancellationToken = cancellationToken,
+        };
+
+        if (!anyMaterializeChildren)
+        {
+            // No EML family attachments: volume allocation is 100% known up front.
+            // Process volume-by-volume so future volume directories remain untouched until prior volumes complete.
+            var volumeBuckets = new SortedDictionary<int, List<(PreparedDocumentWork Work, ProductionNativeFilePlan ResolvedPlan)>>();
+
+            for (int i = 0; i < prepared.Length; i++)
+            {
+                var item = prepared[i];
+                if (!item.Selected)
+                {
+                    int childCount = item.MaterializeChildren && LoadFiles.FamilyPlan.HasAttachment(request, item.Plan.Index + 1)
+                        ? 1
+                        : 0;
+                    allocator.AllocateFamily(childCount);
+                    continue;
+                }
+
+                var (parentVolumeIndex, _) = allocator.AllocateFamily(0);
+                while (maxCreatedVolume < parentVolumeIndex)
+                {
+                    maxCreatedVolume++;
+                    await CreateVolumeDirectoriesAsync(productionPath, request.Production.RedactedProduction, maxCreatedVolume, materializer, cancellationToken).ConfigureAwait(false);
+                }
+
+                var resolvedPlan = ResolvePlanVolume(request, item.Plan, parentVolumeIndex);
+                if (request.Production.SourcePathMode == Config.SourcePathMode.PreserveSubdirs
+                    && Path.GetDirectoryName(resolvedPlan.NativeRelPath) is { Length: > 0 } nativeParentDir
+                    && createdNativeSubdirs.Add(nativeParentDir))
+                {
+                    await materializer.CreateDirectoryAsync(Path.Combine(productionPath, nativeParentDir), cancellationToken).ConfigureAwait(false);
+                }
+
+                if (!volumeBuckets.TryGetValue(parentVolumeIndex, out var bucket))
+                {
+                    bucket = new List<(PreparedDocumentWork, ProductionNativeFilePlan)>();
+                    volumeBuckets[parentVolumeIndex] = bucket;
+                }
+
+                bucket.Add((item, resolvedPlan));
+            }
+
+            foreach (var bucket in volumeBuckets.Values)
+            {
+                await Parallel.ForEachAsync(bucket, parallelOptions, async (entry, ct) =>
+                {
+                    var (item, resolvedPlan) = entry;
+                    var workItem = CreateWorkItem(request, resolvedPlan);
+                    var generated = fileGenerators[resolvedPlan.FileType].Generate(workItem, request);
+                    var cleanAttachments = generated.GetAttachments();
+                    if (emailChaosEngine is not null)
+                    {
+                        generated = emailChaosEngine.ApplyEmailChaos(workItem, generated);
+                    }
+
+                    if (tiffChaosEngine is not null)
+                    {
+                        generated = tiffChaosEngine.ApplyTiffChaos(workItem, generated);
+                    }
+
+                    results[item.ResultSlot] = await WriteDocumentFilesAsync(
+                        productionPath,
+                        request,
+                        resolvedPlan,
+                        workItem,
+                        generated,
+                        cleanAttachments,
+                        Array.Empty<int>(),
+                        materializeChildren: false,
+                        encoding,
+                        item.TextParagraph,
+                        item.RedactedTextParagraph,
+                        materializer,
+                        hashComputer,
+                        ct).ConfigureAwait(false);
+
+                    int done = Interlocked.Increment(ref completedCount);
+                    if (done % 1000 == 0 || done == selectedCount)
+                    {
+                        Console.Write($"\r  Progress: {done:N0} / {request.Output.FileCount:N0} documents");
+                    }
+                }).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            // EML families: batch parallel generation -> sequential volume allocation -> parallel disk writes.
+            const int BatchSize = 512;
+            var batchItems = new List<PreparedDocumentWork>(BatchSize);
+            var batchAllocated = new List<AllocatedDocumentWork>(BatchSize);
+
+            for (int batchStart = 0; batchStart < prepared.Length; batchStart += BatchSize)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                int batchEnd = Math.Min(batchStart + BatchSize, prepared.Length);
+                int batchLen = batchEnd - batchStart;
+                var generatedBatch = new (FileWorkItem WorkItem, GeneratedFileContent Generated, IReadOnlyList<(string filename, byte[] content)> CleanAttachments)?[batchLen];
+
+                batchItems.Clear();
+                for (int i = batchStart; i < batchEnd; i++)
+                {
+                    if (prepared[i].Selected)
+                    {
+                        batchItems.Add(prepared[i]);
+                    }
+                }
+
+                await Parallel.ForEachAsync(batchItems, parallelOptions, (item, _) =>
+                {
+                    var workItem = CreateWorkItem(request, item.Plan);
+                    var generated = fileGenerators[item.Plan.FileType].Generate(workItem, request);
+                    var cleanAttachments = generated.GetAttachments();
+                    if (emailChaosEngine is not null)
+                    {
+                        generated = emailChaosEngine.ApplyEmailChaos(workItem, generated);
+                    }
+
+                    if (tiffChaosEngine is not null)
+                    {
+                        generated = tiffChaosEngine.ApplyTiffChaos(workItem, generated);
+                    }
+
+                    generatedBatch[item.PlanIndex - batchStart] = (workItem, generated, cleanAttachments);
+                    return ValueTask.CompletedTask;
+                }).ConfigureAwait(false);
+
+                batchAllocated.Clear();
+                for (int i = batchStart; i < batchEnd; i++)
+                {
+                    var item = prepared[i];
+                    if (!item.Selected)
+                    {
+                        int childCount = item.MaterializeChildren && LoadFiles.FamilyPlan.HasAttachment(request, item.Plan.Index + 1)
+                            ? 1
+                            : 0;
+                        allocator.AllocateFamily(childCount);
+                        continue;
+                    }
+
+                    var (workItem, generated, cleanAttachments) = generatedBatch[i - batchStart]!.Value;
+                    var (parentVolumeIndex, childVolumeIndices) = allocator.AllocateFamily(item.MaterializeChildren ? cleanAttachments.Count : 0);
+                    int highestNeededVolume = childVolumeIndices.Length > 0 ? childVolumeIndices[^1] : parentVolumeIndex;
+                    while (maxCreatedVolume < highestNeededVolume)
+                    {
+                        maxCreatedVolume++;
+                        await CreateVolumeDirectoriesAsync(productionPath, request.Production.RedactedProduction, maxCreatedVolume, materializer, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var resolvedPlan = ResolvePlanVolume(request, item.Plan, parentVolumeIndex);
+                    if (parentVolumeIndex != item.Plan.VolumeIndex)
+                    {
+                        workItem.FolderNumber = parentVolumeIndex;
+                        workItem.FolderName = resolvedPlan.VolumeName;
+                        workItem.FilePathInZip = resolvedPlan.NativeRelPath;
+                    }
+
+                    if (request.Production.SourcePathMode == Config.SourcePathMode.PreserveSubdirs
+                        && Path.GetDirectoryName(resolvedPlan.NativeRelPath) is { Length: > 0 } nativeParentDir
+                        && createdNativeSubdirs.Add(nativeParentDir))
+                    {
+                        await materializer.CreateDirectoryAsync(Path.Combine(productionPath, nativeParentDir), cancellationToken).ConfigureAwait(false);
+                    }
+
+                    batchAllocated.Add(new AllocatedDocumentWork(
+                        item.ResultSlot,
+                        resolvedPlan,
+                        workItem,
+                        generated,
+                        cleanAttachments,
+                        childVolumeIndices,
+                        item.MaterializeChildren,
+                        item.TextParagraph,
+                        item.RedactedTextParagraph));
+                }
+
+                await Parallel.ForEachAsync(batchAllocated, parallelOptions, async (work, ct) =>
+                {
+                    results[work.ResultSlot] = await WriteDocumentFilesAsync(
+                        productionPath,
+                        request,
+                        work.Plan,
+                        work.WorkItem,
+                        work.Generated,
+                        work.Attachments,
+                        work.ChildVolumeIndices,
+                        work.MaterializeChildren,
+                        encoding,
+                        work.TextParagraph,
+                        work.RedactedTextParagraph,
+                        materializer,
+                        hashComputer,
+                        ct).ConfigureAwait(false);
+
+                    int done = Interlocked.Increment(ref completedCount);
+                    if (done % 1000 == 0 || done == selectedCount)
+                    {
+                        Console.Write($"\r  Progress: {done:N0} / {request.Output.FileCount:N0} documents");
+                    }
+                }).ConfigureAwait(false);
+            }
+        }
+
+        var fileDataList = new List<FileData>(selectedCount);
+        for (int i = 0; i < results.Length; i++)
+        {
+            var fileData = results[i];
+            materializer.AddFileData(fileData);
+            fileDataList.Add(fileData);
+        }
+
+        Console.WriteLine();
+        return (fileDataList, Math.Max(precreatedVolumeCount, allocator.CurrentVolumeIndex));
+    }
+
+    private static FileWorkItem CreateWorkItem(FileGenerationRequest request, ProductionNativeFilePlan plan)
+        => new()
         {
             Index = plan.Index + 1,
             FolderNumber = plan.VolumeIndex,
@@ -634,51 +957,52 @@ internal static class ProductionSetOrchestrator
             BatesNumberOverride = plan.BatesNumber,
             SourceMetadata = request.SourceRecords?[(int)plan.Index].Metadata,
         };
-        var generated = fileGenerators[plan.FileType].Generate(workItem, request);
-        var cleanAttachments = generated.GetAttachments();
-        bool materializeChildren = request.Metadata.WithFamilies && string.Equals(plan.FileType, "eml", StringComparison.Ordinal);
-        var (parentVolumeIndex, childVolumeIndices) = allocator.AllocateFamily(materializeChildren ? cleanAttachments.Count : 0);
-        if (emailChaosEngine is not null)
+
+    private static ProductionNativeFilePlan ResolvePlanVolume(
+        FileGenerationRequest request,
+        ProductionNativeFilePlan plan,
+        int parentVolumeIndex)
+    {
+        if (parentVolumeIndex == plan.VolumeIndex)
         {
-            generated = emailChaosEngine.ApplyEmailChaos(workItem, generated);
+            return plan;
         }
 
-        if (tiffChaosEngine is not null)
+        var newVolName = $"VOL{parentVolumeIndex:D3}";
+        var sourceRecord = request.SourceRecords?[(int)plan.Index];
+        bool isRedacted = request.Production.RedactedProduction;
+        return new ProductionNativeFilePlan
         {
-            generated = tiffChaosEngine.ApplyTiffChaos(workItem, generated);
-        }
+            Index = plan.Index,
+            VolumeIndex = parentVolumeIndex,
+            VolumeName = newVolName,
+            BatesNumber = plan.BatesNumber,
+            FileType = plan.FileType,
+            NativeRelPath = ProductionSetPlanner.BuildNativeRelPath(request.Production.SourcePathMode, newVolName, plan.BatesNumber, plan.FileType, sourceRecord),
+            TextRelPath = Path.Combine("TEXT", newVolName, $"{plan.BatesNumber}.txt"),
+            ImageRelPath = Path.Combine("IMAGES", newVolName, $"{plan.BatesNumber}{ProductionSetPlanner.GetImageExtension(request, plan.FileType)}"),
+            RedactedImageRelPath = isRedacted ? Path.Combine("REDACTED", "IMAGES", newVolName, $"{plan.BatesNumber}.tif") : null,
+            RedactedTextRelPath = isRedacted ? Path.Combine("REDACTED", "TEXT", newVolName, $"{plan.BatesNumber}.txt") : null,
+        };
+    }
+
+    private static async Task<FileData> WriteDocumentFilesAsync(
+        string productionPath,
+        FileGenerationRequest request,
+        ProductionNativeFilePlan plan,
+        FileWorkItem workItem,
+        GeneratedFileContent generated,
+        IReadOnlyList<(string filename, byte[] content)> attachments,
+        int[] childVolumeIndices,
+        bool materializeChildren,
+        Encoding encoding,
+        string textParagraph,
+        string? redactedTextParagraph,
+        IFileMaterializer materializer,
+        IHashComputer hashComputer,
+        CancellationToken cancellationToken)
+    {
         var nativeContent = generated.Content;
-        var attachments = cleanAttachments;
-
-        int highestNeededVolume = childVolumeIndices.Length > 0 ? childVolumeIndices[^1] : parentVolumeIndex;
-        while (maxCreatedVolume < highestNeededVolume)
-        {
-            maxCreatedVolume++;
-            await CreateVolumeDirectoriesAsync(productionPath, request.Production.RedactedProduction, maxCreatedVolume, materializer, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (parentVolumeIndex != plan.VolumeIndex)
-        {
-            var newVolName = $"VOL{parentVolumeIndex:D3}";
-            var sourceRecord = request.SourceRecords?[(int)plan.Index];
-            bool isRedacted = request.Production.RedactedProduction;
-            plan = new ProductionNativeFilePlan
-            {
-                Index = plan.Index,
-                VolumeIndex = parentVolumeIndex,
-                VolumeName = newVolName,
-                BatesNumber = plan.BatesNumber,
-                FileType = plan.FileType,
-                NativeRelPath = ProductionSetPlanner.BuildNativeRelPath(request.Production.SourcePathMode, newVolName, plan.BatesNumber, plan.FileType, sourceRecord),
-                TextRelPath = Path.Combine("TEXT", newVolName, $"{plan.BatesNumber}.txt"),
-                ImageRelPath = Path.Combine("IMAGES", newVolName, $"{plan.BatesNumber}{ProductionSetPlanner.GetImageExtension(request, plan.FileType)}"),
-                RedactedImageRelPath = isRedacted ? Path.Combine("REDACTED", "IMAGES", newVolName, $"{plan.BatesNumber}.tif") : null,
-                RedactedTextRelPath = isRedacted ? Path.Combine("REDACTED", "TEXT", newVolName, $"{plan.BatesNumber}.txt") : null,
-            };
-            workItem.FolderNumber = parentVolumeIndex;
-            workItem.FolderName = newVolName;
-            workItem.FilePathInZip = plan.NativeRelPath;
-        }
 
         var attachmentMetadata = FileAttachmentMetadata.FromPayloads(attachments, request, workItem);
         if (materializeChildren && childVolumeIndices.Length == attachmentMetadata.Length)
@@ -687,13 +1011,6 @@ internal static class ProductionSetOrchestrator
             {
                 attachmentMetadata[c] = attachmentMetadata[c] with { VolumeName = $"VOL{childVolumeIndices[c]:D3}" };
             }
-        }
-
-        if (request.Production.SourcePathMode == Config.SourcePathMode.PreserveSubdirs
-            && Path.GetDirectoryName(plan.NativeRelPath) is { Length: > 0 } nativeParentDir
-            && createdNativeSubdirs.Add(nativeParentDir))
-        {
-            await materializer.CreateDirectoryAsync(Path.Combine(productionPath, nativeParentDir), cancellationToken).ConfigureAwait(false);
         }
 
         bool realRedaction = request.Production.RealRedaction;
@@ -787,6 +1104,97 @@ internal static class ProductionSetOrchestrator
                     cancellationToken).ConfigureAwait(false);
             }
         }
+
+        return fileData;
+    }
+
+    /// <summary>
+    /// Draws the Extracted Text paragraph and, for a redacted set with text output, the
+    /// Redacted Text paragraph, in the order the full run draws them. Called for every
+    /// planned record so a sparse --record-indexes replay advances the shared sequence
+    /// exactly as the full run does.
+    /// </summary>
+    private static (string TextParagraph, string? RedactedTextParagraph) DrawTextParagraphs(
+        FileGenerationRequest request,
+        ProductionNativeFilePlan plan,
+        Random random)
+    {
+        var textParagraph = LoremIpsum.GetParagraph(random);
+        var redactedTextParagraph = plan.RedactedTextRelPath is not null && request.Output.WithText
+            ? LoremIpsum.GetParagraph(random)
+            : null;
+        return (textParagraph, redactedTextParagraph);
+    }
+
+    private static async Task<(FileData FileData, int MaxCreatedVolume)> GenerateDocumentFilesAsync(
+        string productionPath,
+        FileGenerationRequest request,
+        ProductionNativeFilePlan plan,
+        VolumeAllocator allocator,
+        HashSet<string> createdNativeSubdirs,
+        int maxCreatedVolume,
+        IReadOnlyDictionary<string, IFileGenerator> fileGenerators,
+        Encoding encoding,
+        string textParagraph,
+        string? redactedTextParagraph,
+        IFileMaterializer materializer,
+        IHashComputer hashComputer,
+        CancellationToken cancellationToken,
+        ChaosEngine? emailChaosEngine = null,
+        ChaosEngine? tiffChaosEngine = null)
+    {
+        var workItem = CreateWorkItem(request, plan);
+        var generated = fileGenerators[plan.FileType].Generate(workItem, request);
+        var cleanAttachments = generated.GetAttachments();
+        bool materializeChildren = request.Metadata.WithFamilies && string.Equals(plan.FileType, "eml", StringComparison.Ordinal);
+        var (parentVolumeIndex, childVolumeIndices) = allocator.AllocateFamily(materializeChildren ? cleanAttachments.Count : 0);
+        if (emailChaosEngine is not null)
+        {
+            generated = emailChaosEngine.ApplyEmailChaos(workItem, generated);
+        }
+
+        if (tiffChaosEngine is not null)
+        {
+            generated = tiffChaosEngine.ApplyTiffChaos(workItem, generated);
+        }
+
+        int highestNeededVolume = childVolumeIndices.Length > 0 ? childVolumeIndices[^1] : parentVolumeIndex;
+        while (maxCreatedVolume < highestNeededVolume)
+        {
+            maxCreatedVolume++;
+            await CreateVolumeDirectoriesAsync(productionPath, request.Production.RedactedProduction, maxCreatedVolume, materializer, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (parentVolumeIndex != plan.VolumeIndex)
+        {
+            plan = ResolvePlanVolume(request, plan, parentVolumeIndex);
+            workItem.FolderNumber = parentVolumeIndex;
+            workItem.FolderName = plan.VolumeName;
+            workItem.FilePathInZip = plan.NativeRelPath;
+        }
+
+        if (request.Production.SourcePathMode == Config.SourcePathMode.PreserveSubdirs
+            && Path.GetDirectoryName(plan.NativeRelPath) is { Length: > 0 } nativeParentDir
+            && createdNativeSubdirs.Add(nativeParentDir))
+        {
+            await materializer.CreateDirectoryAsync(Path.Combine(productionPath, nativeParentDir), cancellationToken).ConfigureAwait(false);
+        }
+
+        var fileData = await WriteDocumentFilesAsync(
+            productionPath,
+            request,
+            plan,
+            workItem,
+            generated,
+            cleanAttachments,
+            childVolumeIndices,
+            materializeChildren,
+            encoding,
+            textParagraph,
+            redactedTextParagraph,
+            materializer,
+            hashComputer,
+            cancellationToken).ConfigureAwait(false);
 
         return (fileData, maxCreatedVolume);
     }

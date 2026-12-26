@@ -430,6 +430,8 @@ internal sealed class ProductionFileMaterializer : IFileMaterializer
 
     public bool ShouldValidate => true;
 
+    public bool SupportsParallelWrites => true;
+
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct ZipSourceEntry(
         string RelativePath,

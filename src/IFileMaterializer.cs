@@ -48,4 +48,7 @@ internal interface IFileMaterializer
 
     /// <summary>Gets a value indicating whether post-generation validation should run for this materializer.</summary>
     bool ShouldValidate { get; }
+
+    /// <summary>Gets a value indicating whether concurrent file writes to distinct paths are thread-safe.</summary>
+    bool SupportsParallelWrites => false;
 }
