@@ -227,8 +227,10 @@ class EffectivenessAggregationTests(unittest.TestCase):
     def test_pr_records_golden_parity_on_linux_build(self):
         step = "Golden parity against shipped Linux candidate"
         job = _build_job("linux-x64", [_step(step, "success")], attempt=1, conclusion="success")
-        groups, _, _ = effectiveness.aggregate([("PR", _run(505, "abc", "success"), [job], 1)])
-        self.assertIn(("PR", "abc", "linux-x64", "golden", step), groups)
+        unix = dict(job, name="ci / e2e-unix (ubuntu-latest, linux-x64)", steps=[])
+        groups, _, _ = effectiveness.aggregate([("PR", _run(505, "abc", "success"), [job, unix], 2)])
+        attempts = groups[("PR", "abc", "linux-x64", "golden", step)]
+        self.assertEqual(attempts[(505, 1)][0], "success")
 
     def test_workflow_step_names_match_ci_workflows(self):
         ci_steps = _workflow_step_names("ci.yml")

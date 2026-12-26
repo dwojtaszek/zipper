@@ -256,7 +256,7 @@ def _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job, 
         if conclusion == "skipped":
             return
         for layer, suite_name, required in suites(scope, platform):
-            if layer == "golden" and separate_goldens:
+            if layer == "golden" and (separate_goldens or "e2e-unix (" in name):
                 continue
             key = (scope, sha, platform, layer, suite_name)
             outcome = observe(steps.get(suite_name), required, job_conclusion=conclusion)
