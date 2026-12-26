@@ -133,6 +133,15 @@ class UnitResolverTests(unittest.TestCase):
             actual = resolve_unit_reference(root, "@FixtureTests.Check", trace_parse.SourceIndex(root))
             self.assertEqual(expected, actual)
 
+    def test_source_index_keeps_both_spellings_for_ambiguity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("Fixture", "@Fixture"):
+                (root / f"{name}.cs").write_text(f"class {name} {{ public void Check() {{ }} }}")
+            index = trace_parse.SourceIndex(root)
+            with self.assertRaisesRegex(ParseError, "[Aa]mbiguous"):
+                resolve_unit_reference(root, "Fixture.Check", index)
+
     def test_source_index_is_fresh_for_each_preparation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

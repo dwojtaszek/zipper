@@ -714,7 +714,7 @@ class SourceIndex:
         self._parsed: dict[Path, list[ClassDeclaration]] = {}
         for path in tests_root.rglob("*.cs"):
             content = self.read(path)
-            names = dict.fromkeys(match.group(1) for match in re.finditer(r"\b(?:record\s+(?:class|struct)|class|struct|record|interface)\s+(@?\w+)\b", content))
+            names = dict.fromkeys(_normalize_name(match.group(1)) for match in re.finditer(r"\b(?:record\s+(?:class|struct)|class|struct|record|interface)\s+(@?\w+)\b", content))
             for name in names:
                 self.class_files.setdefault(name, []).append(path)
 
@@ -736,14 +736,7 @@ def _read_source(path: Path, source_index: SourceIndex | None) -> str:
 
 def _find_class_files(tests_root: Path, class_name: str, source_index: SourceIndex | None = None) -> list[Path]:
     if source_index is not None:
-        files = source_index.class_files.get(class_name)
-        if files:
-            return files
-        norm = _normalize_name(class_name)
-        for name, file_list in source_index.class_files.items():
-            if _normalize_name(name) == norm:
-                return file_list
-        return []
+        return source_index.class_files.get(_normalize_name(class_name), [])
     candidates = []
     norm = _normalize_name(class_name)
     for cs_file in tests_root.rglob("*.cs"):
@@ -778,21 +771,11 @@ def resolve_unit_reference(tests_root: Path, reference: str, source_index: Sourc
     candidate_files: list[Path] = []
     spec_parts = class_spec.split(".")
     seen_files = set()
-    if source_index is not None:
-        for p in spec_parts:
-            norm = _normalize_name(p)
-            for name, f_list in source_index.class_files.items():
-                if _normalize_name(name) == norm:
-                    for f in f_list:
-                        if f not in seen_files:
-                            seen_files.add(f)
-                            candidate_files.append(f)
-    else:
-        for p in spec_parts:
-            for f in _find_class_files(tests_root, p):
-                if f not in seen_files:
-                    seen_files.add(f)
-                    candidate_files.append(f)
+    for part in spec_parts:
+        for path in _find_class_files(tests_root, part, source_index):
+            if path not in seen_files:
+                seen_files.add(path)
+                candidate_files.append(path)
 
     matched_classes: list[ClassDeclaration] = []
     for cs_file in candidate_files:
