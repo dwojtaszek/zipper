@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Xunit;
@@ -151,6 +152,86 @@ public sealed class OracleVerificationTests : IDisposable
         Assert.Equal(0, result.LeaksDetected);
         Assert.Equal(1, result.LeaksMissed);
         Assert.Equal(0, result.CleanSpilled);
+    }
+
+    [Fact]
+    public void RedactionLeakVerifier_DecodesFlateDecodePdfStreamsAndSkipsCorruptStreams()
+    {
+        string exportDir = Path.Combine(this._tempDir, "export_flate");
+        Directory.CreateDirectory(exportDir);
+
+        string leakSecret = RealRedactionService.BuildSecret(99, "DOC00000001");
+        string shortFilterSecret = RealRedactionService.BuildSecret(99, "DOC00000002");
+        string cleanSecret = RealRedactionService.BuildSecret(99, "DOC00000003");
+
+        File.WriteAllBytes(Path.Combine(exportDir, "DOC00000001.pdf"), BuildFlatePdf($"BT ({leakSecret}) Tj ET", "/FlateDecode", "\n"));
+        File.WriteAllBytes(Path.Combine(exportDir, "DOC00000002.pdf"), BuildFlatePdf($"BT ({shortFilterSecret}) Tj ET", "/Fl /DecodeParms << /Columns 4 >>", "\r\n"));
+        File.WriteAllBytes(Path.Combine(exportDir, "DOC00000003.pdf"), BuildFlatePdf($"BT ({cleanSecret}) Tj ET", "/FlateDecode", "\n"));
+        File.WriteAllBytes(Path.Combine(exportDir, "corrupt.pdf"), Encoding.Latin1.GetBytes("%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\nnot-valid-zlib\nendstream\nendobj\n%%EOF\n"));
+
+        string literalEndStreamSecret = RealRedactionService.BuildSecret(99, "DOC00000004");
+        File.WriteAllBytes(Path.Combine(exportDir, "DOC00000004.pdf"), BuildUncompressedFlatePdf($"endstream BT ({literalEndStreamSecret}) Tj ET"));
+
+        var key = new RedactionAnswerKey(
+            SchemaVersion: 1,
+            Seed: 99,
+            Leaks:
+            [
+                new RedactionLeakEntry("DOC00000001", "text-under-box-pdf", leakSecret, "DOC00000001.pdf"),
+                new RedactionLeakEntry("DOC00000002", "text-under-box-pdf", shortFilterSecret, "DOC00000002.pdf"),
+                new RedactionLeakEntry("DOC00000004", "text-under-box-pdf", literalEndStreamSecret, "DOC00000004.pdf"),
+            ],
+            CleanDocuments:
+            [
+                new RedactionCleanEntry("DOC00000003", cleanSecret),
+            ]);
+
+        var result = RedactionLeakVerifier.Verify(exportDir, key);
+        Assert.Equal(3, result.LeaksDetected);
+        Assert.Equal(0, result.LeaksMissed);
+        Assert.Equal(1, result.CleanSpilled);
+        Assert.Contains(result.Findings, f => f.Bates == "DOC00000001" && f.Outcome == "detected");
+        Assert.Contains(result.Findings, f => f.Bates == "DOC00000002" && f.Outcome == "detected");
+        Assert.Contains(result.Findings, f => f.Bates == "DOC00000004" && f.Outcome == "detected");
+        Assert.Contains(result.Findings, f => f.Bates == "DOC00000003" && f.Outcome == "spilled");
+    }
+
+    private static byte[] BuildUncompressedFlatePdf(string content)
+    {
+        byte[] compressed;
+        using (var ms = new MemoryStream())
+        {
+            using (var zlib = new ZLibStream(ms, CompressionLevel.NoCompression, leaveOpen: true))
+            {
+                byte[] plain = Encoding.ASCII.GetBytes(content);
+                zlib.Write(plain, 0, plain.Length);
+            }
+
+            compressed = ms.ToArray();
+        }
+
+        byte[] header = Encoding.Latin1.GetBytes($"%PDF-1.4\n1 0 obj\n<< /Length {compressed.Length} /Filter /FlateDecode >>\nstream\n");
+        byte[] footer = Encoding.Latin1.GetBytes("\nendstream\nendobj\n%%EOF\n");
+        return [.. header, .. compressed, .. footer];
+    }
+
+    private static byte[] BuildFlatePdf(string content, string filterName, string eol)
+    {
+        byte[] compressed;
+        using (var ms = new MemoryStream())
+        {
+            using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                byte[] plain = Encoding.ASCII.GetBytes(content);
+                zlib.Write(plain, 0, plain.Length);
+            }
+
+            compressed = ms.ToArray();
+        }
+
+        byte[] header = Encoding.Latin1.GetBytes($"%PDF-1.4\n1 0 obj\n<< /Length {compressed.Length} /Filter {filterName} >>\nstream{eol}");
+        byte[] footer = Encoding.Latin1.GetBytes($"{eol}endstream\nendobj\n%%EOF\n");
+        return [.. header, .. compressed, .. footer];
     }
 
     [Fact]
