@@ -76,8 +76,8 @@ internal static class EsiProtocolValidator
             : ProductionManifestWriter.ParseDelimiter(settings.QuoteDelimiter, '\xfe');
         Encoding encoding = EncodingHelper.GetEncoding(settings.Encoding ?? "UTF-8") ?? Encoding.UTF8;
 
-        string[] lines = File.ReadAllLines(datPath, encoding);
-        if (lines.Length == 0)
+        using var reader = new StreamReader(datPath, encoding);
+        if (reader.ReadLine() is not string header)
         {
             AddError(report, "ESI_MISSING_FIELD", $"DAT file '{ProductionSetPostValidator.DatRelativePath}' is empty.");
             report.Checks["field-contract"] = "failed";
@@ -85,7 +85,7 @@ internal static class EsiProtocolValidator
         }
 
         bool violated = false;
-        List<string> headers = SplitDatLine(lines[0], colDelim, quoteDelim);
+        List<string> headers = SplitDatLine(header, colDelim, quoteDelim);
         var headerIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < headers.Count; i++)
         {
@@ -139,15 +139,14 @@ internal static class EsiProtocolValidator
         headerIndex.TryGetValue(contract.Rules.AllCustodians.FieldName, out int allCustodiansIdx);
         bool hasAllCustodians = headerIndex.ContainsKey(contract.Rules.AllCustodians.FieldName);
 
-        for (int rowIdx = 1; rowIdx < lines.Length; rowIdx++)
+        for (int lineNum = 2; reader.ReadLine() is string line; lineNum++)
         {
-            if (string.IsNullOrWhiteSpace(lines[rowIdx]))
+            if (string.IsNullOrWhiteSpace(line))
             {
                 continue;
             }
 
-            List<string> values = SplitDatLine(lines[rowIdx], colDelim, quoteDelim);
-            int lineNum = rowIdx + 1;
+            List<string> values = SplitDatLine(line, colDelim, quoteDelim);
 
             foreach (var (colName, colPos) in headerIndex)
             {

@@ -695,26 +695,26 @@ internal static class CheckExportCliWorkflow
         }
 
         var encoding = EncodingHelper.GetEncodingOrDefault(null);
-        var lines = File.ReadAllLines(path, encoding);
-        if (lines.Length == 0)
+        using var reader = new StreamReader(path, encoding);
+        if (reader.ReadLine() is not string header)
         {
             return rows;
         }
 
         char col = '\x14';
         char quote = '\xfe';
-        var headers = DatLineParser.Parse(StripBom(lines[0]), col, quote);
+        var headers = DatLineParser.Parse(StripBom(header), col, quote);
         var schema = DatOptDocumentMatcher.ResolveDatHeaderSchema(headers);
         int custodian = DatOptDocumentMatcher.FindColumnIndex(headers, "CUSTODIAN", "Custodian");
         int sent = DatOptDocumentMatcher.FindColumnIndex(headers, "EmailSentDate", "Date Sent");
-        for (int i = 1; i < lines.Length; i++)
+        while (reader.ReadLine() is string line)
         {
-            if (string.IsNullOrEmpty(lines[i]))
+            if (string.IsNullOrEmpty(line))
             {
                 continue;
             }
 
-            var fields = DatLineParser.Parse(lines[i], col, quote);
+            var fields = DatLineParser.Parse(line, col, quote);
             rows.Add(new DatRow(
                 root,
                 Field(fields, schema.DocIdIndex),

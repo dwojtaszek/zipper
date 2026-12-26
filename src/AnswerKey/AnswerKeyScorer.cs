@@ -69,27 +69,27 @@ internal static class AnswerKeyScorer
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resultsPath);
         var predicted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var lines = File.ReadAllLines(resultsPath);
-        if (lines.Length == 0)
+        using var reader = File.OpenText(resultsPath);
+        if (reader.ReadLine() is not string firstLine)
         {
             return predicted;
         }
 
-        string first = lines[0].TrimStart('\uFEFF').Trim();
+        string first = firstLine.TrimStart('\uFEFF').Trim();
         char? sep = first.Contains('\t', StringComparison.Ordinal) ? '\t'
             : first.Contains(',', StringComparison.Ordinal) ? ','
             : null;
 
         int idCol = 0;
         int? predCol = null;
-        int startLine = 0;
+        bool hasHeader = false;
 
         if (sep is { } delimiter)
         {
             var header = ParseDelimitedLine(first, delimiter);
             if (IsHeaderRow(header))
             {
-                startLine = 1;
+                hasHeader = true;
                 idCol = FindHeaderIndex(header, "docid", "id", "documentid", "controlnumber", "bates");
                 if (idCol < 0)
                 {
@@ -105,12 +105,14 @@ internal static class AnswerKeyScorer
         }
         else if (IsHeaderRow([first.Trim('"')]))
         {
-            startLine = 1;
+            hasHeader = true;
         }
 
-        for (int i = startLine; i < lines.Length; i++)
+        int row = hasHeader ? 1 : 0;
+        for (string? raw = hasHeader ? reader.ReadLine() : firstLine; raw is not null; raw = reader.ReadLine())
         {
-            string line = lines[i].Trim();
+            row++;
+            string line = raw.Trim();
             if (line.Length == 0)
             {
                 continue;
@@ -121,7 +123,7 @@ internal static class AnswerKeyScorer
                 var cols = ParseDelimitedLine(line, rowDelimiter);
                 if (idCol >= cols.Length)
                 {
-                    throw new InvalidOperationException($"Row {i + 1} in '{resultsPath}' is missing required ID column index {idCol}.");
+                    throw new InvalidOperationException($"Row {row} in '{resultsPath}' is missing required ID column index {idCol}.");
                 }
 
                 string id = cols[idCol].Trim();
@@ -134,7 +136,7 @@ internal static class AnswerKeyScorer
                 {
                     if (p >= cols.Length)
                     {
-                        throw new InvalidOperationException($"Row {i + 1} in '{resultsPath}' is missing required prediction column index {p}.");
+                        throw new InvalidOperationException($"Row {row} in '{resultsPath}' is missing required prediction column index {p}.");
                     }
 
                     if (IsTruthy(cols[p].Trim()))
