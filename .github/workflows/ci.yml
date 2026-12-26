@@ -608,10 +608,10 @@ jobs:
           cache: true
           cache-dependency-path: '**/packages.lock.json'
 
-      - name: Restore CLI (locked)
-        run: dotnet restore src/Zipper.csproj --locked-mode
+      - name: Restore (locked)
+        run: dotnet restore zipper.sln --locked-mode
 
-      - name: Build CLI (Release)
+      - name: Build solution (Release, includes tests)
         shell: bash
         env:
           BUILD_VERSION: ${{ inputs.version }}
@@ -619,7 +619,7 @@ jobs:
         run: |
           flags=("-p:SourceRevisionId=$SOURCE_SHA")
           if [[ -n "$BUILD_VERSION" ]]; then flags+=("-p:Version=$BUILD_VERSION"); fi
-          dotnet build src/Zipper.csproj -c Release --no-restore "${flags[@]}"
+          dotnet build zipper.sln -c Release --no-restore "${flags[@]}"
 
       - name: Run full E2E suite (Unix)
         shell: bash
