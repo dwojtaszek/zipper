@@ -232,9 +232,9 @@ internal static class TiffRenderer
         bool[,]? qrModules = null;
         int qrStart = 0;
         int qrEnd = 0;
-        bool hasQr = false;
+        bool hasQr = !string.IsNullOrEmpty(roundTripPayload);
 
-        if (!string.IsNullOrEmpty(roundTripPayload))
+        if (hasQr && roundTripPayload is not null)
         {
             qrModules = QrEncoder.Encode(roundTripPayload);
             int versionSize = qrModules.GetLength(0);
