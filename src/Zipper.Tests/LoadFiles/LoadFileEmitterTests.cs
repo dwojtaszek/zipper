@@ -354,6 +354,40 @@ public class LoadFileEmitterTests
         Assert.Equal(zeroBytes.Concat(NoBom.GetBytes("\n\n")).ToArray(), twoBytes);
     }
 
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("utf-16")]
+    public async Task Chaos_BufferedEmitter_HandlesOversizedLinesAndMixedInterceptedRecords(string encodingName)
+    {
+        Encoding encoding = string.Equals(encodingName, "utf-16", StringComparison.OrdinalIgnoreCase)
+            ? Encoding.Unicode
+            : NoBom;
+        var serializer = new DatSerializer();
+        var header = new[] { "Control Number", "Description" };
+        string hugeLine = new string('X', 300_000); // > 256 KiB buffer in UTF-8 and > 600 KiB in UTF-16
+        var records = Enumerable.Range(1, 20)
+            .Select(i => Rec(
+                $"DOC{i:D4}",
+                ("Control Number", $"DOC{i:D4}"),
+                ("Description", i == 10 ? hugeLine : $"row-{i}")))
+            .ToList();
+
+        var chaos = new ChaosEngine(records.Count + 1, "50%", "quotes", LoadFileFormat.Dat, "\u0014", "\u00fe", "\r\n", seed: 42);
+        using var ms = new MemoryStream();
+        await LoadFileEmitter.EmitAsync(ms, serializer, header, records, encoding, "\r\n", chaos);
+
+        string decoded = encoding.GetString(ms.ToArray());
+        if (decoded.Length > 0 && decoded[0] == '\uFEFF')
+        {
+            decoded = decoded[1..];
+        }
+
+        string[] lines = decoded.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(records.Count + 1, lines.Length);
+        Assert.Contains(hugeLine, lines[10], StringComparison.Ordinal);
+        Assert.True(chaos.Anomalies.Count > 0);
+    }
+
     private sealed class ForwardingStream(Stream inner) : Stream
     {
         public override bool CanRead => inner.CanRead;

@@ -760,84 +760,210 @@ internal static class LoadFileEmitter
         CancellationToken cancellationToken,
         int trailingEmptyRows)
     {
-        // Records stream lazily: raw encoding-anomaly bytes are written straight to the stream
-        // after each line's encoded text, so byte ordering is correct without materializing the
-        // rows or buffering the whole file (keeps chaos emit at O(1) auxiliary memory).
-        var preamble = encoding.GetPreamble();
-        if (preamble.Length > 0)
-        {
-            await stream.WriteAsync(preamble).ConfigureAwait(false);
-        }
-
-        long lineNumber = 1;
-        if (hasHeader)
-        {
-            await EmitChaosLineAsync(stream, chaosEngine, lineNumber, serializer.RenderHeader(headerColumns), "HEADER", encoding, eol, cancellationToken).ConfigureAwait(false);
-            lineNumber++;
-        }
-
-        foreach (var record in records)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            await EmitChaosLineAsync(
-                stream,
-                chaosEngine,
-                lineNumber,
-                serializer.RenderRecord(record),
-                record.RecordId,
-                encoding,
-                eol,
-                cancellationToken,
-                record,
-                serializer).ConfigureAwait(false);
-            lineNumber++;
-        }
-
+        // Records stream lazily: raw encoding-anomaly bytes are written straight after each
+        // line's encoded text in a reusable 256 KiB buffer, preserving byte order at O(1)
+        // auxiliary memory without per-line stream writes or ArrayPool rentals.
+        const int BufferSize = 262144;
+        bool useSyncWrite = stream is FileStream { IsAsync: false } || stream is MemoryStream;
+        bool canUseDirectUtf8 = encoding.CodePage == 65001 && encoding.EncoderFallback is EncoderReplacementFallback;
         byte[] eolBytes = encoding.GetBytes(eol);
-        for (int i = 0; i < trailingEmptyRows; i++)
+        byte[] byteBuf = ArrayPool<byte>.Shared.Rent(BufferSize);
+        int bytePos = 0;
+
+        async ValueTask FlushAsync()
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await stream.WriteAsync(eolBytes, cancellationToken).ConfigureAwait(false);
+            if (bytePos <= 0)
+            {
+                return;
+            }
+
+            if (useSyncWrite)
+            {
+                WriteSyncChunk(stream, byteBuf, bytePos);
+            }
+            else
+            {
+                await stream.WriteAsync(byteBuf.AsMemory(0, bytePos), cancellationToken).ConfigureAwait(false);
+            }
+
+            bytePos = 0;
         }
-    }
 
-    private static async Task EmitChaosLineAsync(
-        Stream stream,
-        ChaosEngine chaosEngine,
-        long lineNumber,
-        string originalLine,
-        string recordId,
-        Encoding encoding,
-        string eol,
-        CancellationToken cancellationToken,
-        LoadFileRecord? record = null,
-        ILoadFileSerializer? serializer = null)
-    {
-        var text = chaosEngine.ShouldIntercept(lineNumber)
-            ? chaosEngine.Intercept(lineNumber, originalLine, recordId, record, serializer)
-            : originalLine;
+        async ValueTask WriteBytesAsync(byte[] data)
+        {
+            if (data.Length == 0)
+            {
+                return;
+            }
 
-        int textByteCount = encoding.GetByteCount(text);
-        int eolByteCount = encoding.GetByteCount(eol);
-        int totalByteCount = textByteCount + eolByteCount;
+            if (bytePos + data.Length <= BufferSize)
+            {
+                data.AsSpan().CopyTo(byteBuf.AsSpan(bytePos));
+                bytePos += data.Length;
+                return;
+            }
 
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(totalByteCount);
+            await FlushAsync().ConfigureAwait(false);
+
+            if (data.Length <= BufferSize)
+            {
+                data.AsSpan().CopyTo(byteBuf);
+                bytePos = data.Length;
+                return;
+            }
+
+            if (useSyncWrite)
+            {
+                WriteSyncChunk(stream, data, data.Length);
+            }
+            else
+            {
+                await stream.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        async ValueTask WriteTextAndEolAsync(string text)
+        {
+            int maxBytes = encoding.GetMaxByteCount(text.Length);
+            if (maxBytes <= BufferSize - bytePos)
+            {
+                bytePos += encoding.GetBytes(text.AsSpan(), byteBuf.AsSpan(bytePos));
+            }
+            else if (maxBytes <= BufferSize)
+            {
+                await FlushAsync().ConfigureAwait(false);
+                bytePos = encoding.GetBytes(text.AsSpan(), byteBuf.AsSpan());
+            }
+            else
+            {
+                int exactBytes = encoding.GetByteCount(text);
+                if (exactBytes <= BufferSize - bytePos)
+                {
+                    bytePos += encoding.GetBytes(text.AsSpan(), byteBuf.AsSpan(bytePos));
+                }
+                else if (exactBytes <= BufferSize)
+                {
+                    await FlushAsync().ConfigureAwait(false);
+                    bytePos = encoding.GetBytes(text.AsSpan(), byteBuf.AsSpan());
+                }
+                else
+                {
+                    await FlushAsync().ConfigureAwait(false);
+                    byte[] oversized = ArrayPool<byte>.Shared.Rent(exactBytes);
+                    try
+                    {
+                        int written = encoding.GetBytes(text.AsSpan(), oversized.AsSpan());
+                        if (useSyncWrite)
+                        {
+                            WriteSyncChunk(stream, oversized, written);
+                        }
+                        else
+                        {
+                            await stream.WriteAsync(oversized.AsMemory(0, written), cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(oversized);
+                    }
+                }
+            }
+
+            await WriteBytesAsync(eolBytes).ConfigureAwait(false);
+        }
+
         try
         {
-            int textWritten = encoding.GetBytes(text.AsSpan(), buffer.AsSpan());
-            int eolWritten = encoding.GetBytes(eol.AsSpan(), buffer.AsSpan(textWritten));
-            await stream.WriteAsync(buffer.AsMemory(0, textWritten + eolWritten), cancellationToken).ConfigureAwait(false);
+            var preamble = encoding.GetPreamble();
+            if (preamble.Length > 0)
+            {
+                await WriteBytesAsync(preamble).ConfigureAwait(false);
+            }
+
+            long lineNumber = 1;
+            if (hasHeader)
+            {
+                string headerLine = serializer.RenderHeader(headerColumns);
+                string text = chaosEngine.ShouldIntercept(lineNumber)
+                    ? chaosEngine.Intercept(lineNumber, headerLine, "HEADER", null, null)
+                    : headerLine;
+                await WriteTextAndEolAsync(text).ConfigureAwait(false);
+
+                var headerAnomaly = chaosEngine.GetEncodingAnomaly(lineNumber, lineNumber + 1, encoding);
+                if (headerAnomaly is not null)
+                {
+                    await WriteBytesAsync(headerAnomaly).ConfigureAwait(false);
+                }
+
+                lineNumber++;
+            }
+
+            foreach (var record in records)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (chaosEngine.ShouldIntercept(lineNumber))
+                {
+                    string originalLine = serializer.RenderRecord(record);
+                    string text = chaosEngine.Intercept(lineNumber, originalLine, record.RecordId, record, serializer);
+                    await WriteTextAndEolAsync(text).ConfigureAwait(false);
+                }
+                else if (canUseDirectUtf8)
+                {
+                    int avail = BufferSize - bytePos - eolBytes.Length;
+                    if (avail > 0 && serializer.TryRenderRecordUtf8(record, byteBuf.AsSpan(bytePos, avail), out int written))
+                    {
+                        bytePos += written;
+                        eolBytes.AsSpan().CopyTo(byteBuf.AsSpan(bytePos));
+                        bytePos += eolBytes.Length;
+                    }
+                    else
+                    {
+                        if (bytePos > 0)
+                        {
+                            await FlushAsync().ConfigureAwait(false);
+                            if (BufferSize > eolBytes.Length && serializer.TryRenderRecordUtf8(record, byteBuf.AsSpan(0, BufferSize - eolBytes.Length), out written))
+                            {
+                                bytePos = written;
+                                eolBytes.AsSpan().CopyTo(byteBuf.AsSpan(bytePos));
+                                bytePos += eolBytes.Length;
+                            }
+                            else
+                            {
+                                await WriteTextAndEolAsync(serializer.RenderRecord(record)).ConfigureAwait(false);
+                            }
+                        }
+                        else
+                        {
+                            await WriteTextAndEolAsync(serializer.RenderRecord(record)).ConfigureAwait(false);
+                        }
+                    }
+                }
+                else
+                {
+                    await WriteTextAndEolAsync(serializer.RenderRecord(record)).ConfigureAwait(false);
+                }
+
+                var anomaly = chaosEngine.GetEncodingAnomaly(lineNumber, lineNumber + 1, encoding);
+                if (anomaly is not null)
+                {
+                    await WriteBytesAsync(anomaly).ConfigureAwait(false);
+                }
+
+                lineNumber++;
+            }
+
+            for (int i = 0; i < trailingEmptyRows; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await WriteBytesAsync(eolBytes).ConfigureAwait(false);
+            }
+
+            await FlushAsync().ConfigureAwait(false);
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-
-        var anomaly = chaosEngine.GetEncodingAnomaly(lineNumber, lineNumber + 1, encoding);
-        if (anomaly is not null)
-        {
-            await stream.WriteAsync(anomaly, cancellationToken).ConfigureAwait(false);
+            ArrayPool<byte>.Shared.Return(byteBuf);
         }
     }
 }

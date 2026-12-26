@@ -479,4 +479,65 @@ public class LoadFileAuditWriterTests : TempDirectoryTestBase
         Assert.True(File.Exists(propertiesPath));
         Assert.False(File.Exists(LoadFileAuditWriter.ExpectationSidecarPath(propertiesPath)));
     }
+
+    [Fact]
+    public async Task WriteAsync_EmptyAndManyAnomalies_MatchesInMemoryJsonByteForByte()
+    {
+        var loadFile = Path.Combine(this.TempDir, "parity.dat");
+        var request = CreateChaosRequest();
+        request.Output = request.Output with { FileCount = 1500 };
+
+        // Empty anomalies
+        var emptyAnomalies = new List<ChaosAnomaly>();
+        var emptyPropsPath = await LoadFileAuditWriter.WriteAsync(loadFile, request, Array.Empty<FileData>(), emptyAnomalies);
+        var emptySidecarPath = LoadFileAuditWriter.ExpectationSidecarPath(emptyPropsPath);
+        Assert.Equal(
+            LoadFileAuditWriter.GenerateAuditJson(loadFile, request, Array.Empty<FileData>(), emptyAnomalies),
+            await File.ReadAllTextAsync(emptyPropsPath));
+        Assert.Equal(
+            LoadFileAuditWriter.GenerateExpectationSidecarJson(loadFile, request, Array.Empty<FileData>(), emptyAnomalies),
+            await File.ReadAllTextAsync(emptySidecarPath));
+
+        // Many anomalies (> 64 KiB flush threshold), including optional File/Location/Peer fields
+        var manyAnomalies = Enumerable.Range(1, 1000)
+            .Select(i => new ChaosAnomaly
+            {
+                File = i % 5 == 0 ? "loadfile.dat" : null,
+                LineNumber = i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                RecordID = $"DOC{i:D8}",
+                Column = i % 3 == 0 ? "N/A" : "Description",
+                ErrorType = i % 2 == 0 ? "quotes" : "mixed-delimiters",
+                Description = $"Injected anomaly #{i}",
+                Location = i % 4 == 0 ? "body" : null,
+                Peer = i % 10 == 0
+                    ? new ChaosAnomalyPeer
+                    {
+                        File = "peer.opt",
+                        LineNumber = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        RecordID = $"DOC{i + 1:D8}",
+                        Column = "Page",
+                    }
+                    : null,
+            })
+            .ToList();
+
+        var propsPath = await LoadFileAuditWriter.WriteAsync(loadFile, request, Array.Empty<FileData>(), manyAnomalies);
+        var sidecarPath = LoadFileAuditWriter.ExpectationSidecarPath(propsPath);
+
+        string expectedProps = LoadFileAuditWriter.GenerateAuditJson(loadFile, request, Array.Empty<FileData>(), manyAnomalies);
+        string actualProps = await File.ReadAllTextAsync(propsPath);
+        Assert.Equal(expectedProps, actualProps);
+        using (var propsDoc = JsonDocument.Parse(actualProps))
+        {
+            Assert.Equal(1000, propsDoc.RootElement.GetProperty("chaosMode").GetProperty("injectedAnomalies").GetArrayLength());
+        }
+
+        string expectedSidecar = LoadFileAuditWriter.GenerateExpectationSidecarJson(loadFile, request, Array.Empty<FileData>(), manyAnomalies);
+        string actualSidecar = await File.ReadAllTextAsync(sidecarPath);
+        Assert.Equal(expectedSidecar, actualSidecar);
+        using (var sidecarDoc = JsonDocument.Parse(actualSidecar))
+        {
+            Assert.Equal(1000, sidecarDoc.RootElement.GetProperty("anomalies").GetArrayLength());
+        }
+    }
 }
