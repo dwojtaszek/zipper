@@ -78,7 +78,18 @@ reap_parallel_suite() {
     local pid="" idx=0 rc=0
     # Bash 5.1 can report which worker finished. Older macOS Bash waits in launch order.
     if (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1) )); then
-        wait -n -p pid "${PARALLEL_PIDS[@]}" || rc=$?
+        # Completed jobs may have only a cached status, invisible to wait -n.
+        local candidate
+        for candidate in "${PARALLEL_PIDS[@]}"; do
+            if ! kill -0 "$candidate" 2>/dev/null; then
+                pid=$candidate
+                wait "$pid" || rc=$?
+                break
+            fi
+        done
+        if [[ -z "$pid" ]]; then
+            wait -n -p pid "${PARALLEL_PIDS[@]}" || rc=$?
+        fi
     fi
     if [[ -z "${pid:-}" ]]; then
         rc=0

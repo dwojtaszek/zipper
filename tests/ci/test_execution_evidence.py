@@ -134,6 +134,7 @@ echo "exit 1" > bad.sh
 echo "touch ready" > release.sh
 run_standalone_suite slow bash slow.sh
 run_standalone_suite bad bash bad.sh
+while kill -0 "${PARALLEL_PIDS[1]}" 2>/dev/null; do sleep .01; done
 run_standalone_suite release bash release.sh
 flush_parallel_suites
 """], cwd=directory, capture_output=True, text=True, timeout=15)
