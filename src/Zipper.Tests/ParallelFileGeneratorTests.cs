@@ -755,6 +755,134 @@ public class ParallelFileGeneratorTests
 #pragma warning restore S4426
     }
 
+    [Theory]
+    [InlineData("docx")]
+    [InlineData("xlsx")]
+    [InlineData("tiff")]
+    public void GenerateFileData_StaticPayloadTypes_ReusePrecompressedPayloadAndActualHashes(string fileType)
+    {
+        var generator = new ParallelFileGenerator();
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                OutputPath = "dummy",
+                FileType = fileType,
+                FileCount = 2,
+            },
+            Hash = new HashConfig
+            {
+                Mode = HashMode.Actual,
+                Algorithms = new HashSet<Config.HashAlgorithm>
+                {
+                    Config.HashAlgorithm.MD5,
+                    Config.HashAlgorithm.SHA1,
+                    Config.HashAlgorithm.SHA256,
+                },
+            },
+        };
+        IFileGenerator fileGenerator = fileType == "tiff"
+            ? new TiffFileGenerator(request)
+            : new OfficeFileGenerator(fileType);
+        var compression = new ZipEntryCompression(ZipCompressionMethod.BZip2, System.IO.Compression.CompressionLevel.Optimal);
+
+        var first = generator.GenerateFileData(new FileWorkItem { Index = 1 }, 0, request, fileGenerator, precompressLevel: compression);
+        var second = generator.GenerateFileData(new FileWorkItem { Index = 2 }, 0, request, fileGenerator, precompressLevel: compression);
+
+        try
+        {
+            Assert.True(first.PrecompressedEntry.HasValue);
+            Assert.True(second.PrecompressedEntry.HasValue);
+            Assert.Null(first.PrecompressedEntry.Value.Owner);
+            Assert.Null(second.PrecompressedEntry.Value.Owner);
+            Assert.Equal(first.PrecompressedEntry.Value.Crc32, second.PrecompressedEntry.Value.Crc32);
+            Assert.True(first.PrecompressedEntry.Value.CompressedData.Span.SequenceEqual(second.PrecompressedEntry.Value.CompressedData.Span));
+
+            Assert.NotNull(first.Hashes);
+            Assert.Same(first.Hashes, second.Hashes);
+
+            var uncached = HashComputer.ComputeActualHashes(first.Data.Span, request.Hash);
+            foreach (var (algo, expectedHex) in uncached)
+            {
+                Assert.Equal(expectedHex, first.Hashes![algo]);
+            }
+        }
+        finally
+        {
+            first.MemoryOwner?.Dispose();
+            first.PrecompressedEntry?.Owner?.Dispose();
+            second.MemoryOwner?.Dispose();
+            second.PrecompressedEntry?.Owner?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void GenerateFileData_RealisticTiff_DoesNotReuseStaticPayloadOrActualHashes()
+    {
+        var generator = new ParallelFileGenerator();
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                OutputPath = "dummy",
+                FileType = "tiff",
+                FileCount = 2,
+            },
+            Tiff = new TiffConfig { RealismMode = "group4" },
+            Hash = new HashConfig
+            {
+                Mode = HashMode.Actual,
+                Algorithms = new HashSet<Config.HashAlgorithm> { Config.HashAlgorithm.MD5, Config.HashAlgorithm.SHA256 },
+            },
+        };
+        var fileGenerator = new TiffFileGenerator(request);
+        var compression = new ZipEntryCompression(ZipCompressionMethod.Deflate, System.IO.Compression.CompressionLevel.Fastest);
+
+        var first = generator.GenerateFileData(
+            new FileWorkItem { Index = 1, BatesNumberOverride = "DOC00000001" }, 0, request, fileGenerator, precompressLevel: compression);
+        var second = generator.GenerateFileData(
+            new FileWorkItem { Index = 2, BatesNumberOverride = "DOC00000002" }, 0, request, fileGenerator, precompressLevel: compression);
+
+        try
+        {
+            Assert.True(first.PrecompressedEntry.HasValue);
+            Assert.True(second.PrecompressedEntry.HasValue);
+            Assert.False(first.Data.Span.SequenceEqual(second.Data.Span));
+            Assert.NotSame(first.Hashes, second.Hashes);
+            Assert.NotEqual(first.Hashes![Config.HashAlgorithm.SHA256], second.Hashes![Config.HashAlgorithm.SHA256]);
+        }
+        finally
+        {
+            first.MemoryOwner?.Dispose();
+            first.PrecompressedEntry?.Owner?.Dispose();
+            second.MemoryOwner?.Dispose();
+            second.PrecompressedEntry?.Owner?.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData(0, false, false, false)]
+    [InlineData(0, true, false, false)]
+    [InlineData(0, false, true, false)]
+    [InlineData(0, true, true, true)]
+    [InlineData(1024, false, false, true)]
+    [InlineData(1024, true, false, true)]
+    public void HasLargeNativePayloads_MatchesPaddingAndRealisticTiff(
+        long paddingPerFile, bool hasTiff, bool isRealisticTiff, bool expected)
+    {
+        Assert.Equal(expected, ParallelFileGenerator.HasLargeNativePayloads(paddingPerFile, hasTiff, isRealisticTiff));
+    }
+
+    [Fact]
+    public void CanCacheStaticActualHashes_OnlyTrueForEnabledActualMode()
+    {
+        var algorithms = new HashSet<Config.HashAlgorithm> { Config.HashAlgorithm.MD5 };
+        Assert.True(ParallelFileGenerator.CanCacheStaticActualHashes(new HashConfig { Mode = HashMode.Actual, Algorithms = algorithms }));
+        Assert.False(ParallelFileGenerator.CanCacheStaticActualHashes(new HashConfig { Mode = HashMode.Simulated, Algorithms = algorithms }));
+        Assert.False(ParallelFileGenerator.CanCacheStaticActualHashes(new HashConfig { Mode = HashMode.None, Algorithms = algorithms }));
+        Assert.False(ParallelFileGenerator.CanCacheStaticActualHashes(new HashConfig { Mode = HashMode.Actual, Algorithms = new HashSet<Config.HashAlgorithm>() }));
+    }
+
     [Fact]
     public void GenerateFileData_WithHashModeNone_HashesIsNull()
     {
@@ -1420,6 +1548,68 @@ public class ParallelFileGeneratorTests
         Metadata = new MetadataConfig { Seed = 42 },
         Chaos = chaos,
     };
+
+    [Fact]
+    public async Task GenerateFilesAsync_WithTargetZipSize_DoesNotPrecomputeUnusedStaticPayload()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var payload = new byte[128];
+            var counting = new CountingStaticGenerator(payload);
+            var generator = new ParallelFileGenerator(
+                new ZipArchiveSink(),
+                customGenerators: new Dictionary<string, IFileGenerator>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["tiff"] = counting,
+                });
+
+            await generator.GenerateFilesAsync(new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = tempDir,
+                    FileCount = 4,
+                    FileType = "tiff",
+                    Folders = 1,
+                    Concurrency = 1,
+                    TargetZipSize = 100_000,
+                },
+                Metadata = new MetadataConfig { Seed = 42 },
+            });
+
+            // When paddingPerFile > 0, staticPayloads must not be precomputed (would add an extra Generate call).
+            Assert.Equal(4, counting.CallCount);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    private sealed class CountingStaticGenerator(byte[] content) : IFileGenerator
+    {
+        private int _calls;
+
+        public int CallCount => Volatile.Read(ref this._calls);
+
+        public string FileType => "tiff";
+
+        public bool IsPlaceholderBased => false;
+
+        public bool UsesStaticPayload(FileGenerationRequest request) => true;
+
+        public GeneratedFileContent Generate(FileWorkItem workItem, FileGenerationRequest request)
+        {
+            Interlocked.Increment(ref this._calls);
+            return new GeneratedFileContent { Content = content };
+        }
+    }
 
     private sealed class FixedContentGenerator(byte[] content) : IFileGenerator
     {

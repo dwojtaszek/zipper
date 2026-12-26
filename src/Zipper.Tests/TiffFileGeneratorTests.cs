@@ -100,4 +100,22 @@ public class TiffFileGeneratorTests
 
         Assert.Equal(TiffMultiPageGenerator.Generate(1, workItem, request.Tiff, "PROD00000001_001"), result.Content);
     }
+
+    [Fact]
+    public void UsesStaticPayload_MatchesRealismSetting()
+    {
+        var placeholderRequest = new FileGenerationRequest();
+        var pagedPlaceholderRequest = new FileGenerationRequest
+        {
+            Tiff = new Config.TiffConfig { PageRange = (2, 4) },
+        };
+        var realisticRequest = new FileGenerationRequest
+        {
+            Tiff = new Config.TiffConfig { RealismMode = "group4" },
+        };
+
+        Assert.True(new TiffFileGenerator(placeholderRequest).UsesStaticPayload(placeholderRequest));
+        Assert.True(new TiffFileGenerator(pagedPlaceholderRequest).UsesStaticPayload(pagedPlaceholderRequest));
+        Assert.False(new TiffFileGenerator(realisticRequest).UsesStaticPayload(realisticRequest));
+    }
 }

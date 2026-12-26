@@ -102,7 +102,7 @@ class EffectivenessAggregationTests(unittest.TestCase):
             ], conclusion="timed_out"),
             _build_job("osx-arm64", [
                 _step("Unit tests (non-Linux)", "success", completed="2026-12-16T00:00:30Z"),
-                _step("Run full E2E suite (Unix)", "skipped"),
+                _step("Run full E2E suite (macOS)", "skipped"),
             ]),
             _build_job("win-x64", [], conclusion="startup_failure"),
         ]
@@ -117,7 +117,7 @@ class EffectivenessAggregationTests(unittest.TestCase):
         linux_e2e = effectiveness.summarize_attempts(groups[("PR", sha, "linux-x64", "e2e", "Run full E2E suite (Unix)")])
         self.assertEqual(linux_e2e["infrastructure"], 1)
 
-        mac_e2e = effectiveness.summarize_attempts(groups[("PR", sha, "osx-arm64", "e2e", "Run full E2E suite (Unix)")])
+        mac_e2e = effectiveness.summarize_attempts(groups[("PR", sha, "osx-arm64", "e2e", "Run full E2E suite (macOS)")])
         self.assertEqual(mac_e2e["required_skips"], 0)
         self.assertEqual(mac_e2e["permitted_skips"], 1)
 
@@ -308,6 +308,39 @@ class EffectivenessAggregationTests(unittest.TestCase):
         count = effectiveness.count_verifier_controls()
         self.assertIsNotNone(count)
         self.assertGreater(count, 0)
+
+    def test_split_build_and_e2e_jobs_combine_evidence_without_false_missing(self):
+        sha = "9" * 40
+        build_job = _build_job(
+            "linux-x64",
+            [
+                _step("Unit tests + coverage (Linux)", "success"),
+                _step("Property-based test gate & summary (Linux)", "success"),
+                _step("Test timing report (Linux)", "success"),
+                _step("Run full E2E suite (Unix)", "skipped"),
+                _step("Accept exact self-contained executable (Unix)", "success"),
+            ],
+        )
+        e2e_job = {
+            "name": "ci / e2e-unix (ubuntu-latest, linux-x64)",
+            "conclusion": "success",
+            "run_attempt": 1,
+            "steps": [
+                _step("Run full E2E suite (Unix)", "success"),
+                _step("Verify Conformance Suites (Linux)", "success"),
+                # Intentionally omit "Run Conformance Verifier Tests (Linux)" to prove missing-step detection remains intact.
+            ],
+        }
+        groups, excluded, _ = effectiveness.aggregate([("PR", _run(900, sha), [build_job, e2e_job], 2)])
+        self.assertEqual(excluded, {})
+        unit = effectiveness.summarize_attempts(groups[("PR", sha, "linux-x64", "unit", "Unit tests + coverage (Linux)")])
+        e2e = effectiveness.summarize_attempts(groups[("PR", sha, "linux-x64", "e2e", "Run full E2E suite (Unix)")])
+        verifier = effectiveness.summarize_attempts(
+            groups[("PR", sha, "linux-x64", "artifact-mutation", "Run Conformance Verifier Tests (Linux)")]
+        )
+        self.assertEqual(unit["counts"], {"success": 1})
+        self.assertEqual(e2e["counts"], {"success": 1})
+        self.assertEqual(verifier["counts"], {"missing": 1})
 
 
 if __name__ == "__main__":
