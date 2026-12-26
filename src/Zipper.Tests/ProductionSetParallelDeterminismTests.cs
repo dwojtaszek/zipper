@@ -189,6 +189,132 @@ public class ProductionSetParallelDeterminismTests : IDisposable
         Assert.Equal(seqHashes, par2Hashes);
     }
 
+    [Fact]
+    public async Task ParallelExecution_UsesMultipleWorkersWhenConcurrencyExceedsOne()
+    {
+        if (Environment.ProcessorCount < 2)
+        {
+            return;
+        }
+
+        var outputPath = Path.Combine(this.tempDir, "parallel_dispatch");
+        Directory.CreateDirectory(outputPath);
+
+        var request = new FileGenerationRequest
+        {
+            Output = new OutputConfig
+            {
+                OutputPath = outputPath,
+                FileCount = 16,
+                FileType = "pdf",
+                Concurrency = 2,
+            },
+            Metadata = new MetadataConfig { Seed = 42 },
+            Production = new ProductionConfig
+            {
+                ProductionSet = true,
+                ProductionId = "PROD001",
+                VolumeSize = 16,
+            },
+            Bates = new BatesNumberConfig { Prefix = "PROD", Start = 1, Digits = 8 },
+        };
+
+        var materializer = new ConcurrentProbeMaterializer();
+        await ProductionSetOrchestrator.GenerateAsync(request, materializer, new HashComputer());
+        Assert.True(materializer.MaxActive >= 2, $"Expected parallel dispatch (>= 2 concurrent writes), observed {materializer.MaxActive}.");
+    }
+
+    private sealed class ConcurrentProbeMaterializer : IFileMaterializer
+    {
+        private readonly ProductionFileMaterializer _inner = new();
+        private int _active;
+        private int _maxActive;
+        private readonly TaskCompletionSource _twoEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int MaxActive => Volatile.Read(ref this._maxActive);
+
+        public bool ShouldValidate => false;
+
+        public bool SupportsParallelWrites => true;
+
+        public void CreateDirectory(string path) => Directory.CreateDirectory(path);
+
+        public async Task WriteFileAsync(string path, byte[] content, CancellationToken cancellationToken = default)
+        {
+            await this.TrackConcurrentWriteAsync(path, content, cancellationToken).ConfigureAwait(false);
+        }
+
+        public Task WriteBytesAsync(string path, byte[] content, CancellationToken cancellationToken = default)
+            => this.TrackConcurrentWriteAsync(path, content, cancellationToken);
+
+        private async Task TrackConcurrentWriteAsync(string path, byte[] content, CancellationToken cancellationToken)
+        {
+            int active = Interlocked.Increment(ref this._active);
+            int observed;
+            do
+            {
+                observed = Volatile.Read(ref this._maxActive);
+                if (active <= observed)
+                {
+                    break;
+                }
+            }
+            while (Interlocked.CompareExchange(ref this._maxActive, active, observed) != observed);
+
+            if (active >= 2)
+            {
+                this._twoEntered.TrySetResult();
+            }
+            else
+            {
+                await Task.WhenAny(this._twoEntered.Task, Task.Delay(200, cancellationToken)).ConfigureAwait(false);
+            }
+
+            try
+            {
+                await File.WriteAllBytesAsync(path, content, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref this._active);
+            }
+        }
+
+        public Task WriteChildAttachmentAsync(string childNativePath, (string filename, byte[] content) attach, CancellationToken cancellationToken = default)
+            => this._inner.WriteChildAttachmentAsync(childNativePath, attach, cancellationToken);
+
+        public Task WriteTextAsync(string path, string content, System.Text.Encoding encoding, CancellationToken cancellationToken = default)
+            => this._inner.WriteTextAsync(path, content, encoding, cancellationToken);
+
+        public Task CreateZipAsync(string sourceDir, string zipPath, string? compression = null, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task CreateZipAsync(string sourceDir, string zipPath, ZipCompressionMethod method, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public void AddFileData(FileData data)
+        {
+        }
+
+        public Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default)
+            => this._inner.CreateDirectoryAsync(path, cancellationToken);
+
+        public Stream OpenWriteStream(string path)
+            => this._inner.OpenWriteStream(path);
+
+        public Task DeleteDirectoryAsync(string path, CancellationToken cancellationToken = default)
+            => this._inner.DeleteDirectoryAsync(path, cancellationToken);
+
+        public Task DeleteFileAsync(string path, CancellationToken cancellationToken = default)
+            => this._inner.DeleteFileAsync(path, cancellationToken);
+
+        public Task<bool> DirectoryExistsAsync(string path, CancellationToken cancellationToken = default)
+            => this._inner.DirectoryExistsAsync(path, cancellationToken);
+
+        public Task<bool> FileExistsAsync(string path, CancellationToken cancellationToken = default)
+            => this._inner.FileExistsAsync(path, cancellationToken);
+    }
+
     private static Dictionary<string, string> HashDeterministicArtifacts(string productionPath)
     {
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
