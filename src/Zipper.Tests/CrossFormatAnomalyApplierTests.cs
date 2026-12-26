@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Xunit;
 using Zipper.Config;
@@ -1451,6 +1452,109 @@ public sealed class CrossFormatAnomalyApplierTests : IDisposable
         Assert.Single(result.OptAnomalies);
         Assert.Equal(2, result.OptLines.Count);
         Assert.StartsWith("UNMAPPED_DOC_002", result.OptLines[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Apply_CrossFormatDesync_FullAmountAtScale_CompletesInLinearTime()
+    {
+        const int docCount = 25_000;
+        var datLines = new List<string>(docCount + 1)
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "PAGECOUNT", "VOLUME"),
+        };
+        var optLines = new List<string>(docCount);
+        for (int i = 1; i <= docCount; i++)
+        {
+            string docId = $"DOC{i:D8}";
+            string imgKey = $"IMG{i:D8}_001";
+            datLines.Add(JoinDat(docId, docId, $"IMAGES\\VOL001\\{imgKey}.tif", "1", "VOL001"));
+            optLines.Add($"{imgKey},VOL001,IMAGES\\VOL001\\{imgKey}.tif,Y,,,1");
+        }
+
+        var sw = Stopwatch.StartNew();
+        var result = CrossFormatAnomalyApplier.Apply(
+            datLines,
+            optLines,
+            scenarioOrTypes: "cross-format-desync",
+            chaosAmount: "100%",
+            seed: 42);
+        sw.Stop();
+
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected linear-time completion (<5s), took {sw.Elapsed.TotalSeconds:F2}s.");
+        Assert.NotEmpty(result.DatAnomalies);
+        Assert.Equal(result.DatAnomalies.Count, result.OptAnomalies.Count);
+        Assert.Contains(result.DatAnomalies, a => a.ErrorType == ChaosAnomalyTypes.CrossFormat.DesyncPagecount);
+        Assert.Contains(result.DatAnomalies, a => a.ErrorType == ChaosAnomalyTypes.CrossFormat.DesyncOrder);
+        Assert.Contains(result.DatAnomalies, a => a.ErrorType == ChaosAnomalyTypes.CrossFormat.DesyncPath);
+        Assert.Equal(result.DatAnomalies.Count, result.DatAnomalies.Select(a => a.RecordID).Distinct().Count());
+    }
+
+    [Fact]
+    public void Apply_BrokenFamilies_MismatchedKeysAtScale_CompletesInLinearTime()
+    {
+        const int docCount = 25_000;
+        var datLines = new List<string>(docCount + 1)
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "PARENTDOCID", "IMAGE_PATH", "PAGECOUNT", "VOLUME"),
+        };
+        var optLines = new List<string>(docCount);
+        for (int i = 1; i <= docCount; i++)
+        {
+            string docId = $"DOC{i:D8}";
+            string parentId = i % 3 == 0 ? $"DOC{i - 1:D8}" : string.Empty;
+            string imgKey = $"IMG{i:D8}_001";
+            datLines.Add(JoinDat(docId, docId, parentId, $"IMAGES\\VOL001\\{imgKey}.tif", "1", "VOL001"));
+            optLines.Add($"{imgKey},VOL001,IMAGES\\VOL001\\{imgKey}.tif,Y,,,1");
+        }
+
+        var sw = Stopwatch.StartNew();
+        var result = CrossFormatAnomalyApplier.Apply(
+            datLines,
+            optLines,
+            scenarioOrTypes: "broken-families",
+            chaosAmount: "100%",
+            seed: 42);
+        sw.Stop();
+
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected linear-time completion (<5s), took {sw.Elapsed.TotalSeconds:F2}s.");
+        Assert.NotEmpty(result.DatAnomalies);
+        Assert.Equal(result.DatAnomalies.Count, result.OptAnomalies.Count);
+        Assert.Contains(result.DatAnomalies, a => a.ErrorType == ChaosAnomalyTypes.CrossFormat.OrphanAttachment);
+        Assert.Contains(result.DatAnomalies, a => a.ErrorType == ChaosAnomalyTypes.CrossFormat.BrokenParent);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Apply_SmallCountsAndMismatchedKeys_FullAmount_DoesNotThrow(int docCount)
+    {
+        var datLines = new List<string>(docCount + 1)
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "PAGECOUNT", "VOLUME"),
+        };
+        var optLines = new List<string>(docCount);
+        for (int i = 1; i <= docCount; i++)
+        {
+            datLines.Add(JoinDat($"DOC{i:D8}", $"DOC{i:D8}", $"IMAGES\\VOL001\\IMG{i:D8}_001.tif", "1", "VOL001"));
+            optLines.Add($"IMG{i:D8}_001,VOL001,IMAGES\\VOL001\\IMG{i:D8}_001.tif,Y,,,1");
+        }
+
+        var desyncResult = CrossFormatAnomalyApplier.Apply(
+            datLines,
+            optLines,
+            scenarioOrTypes: "cross-format-desync",
+            chaosAmount: "100%",
+            seed: 42);
+        var missingChildResult = CrossFormatAnomalyApplier.Apply(
+            datLines,
+            optLines,
+            scenarioOrTypes: ChaosAnomalyTypes.CrossFormat.MissingChild,
+            chaosAmount: "100%",
+            seed: 42);
+
+        Assert.Equal(desyncResult.DatAnomalies.Count, desyncResult.OptAnomalies.Count);
+        Assert.Empty(missingChildResult.DatAnomalies);
+        Assert.Empty(missingChildResult.OptAnomalies);
     }
 
     private static FileGenerationRequest CreateRequest()

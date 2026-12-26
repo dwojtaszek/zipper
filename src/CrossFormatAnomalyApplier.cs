@@ -69,6 +69,10 @@ internal static class CrossFormatAnomalyApplier
 
         public int ActiveIndex { get; set; } = -1;
 
+        public int UntargetedIndex { get; set; } = -1;
+
+        public int UntargetedMatchedOptIndex { get; set; } = -1;
+
         public bool IsFamilyCandidate { get; set; }
 
         /// <summary>
@@ -100,12 +104,12 @@ internal static class CrossFormatAnomalyApplier
 
         public bool IsActive(DatRecordEntry record) => record.ActiveIndex >= 0;
 
-        public void Remove(DatRecordEntry record)
+        public int Remove(DatRecordEntry record)
         {
             int activeIndex = record.ActiveIndex;
             if (activeIndex < 0)
             {
-                return;
+                return -1;
             }
 
             int lastActiveIndex = this.activeRecordIndexes.Count - 1;
@@ -114,6 +118,7 @@ internal static class CrossFormatAnomalyApplier
             this.OriginalOrder[swappedRecordIndex].ActiveIndex = activeIndex;
             this.activeRecordIndexes.RemoveAt(lastActiveIndex);
             record.ActiveIndex = -1;
+            return activeIndex;
         }
     }
 
@@ -123,7 +128,270 @@ internal static class CrossFormatAnomalyApplier
         public required long BreakLineNumber { get; set; }
         public required string Volume { get; set; }
         public required string FirstImagePath { get; set; }
+        public int UntargetedIndex { get; set; } = -1;
         public List<(long LineNumber, string Line, string[] Fields)> PageRows { get; } = [];
+    }
+
+    private sealed class CandidatePools
+    {
+        private readonly List<DatRecordEntry> untargetedDat;
+        private readonly List<OptDocEntry> untargetedOptDocs;
+        private List<DatRecordEntry>? untargetedMatchedDat;
+        private List<int>? desyncOrderCandidatePairs;
+        private int[]? desyncOrderPairPoolIndexes;
+
+        public CandidatePools(ActiveDatRecords datRecords, List<OptDocEntry> optDocs)
+        {
+            this.DatRecords = datRecords;
+            this.OptDocs = optDocs;
+            this.TargetedRecords = new HashSet<DatRecordEntry>(ReferenceEqualityComparer.Instance);
+
+            this.untargetedDat = new List<DatRecordEntry>(datRecords.OriginalOrder.Count);
+            for (int i = 0; i < datRecords.OriginalOrder.Count; i++)
+            {
+                var record = datRecords.OriginalOrder[i];
+                record.UntargetedIndex = i;
+                this.untargetedDat.Add(record);
+            }
+
+            this.untargetedOptDocs = new List<OptDocEntry>(optDocs.Count);
+            for (int i = 0; i < optDocs.Count; i++)
+            {
+                var optDoc = optDocs[i];
+                optDoc.UntargetedIndex = i;
+                this.untargetedOptDocs.Add(optDoc);
+            }
+        }
+
+        public ActiveDatRecords DatRecords { get; }
+
+        public List<OptDocEntry> OptDocs { get; }
+
+        public HashSet<DatRecordEntry> TargetedRecords { get; }
+
+        public void MarkDatTargeted(DatRecordEntry record)
+        {
+            if (this.TargetedRecords.Add(record))
+            {
+                this.RemoveFromUntargetedDat(record);
+                this.RemoveFromUntargetedMatchedDat(record);
+            }
+        }
+
+        public void MarkOptTargeted(OptDocEntry optDoc)
+        {
+            this.RemoveFromUntargetedOpt(optDoc);
+        }
+
+        public void RemoveDatRecord(DatRecordEntry record)
+        {
+            int replacedSlot = this.DatRecords.Remove(record);
+            this.RemoveFromUntargetedDat(record);
+            this.RemoveFromUntargetedMatchedDat(record);
+            if (replacedSlot >= 0 && this.desyncOrderCandidatePairs is not null)
+            {
+                this.RequeueDesyncOrderPair(replacedSlot - 1);
+                this.RequeueDesyncOrderPair(replacedSlot);
+            }
+        }
+
+        public DatRecordEntry? FindRandomUnprocessedDatRecord(Random random)
+        {
+            if (this.untargetedDat.Count == 0)
+            {
+                return null;
+            }
+
+            return this.untargetedDat[random.Next(this.untargetedDat.Count)];
+        }
+
+        public DatRecordEntry? FindRandomUnprocessedMatchedDatRecord(
+            IReadOnlyDictionary<string, OptDocEntry> optDocsByKey,
+            Random random)
+        {
+            if (this.untargetedMatchedDat is null)
+            {
+                this.untargetedMatchedDat = new List<DatRecordEntry>();
+                for (int i = 0; i < this.untargetedDat.Count; i++)
+                {
+                    var record = this.untargetedDat[i];
+                    if (FindMatchingOptForDat(optDocsByKey, record) is not null)
+                    {
+                        record.UntargetedMatchedOptIndex = this.untargetedMatchedDat.Count;
+                        this.untargetedMatchedDat.Add(record);
+                    }
+                }
+            }
+
+            if (this.untargetedMatchedDat.Count == 0)
+            {
+                return null;
+            }
+
+            return this.untargetedMatchedDat[random.Next(this.untargetedMatchedDat.Count)];
+        }
+
+        public (OptDocEntry OptDoc, DatRecordEntry DatDoc)? FindRandomUnprocessedOptDocument(
+            IReadOnlyDictionary<string, DatRecordEntry> datRecordsByKey,
+            Random random)
+        {
+            if (this.untargetedOptDocs.Count == 0 || this.untargetedDat.Count == 0)
+            {
+                return null;
+            }
+
+            while (this.untargetedOptDocs.Count > 0)
+            {
+                int index = random.Next(this.untargetedOptDocs.Count);
+                var optDoc = this.untargetedOptDocs[index];
+
+                if (DatOptDocumentMatcher.FindMatchingDatByOptKey(datRecordsByKey, optDoc.DocKey) is { } mappedRecord)
+                {
+                    if (!this.DatRecords.IsActive(mappedRecord) || this.TargetedRecords.Contains(mappedRecord))
+                    {
+                        this.RemoveFromUntargetedOpt(optDoc);
+                        continue;
+                    }
+
+                    return (optDoc, mappedRecord);
+                }
+
+                var datDoc = this.FindRandomUnprocessedDatRecord(random);
+                if (datDoc is null)
+                {
+                    return null;
+                }
+
+                return (optDoc, datDoc);
+            }
+
+            return null;
+        }
+
+        public (int PairIndex, DatRecordEntry DatDoc1, DatRecordEntry DatDoc2)? FindRandomDesyncOrderPair(
+            IReadOnlyDictionary<string, DatRecordEntry> datRecordsByKey,
+            Random random)
+        {
+            if (this.OptDocs.Count < 2 || this.DatRecords.Count < 2 || this.untargetedDat.Count < 2)
+            {
+                return null;
+            }
+
+            if (this.desyncOrderCandidatePairs is null)
+            {
+                int pairCount = this.OptDocs.Count - 1;
+                this.desyncOrderCandidatePairs = new List<int>(pairCount);
+                this.desyncOrderPairPoolIndexes = new int[pairCount];
+                for (int i = 0; i < pairCount; i++)
+                {
+                    this.desyncOrderCandidatePairs.Add(i);
+                    this.desyncOrderPairPoolIndexes[i] = i;
+                }
+            }
+
+            while (this.desyncOrderCandidatePairs.Count > 0)
+            {
+                int poolIndex = random.Next(this.desyncOrderCandidatePairs.Count);
+                int candidateIndex = this.desyncOrderCandidatePairs[poolIndex];
+                this.RemoveDesyncOrderPairAt(poolIndex);
+
+                var candidateDoc1 = this.OptDocs[candidateIndex];
+                var candidateDoc2 = this.OptDocs[candidateIndex + 1];
+                var candidateDat1 = FindDatForOptDocument(candidateDoc1, candidateIndex, datRecordsByKey, this.DatRecords);
+                var candidateDat2 = FindDatForOptDocument(candidateDoc2, candidateIndex + 1, datRecordsByKey, this.DatRecords);
+                if (candidateDat1 is null
+                    || candidateDat2 is null
+                    || ReferenceEquals(candidateDat1, candidateDat2)
+                    || this.TargetedRecords.Contains(candidateDat1)
+                    || this.TargetedRecords.Contains(candidateDat2))
+                {
+                    continue;
+                }
+
+                return (candidateIndex, candidateDat1, candidateDat2);
+            }
+
+            return null;
+        }
+
+        private void RemoveFromUntargetedDat(DatRecordEntry record)
+        {
+            int index = record.UntargetedIndex;
+            if (index < 0)
+            {
+                return;
+            }
+
+            int lastIndex = this.untargetedDat.Count - 1;
+            var swapped = this.untargetedDat[lastIndex];
+            this.untargetedDat[index] = swapped;
+            swapped.UntargetedIndex = index;
+            this.untargetedDat.RemoveAt(lastIndex);
+            record.UntargetedIndex = -1;
+        }
+
+        private void RemoveFromUntargetedMatchedDat(DatRecordEntry record)
+        {
+            if (this.untargetedMatchedDat is null)
+            {
+                return;
+            }
+
+            int index = record.UntargetedMatchedOptIndex;
+            if (index < 0)
+            {
+                return;
+            }
+
+            int lastIndex = this.untargetedMatchedDat.Count - 1;
+            var swapped = this.untargetedMatchedDat[lastIndex];
+            this.untargetedMatchedDat[index] = swapped;
+            swapped.UntargetedMatchedOptIndex = index;
+            this.untargetedMatchedDat.RemoveAt(lastIndex);
+            record.UntargetedMatchedOptIndex = -1;
+        }
+
+        private void RemoveFromUntargetedOpt(OptDocEntry optDoc)
+        {
+            int index = optDoc.UntargetedIndex;
+            if (index < 0)
+            {
+                return;
+            }
+
+            int lastIndex = this.untargetedOptDocs.Count - 1;
+            var swapped = this.untargetedOptDocs[lastIndex];
+            this.untargetedOptDocs[index] = swapped;
+            swapped.UntargetedIndex = index;
+            this.untargetedOptDocs.RemoveAt(lastIndex);
+            optDoc.UntargetedIndex = -1;
+        }
+
+        private void RemoveDesyncOrderPairAt(int poolIndex)
+        {
+            var pairs = this.desyncOrderCandidatePairs!;
+            var indexMap = this.desyncOrderPairPoolIndexes!;
+            int removedPair = pairs[poolIndex];
+            int lastPoolIndex = pairs.Count - 1;
+            int swappedPair = pairs[lastPoolIndex];
+            pairs[poolIndex] = swappedPair;
+            indexMap[swappedPair] = poolIndex;
+            pairs.RemoveAt(lastPoolIndex);
+            indexMap[removedPair] = -1;
+        }
+
+        private void RequeueDesyncOrderPair(int pairIndex)
+        {
+            var pairs = this.desyncOrderCandidatePairs!;
+            var indexMap = this.desyncOrderPairPoolIndexes!;
+            if (pairIndex < 0 || pairIndex >= indexMap.Length || indexMap[pairIndex] >= 0)
+            {
+                return;
+            }
+
+            indexMap[pairIndex] = pairs.Count;
+            pairs.Add(pairIndex);
+        }
     }
 
     /// <summary>
@@ -287,8 +555,7 @@ internal static class CrossFormatAnomalyApplier
 
         var datAnomalies = new List<ChaosAnomaly>();
         var optAnomalies = new List<ChaosAnomaly>();
-        var targetedRecords = new HashSet<DatRecordEntry>(ReferenceEqualityComparer.Instance);
-        var targetedOptDocs = new HashSet<OptDocEntry>(ReferenceEqualityComparer.Instance);
+        var pools = new CandidatePools(datRecords, optDocs);
 
         int typeIndex = 0;
         for (int k = 0; k < targetCount; k++)
@@ -300,13 +567,10 @@ internal static class CrossFormatAnomalyApplier
             {
                 case "desync-pagecount":
                     ApplyDesyncPagecount(
-                        datRecords,
+                        pools,
                         datRecordsByKey,
                         datDocumentKeys,
-                        optDocs,
                         optDocsByKey,
-                        targetedRecords,
-                        targetedOptDocs,
                         random,
                         datAnomalies,
                         optAnomalies,
@@ -316,10 +580,8 @@ internal static class CrossFormatAnomalyApplier
                     break;
                 case "desync-order":
                     ApplyDesyncOrder(
-                        datRecords,
+                        pools,
                         datRecordsByKey,
-                        optDocs,
-                        targetedRecords,
                         random,
                         datAnomalies,
                         optAnomalies,
@@ -329,11 +591,8 @@ internal static class CrossFormatAnomalyApplier
                     break;
                 case "desync-path":
                     ApplyDesyncPath(
-                        datRecords,
+                        pools,
                         datRecordsByKey,
-                        optDocs,
-                        targetedRecords,
-                        targetedOptDocs,
                         random,
                         datAnomalies,
                         optAnomalies,
@@ -343,13 +602,11 @@ internal static class CrossFormatAnomalyApplier
                     break;
                 case "orphan-attachment":
                     ApplyOrphanAttachment(
-                        datRecords,
+                        pools,
                         familyCandidates,
                         ref familyCandidateIndex,
-                        targetedRecords,
                         datRecordsByDocId,
                         optDocsByKey,
-                        optDocs,
                         random,
                         datAnomalies,
                         optAnomalies,
@@ -360,13 +617,11 @@ internal static class CrossFormatAnomalyApplier
                     break;
                 case "missing-child":
                     ApplyMissingChild(
-                        datRecords,
+                        pools,
                         familyCandidates,
                         ref familyCandidateIndex,
-                        targetedRecords,
                         datRecordsByDocId,
                         optDocsByKey,
-                        optDocs,
                         random,
                         datAnomalies,
                         optAnomalies,
@@ -377,13 +632,11 @@ internal static class CrossFormatAnomalyApplier
                     break;
                 case "broken-parent":
                     ApplyBrokenParent(
-                        datRecords,
+                        pools,
                         familyCandidates,
                         ref familyCandidateIndex,
-                        targetedRecords,
                         datRecordsByDocId,
                         optDocsByKey,
-                        optDocs,
                         random,
                         datAnomalies,
                         optAnomalies,
@@ -600,80 +853,6 @@ internal static class CrossFormatAnomalyApplier
         return split;
     }
 
-    private static (OptDocEntry OptDoc, DatRecordEntry DatDoc)? FindRandomUnprocessedOptDocument(
-        IReadOnlyList<OptDocEntry> optDocs,
-        IReadOnlyDictionary<string, DatRecordEntry> datRecordsByKey,
-        ActiveDatRecords datRecords,
-        HashSet<DatRecordEntry> targetedRecords,
-        HashSet<OptDocEntry> targetedOptDocs,
-        Random random)
-    {
-        if (optDocs.Count == 0 || datRecords.Count == 0)
-        {
-            return null;
-        }
-
-        int start = random.Next(optDocs.Count);
-        for (int offset = 0; offset < optDocs.Count; offset++)
-        {
-            int index = (start + offset) % optDocs.Count;
-            var optDoc = optDocs[index];
-            if (targetedOptDocs.Contains(optDoc))
-            {
-                continue;
-            }
-
-            DatRecordEntry? datDoc;
-            if (DatOptDocumentMatcher.FindMatchingDatByOptKey(datRecordsByKey, optDoc.DocKey) is { } mappedRecord)
-            {
-                if (!datRecords.IsActive(mappedRecord))
-                {
-                    continue;
-                }
-
-                datDoc = mappedRecord;
-            }
-            else
-            {
-                datDoc = FindRandomUnprocessedDatRecord(datRecords, targetedRecords, random);
-                if (datDoc is null)
-                {
-                    return null;
-                }
-            }
-
-            if (!targetedRecords.Contains(datDoc))
-            {
-                return (optDoc, datDoc);
-            }
-        }
-
-        return null;
-    }
-
-    private static DatRecordEntry? FindRandomUnprocessedDatRecord(
-        ActiveDatRecords datRecords,
-        HashSet<DatRecordEntry> targetedRecords,
-        Random random)
-    {
-        if (datRecords.Count == 0)
-        {
-            return null;
-        }
-
-        int start = random.Next(datRecords.Count);
-        for (int offset = 0; offset < datRecords.Count; offset++)
-        {
-            var candidate = datRecords[(start + offset) % datRecords.Count];
-            if (!targetedRecords.Contains(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
-    }
-
     private static DatRecordEntry? FindDatForOptDocument(
         OptDocEntry optDoc,
         int optDocumentIndex,
@@ -691,13 +870,10 @@ internal static class CrossFormatAnomalyApplier
     }
 
     private static void ApplyDesyncPagecount(
-        ActiveDatRecords datRecords,
+        CandidatePools pools,
         IReadOnlyDictionary<string, DatRecordEntry> datRecordsByKey,
         IReadOnlySet<string> datDocumentKeys,
-        List<OptDocEntry> optDocs,
         IReadOnlyDictionary<string, OptDocEntry> optDocsByKey,
-        HashSet<DatRecordEntry> targetedRecords,
-        HashSet<OptDocEntry> targetedOptDocs,
         Random random,
         List<ChaosAnomaly> datAnomalies,
         List<ChaosAnomaly> optAnomalies,
@@ -705,7 +881,7 @@ internal static class CrossFormatAnomalyApplier
         string optFileName,
         string pageCountColumnName)
     {
-        var target = FindRandomUnprocessedOptDocument(optDocs, datRecordsByKey, datRecords, targetedRecords, targetedOptDocs, random);
+        var target = pools.FindRandomUnprocessedOptDocument(datRecordsByKey, random);
         if (target is null)
         {
             return;
@@ -815,15 +991,13 @@ internal static class CrossFormatAnomalyApplier
             });
         }
 
-        targetedRecords.Add(datDoc);
-        targetedOptDocs.Add(optDoc);
+        pools.MarkDatTargeted(datDoc);
+        pools.MarkOptTargeted(optDoc);
     }
 
     private static void ApplyDesyncOrder(
-        ActiveDatRecords datRecords,
+        CandidatePools pools,
         IReadOnlyDictionary<string, DatRecordEntry> datRecordsByKey,
-        List<OptDocEntry> optDocs,
-        HashSet<DatRecordEntry> targetedRecords,
         Random random,
         List<ChaosAnomaly> datAnomalies,
         List<ChaosAnomaly> optAnomalies,
@@ -831,45 +1005,15 @@ internal static class CrossFormatAnomalyApplier
         string optFileName,
         string batesColumnName)
     {
-        if (optDocs.Count < 2 || datRecords.Count < 2)
+        var target = pools.FindRandomDesyncOrderPair(datRecordsByKey, random);
+        if (target is null)
         {
             return;
         }
 
-        int pairCount = optDocs.Count - 1;
-        int start = random.Next(pairCount);
-        int idx1 = -1;
-        int idx2 = -1;
-        DatRecordEntry? datDoc1 = null;
-        DatRecordEntry? datDoc2 = null;
-        for (int offset = 0; offset < pairCount; offset++)
-        {
-            int candidateIndex = (start + offset) % pairCount;
-            var candidateDoc1 = optDocs[candidateIndex];
-            var candidateDoc2 = optDocs[candidateIndex + 1];
-            var candidateDat1 = FindDatForOptDocument(candidateDoc1, candidateIndex, datRecordsByKey, datRecords);
-            var candidateDat2 = FindDatForOptDocument(candidateDoc2, candidateIndex + 1, datRecordsByKey, datRecords);
-            if (candidateDat1 is null
-                || candidateDat2 is null
-                || ReferenceEquals(candidateDat1, candidateDat2)
-                || targetedRecords.Contains(candidateDat1)
-                || targetedRecords.Contains(candidateDat2))
-            {
-                continue;
-            }
-
-            idx1 = candidateIndex;
-            idx2 = candidateIndex + 1;
-            datDoc1 = candidateDat1;
-            datDoc2 = candidateDat2;
-            break;
-        }
-
-        if (idx1 < 0 || datDoc1 is null || datDoc2 is null)
-        {
-            return;
-        }
-
+        var (idx1, datDoc1, datDoc2) = target.Value;
+        int idx2 = idx1 + 1;
+        var optDocs = pools.OptDocs;
         var optDoc1 = optDocs[idx1];
         var optDoc2 = optDocs[idx2];
 
@@ -913,16 +1057,13 @@ internal static class CrossFormatAnomalyApplier
             },
         });
 
-        targetedRecords.Add(datDoc1);
-        targetedRecords.Add(datDoc2);
+        pools.MarkDatTargeted(datDoc1);
+        pools.MarkDatTargeted(datDoc2);
     }
 
     private static void ApplyDesyncPath(
-        ActiveDatRecords datRecords,
+        CandidatePools pools,
         IReadOnlyDictionary<string, DatRecordEntry> datRecordsByKey,
-        List<OptDocEntry> optDocs,
-        HashSet<DatRecordEntry> targetedRecords,
-        HashSet<OptDocEntry> targetedOptDocs,
         Random random,
         List<ChaosAnomaly> datAnomalies,
         List<ChaosAnomaly> optAnomalies,
@@ -930,7 +1071,7 @@ internal static class CrossFormatAnomalyApplier
         string optFileName,
         string imageColumnName)
     {
-        var target = FindRandomUnprocessedOptDocument(optDocs, datRecordsByKey, datRecords, targetedRecords, targetedOptDocs, random);
+        var target = pools.FindRandomUnprocessedOptDocument(datRecordsByKey, random);
         if (target is null)
         {
             return;
@@ -992,18 +1133,16 @@ internal static class CrossFormatAnomalyApplier
             },
         });
 
-        targetedRecords.Add(datDoc);
-        targetedOptDocs.Add(optDoc);
+        pools.MarkDatTargeted(datDoc);
+        pools.MarkOptTargeted(optDoc);
     }
 
     private static void ApplyOrphanAttachment(
-        ActiveDatRecords datRecords,
+        CandidatePools pools,
         List<DatRecordEntry> familyCandidates,
         ref int familyCandidateIndex,
-        HashSet<DatRecordEntry> targetedRecords,
         IReadOnlyDictionary<string, DatRecordEntry> datRecordsByDocId,
         IReadOnlyDictionary<string, OptDocEntry> optDocsByKey,
-        List<OptDocEntry> optDocs,
         Random random,
         List<ChaosAnomaly> datAnomalies,
         List<ChaosAnomaly> optAnomalies,
@@ -1012,6 +1151,9 @@ internal static class CrossFormatAnomalyApplier
         List<string> headers,
         ref int parentIdIndex)
     {
+        var datRecords = pools.DatRecords;
+        var optDocs = pools.OptDocs;
+        var targetedRecords = pools.TargetedRecords;
         if (datRecords.Count == 0 || optDocs.Count == 0)
         {
             return;
@@ -1029,9 +1171,9 @@ internal static class CrossFormatAnomalyApplier
             && datRecords.IsActive(parentRec)
             && !targetedRecords.Contains(parentRec))
         {
-            datRecords.Remove(parentRec);
-            targetedRecords.Add(childRec);
-            targetedRecords.Add(parentRec);
+            pools.RemoveDatRecord(parentRec);
+            pools.MarkDatTargeted(childRec);
+            pools.MarkDatTargeted(parentRec);
 
             var optParent = FindMatchingOptForDat(optDocsByKey, parentRec)
                 ?? optDocs[Math.Min(Math.Max(childRec.ActiveIndex, 0), optDocs.Count - 1)];
@@ -1074,7 +1216,7 @@ internal static class CrossFormatAnomalyApplier
             return;
         }
 
-        var targetRec = FindRandomUnprocessedDatRecord(datRecords, targetedRecords, random);
+        var targetRec = pools.FindRandomUnprocessedDatRecord(random);
         if (targetRec is null)
         {
             return;
@@ -1124,17 +1266,15 @@ internal static class CrossFormatAnomalyApplier
             },
         });
 
-        targetedRecords.Add(targetRec);
+        pools.MarkDatTargeted(targetRec);
     }
 
     private static void ApplyMissingChild(
-        ActiveDatRecords datRecords,
+        CandidatePools pools,
         List<DatRecordEntry> familyCandidates,
         ref int familyCandidateIndex,
-        HashSet<DatRecordEntry> targetedRecords,
         IReadOnlyDictionary<string, DatRecordEntry> datRecordsByDocId,
         IReadOnlyDictionary<string, OptDocEntry> optDocsByKey,
-        List<OptDocEntry> optDocs,
         Random random,
         List<ChaosAnomaly> datAnomalies,
         List<ChaosAnomaly> optAnomalies,
@@ -1143,6 +1283,9 @@ internal static class CrossFormatAnomalyApplier
         List<string> headers,
         ref int endAttachIndex)
     {
+        var datRecords = pools.DatRecords;
+        var optDocs = pools.OptDocs;
+        var targetedRecords = pools.TargetedRecords;
         if (datRecords.Count == 0 || optDocs.Count == 0)
         {
             return;
@@ -1165,11 +1308,10 @@ internal static class CrossFormatAnomalyApplier
             var optChild = FindMatchingOptForDat(optDocsByKey, childRec);
             if (optChild is null)
             {
-                targetedRecords.Add(childRec);
                 continue;
             }
 
-            datRecords.Remove(childRec);
+            pools.RemoveDatRecord(childRec);
             string familyEndAttachColumnName = endAttachIndex >= 0 ? headers[endAttachIndex] : "ENDATTACH";
 
             datAnomalies.Add(new ChaosAnomaly
@@ -1206,7 +1348,7 @@ internal static class CrossFormatAnomalyApplier
                 },
             });
 
-            targetedRecords.Add(childRec);
+            pools.MarkDatTargeted(childRec);
             return;
         }
 
@@ -1215,83 +1357,76 @@ internal static class CrossFormatAnomalyApplier
             return;
         }
 
-        for (int attempt = 0; attempt < datRecords.Count; attempt++)
+        var childRecord = pools.FindRandomUnprocessedMatchedDatRecord(optDocsByKey, random);
+        if (childRecord is null)
         {
-            var childRecord = FindRandomUnprocessedDatRecord(datRecords, targetedRecords, random);
-            if (childRecord is null)
-            {
-                return;
-            }
+            return;
+        }
 
-            var fallbackOptChild = FindMatchingOptForDat(optDocsByKey, childRecord);
-            if (fallbackOptChild is null)
-            {
-                targetedRecords.Add(childRecord);
-                continue;
-            }
+        var fallbackOptChild = FindMatchingOptForDat(optDocsByKey, childRecord);
+        if (fallbackOptChild is null)
+        {
+            return;
+        }
 
-            var parentRecord = datRecords[0];
-            if (ReferenceEquals(parentRecord, childRecord))
-            {
-                parentRecord = datRecords[1];
-            }
+        var parentRecord = datRecords[0];
+        if (ReferenceEquals(parentRecord, childRecord))
+        {
+            parentRecord = datRecords[1];
+        }
 
-            endAttachIndex = EnsureEndAttachColumn(endAttachIndex, headers, datRecords);
-            string endAttachColumnName = headers[endAttachIndex];
+        endAttachIndex = EnsureEndAttachColumn(endAttachIndex, headers, datRecords);
+        string endAttachColumnName = headers[endAttachIndex];
 
-            string childEndId = string.IsNullOrEmpty(childRecord.Bates) ? childRecord.DocId : childRecord.Bates;
-            SetField(parentRecord.Fields, endAttachIndex, childEndId);
-            parentRecord.IsDirty = true;
+        string childEndId = string.IsNullOrEmpty(childRecord.Bates) ? childRecord.DocId : childRecord.Bates;
+        SetField(parentRecord.Fields, endAttachIndex, childEndId);
+        parentRecord.IsDirty = true;
 
-            datRecords.Remove(childRecord);
+        pools.RemoveDatRecord(childRecord);
 
-            datAnomalies.Add(new ChaosAnomaly
-            {
-                File = datFileName,
-                LineNumber = childRecord.LineNumber.ToString(CultureInfo.InvariantCulture),
-                RecordID = childRecord.DocId,
-                Column = endAttachColumnName,
-                ErrorType = "missing-child",
-                Description = $"Parent document '{parentRecord.DocId}' references missing DAT child '{childRecord.DocId}', which remains in OPT.",
-                Peer = new ChaosAnomalyPeer
-                {
-                    File = optFileName,
-                    LineNumber = fallbackOptChild.BreakLineNumber.ToString(CultureInfo.InvariantCulture),
-                    RecordID = fallbackOptChild.DocKey,
-                    Column = "DocBreak",
-                },
-            });
-
-            optAnomalies.Add(new ChaosAnomaly
+        datAnomalies.Add(new ChaosAnomaly
+        {
+            File = datFileName,
+            LineNumber = childRecord.LineNumber.ToString(CultureInfo.InvariantCulture),
+            RecordID = childRecord.DocId,
+            Column = endAttachColumnName,
+            ErrorType = "missing-child",
+            Description = $"Parent document '{parentRecord.DocId}' references missing DAT child '{childRecord.DocId}', which remains in OPT.",
+            Peer = new ChaosAnomalyPeer
             {
                 File = optFileName,
                 LineNumber = fallbackOptChild.BreakLineNumber.ToString(CultureInfo.InvariantCulture),
                 RecordID = fallbackOptChild.DocKey,
                 Column = "DocBreak",
-                ErrorType = "missing-child",
-                Description = $"OPT child '{fallbackOptChild.DocKey}' remains present while its DAT record '{childRecord.DocId}' is missing.",
-                Peer = new ChaosAnomalyPeer
-                {
-                    File = datFileName,
-                    LineNumber = childRecord.LineNumber.ToString(CultureInfo.InvariantCulture),
-                    RecordID = childRecord.DocId,
-                    Column = endAttachColumnName,
-                },
-            });
+            },
+        });
 
-            targetedRecords.Add(childRecord);
-            return;
-        }
+        optAnomalies.Add(new ChaosAnomaly
+        {
+            File = optFileName,
+            LineNumber = fallbackOptChild.BreakLineNumber.ToString(CultureInfo.InvariantCulture),
+            RecordID = fallbackOptChild.DocKey,
+            Column = "DocBreak",
+            ErrorType = "missing-child",
+            Description = $"OPT child '{fallbackOptChild.DocKey}' remains present while its DAT record '{childRecord.DocId}' is missing.",
+            Peer = new ChaosAnomalyPeer
+            {
+                File = datFileName,
+                LineNumber = childRecord.LineNumber.ToString(CultureInfo.InvariantCulture),
+                RecordID = childRecord.DocId,
+                Column = endAttachColumnName,
+            },
+        });
+
+        pools.MarkDatTargeted(childRecord);
     }
 
     private static void ApplyBrokenParent(
-        ActiveDatRecords datRecords,
+        CandidatePools pools,
         List<DatRecordEntry> familyCandidates,
         ref int familyCandidateIndex,
-        HashSet<DatRecordEntry> targetedRecords,
         IReadOnlyDictionary<string, DatRecordEntry> datRecordsByDocId,
         IReadOnlyDictionary<string, OptDocEntry> optDocsByKey,
-        List<OptDocEntry> optDocs,
         Random random,
         List<ChaosAnomaly> datAnomalies,
         List<ChaosAnomaly> optAnomalies,
@@ -1300,6 +1435,9 @@ internal static class CrossFormatAnomalyApplier
         List<string> headers,
         ref int parentIdIndex)
     {
+        var datRecords = pools.DatRecords;
+        var optDocs = pools.OptDocs;
+        var targetedRecords = pools.TargetedRecords;
         if (datRecords.Count == 0 || optDocs.Count == 0)
         {
             return;
@@ -1312,7 +1450,7 @@ internal static class CrossFormatAnomalyApplier
             targetedRecords,
             datRecordsByDocId,
             requireActiveParent: false)
-            ?? FindRandomUnprocessedDatRecord(datRecords, targetedRecords, random);
+            ?? pools.FindRandomUnprocessedDatRecord(random);
         if (targetRec is null)
         {
             return;
@@ -1362,7 +1500,7 @@ internal static class CrossFormatAnomalyApplier
             },
         });
 
-        targetedRecords.Add(targetRec);
+        pools.MarkDatTargeted(targetRec);
     }
 
     private static DatRecordEntry? FindFamilyCandidate(
