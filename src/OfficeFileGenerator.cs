@@ -14,12 +14,12 @@ internal sealed class OfficeFileGenerator : IFileGenerator
     /// <summary>
     /// Pre-computed minimal valid DOCX Native File.
     /// </summary>
-    private static readonly byte[] PrecomputedDocx = CreateMinimalDocx();
+    private static readonly Lazy<byte[]> PrecomputedDocx = new(CreateMinimalDocx);
 
     /// <summary>
     /// Pre-computed minimal valid XLSX spreadsheet.
     /// </summary>
-    private static readonly byte[] PrecomputedXlsx = CreateMinimalXlsx();
+    private static readonly Lazy<byte[]> PrecomputedXlsx = new(CreateMinimalXlsx);
 
     public OfficeFileGenerator(string fileType)
     {
@@ -29,6 +29,8 @@ internal sealed class OfficeFileGenerator : IFileGenerator
     public string FileType { get; }
 
     public bool IsPlaceholderBased => false;
+
+    public bool UsesStaticPayload(FileGenerationRequest request) => true;
 
     public GeneratedFileContent Generate(FileWorkItem workItem, FileGenerationRequest request)
     {
@@ -45,7 +47,7 @@ internal sealed class OfficeFileGenerator : IFileGenerator
     /// <returns>Byte array containing a valid DOCX Native File.</returns>
     public static byte[] GenerateDocx(FileWorkItem workItem)
     {
-        return PrecomputedDocx;
+        return PrecomputedDocx.Value;
     }
 
     /// <summary>
@@ -55,7 +57,7 @@ internal sealed class OfficeFileGenerator : IFileGenerator
     /// <returns>Byte array containing a valid XLSX spreadsheet.</returns>
     public static byte[] GenerateXlsx(FileWorkItem workItem)
     {
-        return PrecomputedXlsx;
+        return PrecomputedXlsx.Value;
     }
 
     /// <summary>
@@ -134,7 +136,7 @@ internal sealed class OfficeFileGenerator : IFileGenerator
     }
 
     /// <summary>
-    /// Creates a minimal valid XLSX spreadsheet once at static init.
+    /// Creates a minimal valid XLSX spreadsheet once on first demand.
     /// </summary>
     private static byte[] CreateMinimalXlsx()
     {

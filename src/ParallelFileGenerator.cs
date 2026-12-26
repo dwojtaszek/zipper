@@ -136,7 +136,7 @@ public class ParallelFileGenerator
                 paddingPerFile = this.CalculatePaddingPerFile(request.Output.TargetZipSize.Value, baseSize, request.Output.FileCount, request.Output.WithText, request.Output.CompressionMethod);
             }
 
-            bool hasLargeNativePayloads = paddingPerFile > 0 || hasTiff;
+            bool hasLargeNativePayloads = HasLargeNativePayloads(paddingPerFile, hasTiff, request.Tiff.IsRealistic);
             int defaultInFlight = !hasLargeNativePayloads
                 ? Math.Max(request.Output.Concurrency * 32, 64)
                 : Math.Max(request.Output.Concurrency * 2, 2);
@@ -199,16 +199,25 @@ public class ParallelFileGenerator
                 ZipEntryCompression? precompressLevel = this.archiveSink is ZipArchiveSink
                     ? ZipArchiveSink.ResolveEffectiveCompressionLevel(request)
                     : null;
-                Dictionary<string, (byte[] SourceContent, PrecompressedZipPayload Payload)>? staticPayloads = null;
-                if (precompressLevel.HasValue && paddingPerFile == 0 && emailChaosEngine is null && tiffChaosEngine is null)
+                Dictionary<string, CachedStaticPayload>? staticPayloads = null;
+                bool canCacheStaticHashes = CanCacheStaticActualHashes(request.Hash);
+                if ((precompressLevel.HasValue || canCacheStaticHashes) && paddingPerFile == 0 && emailChaosEngine is null && tiffChaosEngine is null)
                 {
                     foreach (var (type, generator) in generators)
                     {
-                        if (generator.IsPlaceholderBased)
+                        if (generator.UsesStaticPayload(request))
                         {
-                            staticPayloads ??= new Dictionary<string, (byte[], PrecompressedZipPayload)>(StringComparer.Ordinal);
-                            var content = PlaceholderFiles.GetContent(type);
-                            staticPayloads[type] = (content, PrecompressedZipPayload.GetOrCompressStatic(content, precompressLevel.Value));
+                            staticPayloads ??= new Dictionary<string, CachedStaticPayload>(StringComparer.Ordinal);
+                            var content = generator.IsPlaceholderBased
+                                ? PlaceholderFiles.GetContent(type)
+                                : generator.Generate(new FileWorkItem { Index = 1 }, request).Content;
+                            var precompressed = precompressLevel.HasValue
+                                ? PrecompressedZipPayload.GetOrCompressStatic(content, precompressLevel.Value)
+                                : (PrecompressedZipPayload?)null;
+                            var actualHashes = canCacheStaticHashes
+                                ? HashComputer.GetOrComputeStaticActualHashes(content, request.Hash)
+                                : null;
+                            staticPayloads[type] = new CachedStaticPayload(content, precompressed, actualHashes);
                         }
                     }
                 }
@@ -514,7 +523,7 @@ public class ParallelFileGenerator
 
         var effectiveType = workItem.EffectiveFileType(context.Request);
         var fileGenerator = context.Generators[effectiveType];
-        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStatic = null;
+        CachedStaticPayload? cachedStatic = null;
         if (context.StaticPayloads is not null && context.StaticPayloads.TryGetValue(effectiveType, out var sp))
         {
             cachedStatic = sp;
@@ -686,6 +695,11 @@ public class ParallelFileGenerator
         }
     }
 
+    internal readonly record struct CachedStaticPayload(
+        byte[] SourceContent,
+        PrecompressedZipPayload? Precompressed,
+        IReadOnlyDictionary<Config.HashAlgorithm, string>? ActualHashes);
+
     private sealed record WorkerContext(
         ChannelReader<FileWorkItem>? Reader,
         long PaddingPerFile,
@@ -698,7 +712,7 @@ public class ParallelFileGenerator
         ChaosEngine? EmailChaosEngine = null,
         ChaosEngine? TiffChaosEngine = null,
         ZipEntryCompression? PrecompressLevel = null,
-        IReadOnlyDictionary<string, (byte[] SourceContent, PrecompressedZipPayload Payload)>? StaticPayloads = null,
+        IReadOnlyDictionary<string, CachedStaticPayload>? StaticPayloads = null,
         SyntheticWorkCursor? SyntheticCursor = null);
 
     internal FileData GenerateFileData(
@@ -709,7 +723,7 @@ public class ParallelFileGenerator
         ChaosEngine? emailChaosEngine = null,
         ChaosEngine? tiffChaosEngine = null,
         ZipEntryCompression? precompressLevel = null,
-        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStaticPayload = null)
+        CachedStaticPayload? cachedStaticPayload = null)
     {
         var generated = fileGenerator.Generate(workItem, request);
         if (emailChaosEngine is not null)
@@ -747,8 +761,19 @@ public class ParallelFileGenerator
                 FillPadding(data.Span[fileContent.Length..], request.Metadata.Seed, workItem.Index, memoryOwner is null);
             }
 
-            var hashes = HashComputer.ComputeHashes(data.Span, request.Hash, workItem, request);
-            var isStaticPayload = fileGenerator.IsPlaceholderBased && emailChaosEngine is null && tiffChaosEngine is null;
+            var isStaticPayload = fileGenerator.UsesStaticPayload(request) && emailChaosEngine is null && tiffChaosEngine is null;
+            IReadOnlyDictionary<Config.HashAlgorithm, string>? hashes;
+            if (isStaticPayload && padding == 0 && CanCacheStaticActualHashes(request.Hash))
+            {
+                hashes = cachedStaticPayload is { ActualHashes: { } cachedHashes } && ReferenceEquals(fileContent, cachedStaticPayload.Value.SourceContent)
+                    ? cachedHashes
+                    : HashComputer.GetOrComputeStaticActualHashes(fileContent, request.Hash);
+            }
+            else
+            {
+                hashes = HashComputer.ComputeHashes(data.Span, request.Hash, workItem, request);
+            }
+
             var precompressed = precompressLevel.HasValue
                 ? Precompress(data.Span, fileContent, precompressLevel.Value, isStaticPayload, cachedStaticPayload)
                 : (PrecompressedZipPayload?)null;
@@ -806,7 +831,7 @@ public class ParallelFileGenerator
         byte[] content,
         ZipEntryCompression level,
         bool isStaticPayload,
-        (byte[] SourceContent, PrecompressedZipPayload Payload)? cachedStaticPayload)
+        CachedStaticPayload? cachedStaticPayload)
     {
         if (data.Length > content.Length)
         {
@@ -818,10 +843,16 @@ public class ParallelFileGenerator
             return PrecompressedZipPayload.Compress(content, level);
         }
 
-        return cachedStaticPayload.HasValue && ReferenceEquals(content, cachedStaticPayload.Value.SourceContent)
-            ? cachedStaticPayload.Value.Payload
+        return cachedStaticPayload is { Precompressed: { } cachedPayload } && ReferenceEquals(content, cachedStaticPayload.Value.SourceContent)
+            ? cachedPayload
             : PrecompressedZipPayload.GetOrCompressStatic(content, level);
     }
+
+    internal static bool CanCacheStaticActualHashes(Config.HashConfig hashConfig) =>
+        hashConfig.IsEnabled && hashConfig.Mode == Config.HashMode.Actual;
+
+    internal static bool HasLargeNativePayloads(long paddingPerFile, bool hasTiff, bool isRealisticTiff) =>
+        paddingPerFile > 0 || (hasTiff && isRealisticTiff);
 
     internal long CalculatePaddingPerFile(long targetSize, int baseSize, long fileCount, bool withText, ZipCompressionMethod compressionMethod = ZipCompressionMethod.Deflate)
     {
