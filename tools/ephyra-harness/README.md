@@ -10,7 +10,7 @@ and [CLI documentation](https://github.com/datadog-labs/ephyra/tree/main/crates/
 
 ## Run locally
 
-From the repository root, with .NET 10 and Rust installed (tested with Rust 1.100.0):
+From the repository root, with .NET 11.0 SDK (pinned in `global.json`), .NET 10.0 runtime, and Rust installed (tested with Rust 1.100.0):
 
 ```sh
 cargo install ephyra-cli --version 0.0.1 --locked

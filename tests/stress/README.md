@@ -120,7 +120,7 @@ Stress tests complement the automated performance testing by:
     *   Multi-core CPU recommended
 
 2.  **Software Requirements:**
-    *   .NET 10.0 SDK
+    *   .NET 11.0 SDK (version pinned in `global.json`) and .NET 10.0 runtime
     *   Required utilities: `df`, `stat`, `unzip`, `file`, `grep`, `wc`, `find` (and optionally `bc` for floating-point calculations, with shell/awk fallback)
         *   **Ubuntu/Debian:** `sudo apt-get install unzip` (optional: `bc`)
         *   **macOS:** `brew install unzip` (optional: `bc`)
