@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.Json;
 
@@ -25,6 +26,8 @@ internal sealed record RedactionVerificationResult(
 /// </summary>
 internal static class RedactionLeakVerifier
 {
+    private const int ChunkSizeBytes = 64 * 1024;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -48,20 +51,7 @@ internal static class RedactionLeakVerifier
             throw new DirectoryNotFoundException($"Export directory not found: '{exportDirectory}'.");
         }
 
-        string? fullExclude = string.IsNullOrWhiteSpace(excludePath) ? null : Path.GetFullPath(excludePath);
-        var fileContents = new List<(string RelativePath, string Text)>();
-        foreach (string path in Directory.EnumerateFiles(exportDirectory, "*", SearchOption.AllDirectories)
-                     .Order(StringComparer.Ordinal))
-        {
-            if (fullExclude is not null && string.Equals(Path.GetFullPath(path), fullExclude, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            string relative = Path.GetRelativePath(exportDirectory, path).Replace('\\', '/');
-            byte[] bytes = File.ReadAllBytes(path);
-            fileContents.Add((relative, Encoding.Latin1.GetString(bytes)));
-        }
+        var foundPaths = ScanExportDirectory(exportDirectory, answerKey, excludePath);
 
         var findings = new List<RedactionLeakFinding>();
         int detected = 0;
@@ -69,7 +59,7 @@ internal static class RedactionLeakVerifier
 
         foreach (var leak in answerKey.Leaks)
         {
-            string? hit = FindSecret(fileContents, leak.Secret);
+            string? hit = FindRecordedHit(foundPaths, leak.Secret);
             if (hit is not null)
             {
                 detected++;
@@ -85,7 +75,7 @@ internal static class RedactionLeakVerifier
         int spilled = 0;
         foreach (var clean in answerKey.CleanDocuments)
         {
-            string? hit = FindSecret(fileContents, clean.Secret);
+            string? hit = FindRecordedHit(foundPaths, clean.Secret);
             if (hit is not null)
             {
                 spilled++;
@@ -107,21 +97,212 @@ internal static class RedactionLeakVerifier
             Findings: findings);
     }
 
-    private static string? FindSecret(List<(string RelativePath, string Text)> files, string secret)
+    private static string? FindRecordedHit(Dictionary<string, string> foundPaths, string? secret)
     {
         if (string.IsNullOrEmpty(secret))
         {
             return null;
         }
 
-        foreach (var (relativePath, text) in files)
+        return foundPaths.TryGetValue(secret, out string? hit) ? hit : null;
+    }
+
+    private static Dictionary<string, string> ScanExportDirectory(
+        string exportDirectory,
+        RedactionAnswerKey answerKey,
+        string? excludePath)
+    {
+        var foundPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+        var uniqueSecrets = CollectUniqueSecrets(answerKey);
+        if (uniqueSecrets.Count == 0)
         {
-            if (text.Contains(secret, StringComparison.Ordinal))
+            return foundPaths;
+        }
+
+        var secretArray = new string[uniqueSecrets.Count];
+        uniqueSecrets.CopyTo(secretArray);
+        var searchValues = SearchValues.Create(secretArray, StringComparison.Ordinal);
+
+        int maxSecretLength = 0;
+        var lengthBuckets = new Dictionary<int, HashSet<string>>();
+        foreach (string secret in secretArray)
+        {
+            if (secret.Length > maxSecretLength)
             {
-                return relativePath;
+                maxSecretLength = secret.Length;
+            }
+
+            if (!lengthBuckets.TryGetValue(secret.Length, out var bucket))
+            {
+                bucket = new HashSet<string>(StringComparer.Ordinal);
+                lengthBuckets[secret.Length] = bucket;
+            }
+
+            bucket.Add(secret);
+        }
+
+        var unfoundByLength = new List<(int Length, HashSet<string> Secrets)>(lengthBuckets.Count);
+        foreach (var kvp in lengthBuckets)
+        {
+            unfoundByLength.Add((kvp.Key, kvp.Value));
+        }
+
+        int remainingCount = secretArray.Length;
+        int overlap = maxSecretLength - 1;
+        string? fullExclude = string.IsNullOrWhiteSpace(excludePath) ? null : Path.GetFullPath(excludePath);
+
+        byte[] byteBuffer = ArrayPool<byte>.Shared.Rent(ChunkSizeBytes);
+        char[] charBuffer = ArrayPool<char>.Shared.Rent(overlap + ChunkSizeBytes);
+        try
+        {
+            foreach (string path in Directory.EnumerateFiles(exportDirectory, "*", SearchOption.AllDirectories)
+                         .Order(StringComparer.Ordinal))
+            {
+                if (fullExclude is not null && string.Equals(Path.GetFullPath(path), fullExclude, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string relative = Path.GetRelativePath(exportDirectory, path).Replace('\\', '/');
+                ScanFile(
+                    path,
+                    relative,
+                    searchValues,
+                    byteBuffer,
+                    charBuffer,
+                    overlap,
+                    unfoundByLength,
+                    foundPaths,
+                    ref remainingCount);
+
+                if (remainingCount == 0)
+                {
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(byteBuffer);
+            ArrayPool<char>.Shared.Return(charBuffer);
+        }
+
+        return foundPaths;
+    }
+
+    private static HashSet<string> CollectUniqueSecrets(RedactionAnswerKey answerKey)
+    {
+        var uniqueSecrets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var leak in answerKey.Leaks)
+        {
+            if (!string.IsNullOrEmpty(leak.Secret))
+            {
+                uniqueSecrets.Add(leak.Secret);
             }
         }
 
-        return null;
+        foreach (var clean in answerKey.CleanDocuments)
+        {
+            if (!string.IsNullOrEmpty(clean.Secret))
+            {
+                uniqueSecrets.Add(clean.Secret);
+            }
+        }
+
+        return uniqueSecrets;
+    }
+
+    private static void ScanFile(
+        string path,
+        string relativePath,
+        SearchValues<string> searchValues,
+        byte[] byteBuffer,
+        char[] charBuffer,
+        int overlap,
+        List<(int Length, HashSet<string> Secrets)> unfoundByLength,
+        Dictionary<string, string> foundPaths,
+        ref int remainingCount)
+    {
+        using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize: 0,
+            FileOptions.SequentialScan);
+
+        int carry = 0;
+        while (true)
+        {
+            int bytesRead = stream.Read(byteBuffer.AsSpan(0, ChunkSizeBytes));
+            if (bytesRead == 0)
+            {
+                break;
+            }
+
+            Encoding.Latin1.GetChars(byteBuffer.AsSpan(0, bytesRead), charBuffer.AsSpan(carry, bytesRead));
+            int totalChars = carry + bytesRead;
+            ReadOnlySpan<char> window = charBuffer.AsSpan(0, totalChars);
+
+            int pos = 0;
+            while (pos < window.Length)
+            {
+                int rel = window[pos..].IndexOfAny(searchValues);
+                if (rel < 0)
+                {
+                    break;
+                }
+
+                int matchIndex = pos + rel;
+                RecordMatchesAt(window[matchIndex..], relativePath, unfoundByLength, foundPaths, ref remainingCount);
+                if (remainingCount == 0)
+                {
+                    return;
+                }
+
+                pos = matchIndex + 1;
+            }
+
+            if (overlap > 0)
+            {
+                int nextCarry = Math.Min(overlap, totalChars);
+                charBuffer.AsSpan(totalChars - nextCarry, nextCarry).CopyTo(charBuffer);
+                carry = nextCarry;
+            }
+        }
+    }
+
+    private static void RecordMatchesAt(
+        ReadOnlySpan<char> slice,
+        string relativePath,
+        List<(int Length, HashSet<string> Secrets)> unfoundByLength,
+        Dictionary<string, string> foundPaths,
+        ref int remainingCount)
+    {
+        for (int i = unfoundByLength.Count - 1; i >= 0; i--)
+        {
+            var (length, secrets) = unfoundByLength[i];
+            if (slice.Length < length)
+            {
+                continue;
+            }
+
+            var lookup = secrets.GetAlternateLookup<ReadOnlySpan<char>>();
+            if (lookup.TryGetValue(slice[..length], out string? matched))
+            {
+                foundPaths[matched] = relativePath;
+                secrets.Remove(matched);
+                remainingCount--;
+                if (secrets.Count == 0)
+                {
+                    unfoundByLength.RemoveAt(i);
+                }
+
+                if (remainingCount == 0)
+                {
+                    return;
+                }
+            }
+        }
     }
 }

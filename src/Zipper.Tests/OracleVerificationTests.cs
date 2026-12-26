@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Xunit;
@@ -213,6 +214,174 @@ public sealed class OracleVerificationTests : IDisposable
         Assert.Contains(result.Findings, f => f.Bates == "DOC00000002" && f.Outcome == "detected");
         Assert.Contains(result.Findings, f => f.Bates == "DOC00000003" && f.Outcome == "missed");
         Assert.Contains(result.Findings, f => f.Bates == "DOC00000004" && f.Outcome == "spilled");
+    }
+
+    [Fact]
+    public void RedactionLeakVerifier_DetectsSecretsSplitAcross64KiBChunkBoundary()
+    {
+        string exportDir = Path.Combine(this._tempDir, "chunk_boundary");
+        Directory.CreateDirectory(exportDir);
+
+        const int chunkSize = 64 * 1024;
+        string secretMidSplit = "BOUNDARY-SECRET-MID-SPLIT-12345";
+        string secretOneByteBefore = "BOUNDARY-SECRET-ONE-BYTE-BEFORE";
+        string secretOneByteAfter = "BOUNDARY-SECRET-ONE-BYTE-AFTER!";
+
+        // Build a 3-chunk file (~196 KiB) with secrets placed right across 64 KiB and 128 KiB boundaries.
+        byte[] payload = new byte[(chunkSize * 3) + 128];
+        Array.Fill(payload, (byte)'X');
+
+        Encoding.Latin1.GetBytes(secretMidSplit).CopyTo(payload, chunkSize - 10);
+        Encoding.Latin1.GetBytes(secretOneByteBefore).CopyTo(payload, (chunkSize * 2) - 1);
+        Encoding.Latin1.GetBytes(secretOneByteAfter).CopyTo(payload, (chunkSize * 3) - (secretOneByteAfter.Length - 1));
+
+        File.WriteAllBytes(Path.Combine(exportDir, "chunked.bin"), payload);
+
+        var key = new RedactionAnswerKey(
+            SchemaVersion: 1,
+            Seed: 42,
+            Leaks:
+            [
+                new RedactionLeakEntry("DOC00000001", "unredacted-text-left", secretMidSplit, "chunked.bin"),
+                new RedactionLeakEntry("DOC00000002", "unredacted-text-left", secretOneByteBefore, "chunked.bin"),
+                new RedactionLeakEntry("DOC00000003", "unredacted-text-left", secretOneByteAfter, "chunked.bin"),
+            ],
+            CleanDocuments: []);
+
+        var result = RedactionLeakVerifier.Verify(exportDir, key);
+
+        Assert.Equal(3, result.LeaksDetected);
+        Assert.Equal(0, result.LeaksMissed);
+        Assert.All(result.Findings, f => Assert.Equal("chunked.bin", f.FoundInPath));
+    }
+
+    [Fact]
+    public void RedactionLeakVerifier_DetectsMultipleOverlappingAndPrefixSecretsWithFirstFileOrder()
+    {
+        string exportDir = Path.Combine(this._tempDir, "multi_secret");
+        Directory.CreateDirectory(exportDir);
+
+        File.WriteAllText(Path.Combine(exportDir, "a_first.txt"), "PREFIX-LONG and ABCDEFGHIJ");
+        File.WriteAllText(Path.Combine(exportDir, "b_second.txt"), "PREFIX and CDEFG");
+
+        var key = new RedactionAnswerKey(
+            SchemaVersion: 1,
+            Seed: 42,
+            Leaks:
+            [
+                new RedactionLeakEntry("DOC00000001", "unredacted-text-left", "PREFIX", "a_first.txt"),
+                new RedactionLeakEntry("DOC00000002", "unredacted-text-left", "PREFIX-LONG", "a_first.txt"),
+                new RedactionLeakEntry("DOC00000003", "unredacted-text-left", "ABCDE", "a_first.txt"),
+                new RedactionLeakEntry("DOC00000004", "unredacted-text-left", "CDEFG", "a_first.txt"),
+                new RedactionLeakEntry("DOC00000005", "unredacted-text-left", "PREFIX", "a_first.txt"),
+                new RedactionLeakEntry("DOC00000006", "unredacted-text-left", string.Empty, "a_first.txt"),
+            ],
+            CleanDocuments:
+            [
+                new RedactionCleanEntry("DOC00000007", "NOT-PRESENT"),
+                new RedactionCleanEntry("DOC00000008", string.Empty),
+            ]);
+
+        var result = RedactionLeakVerifier.Verify(exportDir, key);
+
+        Assert.Equal(6, result.LeaksExpected);
+        Assert.Equal(5, result.LeaksDetected);
+        Assert.Equal(1, result.LeaksMissed);
+        Assert.Equal(0, result.CleanSpilled);
+        Assert.Equal("a_first.txt", result.Findings.Single(f => f.Bates == "DOC00000001").FoundInPath);
+        Assert.Equal("a_first.txt", result.Findings.Single(f => f.Bates == "DOC00000002").FoundInPath);
+        Assert.Equal("a_first.txt", result.Findings.Single(f => f.Bates == "DOC00000003").FoundInPath);
+        Assert.Equal("a_first.txt", result.Findings.Single(f => f.Bates == "DOC00000004").FoundInPath);
+        Assert.Equal("a_first.txt", result.Findings.Single(f => f.Bates == "DOC00000005").FoundInPath);
+        Assert.Equal("missed", result.Findings.Single(f => f.Bates == "DOC00000006").Outcome);
+    }
+
+    [Fact]
+    public void RedactionLeakVerifier_HandlesCorruptBinaryEmptyAndMissingDirectories()
+    {
+        string missingDir = Path.Combine(this._tempDir, "does_not_exist");
+        var emptyKey = new RedactionAnswerKey(SchemaVersion: 1, Seed: 42, Leaks: [], CleanDocuments: []);
+        Assert.Throws<DirectoryNotFoundException>(() => RedactionLeakVerifier.Verify(missingDir, emptyKey));
+
+        string emptyDir = Path.Combine(this._tempDir, "empty_dir");
+        Directory.CreateDirectory(emptyDir);
+        var keyWithLeak = new RedactionAnswerKey(
+            SchemaVersion: 1,
+            Seed: 42,
+            Leaks: [new RedactionLeakEntry("DOC00000001", "metadata-leak", "SECRET-1", "a.bin")],
+            CleanDocuments: [new RedactionCleanEntry("DOC00000002", "SECRET-2")]);
+
+        var emptyResult = RedactionLeakVerifier.Verify(emptyDir, keyWithLeak);
+        Assert.Equal(0, emptyResult.LeaksDetected);
+        Assert.Equal(1, emptyResult.LeaksMissed);
+        Assert.Equal(0, emptyResult.CleanSpilled);
+
+        // Corrupt/binary file containing all 256 byte values plus an embedded Latin1 secret.
+        string binaryDir = Path.Combine(this._tempDir, "binary_dir");
+        Directory.CreateDirectory(binaryDir);
+        byte[] allBytes = new byte[256];
+        for (int i = 0; i < 256; i++)
+        {
+            allBytes[i] = (byte)i;
+        }
+
+        string latin1Secret = "BIN-\u00FF\u00FE-SECRET";
+        byte[] binaryFile = [.. allBytes, .. Encoding.Latin1.GetBytes(latin1Secret), .. allBytes];
+        File.WriteAllBytes(Path.Combine(binaryDir, "corrupt.bin"), binaryFile);
+
+        var binaryKey = new RedactionAnswerKey(
+            SchemaVersion: 1,
+            Seed: 42,
+            Leaks: [new RedactionLeakEntry("DOC00000001", "text-under-box-pdf", latin1Secret, "corrupt.bin")],
+            CleanDocuments: [new RedactionCleanEntry("DOC00000002", "CLEAN-BIN-SECRET")]);
+
+        var binaryResult = RedactionLeakVerifier.Verify(binaryDir, binaryKey);
+        Assert.Equal(1, binaryResult.LeaksDetected);
+        Assert.Equal(0, binaryResult.CleanSpilled);
+        Assert.Equal("corrupt.bin", binaryResult.Findings.Single().FoundInPath);
+    }
+
+    [Fact]
+    public void RedactionLeakVerifier_ScalesLinearlyWithLargeSecretCount()
+    {
+        string exportDir = Path.Combine(this._tempDir, "large_n");
+        Directory.CreateDirectory(exportDir);
+
+        const int cleanCount = 2500;
+        var leaks = new List<RedactionLeakEntry>
+        {
+            new("DOC00000001", "unredacted-text-left", RealRedactionService.BuildSecret(42, "DOC00000001"), "file_000.txt"),
+            new("DOC00000002", "metadata-leak", RealRedactionService.BuildSecret(42, "DOC00000002"), "file_099.txt"),
+        };
+        var cleanDocs = new List<RedactionCleanEntry>(cleanCount);
+        for (int i = 0; i < cleanCount; i++)
+        {
+            string bates = $"DOC{i + 10:D8}";
+            cleanDocs.Add(new RedactionCleanEntry(bates, RealRedactionService.BuildSecret(42, bates)));
+        }
+
+        string filler = new('A', 4096);
+        for (int i = 0; i < 100; i++)
+        {
+            string content = i switch
+            {
+                0 => filler + leaks[0].Secret + filler,
+                99 => filler + leaks[1].Secret + filler,
+                _ => filler,
+            };
+            File.WriteAllText(Path.Combine(exportDir, $"file_{i:D3}.txt"), content);
+        }
+
+        var key = new RedactionAnswerKey(SchemaVersion: 1, Seed: 42, Leaks: leaks, CleanDocuments: cleanDocs);
+
+        var sw = Stopwatch.StartNew();
+        var result = RedactionLeakVerifier.Verify(exportDir, key);
+        sw.Stop();
+
+        Assert.Equal(2, result.LeaksDetected);
+        Assert.Equal(0, result.LeaksMissed);
+        Assert.Equal(0, result.CleanSpilled);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected linear verification under 5s, took {sw.Elapsed}.");
     }
 
     [Fact]
