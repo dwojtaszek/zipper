@@ -545,7 +545,7 @@ data = {
         "project": "Zipper.csproj",
         "test-projects": ["Zipper.Tests/Zipper.Tests.csproj"],
         "mutate": [target],
-        "concurrency": 6,
+        "concurrency": 2,
         "reporters": ["progress", "cleartext"],
     }
 }
