@@ -141,8 +141,9 @@ internal static class HelpTextGenerator
             ESI Protocol & Audit Options:
               --esi-protocol <id>        Apply regulatory ESI protocol profile (sec-2026, doj-atr) with --production-set
               --esi-protocol-file <path> Load custom declarative ESI protocol JSON file
-              --audit-production <dir>   Audit an external Production Set directory (including sec-2026 field contract compliance) and emit Validation Report v2 JSON
-              --check-export <dir>       Compare a platform export with the generation (requires Round-Trip Identity)
+              --audit-production <dir>   Audit an external Production Set directory (including sec-2026 field contract compliance) and emit Validation Report v2 JSON (optional --oracle-report <path>)
+              --check-export <dir>       Compare a platform export with the generation (requires Round-Trip Identity; optional --oracle-report <path>)
+              --score-answer-key <path>  Score --results <path> against an Answer Key JSON sidecar (optional --search-term, --redaction-key + --export-dir, --output) and emit Oracle Report JSON
 
             Conformance Options:
               --conformance-suite <s>  Publish smoke, metamorphic, paradox, containers, rsmf, cloud, or genai fixtures to a new --output-path.

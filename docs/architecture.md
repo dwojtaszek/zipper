@@ -151,6 +151,7 @@ graph LR
         SuppV["SupplementalValidator<br/>(pre-output, supplemental mode)"]
         TPV["TiffPreflightValidator<br/>(standalone; not run by generation)"]
         CEX["CheckExportCliWorkflow<br/>(--check-export)"]
+        AKSCW["AnswerKeyScorerCliWorkflow<br/>(--score-answer-key)"]
         VO --> PGV
         VO -->|"Chaos runs"| CEV
         PGV --> Runner
@@ -188,6 +189,7 @@ graph LR
     Program -->|"--compare-production-manifests"| PMC
     Program -->|"--archive-test-suite"| ATCW
     Program -->|"--check-export"| CEX
+    Program -->|"--score-answer-key"| AKSCW
     Program -->|"--overlay-sequence (ADR-0010)"| OSCW
     Program -->|"--capture-shape / --regenerate-from-shape"| SCCW
     Program -->|"SelectMode(request)"| StdMode

@@ -42,6 +42,7 @@ internal static class EsiProtocolValidator
         CheckFilenamePolicy(directoryPath, profile, report);
         CheckDatBom(directoryPath, profile, report);
         CheckFieldContract(directoryPath, profile, report);
+        CheckArchiveCompressionMethods(directoryPath, profile, report);
         CheckArchive7Zip(directoryPath, profile, report, readerCandidates ?? ReaderCandidates());
         FinalizeStatus(report);
         return report;
@@ -373,6 +374,191 @@ internal static class EsiProtocolValidator
         }
 
         report.Checks["dat-bom"] = violated ? "failed" : "checked";
+    }
+
+    private static void CheckArchiveCompressionMethods(string root, EsiProtocolProfile profile, ProductionSetValidationReport report)
+    {
+        if (!string.Equals(profile.ArchiveReader, "7zip", StringComparison.OrdinalIgnoreCase))
+        {
+            report.Checks["archive-compression"] = "not-required";
+            return;
+        }
+
+        var zips = Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+            .Where(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (zips.Count == 0)
+        {
+            report.Checks["archive-compression"] = "skipped-no-zip";
+            return;
+        }
+
+        bool violated = false;
+        bool incomplete = false;
+        foreach (var zip in zips)
+        {
+            try
+            {
+                using var stream = File.OpenRead(zip);
+                if (!TryReadCentralDirectoryCompressionMethods(stream, out var methods))
+                {
+                    incomplete = true;
+                    continue;
+                }
+
+                foreach (ushort method in methods)
+                {
+                    // SEC DDS Aug 2026 forbids AES-256 JPEG (96) and AE-x AES (99) compression methods.
+                    if (method is 96 or 99)
+                    {
+                        violated = true;
+                        AddError(
+                            report,
+                            "ESI_FORBIDDEN_COMPRESSION",
+                            $"Archive '{Path.GetFileName(zip)}' uses forbidden ZIP compression method {method} under {profile.Id}.");
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                incomplete = true;
+            }
+        }
+
+        report.Checks["archive-compression"] = violated
+            ? "failed"
+            : incomplete
+                ? "skipped-unreadable"
+                : "checked";
+    }
+
+    private static bool TryReadCentralDirectoryCompressionMethods(FileStream stream, out HashSet<ushort> methods)
+    {
+        methods = [];
+        long length = stream.Length;
+        if (length < 22)
+        {
+            return false;
+        }
+
+        int tailSize = (int)Math.Min(length, 65_557);
+        byte[] tail = new byte[tailSize];
+        stream.Seek(length - tailSize, SeekOrigin.Begin);
+        stream.ReadExactly(tail);
+
+        for (int eocdPos = tailSize - 22; eocdPos >= 0; eocdPos--)
+        {
+            if (tail[eocdPos] != 0x50 || tail[eocdPos + 1] != 0x4B || tail[eocdPos + 2] != 0x05 || tail[eocdPos + 3] != 0x06)
+            {
+                continue;
+            }
+
+            ushort commentLen = BitConverter.ToUInt16(tail, eocdPos + 20);
+            if (eocdPos + 22 + commentLen != tailSize)
+            {
+                continue;
+            }
+
+            ulong totalEntries = BitConverter.ToUInt16(tail, eocdPos + 10);
+            ulong cdOffset = BitConverter.ToUInt32(tail, eocdPos + 16);
+            long eocdFileOffset = length - tailSize + eocdPos;
+
+            if (totalEntries == ushort.MaxValue || cdOffset == uint.MaxValue)
+            {
+                if (!TryReadZip64DirectoryPointer(stream, eocdFileOffset, out ulong z64Entries, out ulong z64Offset))
+                {
+                    continue;
+                }
+
+                totalEntries = z64Entries;
+                cdOffset = z64Offset;
+            }
+
+            if (cdOffset > (ulong)length)
+            {
+                continue;
+            }
+
+            if (TryScanCentralDirectory(stream, length, (long)cdOffset, totalEntries, out methods))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryReadZip64DirectoryPointer(FileStream stream, long eocdFileOffset, out ulong totalEntries, out ulong cdOffset)
+    {
+        totalEntries = 0;
+        cdOffset = 0;
+        if (eocdFileOffset < 20)
+        {
+            return false;
+        }
+
+        Span<byte> locator = stackalloc byte[20];
+        stream.Seek(eocdFileOffset - 20, SeekOrigin.Begin);
+        stream.ReadExactly(locator);
+        if (locator[0] != 0x50 || locator[1] != 0x4B || locator[2] != 0x06 || locator[3] != 0x07)
+        {
+            return false;
+        }
+
+        ulong z64EocdOffset = BitConverter.ToUInt64(locator[8..16]);
+        if (z64EocdOffset > (ulong)(stream.Length - 56))
+        {
+            return false;
+        }
+
+        Span<byte> record = stackalloc byte[56];
+        stream.Seek((long)z64EocdOffset, SeekOrigin.Begin);
+        stream.ReadExactly(record);
+        if (record[0] != 0x50 || record[1] != 0x4B || record[2] != 0x06 || record[3] != 0x06)
+        {
+            return false;
+        }
+
+        totalEntries = BitConverter.ToUInt64(record[32..40]);
+        cdOffset = BitConverter.ToUInt64(record[48..56]);
+        return true;
+    }
+
+    private static bool TryScanCentralDirectory(FileStream stream, long length, long cdOffset, ulong totalEntries, out HashSet<ushort> methods)
+    {
+        methods = [];
+        stream.Seek(cdOffset, SeekOrigin.Begin);
+        Span<byte> header = stackalloc byte[46];
+        for (ulong i = 0; i < totalEntries; i++)
+        {
+            if (stream.Position + 46 > length)
+            {
+                return false;
+            }
+
+            stream.ReadExactly(header);
+            if (header[0] != 0x50 || header[1] != 0x4B || header[2] != 0x01 || header[3] != 0x02)
+            {
+                return false;
+            }
+
+            ushort method = BitConverter.ToUInt16(header[10..12]);
+            methods.Add(method);
+
+            ushort nameLen = BitConverter.ToUInt16(header[28..30]);
+            ushort extraLen = BitConverter.ToUInt16(header[30..32]);
+            ushort commentLen = BitConverter.ToUInt16(header[32..34]);
+            long skip = nameLen + extraLen + commentLen;
+            if (stream.Position + skip > length)
+            {
+                return false;
+            }
+
+            stream.Seek(skip, SeekOrigin.Current);
+        }
+
+        return true;
     }
 
     private static void CheckArchive7Zip(string root, EsiProtocolProfile profile, ProductionSetValidationReport report, IEnumerable<string> readerCandidates)

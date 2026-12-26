@@ -9,12 +9,18 @@ namespace Zipper.Validation;
 internal static class AuditProductionCliWorkflow
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions OracleJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+    };
 
     internal static int Run(string[] args)
     {
         string? directory = null;
         string? protocolId = null;
         string? protocolFile = null;
+        string? oracleReportPath = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -31,9 +37,13 @@ internal static class AuditProductionCliWorkflow
             {
                 protocolFile = args[++i];
             }
+            else if (string.Equals(flag, "--oracle-report", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                oracleReportPath = args[++i];
+            }
             else
             {
-                Console.Error.WriteLine($"Error: --audit-production accepts only --audit-production <dir>, --esi-protocol <id>, and --esi-protocol-file <path>. Unexpected: '{flag}'.");
+                Console.Error.WriteLine($"Error: --audit-production accepts only --audit-production <dir>, --esi-protocol <id>, --esi-protocol-file <path>, and --oracle-report <path>. Unexpected: '{flag}'.");
                 return 1;
             }
         }
@@ -52,6 +62,11 @@ internal static class AuditProductionCliWorkflow
 
         var report = EsiProtocolValidator.AuditDirectory(directory, profile);
         Console.WriteLine(JsonSerializer.Serialize(report, JsonOptions));
+        if (!string.IsNullOrWhiteSpace(oracleReportPath))
+        {
+            var oracle = OracleReport.FromProductionAudit(report, directory);
+            File.WriteAllText(oracleReportPath, JsonSerializer.Serialize(oracle, OracleJsonOptions));
+        }
         return report.ErrorCount == 0 ? 0 : 1;
     }
 }
