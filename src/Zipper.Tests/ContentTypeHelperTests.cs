@@ -22,18 +22,8 @@ public class ContentTypeHelperTests
     [InlineData("", "application/octet-stream")]
     public void GetContentTypeForExtension_ReturnsExpectedType(string extension, string expectedType)
     {
-        var result = ContentTypeHelper.GetContentTypeForExtension(extension);
-        Assert.Equal(expectedType, result);
-    }
-
-    [Theory]
-    [InlineData(".DOCX")]
-    [InlineData(".PDF")]
-    [InlineData(".EML")]
-    [InlineData(".TIF")]
-    public void GetContentTypeForExtension_IsCaseInsensitive(string extension)
-    {
-        var result = ContentTypeHelper.GetContentTypeForExtension(extension);
-        Assert.NotEqual("application/octet-stream", result);
+        ArgumentNullException.ThrowIfNull(extension);
+        Assert.Equal(expectedType, ContentTypeHelper.GetContentTypeForExtension(extension));
+        Assert.Equal(expectedType, ContentTypeHelper.GetContentTypeForExtension(extension.ToUpperInvariant()));
     }
 }

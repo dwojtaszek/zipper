@@ -38,21 +38,6 @@ if exist "%PR_WORKFLOW_FILE%" (
     exit /b 1
 )
 
-REM Check if old workflows still exist (they should until cleanup phase)
-echo.
-echo 2. Checking old workflow files...
-if exist ".github\workflows\build.yml" (
-    echo [OK] build.yml still exists ^(expected before cleanup^)
-) else (
-    echo [WARN] build.yml already removed ^(cleanup may have been done^)
-)
-
-if exist ".github\workflows\test.yml" (
-    echo [OK] test.yml still exists ^(expected before cleanup^)
-) else (
-    echo [WARN] test.yml already removed ^(cleanup may have been done^)
-)
-
 REM Validate unified workflow structure
 echo.
 echo 3. Validating unified workflow structure...

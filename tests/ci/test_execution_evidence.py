@@ -114,3 +114,31 @@ print_success "Test Case 1 passed."
 print_success "Test Case 2 passed."
 """], env=dict(os.environ, ZIPPER_EVIDENCE=self.report.as_posix()), capture_output=True, check=True)
         self.assertEqual(self.report.read_text().splitlines(), ['Test Case 1'])
+
+
+@unittest.skipUnless(sys.platform.startswith('linux'), 'Linux CI worker scheduling')
+class ParallelSuiteTests(unittest.TestCase):
+    def test_failed_worker_frees_slot_and_gets_no_pass_record(self):
+        runner = (ROOT / 'tests/run-tests.sh').read_text().split('# --- Test Configuration ---')[0]
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(['bash', '-c', runner + """
+(( BASH_VERSINFO[0]*100 + BASH_VERSINFO[1] >= 501 )) || exit 77
+RUN_TESTS_JOBS=2
+ZIPPER_EVIDENCE=passes
+print_info() { :; }
+print_success() { :; }
+print_error() { echo "$1"; }
+run_worker() { shift 2; "$@"; }
+echo "for i in {1..100}; do [[ -f ready ]] && exit 0; sleep .05; done; exit 1" > slow.sh
+echo "exit 1" > bad.sh
+echo "touch ready" > release.sh
+run_standalone_suite slow bash slow.sh
+run_standalone_suite bad bash bad.sh
+run_standalone_suite release bash release.sh
+flush_parallel_suites
+"""], cwd=directory, capture_output=True, text=True, timeout=15)
+            if result.returncode == 77:
+                self.skipTest('requires Bash 5.1')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), 'bad.sh failed.')
+            self.assertCountEqual((Path(directory) / 'passes').read_text().splitlines(), ['slow', 'release'])

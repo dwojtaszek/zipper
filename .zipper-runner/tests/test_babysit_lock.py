@@ -434,7 +434,6 @@ class _WorktreeDriveGuardTests(unittest.TestCase):
 
         rival = self._rival()
         fcntl.flock(rival, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        self.assertTrue(True, "the lock must be free once the body has finished")
 
     def test_worktreeAnotherRunDrives_shouldBeSkippedNotWaitedOn(self):
         rival = self._rival()

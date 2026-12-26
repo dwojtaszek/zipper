@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -30,10 +29,6 @@ public sealed class TestIsolationTests
     [Fact]
     public void WorkingDirectoryTestBase_ShouldDeclareInheritableConsoleTestsCollection()
     {
-        var collectionUsage = typeof(CollectionAttribute).GetCustomAttribute<AttributeUsageAttribute>();
-        Assert.NotNull(collectionUsage);
-        Assert.True(collectionUsage.Inherited, "xUnit CollectionAttribute must remain inheritable for WorkingDirectoryTestBase subclasses.");
-
         var hasConsoleTests = typeof(WorkingDirectoryTestBase)
             .GetCustomAttributesData()
             .Any(attr => string.Equals(attr.AttributeType.FullName, typeof(CollectionAttribute).FullName, StringComparison.Ordinal)

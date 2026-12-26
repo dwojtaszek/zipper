@@ -1,5 +1,6 @@
 """Verify real Git change classification and bounded check status propagation."""
 import os
+import runpy
 import json
 import shutil
 from contextlib import contextmanager
@@ -38,6 +39,15 @@ if os.name == 'nt':
 
 
 class ChangeScopeTests(unittest.TestCase):
+    def test_docs_scope_distinguishes_docs_from_product_and_fixture_text(self):
+        is_doc = runpy.run_path(str(SCOPE))['is_doc']
+        for path in ('README.md', 'AGENTS.md', 'Requirements.md', 'UBIQUITOUS_LANGUAGE.md', 'docs/cicd.md',
+                     'docs/architecture.md', 'docs/notes.txt', 'src/folder/README.md', 'CHANGELOG.md'):
+            self.assertTrue(is_doc(path), path)
+        for path in ('BannedSymbols.txt', 'BannedSyntaxes.txt', 'tests/fixtures/chaos-anomaly-types.txt',
+                     'tests/fixtures/profiles/expected-headers/full.txt', 'src/Program.cs', 'zipper.sln'):
+            self.assertFalse(is_doc(path), path)
+
     def test_git_bash_discovery_handles_cmd_and_mingw_git_layouts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'Git'
