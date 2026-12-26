@@ -195,6 +195,16 @@ internal static class CrossFormatAnomalyApplier
             }
         }
 
+        public void SwapOptDocs(int idx1, int idx2)
+        {
+            (this.OptDocs[idx1], this.OptDocs[idx2]) = (this.OptDocs[idx2], this.OptDocs[idx1]);
+            if (this.desyncOrderCandidatePairs is not null)
+            {
+                this.RequeueDesyncOrderPair(idx1 - 1);
+                this.RequeueDesyncOrderPair(idx2);
+            }
+        }
+
         public DatRecordEntry? FindRandomUnprocessedDatRecord(Random random)
         {
             if (this.untargetedDat.Count == 0)
@@ -205,7 +215,7 @@ internal static class CrossFormatAnomalyApplier
             return this.untargetedDat[random.Next(this.untargetedDat.Count)];
         }
 
-        public DatRecordEntry? FindRandomUnprocessedMatchedDatRecord(
+        public (DatRecordEntry DatRecord, OptDocEntry OptDoc)? FindRandomUnprocessedMatchedDatRecord(
             IReadOnlyDictionary<string, OptDocEntry> optDocsByKey,
             Random random)
         {
@@ -228,7 +238,9 @@ internal static class CrossFormatAnomalyApplier
                 return null;
             }
 
-            return this.untargetedMatchedDat[random.Next(this.untargetedMatchedDat.Count)];
+            var chosen = this.untargetedMatchedDat[random.Next(this.untargetedMatchedDat.Count)];
+            var optDoc = FindMatchingOptForDat(optDocsByKey, chosen);
+            return optDoc is null ? null : (chosen, optDoc);
         }
 
         public (OptDocEntry OptDoc, DatRecordEntry DatDoc)? FindRandomUnprocessedOptDocument(
@@ -1018,8 +1030,7 @@ internal static class CrossFormatAnomalyApplier
         var optDoc2 = optDocs[idx2];
 
         // Swap documents in OPT
-        optDocs[idx1] = optDoc2;
-        optDocs[idx2] = optDoc1;
+        pools.SwapOptDocs(idx1, idx2);
 
         long optDoc2LineNumber = optDoc2.BreakLineNumber;
 
@@ -1357,17 +1368,13 @@ internal static class CrossFormatAnomalyApplier
             return;
         }
 
-        var childRecord = pools.FindRandomUnprocessedMatchedDatRecord(optDocsByKey, random);
-        if (childRecord is null)
+        var matchedTarget = pools.FindRandomUnprocessedMatchedDatRecord(optDocsByKey, random);
+        if (matchedTarget is null)
         {
             return;
         }
 
-        var fallbackOptChild = FindMatchingOptForDat(optDocsByKey, childRecord);
-        if (fallbackOptChild is null)
-        {
-            return;
-        }
+        var (childRecord, fallbackOptChild) = matchedTarget.Value;
 
         var parentRecord = datRecords[0];
         if (ReferenceEquals(parentRecord, childRecord))

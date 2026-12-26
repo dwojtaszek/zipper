@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 using Zipper.Config;
 using Zipper.Validation;
@@ -1555,6 +1556,137 @@ public sealed class CrossFormatAnomalyApplierTests : IDisposable
         Assert.Equal(desyncResult.DatAnomalies.Count, desyncResult.OptAnomalies.Count);
         Assert.Empty(missingChildResult.DatAnomalies);
         Assert.Empty(missingChildResult.OptAnomalies);
+    }
+
+    [Theory]
+    [InlineData("cross-format-desync")]
+    [InlineData("broken-families")]
+    [InlineData("desync-pagecount,desync-order,desync-path,orphan-attachment,missing-child,broken-parent")]
+    public void Apply_SameSeed_ProducesByteIdenticalOutputAcrossRepeatedRuns(string scenarioOrTypes)
+    {
+        var (datLines, optLines) = BuildMixedFamilyDataset(docCount: 120);
+
+        var first = CrossFormatAnomalyApplier.Apply(
+            datLines,
+            optLines,
+            scenarioOrTypes: scenarioOrTypes,
+            chaosAmount: "100%",
+            seed: 42);
+        var second = CrossFormatAnomalyApplier.Apply(
+            datLines,
+            optLines,
+            scenarioOrTypes: scenarioOrTypes,
+            chaosAmount: "100%",
+            seed: 42);
+
+        Assert.Equal(first.DatLines, second.DatLines);
+        Assert.Equal(first.OptLines, second.OptLines);
+        Assert.Equal(JsonSerializer.Serialize(first.DatAnomalies), JsonSerializer.Serialize(second.DatAnomalies));
+        Assert.Equal(JsonSerializer.Serialize(first.OptAnomalies), JsonSerializer.Serialize(second.OptAnomalies));
+    }
+
+    [Fact]
+    public void Apply_AllCrossFormatTypes_FullAmountWithRemovalsAndMixedKeys_MaintainsPoolInvariants()
+    {
+        var (datLines, optLines) = BuildMixedFamilyDataset(docCount: 120);
+
+        var result = CrossFormatAnomalyApplier.Apply(
+            datLines,
+            optLines,
+            scenarioOrTypes: "desync-pagecount,desync-order,desync-path,orphan-attachment,missing-child,broken-parent",
+            chaosAmount: "100%",
+            seed: 42);
+
+        Assert.NotEmpty(result.DatAnomalies);
+        Assert.Equal(result.DatAnomalies.Count, result.OptAnomalies.Count);
+
+        string[] expectedTypes =
+        [
+            ChaosAnomalyTypes.CrossFormat.DesyncPagecount,
+            ChaosAnomalyTypes.CrossFormat.DesyncOrder,
+            ChaosAnomalyTypes.CrossFormat.DesyncPath,
+            ChaosAnomalyTypes.CrossFormat.OrphanAttachment,
+            ChaosAnomalyTypes.CrossFormat.MissingChild,
+            ChaosAnomalyTypes.CrossFormat.BrokenParent,
+        ];
+        foreach (string expectedType in expectedTypes)
+        {
+            Assert.Contains(result.DatAnomalies, a => a.ErrorType == expectedType);
+            Assert.Contains(result.OptAnomalies, a => a.ErrorType == expectedType);
+        }
+
+        // Pool invariant: no DAT record is ever double-targeted across any anomaly type.
+        Assert.Equal(
+            result.DatAnomalies.Count,
+            result.DatAnomalies.Select(a => a.RecordID).Distinct(StringComparer.Ordinal).Count());
+
+        // Pool invariant: no OPT document is double-targeted by pagecount/path mutations.
+        var singleOptAnomalies = result.OptAnomalies
+            .Where(a => a.ErrorType is ChaosAnomalyTypes.CrossFormat.DesyncPagecount or ChaosAnomalyTypes.CrossFormat.DesyncPath)
+            .ToList();
+        Assert.Equal(
+            singleOptAnomalies.Count,
+            singleOptAnomalies.Select(a => a.RecordID).Distinct(StringComparer.Ordinal).Count());
+
+        // Oracle parity: every emitted anomaly maps cleanly to a known ChaosExpectationOracle outcome class.
+        foreach (var anomaly in result.DatAnomalies.Concat(result.OptAnomalies))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(ChaosExpectationOracle.ExpectedOutcomeClass(anomaly.ErrorType)));
+        }
+    }
+
+    [Fact]
+    public void Apply_DesyncOrder_MixedMappedAndUnmappedKeys_RequeuesNeighborAfterSwap()
+    {
+        // Pair 0 is initially invalid because OPT[0] is unmapped (falls back to DAT[0]) and OPT[1] maps to DAT[0].
+        // Swapping pair 1 (OPT[1] <-> OPT[2]) moves unmapped OPT[2] into slot 1, making pair 0 valid if requeued.
+        var datLines = new List<string>
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "IMAGE_PATH", "PAGECOUNT", "VOLUME"),
+            JoinDat("DOC00000001", "DOC00000001", "IMAGES\\VOL001\\DOC00000001.tif", "1", "VOL001"),
+            JoinDat("DOC00000002", "DOC00000002", "IMAGES\\VOL001\\DOC00000002.tif", "1", "VOL001"),
+            JoinDat("DOC00000003", "DOC00000003", "IMAGES\\VOL001\\DOC00000003.tif", "1", "VOL001"),
+            JoinDat("DOC00000004", "DOC00000004", "IMAGES\\VOL001\\DOC00000004.tif", "1", "VOL001"),
+        };
+        var optLines = new List<string>
+        {
+            "UNMAPPED_0,VOL001,IMAGES\\VOL001\\UNMAPPED_0.tif,Y,,,1",
+            "DOC00000001,VOL001,IMAGES\\VOL001\\DOC00000001.tif,Y,,,1",
+            "DOC00000003,VOL001,IMAGES\\VOL001\\DOC00000003.tif,Y,,,1",
+            "UNMAPPED_3,VOL001,IMAGES\\VOL001\\UNMAPPED_3.tif,Y,,,1",
+        };
+
+        var result = CrossFormatAnomalyApplier.Apply(
+            datLines,
+            optLines,
+            scenarioOrTypes: ChaosAnomalyTypes.CrossFormat.DesyncOrder,
+            chaosAmount: "100%",
+            random: new FirstIndexRandom());
+
+        Assert.NotEmpty(result.DatAnomalies);
+        Assert.Equal(result.DatAnomalies.Count, result.OptAnomalies.Count);
+        Assert.Equal(
+            result.DatAnomalies.Count,
+            result.DatAnomalies.Select(a => a.RecordID).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    private static (List<string> DatLines, List<string> OptLines) BuildMixedFamilyDataset(int docCount)
+    {
+        var datLines = new List<string>(docCount + 1)
+        {
+            JoinDat("DOCID", "BATES_NUMBER", "PARENTDOCID", "IMAGE_PATH", "PAGECOUNT", "VOLUME"),
+        };
+        var optLines = new List<string>(docCount);
+        for (int i = 1; i <= docCount; i++)
+        {
+            string docId = $"DOC{i:D8}";
+            string parentId = i % 4 == 0 ? $"DOC{i - 1:D8}" : string.Empty;
+            string optKey = i % 2 == 0 ? docId : $"IMG{i:D8}_001";
+            datLines.Add(JoinDat(docId, docId, parentId, $"IMAGES\\VOL001\\{optKey}.tif", "1", "VOL001"));
+            optLines.Add($"{optKey},VOL001,IMAGES\\VOL001\\{optKey}.tif,Y,,,1");
+        }
+
+        return (datLines, optLines);
     }
 
     private static FileGenerationRequest CreateRequest()
