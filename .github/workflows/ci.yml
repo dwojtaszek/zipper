@@ -212,6 +212,28 @@ jobs:
         shell: bash
         run: bash tests/test-build-version.sh
 
+  # Hook fixtures carry their own Git identity and need no SDK or restored packages.
+  hook-canary:
+    if: ${{ !inputs.runner_only && !inputs.scripts_only }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.include_macos && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.source_sha || github.sha }}
+
+      - name: Validate candidate Git hooks in an independent clone
+        shell: bash
+        run: |
+          python3 .github/scripts/validate-hooks.py
+          python3 -m unittest discover -s tests/ci -p test_hook_installation.py
+
   build-and-test:
     if: ${{ !inputs.runner_only && !inputs.scripts_only }}
     # Run in parallel with `lint` and `runner-tests` so PR wall-clock stays
@@ -254,12 +276,6 @@ jobs:
 
       - name: Restore (locked)
         run: dotnet restore zipper.sln --locked-mode
-
-      - name: Validate candidate Git hooks in an independent clone
-        shell: bash
-        run: |
-          python3 .github/scripts/validate-hooks.py
-          python3 -m unittest discover -s tests/ci -p test_hook_installation.py
 
       - name: Build solution (Release, includes tests)
         shell: bash
