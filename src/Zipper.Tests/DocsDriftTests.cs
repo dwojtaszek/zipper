@@ -475,6 +475,7 @@ public class DocsDriftTests
         {
             Path.Combine(RepoRoot, "AGENTS.md"),
             Path.Combine(RepoRoot, "CLAUDE.md"),
+            Path.Combine(RepoRoot, "REVIEW.md"),
             Path.Combine(RepoRoot, "README.md"),
             Path.Combine(RepoRoot, "CI.md"),
             Path.Combine(RepoRoot, "Requirements.md"),
@@ -631,6 +632,7 @@ public class DocsDriftTests
         {
             Path.Combine(RepoRoot, "AGENTS.md"),
             Path.Combine(RepoRoot, "CLAUDE.md"),
+            Path.Combine(RepoRoot, "REVIEW.md"),
             Path.Combine(RepoRoot, "README.md"),
             Path.Combine(RepoRoot, "CI.md"),
         };
@@ -706,6 +708,7 @@ public class DocsDriftTests
         {
             Path.Combine(RepoRoot, "AGENTS.md"),
             Path.Combine(RepoRoot, "CLAUDE.md"),
+            Path.Combine(RepoRoot, "REVIEW.md"),
             Path.Combine(RepoRoot, "README.md"),
             Path.Combine(RepoRoot, "CI.md"),
             Path.Combine(RepoRoot, "Requirements.md"),
