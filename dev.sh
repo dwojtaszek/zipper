@@ -406,7 +406,7 @@ run_check() {
     fi
 
     if [[ "$need_format" -eq 1 ]]; then
-        run_step "Verify code formatting" dotnet format --verify-no-changes zipper.sln
+        run_step "Verify code formatting" dotnet format --verify-no-changes zipper.sln --no-restore
     fi
 
     if [[ "$need_python_lint" -eq 1 ]]; then
@@ -634,7 +634,7 @@ PY
         fi
         ensure_release_build
         run_step "Verify SDK hook synchronization" env PYTHONPATH=tests/ci python3 -m unittest test_dev_cli.DevCliAndLocalWorkflowTests.test_directory_build_props_msbuild_sync_git_hooks_targets_succeed
-        run_step "Verify code formatting" dotnet format --verify-no-changes zipper.sln
+        run_step "Verify code formatting" dotnet format --verify-no-changes zipper.sln --no-restore
         run_step "Run unit + property tests" dotnet test src/Zipper.Tests/Zipper.Tests.csproj --no-build -c Release
         run_step "Run Roslyn analyzer tests" dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj --no-build -c Release
         if command -v everystate >/dev/null 2>&1 || command -v npx >/dev/null 2>&1; then
