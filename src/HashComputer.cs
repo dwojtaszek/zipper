@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Zipper.Config;
 
 namespace Zipper;
@@ -8,6 +10,30 @@ namespace Zipper;
 /// </summary>
 internal class HashComputer : IHashComputer
 {
+    private static readonly ConditionalWeakTable<byte[], ConcurrentDictionary<int, IReadOnlyDictionary<HashAlgorithm, string>>> StaticActualHashCache = new();
+
+    /// <summary>
+    /// Computes or retrieves cached real hashes for an immutable static payload byte array.
+    /// </summary>
+    internal static IReadOnlyDictionary<HashAlgorithm, string> GetOrComputeStaticActualHashes(
+        byte[] content,
+        HashConfig hashConfig)
+    {
+        int mask = 0;
+        foreach (var algo in hashConfig.Algorithms)
+        {
+            mask |= 1 << (int)algo;
+        }
+
+        var perContent = StaticActualHashCache.GetOrCreateValue(content);
+        if (perContent.TryGetValue(mask, out var cached))
+        {
+            return cached;
+        }
+
+        var computed = ComputeActualHashes(content.AsSpan(), hashConfig);
+        return perContent.GetOrAdd(mask, computed);
+    }
     /// <summary>Computes hashes for the given content using the request's hash configuration.</summary>
     public virtual IReadOnlyDictionary<HashAlgorithm, string>? ComputeHashes(
         byte[] content,

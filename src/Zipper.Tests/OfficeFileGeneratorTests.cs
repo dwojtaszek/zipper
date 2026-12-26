@@ -301,6 +301,35 @@ public class OfficeFileGeneratorTests
         Assert.Equal(staticResult, instanceResult.Content);
     }
 
+    [Theory]
+    [InlineData("docx")]
+    [InlineData("xlsx")]
+    public void UsesStaticPayload_ShouldReturnTrue_WhileIsPlaceholderBasedRemainsFalse(string fileType)
+    {
+        var generator = new OfficeFileGenerator(fileType);
+        var request = new FileGenerationRequest();
+
+        Assert.False(generator.IsPlaceholderBased);
+        Assert.True(generator.UsesStaticPayload(request));
+    }
+
+    [Fact]
+    public void GenerateXlsx_ShouldOpenCleanlyInClosedXml_WithExpectedCells()
+    {
+        var bytes = OfficeFileGenerator.GenerateXlsx(new FileWorkItem { Index = 1 });
+
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        var sheet = workbook.Worksheet("Sheet1");
+
+        Assert.Equal("Control Number", sheet.Cell("A1").GetString());
+        Assert.Equal("Date", sheet.Cell("B1").GetString());
+        Assert.Equal("Description", sheet.Cell("C1").GetString());
+        Assert.Equal("DOC00000001", sheet.Cell("A2").GetString());
+        Assert.Equal("Sample Date", sheet.Cell("B2").GetString());
+        Assert.Equal("Sample document for eDiscovery testing", sheet.Cell("C2").GetString());
+    }
+
     /// <summary>
     /// Asserts that a generated Office package actually contains the OPC part its format
     /// requires. Asserting on the part is what makes the archive check meaningful: the

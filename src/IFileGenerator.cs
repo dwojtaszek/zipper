@@ -78,6 +78,12 @@ internal interface IFileGenerator
     bool IsPlaceholderBased { get; }
 
     /// <summary>
+    /// Whether this generator returns the same pre-computed static content array for every
+    /// work item under the given request, enabling static pre-compression and hash caching.
+    /// </summary>
+    bool UsesStaticPayload(FileGenerationRequest request) => this.IsPlaceholderBased;
+
+    /// <summary>
     /// Generates file content for the given work item and request configuration.
     /// </summary>
     GeneratedFileContent Generate(FileWorkItem workItem, FileGenerationRequest request);

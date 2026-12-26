@@ -9,6 +9,8 @@ internal sealed class TiffFileGenerator : IFileGenerator
 
     public bool IsPlaceholderBased => false;
 
+    public bool UsesStaticPayload(FileGenerationRequest request) => !request.Tiff.IsRealistic;
+
     private readonly bool hasPageRange;
     private readonly BatesSequence? batesSequence;
 
