@@ -529,7 +529,8 @@ class RunnerWorkflowGraphTests(unittest.TestCase):
         for name in ('version-metadata', 'build-and-test'):
             self.assertIn('if: ${{ !inputs.runner_only && !inputs.scripts_only }}', job(name))
         for name, command in [('lint', 'actionlint-action@'),
-                              ('runner-tests', 'bash .zipper-runner/run-tests.sh')]:
+                              ('runner-tests', 'bash .zipper-runner/run-tests.sh 2>&1'),
+                              ('runner-tests', 'bash .zipper-runner/run-tests.sh tests/ci')]:
             steps = re.split(r'(?m)(?=^      - )', job(name))
             selected = [step for step in steps if command in step]
             self.assertEqual(len(selected), 1)
