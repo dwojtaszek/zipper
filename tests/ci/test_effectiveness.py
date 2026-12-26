@@ -224,13 +224,15 @@ class EffectivenessAggregationTests(unittest.TestCase):
         self.assertIn("1199 unique ranked candidates", md)
         self.assertIn("blocked_or_missing_builds=1, cancelled=1, docs_only_or_fast_path=1", md)
 
-    def test_pr_records_golden_parity_on_linux_build(self):
+    def test_records_golden_parity_only_on_linux_build(self):
         step = "Golden parity against shipped Linux candidate"
         job = _build_job("linux-x64", [_step(step, "success")], attempt=1, conclusion="success")
         unix = dict(job, name="ci / e2e-unix (ubuntu-latest, linux-x64)", steps=[])
-        groups, _, _ = effectiveness.aggregate([("PR", _run(505, "abc", "success"), [job, unix], 2)])
-        attempts = groups[("PR", "abc", "linux-x64", "golden", step)]
-        self.assertEqual(attempts[(505, 1)][0], "success")
+        for scope in ("PR", "main"):
+            with self.subTest(scope=scope):
+                groups, _, _ = effectiveness.aggregate([(scope, _run(505, "abc"), [job, unix], 2)])
+                attempts = groups[(scope, "abc", "linux-x64", "golden", step)]
+                self.assertEqual(attempts[(505, 1)][0], "success")
 
     def test_workflow_step_names_match_ci_workflows(self):
         ci_steps = _workflow_step_names("ci.yml")
@@ -246,6 +248,7 @@ class EffectivenessAggregationTests(unittest.TestCase):
                         f"Step '{step_name}' ({scope}/{platform}) missing from .github/workflows/ci.yml",
                     )
 
+        self.assertIn(effectiveness.GOLDEN_BUILD_STEP, ci_steps)
         for pr_step in effectiveness.PR_FAST_PATH_STEPS:
             self.assertIn(pr_step, pr_steps, f"Step '{pr_step}' missing from .github/workflows/pr.yml")
 

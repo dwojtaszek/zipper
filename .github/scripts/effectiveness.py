@@ -121,8 +121,6 @@ def suites(scope, platform):
             ("artifact-mutation", "Run Conformance Verifier Tests (Linux)", True),
             ("acceptance", "Accept exact self-contained executable (Unix)", True),
         ]
-        if scope == "main":
-            items.append(("golden", GOLDEN_BUILD_STEP, True))
         return items
 
     items = [
@@ -300,7 +298,9 @@ def aggregate(records):
             continue
 
         # Older PRs also have this step, skipped in favor of their standalone golden job.
-        inline_goldens = scope == "PR" and not any(job.get("name") == "goldens" for job in jobs)
+        inline_goldens = scope == "main" or (
+            scope == "PR" and not any(job.get("name") == "goldens" for job in jobs)
+        )
         if run_id not in seen_runs:
             seen_runs.add(run_id)
             evidence_runs.append((scope, run))
