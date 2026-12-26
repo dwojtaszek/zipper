@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -27,8 +28,13 @@ class ContainerVerifierTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        subprocess.run(['dotnet', 'build', str(PROJECT), '-o', str(root / 'bin')], check=True, timeout=180)
-        subprocess.run(['dotnet', str(root / 'bin/Zipper.dll'), '--conformance-suite', 'containers',
+        executable = os.environ.get('ZIPPER_EXECUTABLE')
+        if executable:
+            cli = [str(Path(executable).resolve(strict=True))]
+        else:
+            subprocess.run(['dotnet', 'build', str(PROJECT), '-o', str(root / 'bin')], check=True, timeout=180)
+            cli = ['dotnet', str(root / 'bin/Zipper.dll')]
+        subprocess.run([*cli, '--conformance-suite', 'containers',
                         '--seed', '-42', '--output-path', 'out'], cwd=root, check=True, timeout=30)
         cls.output = root / 'out'
         cls.cases = []
