@@ -452,24 +452,38 @@ internal static class TiffRenderer
         try
         {
             Span<byte> bandSpan = rented.AsSpan(0, byteLength);
-            bandSpan.Clear();
-            var bitmap = new BilevelBitmap(bandSpan, width, yOffset: bandStart, bandHeight: bandHeight);
-
-            if (drawQr)
-            {
-                DrawRoundTripIdentity(bitmap, roundTripPayload!, qrModules!);
-            }
-
-            if (drawBates)
-            {
-                DrawText(bitmap, batesNumber!, bates.StartX, bates.StartY, bates.Scale);
-            }
-
+            PopulateBand(bandSpan, width, bandStart, bandHeight, drawQr, roundTripPayload, qrModules, drawBates, bates, batesNumber);
             CompressBand(ref bw, bandSpan, bandStart, bandHeight, width, totalHeight, bytesPerRow, allWhiteRef, ref currentY);
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    private static void PopulateBand(
+        Span<byte> bandSpan,
+        int width,
+        int bandStart,
+        int bandHeight,
+        bool drawQr,
+        string? roundTripPayload,
+        bool[,]? qrModules,
+        bool drawBates,
+        BatesLayout bates,
+        string? batesNumber)
+    {
+        bandSpan.Clear();
+        var bitmap = new BilevelBitmap(bandSpan, width, yOffset: bandStart, bandHeight: bandHeight);
+
+        if (drawQr && roundTripPayload is not null && qrModules is not null)
+        {
+            DrawRoundTripIdentity(bitmap, roundTripPayload, qrModules);
+        }
+
+        if (drawBates && batesNumber is not null)
+        {
+            DrawText(bitmap, batesNumber, bates.StartX, bates.StartY, bates.Scale);
         }
     }
 
@@ -646,19 +660,7 @@ internal static class TiffRenderer
         try
         {
             Span<byte> bandSpan = rented.AsSpan(0, byteLength);
-            bandSpan.Clear();
-            var bitmap = new BilevelBitmap(bandSpan, width, yOffset: bandStart, bandHeight: bandHeight);
-
-            if (drawQr)
-            {
-                DrawRoundTripIdentity(bitmap, roundTripPayload!, qrModules!);
-            }
-
-            if (drawBates)
-            {
-                DrawText(bitmap, batesNumber!, bates.StartX, bates.StartY, bates.Scale);
-            }
-
+            PopulateBand(bandSpan, width, bandStart, bandHeight, drawQr, roundTripPayload, qrModules, drawBates, bates, batesNumber);
             bw.Write(bandSpan);
         }
         finally
@@ -1173,7 +1175,7 @@ internal static class TiffRenderer
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private struct BitStreamWriter
+    private struct BitStreamWriter : IDisposable
     {
         private byte[] _buffer;
         private int _length;
@@ -1294,10 +1296,10 @@ internal static class TiffRenderer
 
         public void Dispose()
         {
-            if (_buffer is not null)
+            if (_buffer.Length > 0)
             {
                 ArrayPool<byte>.Shared.Return(_buffer);
-                _buffer = null!;
+                _buffer = [];
             }
         }
     }
