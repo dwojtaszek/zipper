@@ -513,6 +513,100 @@ public class TiffRendererTests
         }
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData(" ", null)]
+    [InlineData("PROD00000001", null)]
+    [InlineData("PROD00000001", "ZIPPER:1:PROD00000001:0001")]
+    [InlineData(null, "ZIPPER:1:PROD00000001:0001")]
+    public void RenderPage_SparsePath_MatchesFullRasterStripBitForBit(string? batesNumber, string? roundTripPayload)
+    {
+        AssertPageStripsMatchFullRaster(batesNumber, roundTripPayload);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(400)]
+    [InlineData(401)]
+    public void RenderPage_LongBatesLabel_MatchesFullRasterStripBitForBit(int length)
+    {
+        var label = new string('A', length - 4) + "_001";
+        AssertPageStripsMatchFullRaster(label, roundTripPayload: null);
+    }
+
+    [Fact]
+    public void RenderMultiPage_TenPages_EveryPageStripMatchesFullRasterBitForBit()
+    {
+        const int pageCount = 10;
+        var tiff = TiffRenderer.RenderMultiPage(pageCount, "PROD", new TiffConfig { RealismMode = "standard", Compression = "group4" });
+
+        int ifdOffset = 8;
+        for (int p = 1; p <= pageCount; p++)
+        {
+            var (stripOffset, stripByteCount, nextIfdOffset) = ReadStripInfo(tiff, ifdOffset);
+            var actualStrip = tiff.AsSpan((int)stripOffset, (int)stripByteCount).ToArray();
+
+            var fullRaster = TiffRenderer.CreatePageRaster($"PROD_{p:D3}", TiffRenderer.DefaultWidth, TiffRenderer.DefaultHeight);
+            var expectedStrip = TiffRenderer.CompressGroup4(fullRaster, TiffRenderer.DefaultWidth, TiffRenderer.DefaultHeight);
+
+            Assert.Equal(expectedStrip, actualStrip);
+            ifdOffset = (int)nextIfdOffset;
+        }
+
+        Assert.Equal(0, ifdOffset);
+    }
+
+    [Fact]
+    public void CompressGroup4_AllWhitePage_EmitsExactOnesPlusEofb()
+    {
+        const int width = 32;
+        const int height = 35; // Exercises non-byte-aligned trailing 1 bits (35 = 4*8 + 3)
+        var raster = new byte[(width / 8) * height];
+
+        var encoded = TiffRenderer.CompressGroup4(raster, width, height);
+
+        var expected = new string('1', height) + EndOfFacsimileBlock;
+        Assert.Equal(PackBits(expected), encoded);
+    }
+
+    private static void AssertPageStripsMatchFullRaster(string? batesNumber, string? roundTripPayload)
+    {
+        var fullRaster = TiffRenderer.CreatePageRaster(batesNumber, TiffRenderer.DefaultWidth, TiffRenderer.DefaultHeight, roundTripPayload);
+        var expectedG4 = TiffRenderer.CompressGroup4(fullRaster, TiffRenderer.DefaultWidth, TiffRenderer.DefaultHeight);
+
+        var g4Tiff = TiffRenderer.RenderPage(batesNumber, 1, 1, new TiffConfig { RealismMode = "standard", Compression = "group4" }, roundTripPayload);
+        var (g4Offset, g4Count, _) = ReadStripInfo(g4Tiff, ifdOffset: 8);
+        Assert.Equal(expectedG4, g4Tiff.AsSpan((int)g4Offset, (int)g4Count).ToArray());
+
+        var rawTiff = TiffRenderer.RenderPage(batesNumber, 1, 1, new TiffConfig { RealismMode = "standard", Compression = "uncompressed" }, roundTripPayload);
+        var (rawOffset, rawCount, _) = ReadStripInfo(rawTiff, ifdOffset: 8);
+        Assert.Equal(fullRaster, rawTiff.AsSpan((int)rawOffset, (int)rawCount).ToArray());
+    }
+
+    private static (uint StripOffset, uint StripByteCount, uint NextIfdOffset) ReadStripInfo(byte[] tiff, int ifdOffset)
+    {
+        int entryCount = BinaryPrimitives.ReadUInt16LittleEndian(tiff.AsSpan(ifdOffset));
+        uint stripOffset = 0;
+        uint stripByteCount = 0;
+        for (int i = 0; i < entryCount; i++)
+        {
+            int entry = ifdOffset + 2 + (i * 12);
+            ushort tag = BinaryPrimitives.ReadUInt16LittleEndian(tiff.AsSpan(entry));
+            if (tag == 273)
+            {
+                stripOffset = BinaryPrimitives.ReadUInt32LittleEndian(tiff.AsSpan(entry + 8));
+            }
+            else if (tag == 279)
+            {
+                stripByteCount = BinaryPrimitives.ReadUInt32LittleEndian(tiff.AsSpan(entry + 8));
+            }
+        }
+
+        uint nextIfdOffset = BinaryPrimitives.ReadUInt32LittleEndian(tiff.AsSpan(ifdOffset + 2 + (entryCount * 12)));
+        return (stripOffset, stripByteCount, nextIfdOffset);
+    }
+
     private sealed class NonSeekableStream(Stream inner) : Stream
     {
         public override bool CanRead => inner.CanRead;

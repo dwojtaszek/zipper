@@ -1,4 +1,7 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Zipper.Config;
 using Zipper.RoundTrip;
@@ -22,6 +25,7 @@ internal static class TiffRenderer
     private const int IfdSize = 2 + (IfdEntryCount * 12) + 4;
 
     private static readonly byte[] SoftwareBytes = Encoding.ASCII.GetBytes("Zipper\0");
+    private static readonly byte[] ZeroChunk = new byte[8192];
 
     /// <summary>
     /// Calculates the exact byte length of an uncompressed multi-page TIFF file.
@@ -44,16 +48,10 @@ internal static class TiffRenderer
     public static void RenderPage(Stream destination, string? batesNumber, int pageIndex, int pageCount, TiffConfig? tiffConfig, string? roundTripPayload = null)
     {
         bool useGroup4 = UseGroup4(tiffConfig);
-
-        var raster = CreatePageRaster(batesNumber, DefaultWidth, DefaultHeight, roundTripPayload);
-        var stripData = useGroup4
-            ? CompressGroup4(raster, DefaultWidth, DefaultHeight)
-            : raster;
-
         bool bigEndian = UseBigEndian(tiffConfig);
         using var bw = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
         WriteTiffHeader(bw, bigEndian);
-        WritePage(bw, FirstIfdOffset, stripData, pageIndex, pageCount, useGroup4, isLast: true, bigEndian);
+        WriteRenderedPage(bw, FirstIfdOffset, batesNumber, roundTripPayload, pageIndex, pageCount, useGroup4, isLast: true, bigEndian);
     }
 
     /// <summary>
@@ -97,12 +95,7 @@ internal static class TiffRenderer
             var pageBates = string.IsNullOrEmpty(baseBates) || pageCount <= 1
                 ? baseBates
                 : $"{baseBates}_{p:D3}";
-            var raster = CreatePageRaster(pageBates, DefaultWidth, DefaultHeight);
-            var stripData = useGroup4
-                ? CompressGroup4(raster, DefaultWidth, DefaultHeight)
-                : raster;
-
-            offset = WritePage(bw, offset, stripData, p, pageCount, useGroup4, isLast: p == pageCount, bigEndian);
+            offset = WriteRenderedPage(bw, offset, pageBates, roundTripPayload: null, p, pageCount, useGroup4, isLast: p == pageCount, bigEndian);
         }
     }
 
@@ -156,35 +149,47 @@ internal static class TiffRenderer
     /// </summary>
     public static byte[] CreatePageRaster(string? batesNumber, int width, int height, string? roundTripPayload = null)
     {
-        var bitmap = new BilevelBitmap(width, height);
+        int bytesPerRow = (width + 7) / 8;
+        var pixels = new byte[bytesPerRow * height];
+        var bitmap = new BilevelBitmap(pixels, width, yOffset: 0, bandHeight: height);
 
         if (!string.IsNullOrEmpty(roundTripPayload))
         {
-            DrawRoundTripIdentity(bitmap, roundTripPayload);
+            var modules = QrEncoder.Encode(roundTripPayload);
+            DrawRoundTripIdentity(bitmap, roundTripPayload, modules);
         }
 
         if (!string.IsNullOrEmpty(batesNumber))
         {
-            const int maxScale = 5;
-            const int margin = 150; // 0.5 inch margin at 300 DPI
-
-            // Shrink the glyphs for labels too wide for the band at full size, so labels up to 400 characters
-            // are not clipped and consecutive page labels keep distinct endorsements. Default-length labels keep maxScale.
-            int scale = Math.Clamp((width - (2 * margin)) / (batesNumber.Length * 6), 1, maxScale);
-            int textWidth = batesNumber.Length * 6 * scale;
-            int textHeight = 7 * scale;
-            int startX = Math.Max(margin, width - margin - textWidth);
-            int startY = Math.Max(margin, height - margin - textHeight);
-
-            DrawText(bitmap, batesNumber, startX, startY, scale);
+            var bates = ComputeBatesLayout(batesNumber, width, height);
+            DrawText(bitmap, batesNumber, bates.StartX, bates.StartY, bates.Scale);
         }
 
-        return bitmap.Pixels;
+        return pixels;
     }
 
-    private static void DrawRoundTripIdentity(BilevelBitmap bitmap, string payload)
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct BatesLayout(int StartX, int StartY, int Scale, int BandStart, int BandEnd);
+
+    private static BatesLayout ComputeBatesLayout(string batesNumber, int width, int height)
     {
-        var modules = QrEncoder.Encode(payload);
+        const int maxScale = 5;
+        const int margin = 150; // 0.5 inch margin at 300 DPI
+
+        // Shrink the glyphs for labels too wide for the band at full size, so labels up to 400 characters
+        // are not clipped and consecutive page labels keep distinct endorsements. Default-length labels keep maxScale.
+        int scale = Math.Clamp((width - (2 * margin)) / (batesNumber.Length * 6), 1, maxScale);
+        int textWidth = batesNumber.Length * 6 * scale;
+        int textHeight = 7 * scale;
+        int startX = Math.Max(margin, width - margin - textWidth);
+        int startY = Math.Max(margin, height - margin - textHeight);
+        int bandStart = Math.Clamp(startY, 0, height);
+        int bandEnd = Math.Clamp(startY + textHeight, 0, height);
+        return new BatesLayout(startX, startY, scale, bandStart, bandEnd);
+    }
+
+    private static void DrawRoundTripIdentity(BilevelBitmap bitmap, string payload, bool[,] modules)
+    {
         int versionSize = modules.GetLength(0);
         int quiet = RoundTripQrLayout.QuietZone;
         int modulePx = RoundTripQrLayout.ModulePixels(versionSize);
@@ -207,6 +212,473 @@ internal static class TiffRenderer
 
         int qrPixels = RoundTripQrLayout.PixelSize(versionSize);
         DrawText(bitmap, payload, originX, originY + qrPixels + 8, scale: 2);
+    }
+
+    private static uint WriteRenderedPage(
+        BinaryWriter bw,
+        uint currentIfdOffset,
+        string? batesNumber,
+        string? roundTripPayload,
+        int pageIndex,
+        int pageCount,
+        bool isGroup4,
+        bool isLast,
+        bool bigEndian)
+    {
+        const int width = DefaultWidth;
+        const int height = DefaultHeight;
+        const int bytesPerRow = (width + 7) / 8;
+
+        bool[,]? qrModules = null;
+        int qrStart = 0;
+        int qrEnd = 0;
+        bool hasQr = !string.IsNullOrEmpty(roundTripPayload);
+
+        if (hasQr && roundTripPayload is not null)
+        {
+            qrModules = QrEncoder.Encode(roundTripPayload);
+            int versionSize = qrModules.GetLength(0);
+            int quiet = RoundTripQrLayout.QuietZone;
+            int modulePx = RoundTripQrLayout.ModulePixels(versionSize);
+            int qrPixels = RoundTripQrLayout.PixelSize(versionSize);
+            qrStart = Math.Clamp(RoundTripQrLayout.OriginY + (quiet * modulePx), 0, height);
+            qrEnd = Math.Clamp(RoundTripQrLayout.OriginY + qrPixels + 8 + (7 * 2), 0, height);
+            hasQr = qrStart < qrEnd;
+        }
+
+        BatesLayout bates = default;
+        bool hasBates = false;
+        if (!string.IsNullOrEmpty(batesNumber))
+        {
+            bates = ComputeBatesLayout(batesNumber, width, height);
+            hasBates = bates.BandStart < bates.BandEnd;
+        }
+
+        if (isGroup4)
+        {
+            var g4 = new BitStreamWriter(1024);
+            try
+            {
+                CompressSparsePageGroup4(
+                    ref g4,
+                    width,
+                    height,
+                    bytesPerRow,
+                    hasQr,
+                    qrStart,
+                    qrEnd,
+                    roundTripPayload,
+                    qrModules,
+                    hasBates,
+                    bates,
+                    batesNumber);
+                return WritePage(bw, currentIfdOffset, g4.WrittenSpan, pageIndex, pageCount, isGroup4: true, isLast, bigEndian);
+            }
+            finally
+            {
+                g4.Dispose();
+            }
+        }
+
+        return WriteUncompressedSparsePage(
+            bw,
+            currentIfdOffset,
+            width,
+            height,
+            bytesPerRow,
+            hasQr,
+            qrStart,
+            qrEnd,
+            roundTripPayload,
+            qrModules,
+            hasBates,
+            bates,
+            batesNumber,
+            pageIndex,
+            pageCount,
+            isLast,
+            bigEndian);
+    }
+
+    private static void CompressSparsePageGroup4(
+        ref BitStreamWriter bw,
+        int width,
+        int height,
+        int bytesPerRow,
+        bool hasQr,
+        int qrStart,
+        int qrEnd,
+        string? roundTripPayload,
+        bool[,]? qrModules,
+        bool hasBates,
+        BatesLayout bates,
+        string? batesNumber)
+    {
+        ReadOnlySpan<byte> allWhiteRef = bytesPerRow <= ZeroChunk.Length ? ZeroChunk.AsSpan(0, bytesPerRow) : new byte[bytesPerRow];
+        int currentY = 0;
+
+        if (hasQr && hasBates && bates.BandStart <= qrEnd + 1 && qrStart <= bates.BandEnd + 1)
+        {
+            int mergedStart = Math.Min(qrStart, bates.BandStart);
+            int mergedEnd = Math.Max(qrEnd, bates.BandEnd);
+            RenderAndCompressBand(
+                ref bw,
+                mergedStart,
+                mergedEnd,
+                width,
+                height,
+                bytesPerRow,
+                allWhiteRef,
+                ref currentY,
+                drawQr: true,
+                roundTripPayload,
+                qrModules,
+                drawBates: true,
+                bates,
+                batesNumber);
+        }
+        else
+        {
+            // Order bands by vertical position.
+            bool batesFirst = hasBates && (!hasQr || bates.BandStart < qrStart);
+            if (batesFirst)
+            {
+                RenderAndCompressBand(
+                    ref bw,
+                    bates.BandStart,
+                    bates.BandEnd,
+                    width,
+                    height,
+                    bytesPerRow,
+                    allWhiteRef,
+                    ref currentY,
+                    drawQr: false,
+                    roundTripPayload: null,
+                    qrModules: null,
+                    drawBates: true,
+                    bates,
+                    batesNumber);
+                if (hasQr)
+                {
+                    RenderAndCompressBand(
+                        ref bw,
+                        qrStart,
+                        qrEnd,
+                        width,
+                        height,
+                        bytesPerRow,
+                        allWhiteRef,
+                        ref currentY,
+                        drawQr: true,
+                        roundTripPayload,
+                        qrModules,
+                        drawBates: false,
+                        bates: default,
+                        batesNumber: null);
+                }
+            }
+            else
+            {
+                if (hasQr)
+                {
+                    RenderAndCompressBand(
+                        ref bw,
+                        qrStart,
+                        qrEnd,
+                        width,
+                        height,
+                        bytesPerRow,
+                        allWhiteRef,
+                        ref currentY,
+                        drawQr: true,
+                        roundTripPayload,
+                        qrModules,
+                        drawBates: false,
+                        bates: default,
+                        batesNumber: null);
+                }
+
+                if (hasBates)
+                {
+                    RenderAndCompressBand(
+                        ref bw,
+                        bates.BandStart,
+                        bates.BandEnd,
+                        width,
+                        height,
+                        bytesPerRow,
+                        allWhiteRef,
+                        ref currentY,
+                        drawQr: false,
+                        roundTripPayload: null,
+                        qrModules: null,
+                        drawBates: true,
+                        bates,
+                        batesNumber);
+                }
+            }
+        }
+
+        if (currentY < height)
+        {
+            bw.WriteOnes(height - currentY);
+        }
+
+        // EOFB: two consecutive 12-bit EOL markers (000000000001)
+        bw.WriteBits(0x001, 12);
+        bw.WriteBits(0x001, 12);
+        bw.Flush();
+    }
+
+    private static void RenderAndCompressBand(
+        ref BitStreamWriter bw,
+        int bandStart,
+        int bandEnd,
+        int width,
+        int totalHeight,
+        int bytesPerRow,
+        ReadOnlySpan<byte> allWhiteRef,
+        ref int currentY,
+        bool drawQr,
+        string? roundTripPayload,
+        bool[,]? qrModules,
+        bool drawBates,
+        BatesLayout bates,
+        string? batesNumber)
+    {
+        int bandHeight = bandEnd - bandStart;
+        int byteLength = bandHeight * bytesPerRow;
+        byte[] rented = ArrayPool<byte>.Shared.Rent(byteLength);
+        try
+        {
+            Span<byte> bandSpan = rented.AsSpan(0, byteLength);
+            PopulateBand(bandSpan, width, bandStart, bandHeight, drawQr, roundTripPayload, qrModules, drawBates, bates, batesNumber);
+            CompressBand(ref bw, bandSpan, bandStart, bandHeight, width, totalHeight, bytesPerRow, allWhiteRef, ref currentY);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    private static void PopulateBand(
+        Span<byte> bandSpan,
+        int width,
+        int bandStart,
+        int bandHeight,
+        bool drawQr,
+        string? roundTripPayload,
+        bool[,]? qrModules,
+        bool drawBates,
+        BatesLayout bates,
+        string? batesNumber)
+    {
+        bandSpan.Clear();
+        var bitmap = new BilevelBitmap(bandSpan, width, yOffset: bandStart, bandHeight: bandHeight);
+
+        if (drawQr && roundTripPayload is not null && qrModules is not null)
+        {
+            DrawRoundTripIdentity(bitmap, roundTripPayload, qrModules);
+        }
+
+        if (drawBates && batesNumber is not null)
+        {
+            DrawText(bitmap, batesNumber, bates.StartX, bates.StartY, bates.Scale);
+        }
+    }
+
+    private static void CompressBand(
+        ref BitStreamWriter bw,
+        ReadOnlySpan<byte> bandBytes,
+        int bandStartY,
+        int bandHeight,
+        int width,
+        int totalHeight,
+        int bytesPerRow,
+        ReadOnlySpan<byte> allWhiteRef,
+        ref int currentY)
+    {
+        if (bandStartY > currentY)
+        {
+            bw.WriteOnes(bandStartY - currentY);
+        }
+
+        bool prevAllWhite = true;
+        int whiteRun = 0;
+
+        for (int row = 0; row < bandHeight; row++)
+        {
+            ReadOnlySpan<byte> curLine = bandBytes.Slice(row * bytesPerRow, bytesPerRow);
+            bool curAllWhite = curLine.IndexOfAnyExcept((byte)0) < 0;
+
+            if (curAllWhite && prevAllWhite)
+            {
+                whiteRun++;
+                continue;
+            }
+
+            if (whiteRun > 0)
+            {
+                bw.WriteOnes(whiteRun);
+                whiteRun = 0;
+            }
+
+            ReadOnlySpan<byte> refLine = row == 0 || prevAllWhite
+                ? allWhiteRef
+                : bandBytes.Slice((row - 1) * bytesPerRow, bytesPerRow);
+            EncodeRow(ref bw, curLine, refLine, width);
+            prevAllWhite = curAllWhite;
+        }
+
+        if (whiteRun > 0)
+        {
+            bw.WriteOnes(whiteRun);
+        }
+
+        currentY = bandStartY + bandHeight;
+
+        // If the band's last row had black pixels and another row follows, encode the 1 transition row
+        // (all-white curLine against the last band row) so subsequent all-white rows have an all-white reference.
+        if (!prevAllWhite && currentY < totalHeight)
+        {
+            ReadOnlySpan<byte> lastBandRow = bandBytes.Slice((bandHeight - 1) * bytesPerRow, bytesPerRow);
+            EncodeRow(ref bw, allWhiteRef, lastBandRow, width);
+            currentY++;
+        }
+    }
+
+    private static uint WriteUncompressedSparsePage(
+        BinaryWriter bw,
+        uint currentIfdOffset,
+        int width,
+        int height,
+        int bytesPerRow,
+        bool hasQr,
+        int qrStart,
+        int qrEnd,
+        string? roundTripPayload,
+        bool[,]? qrModules,
+        bool hasBates,
+        BatesLayout bates,
+        string? batesNumber,
+        int pageIndex,
+        int pageCount,
+        bool isLast,
+        bool bigEndian)
+    {
+        uint stripLength = (uint)(bytesPerRow * height);
+        (uint stripOffset, uint nextIfdOffset) = WritePageHeader(
+            bw,
+            currentIfdOffset,
+            stripLength,
+            pageIndex,
+            pageCount,
+            isGroup4: false,
+            isLast,
+            bigEndian);
+
+        int currentY = 0;
+
+        if (hasQr && hasBates && bates.BandStart <= qrEnd && qrStart <= bates.BandEnd)
+        {
+            int mergedStart = Math.Min(qrStart, bates.BandStart);
+            int mergedEnd = Math.Max(qrEnd, bates.BandEnd);
+            WriteUncompressedBand(
+                bw,
+                mergedStart,
+                mergedEnd,
+                width,
+                bytesPerRow,
+                ref currentY,
+                drawQr: true,
+                roundTripPayload,
+                qrModules,
+                drawBates: true,
+                bates,
+                batesNumber);
+        }
+        else
+        {
+            bool batesFirst = hasBates && (!hasQr || bates.BandStart < qrStart);
+            if (batesFirst)
+            {
+                WriteUncompressedBand(bw, bates.BandStart, bates.BandEnd, width, bytesPerRow, ref currentY, drawQr: false, null, null, drawBates: true, bates, batesNumber);
+                if (hasQr)
+                {
+                    WriteUncompressedBand(bw, qrStart, qrEnd, width, bytesPerRow, ref currentY, drawQr: true, roundTripPayload, qrModules, drawBates: false, default, null);
+                }
+            }
+            else
+            {
+                if (hasQr)
+                {
+                    WriteUncompressedBand(bw, qrStart, qrEnd, width, bytesPerRow, ref currentY, drawQr: true, roundTripPayload, qrModules, drawBates: false, default, null);
+                }
+
+                if (hasBates)
+                {
+                    WriteUncompressedBand(bw, bates.BandStart, bates.BandEnd, width, bytesPerRow, ref currentY, drawQr: false, null, null, drawBates: true, bates, batesNumber);
+                }
+            }
+        }
+
+        if (currentY < height)
+        {
+            WriteZeroBytes(bw, (height - currentY) * bytesPerRow);
+        }
+
+        if (!isLast)
+        {
+            WritePadding(bw, nextIfdOffset - (stripOffset + stripLength));
+        }
+
+        return nextIfdOffset;
+    }
+
+    private static void WriteUncompressedBand(
+        BinaryWriter bw,
+        int bandStart,
+        int bandEnd,
+        int width,
+        int bytesPerRow,
+        ref int currentY,
+        bool drawQr,
+        string? roundTripPayload,
+        bool[,]? qrModules,
+        bool drawBates,
+        BatesLayout bates,
+        string? batesNumber)
+    {
+        if (bandStart > currentY)
+        {
+            WriteZeroBytes(bw, (bandStart - currentY) * bytesPerRow);
+        }
+
+        int bandHeight = bandEnd - bandStart;
+        int byteLength = bandHeight * bytesPerRow;
+        byte[] rented = ArrayPool<byte>.Shared.Rent(byteLength);
+        try
+        {
+            Span<byte> bandSpan = rented.AsSpan(0, byteLength);
+            PopulateBand(bandSpan, width, bandStart, bandHeight, drawQr, roundTripPayload, qrModules, drawBates, bates, batesNumber);
+            bw.Write(bandSpan);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+
+        currentY = bandEnd;
+    }
+
+    private static void WriteZeroBytes(BinaryWriter bw, int count)
+    {
+        while (count > 0)
+        {
+            int chunk = Math.Min(count, ZeroChunk.Length);
+            bw.Write(ZeroChunk, 0, chunk);
+            count -= chunk;
+        }
     }
 
     private static void DrawText(BilevelBitmap bitmap, string text, int startX, int startY, int scale)
@@ -259,7 +731,38 @@ internal static class TiffRenderer
     private static uint WritePage(
         BinaryWriter bw,
         uint currentIfdOffset,
-        byte[] stripData,
+        ReadOnlySpan<byte> stripData,
+        int pageIndex,
+        int pageCount,
+        bool isGroup4,
+        bool isLast,
+        bool bigEndian)
+    {
+        uint stripLength = (uint)stripData.Length;
+        (uint stripOffset, uint nextIfdOffset) = WritePageHeader(
+            bw,
+            currentIfdOffset,
+            stripLength,
+            pageIndex,
+            pageCount,
+            isGroup4,
+            isLast,
+            bigEndian);
+
+        // Strip data, padded up to the next IFD (the last page has none, so nothing is written)
+        bw.Write(stripData);
+        if (!isLast)
+        {
+            WritePadding(bw, nextIfdOffset - (stripOffset + stripLength));
+        }
+
+        return nextIfdOffset;
+    }
+
+    private static (uint StripOffset, uint NextIfdOffset) WritePageHeader(
+        BinaryWriter bw,
+        uint currentIfdOffset,
+        uint stripLength,
         int pageIndex,
         int pageCount,
         bool isGroup4,
@@ -271,7 +774,7 @@ internal static class TiffRenderer
         uint yResOffset = extraDataOffset + 8;
         uint swOffset = extraDataOffset + 16;
         uint stripOffset = AlignToWord(swOffset + (uint)SoftwareBytes.Length);
-        uint nextIfdOffset = isLast ? 0 : AlignToWord(stripOffset + (uint)stripData.Length);
+        uint nextIfdOffset = isLast ? 0 : AlignToWord(stripOffset + stripLength);
 
         // Directory entries sorted in strictly ascending tag order
         WriteUInt16(bw, IfdEntryCount, bigEndian);
@@ -285,7 +788,7 @@ internal static class TiffRenderer
         WriteEntry(bw, 273, 4, 1, stripOffset, bigEndian);                     // StripOffsets
         WriteEntry(bw, 277, 3, 1, 1, bigEndian);                               // SamplesPerPixel: 1
         WriteEntry(bw, 278, 4, 1, (uint)DefaultHeight, bigEndian);             // RowsPerStrip
-        WriteEntry(bw, 279, 4, 1, (uint)stripData.Length, bigEndian);          // StripByteCounts
+        WriteEntry(bw, 279, 4, 1, stripLength, bigEndian);                     // StripByteCounts
         WriteEntry(bw, 282, 5, 1, xResOffset, bigEndian);                      // XResolution -> 300/1
         WriteEntry(bw, 283, 5, 1, yResOffset, bigEndian);                      // YResolution -> 300/1
         WriteEntry(bw, 284, 3, 1, 1, bigEndian);                               // PlanarConfiguration: 1
@@ -311,14 +814,7 @@ internal static class TiffRenderer
         bw.Write(SoftwareBytes);
         WritePadding(bw, stripOffset - (swOffset + (uint)SoftwareBytes.Length));
 
-        // Strip data, padded up to the next IFD (the last page has none, so nothing is written)
-        bw.Write(stripData);
-        if (!isLast)
-        {
-            WritePadding(bw, nextIfdOffset - (stripOffset + (uint)stripData.Length));
-        }
-
-        return nextIfdOffset;
+        return (stripOffset, nextIfdOffset);
     }
 
     /// <summary>
@@ -401,63 +897,100 @@ internal static class TiffRenderer
     public static byte[] CompressGroup4(byte[] raster, int width, int height)
     {
         int bytesPerRow = (width + 7) / 8;
-        var bw = new BitStreamWriter();
-        ReadOnlySpan<byte> allWhiteRef = bytesPerRow <= 512 ? stackalloc byte[bytesPerRow] : new byte[bytesPerRow];
-
-        for (int y = 0; y < height; y++)
+        var bw = new BitStreamWriter(1024);
+        try
         {
-            ReadOnlySpan<byte> curLine = raster.AsSpan(y * bytesPerRow, bytesPerRow);
-            ReadOnlySpan<byte> refLine = y == 0 ? allWhiteRef : raster.AsSpan((y - 1) * bytesPerRow, bytesPerRow);
-            int a0 = -1;
-            int a0Color = 0; // Starts as imaginary white element before x=0
+            ReadOnlySpan<byte> allWhiteRef = bytesPerRow <= ZeroChunk.Length ? ZeroChunk.AsSpan(0, bytesPerRow) : new byte[bytesPerRow];
 
-            while (a0 < width)
+            bool prevAllWhite = true;
+            int whiteRun = 0;
+
+            for (int y = 0; y < height; y++)
             {
-                int a1 = FindA1(curLine, a0, a0Color, width);
-                int b1 = FindB1(refLine, a0, a0Color, width);
-                int b2 = FindB2(refLine, b1, width);
+                ReadOnlySpan<byte> curLine = raster.AsSpan(y * bytesPerRow, bytesPerRow);
+                bool curAllWhite = curLine.IndexOfAnyExcept((byte)0) < 0;
 
-                if (b2 < a1)
+                if (curAllWhite && prevAllWhite)
                 {
-                    // Pass mode: 0001
-                    bw.WriteBits(0x01, 4);
-                    a0 = b2;
-                    // a0Color remains unchanged in Pass mode
+                    whiteRun++;
+                    continue;
                 }
-                else if (Math.Abs(a1 - b1) <= 3)
+
+                if (whiteRun > 0)
                 {
-                    // Vertical mode
-                    WriteVerticalCode(bw, a1 - b1);
-                    a0 = a1;
-                    a0Color = 1 - a0Color; // toggles to a1's color
+                    bw.WriteOnes(whiteRun);
+                    whiteRun = 0;
                 }
-                else
-                {
-                    // Horizontal mode: 001
-                    bw.WriteBits(0x01, 3);
-                    int a2 = FindA2(curLine, a1, width);
-                    int run1 = a1 - (a0 < 0 ? 0 : a0);
-                    int run2 = a2 - a1;
-                    EncodeRun(bw, run1, a0Color == 0);
-                    EncodeRun(bw, run2, a0Color != 0);
-                    a0 = a2;
-                    // a0Color remains unchanged after coding two runs
-                }
+
+                ReadOnlySpan<byte> refLine = y == 0 || prevAllWhite
+                    ? allWhiteRef
+                    : raster.AsSpan((y - 1) * bytesPerRow, bytesPerRow);
+                EncodeRow(ref bw, curLine, refLine, width);
+                prevAllWhite = curAllWhite;
+            }
+
+            if (whiteRun > 0)
+            {
+                bw.WriteOnes(whiteRun);
+            }
+
+            // EOFB: two consecutive 12-bit EOL markers (000000000001)
+            bw.WriteBits(0x001, 12);
+            bw.WriteBits(0x001, 12);
+            bw.Flush();
+
+            return bw.ToArray();
+        }
+        finally
+        {
+            bw.Dispose();
+        }
+    }
+
+    private static void EncodeRow(ref BitStreamWriter bw, ReadOnlySpan<byte> curLine, ReadOnlySpan<byte> refLine, int width)
+    {
+        int a0 = -1;
+        int a0Color = 0; // Starts as imaginary white element before x=0
+
+        while (a0 < width)
+        {
+            int a1 = FindA1(curLine, a0, a0Color, width);
+            int b1 = FindB1(refLine, a0, a0Color, width);
+            int b2 = FindB2(refLine, b1, width);
+
+            if (b2 < a1)
+            {
+                // Pass mode: 0001
+                bw.WriteBits(0x01, 4);
+                a0 = b2;
+                // a0Color remains unchanged in Pass mode
+            }
+            else if (Math.Abs(a1 - b1) <= 3)
+            {
+                // Vertical mode
+                WriteVerticalCode(ref bw, a1 - b1);
+                a0 = a1;
+                a0Color = 1 - a0Color; // toggles to a1's color
+            }
+            else
+            {
+                // Horizontal mode: 001
+                bw.WriteBits(0x01, 3);
+                int a2 = FindA2(curLine, a1, width);
+                int run1 = a1 - (a0 < 0 ? 0 : a0);
+                int run2 = a2 - a1;
+                EncodeRun(ref bw, run1, a0Color == 0);
+                EncodeRun(ref bw, run2, a0Color != 0);
+                a0 = a2;
+                // a0Color remains unchanged after coding two runs
             }
         }
-
-        // EOFB: two consecutive 12-bit EOL markers (000000000001)
-        bw.WriteBits(0x001, 12);
-        bw.WriteBits(0x001, 12);
-        bw.Flush();
-
-        return bw.ToArray();
     }
 
     /// <summary>
     /// Writes the T.6 vertical-mode codeword for a1 - b1 = <paramref name="d"/>, where |d| is at most 3.
     /// </summary>
-    private static void WriteVerticalCode(BitStreamWriter bw, int d)
+    private static void WriteVerticalCode(ref BitStreamWriter bw, int d)
     {
         switch (d)
         {
@@ -505,9 +1038,21 @@ internal static class TiffRenderer
             x++;
         }
 
-        while (x + 8 <= width && line[x >> 3] == matchByte)
+        int fullBytes = width >> 3;
+        int byteIdx = x >> 3;
+        if (byteIdx < fullBytes)
         {
-            x += 8;
+            int offset = line.Slice(byteIdx, fullBytes - byteIdx).IndexOfAnyExcept(matchByte);
+            if (offset >= 0)
+            {
+                int foundByteIdx = byteIdx + offset;
+                byte b = line[foundByteIdx];
+                uint diff = (uint)(a0Color == 0 ? b : (byte)~b);
+                int bitInByte = BitOperations.LeadingZeroCount(diff) - 24;
+                return (foundByteIdx << 3) + bitInByte;
+            }
+
+            x = fullBytes << 3;
         }
 
         while (x < width)
@@ -570,7 +1115,7 @@ internal static class TiffRenderer
         return FindA1(refLine, b1, b1Color, width);
     }
 
-    private static void EncodeRun(BitStreamWriter bw, int length, bool isWhite)
+    private static void EncodeRun(ref BitStreamWriter bw, int length, bool isWhite)
     {
         var makeup = isWhite ? WhiteMakeup : BlackMakeup;
         var term = isWhite ? WhiteTerminating : BlackTerminating;
@@ -595,57 +1140,144 @@ internal static class TiffRenderer
     }
 
     /// <summary>
-    /// 1-bit min-is-white pixel buffer. Each row is padded to whole bytes.
+    /// 1-bit min-is-white pixel buffer slice covering a horizontal band of rows. Each row is padded to whole bytes.
     /// </summary>
-    private sealed class BilevelBitmap
+    [StructLayout(LayoutKind.Auto)]
+    private readonly ref struct BilevelBitmap
     {
+        private readonly Span<byte> _pixels;
         private readonly int _width;
-        private readonly int _height;
+        private readonly int _yOffset;
+        private readonly int _yEnd;
         private readonly int _bytesPerRow;
 
-        public BilevelBitmap(int width, int height)
+        public BilevelBitmap(Span<byte> pixels, int width, int yOffset, int bandHeight)
         {
+            _pixels = pixels;
             _width = width;
-            _height = height;
+            _yOffset = yOffset;
+            _yEnd = yOffset + bandHeight;
             _bytesPerRow = (width + 7) / 8;
-            Pixels = new byte[_bytesPerRow * height];
         }
 
-        public byte[] Pixels { get; }
-
         /// <summary>
-        /// Sets the pixel to black (bit 1). Coordinates outside the bitmap are ignored.
+        /// Sets the pixel to black (bit 1). Coordinates outside the bitmap band are ignored.
         /// </summary>
         public void SetBlack(int x, int y)
         {
-            if (x < 0 || x >= _width || y < 0 || y >= _height)
+            if ((uint)x >= (uint)_width || y < _yOffset || y >= _yEnd)
             {
                 return;
             }
 
-            Pixels[(y * _bytesPerRow) + (x >> 3)] |= (byte)(1 << (7 - (x & 7)));
+            _pixels[((y - _yOffset) * _bytesPerRow) + (x >> 3)] |= (byte)(1 << (7 - (x & 7)));
         }
     }
 
-    private sealed class BitStreamWriter
+    [StructLayout(LayoutKind.Auto)]
+    private struct BitStreamWriter : IDisposable
     {
-        private readonly List<byte> _bytes = new(1024);
+        private byte[] _buffer;
+        private int _length;
         private byte _currentByte;
         private int _bitCount;
 
+        public BitStreamWriter(int initialCapacity = 1024)
+        {
+            _buffer = ArrayPool<byte>.Shared.Rent(initialCapacity);
+            _length = 0;
+            _currentByte = 0;
+            _bitCount = 0;
+        }
+
+        public ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _length);
+
+        private void EnsureCapacity(int additionalBytes)
+        {
+            int required = _length + additionalBytes;
+            if (required <= _buffer.Length)
+            {
+                return;
+            }
+
+            int newSize = Math.Max(required, _buffer.Length * 2);
+            byte[] next = ArrayPool<byte>.Shared.Rent(newSize);
+            _buffer.AsSpan(0, _length).CopyTo(next);
+            ArrayPool<byte>.Shared.Return(_buffer);
+            _buffer = next;
+        }
+
+        private void AppendByte(byte value)
+        {
+            if (_length >= _buffer.Length)
+            {
+                EnsureCapacity(1);
+            }
+
+            _buffer[_length++] = value;
+        }
+
         public void WriteBits(int code, int length)
         {
-            for (int i = length - 1; i >= 0; i--)
+            int remaining = length;
+            while (remaining > 0)
             {
-                int bit = (code >> i) & 1;
-                _currentByte = (byte)((_currentByte << 1) | bit);
-                _bitCount++;
-                if (_bitCount == 8)
+                int space = 8 - _bitCount;
+                if (remaining < space)
                 {
-                    _bytes.Add(_currentByte);
-                    _currentByte = 0;
-                    _bitCount = 0;
+                    int mask = (1 << remaining) - 1;
+                    _currentByte = (byte)((_currentByte << remaining) | (code & mask));
+                    _bitCount += remaining;
+                    return;
                 }
+
+                int shift = remaining - space;
+                int mask2 = (1 << space) - 1;
+                _currentByte = (byte)((_currentByte << space) | ((code >> shift) & mask2));
+                AppendByte(_currentByte);
+                _currentByte = 0;
+                _bitCount = 0;
+                remaining = shift;
+            }
+        }
+
+        public void WriteOnes(int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            if (_bitCount > 0)
+            {
+                int fill = 8 - _bitCount;
+                if (count < fill)
+                {
+                    _currentByte = (byte)((_currentByte << count) | ((1 << count) - 1));
+                    _bitCount += count;
+                    return;
+                }
+
+                _currentByte = (byte)((_currentByte << fill) | ((1 << fill) - 1));
+                AppendByte(_currentByte);
+                _currentByte = 0;
+                _bitCount = 0;
+                count -= fill;
+            }
+
+            int fullBytes = count >> 3;
+            if (fullBytes > 0)
+            {
+                EnsureCapacity(fullBytes);
+                _buffer.AsSpan(_length, fullBytes).Fill(0xFF);
+                _length += fullBytes;
+            }
+
+            int rem = count & 7;
+            if (rem > 0)
+            {
+                _currentByte = (byte)((1 << rem) - 1);
+                _bitCount = rem;
             }
         }
 
@@ -654,13 +1286,22 @@ internal static class TiffRenderer
             if (_bitCount > 0)
             {
                 _currentByte = (byte)(_currentByte << (8 - _bitCount));
-                _bytes.Add(_currentByte);
+                AppendByte(_currentByte);
                 _currentByte = 0;
                 _bitCount = 0;
             }
         }
 
-        public byte[] ToArray() => _bytes.ToArray();
+        public byte[] ToArray() => _buffer.AsSpan(0, _length).ToArray();
+
+        public void Dispose()
+        {
+            if (_buffer.Length > 0)
+            {
+                ArrayPool<byte>.Shared.Return(_buffer);
+                _buffer = [];
+            }
+        }
     }
 
     // 5x7 ASCII font glyphs (ASCII 32..126, 5 columns each)
