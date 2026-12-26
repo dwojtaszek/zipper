@@ -53,11 +53,18 @@ class HookInstallationTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, 'unsafe post-commit must fail the canary')
             self.assertEqual(installed.read_bytes(), original)
             post_commit.write_bytes(valid_post.encode())
+            if os.name != 'nt':
+                # Keep the inode a running shell would still be reading.
+                previous = root / '.git/previous-hook'
+                os.link(installed, previous)
             result = subprocess.run(installer, cwd=root, env=env,
                                     capture_output=True, text=True, encoding='utf-8')
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout, '')
             self.assertEqual(installed.read_bytes(), candidate.read_bytes())
+            if os.name != 'nt':
+                self.assertEqual(previous.read_bytes(), original)
+                self.assertTrue(os.access(installed, os.X_OK))
             verbose = subprocess.run(installer[:-1], cwd=root, env=env,
                                      capture_output=True, text=True, encoding='utf-8')
             self.assertEqual(verbose.returncode, 0, verbose.stdout + verbose.stderr)
