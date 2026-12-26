@@ -13,7 +13,7 @@ class DashboardTests(unittest.TestCase):
         job = dict(name="ci / build-and-test (ubuntu-latest, linux-x64, true)",
                    started_at=run["run_started_at"], completed_at=run["updated_at"],
                    run_attempt=2, conclusion="success")
-        report = dashboard([(run, [dict(job, run_attempt=1, conclusion="failure"), job]),
+        report = dashboard([(run, [dict(job, run_attempt=1, conclusion="failure"), job, dict(job, run_attempt=3)]),
                             (dict(run, run_attempt=1), [])])
         for expected in ("Median **60s**", "p95 **60s**", "across 1 successful",
                          "0.03", "Additional attempts | 1", "same SHA | 1"):

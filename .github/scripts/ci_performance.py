@@ -10,8 +10,6 @@ def pages(path, field):
     page = 1
     while True:
         response = api(f"{path}&per_page=100&page={page}")
-        if field == "workflow_runs" and response["total_count"] > 1000:
-            raise RuntimeError("GitHub search limit exceeded. Split the date range.")
         yield from response[field]
         if page * 100 >= response["total_count"]:
             break
@@ -21,7 +19,15 @@ def pages(path, field):
 def records():
     since = datetime.now(timezone.utc) - timedelta(days=30)
     path = f"workflows/pr.yml/runs?event=pull_request&created=%3E%3D{since:%Y-%m-%dT%H:%M:%SZ}"
+    # Reserve API calls for job pagination and other workflows sharing the token.
+    runs = {}
     for run in pages(path, "workflow_runs"):
+        runs[run["id"]] = run
+        if len(runs) == 800:
+            break
+    if len(runs) == 800:
+        print("> **Limited sample** — latest 800 PR checks only.\n")
+    for run in runs.values():
         if run["status"] == "completed":
             yield run, list(pages(f"runs/{run['id']}/jobs?filter=all", "jobs"))
 
@@ -36,7 +42,7 @@ def dashboard(rows):
         retries += attempt - 1
         full = failed = False
         for job in jobs:
-            if job["conclusion"] == "skipped":
+            if job["run_attempt"] > attempt or job["conclusion"] == "skipped":
                 continue
             seconds += _parse_elapsed(job["started_at"], job["completed_at"]) or 0
             failed |= job["run_attempt"] < attempt and job["conclusion"] == "failure"
