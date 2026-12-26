@@ -42,6 +42,7 @@ GATES = {
     "Unit tests + coverage (Linux)": ("local", "src/Zipper.Tests/Zipper.Tests.csproj"),
     "Validate candidate Git hooks in an independent clone": ("local", "validate-hooks.py"),
     "Run full E2E suite (Unix)": ("local", "tests/run-tests.sh"),
+    "Run full E2E suite (macOS)": ("local", "tests/run-tests.sh"),
     # pr.yml gates
     "Validate knowledge graph and report PR impact": ("local", "tools/knowledge.py --check"),
     "Check immutable requirement IDs against the PR base": ("local", "prechecks.py"),

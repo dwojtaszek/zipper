@@ -135,7 +135,7 @@ def suites(scope, platform):
         items.append(("acceptance", "Accept exact self-contained executable (Windows)", scope == "main"))
         return items
 
-    items.append(("e2e", "Run full E2E suite (Unix)", scope == "main"))
+    items.append(("e2e", "Run full E2E suite (macOS)", scope == "main"))
     items.append(("acceptance", "Accept exact self-contained executable (Unix)", scope == "main"))
     return items
 
@@ -246,27 +246,41 @@ def _record_audit_job(groups, excluded, sha, attempt_key, job):
     _record_attempt(groups[key], attempt_key, outcome, excluded)
 
 
-def _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job):
+def _combined_job_conclusion(conclusions):
+    for status in ("timed_out", "startup_failure", "action_required", "stale", "failure"):
+        if status in conclusions:
+            return status
+    return "success" if "success" in conclusions else (conclusions[0] if conclusions else None)
+
+
+def _record_platform_jobs(groups, excluded, scope, sha, attempt_key, platform, platform_jobs):
+    job_entries = [(_steps_map(job), job.get("conclusion")) for job in platform_jobs]
+    combined_conclusion = _combined_job_conclusion([c for _, c in job_entries])
+    for layer, suite_name, required in suites(scope, platform):
+        key = (scope, sha, platform, layer, suite_name)
+        matching = [(steps[suite_name], conclusion) for steps, conclusion in job_entries if suite_name in steps]
+        executed = [(step, conclusion) for step, conclusion in matching if step.get("conclusion") != "skipped"]
+        selected = executed or matching
+        if selected:
+            for step, conclusion in selected:
+                outcome = observe(step, required, job_conclusion=conclusion)
+                _record_attempt(groups[key], attempt_key, outcome, excluded)
+        else:
+            outcome = observe(None, required, job_conclusion=combined_conclusion)
+            _record_attempt(groups[key], attempt_key, outcome, excluded)
+
+
+def _record_golden_job(groups, excluded, scope, sha, attempt_key, job):
     name = job.get("name", "")
     conclusion = job.get("conclusion")
-    if conclusion == "cancelled":
+    if conclusion == "cancelled" or scope != "PR" or name != "goldens":
         return
     steps = _steps_map(job)
-    platform = _platform_from_job(name)
-    if platform:
-        if conclusion == "skipped":
-            return
-        for layer, suite_name, required in suites(scope, platform):
-            key = (scope, sha, platform, layer, suite_name)
-            outcome = observe(steps.get(suite_name), required, job_conclusion=conclusion)
-            _record_attempt(groups[key], attempt_key, outcome, excluded)
-        return
-    if scope == "PR" and name == "goldens":
-        key = (scope, sha, "linux-x64", "golden", GOLDEN_PR_STEP)
-        outcome = ("required skip", None) if conclusion == "skipped" else observe(
-            steps.get(GOLDEN_PR_STEP), True, job_conclusion=conclusion
-        )
-        _record_attempt(groups[key], attempt_key, outcome, excluded)
+    key = (scope, sha, "linux-x64", "golden", GOLDEN_PR_STEP)
+    outcome = ("required skip", None) if conclusion == "skipped" else observe(
+        steps.get(GOLDEN_PR_STEP), True, job_conclusion=conclusion
+    )
+    _record_attempt(groups[key], attempt_key, outcome, excluded)
 
 
 def _coerce_int(value, default=None):
@@ -303,13 +317,25 @@ def aggregate(records):
             evidence_runs.append((scope, run))
 
         sha = run.get("head_sha") or "unknown"
+        platform_buckets = defaultdict(list)
         for job in jobs:
             attempt = _coerce_int(job.get("run_attempt"), default=1)
             attempt_key = (run_id, attempt if attempt and attempt > 0 else 1)
             if scope == "quality-audit":
                 _record_audit_job(groups, excluded, sha, attempt_key, job)
+                continue
+            conclusion = job.get("conclusion")
+            if conclusion == "cancelled":
+                continue
+            platform = _platform_from_job(job.get("name", ""))
+            if platform:
+                if conclusion != "skipped":
+                    platform_buckets[(attempt_key, platform)].append(job)
             else:
-                _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job)
+                _record_golden_job(groups, excluded, scope, sha, attempt_key, job)
+
+        for (attempt_key, platform), platform_jobs in platform_buckets.items():
+            _record_platform_jobs(groups, excluded, scope, sha, attempt_key, platform, platform_jobs)
 
     return groups, excluded, evidence_runs
 
