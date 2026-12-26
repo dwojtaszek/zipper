@@ -28,7 +28,7 @@ tests/goldens/
 
 ## CI
 
-On product PRs, the Linux build in `.github/workflows/ci.yml` runs
+On product PRs, the `linux-candidate` job in `.github/workflows/ci.yml` runs
 `run-goldens.sh` against the accepted executable and the committed fixtures.
 
 The shared Linux CI workflow also runs the golden helper and runner regression
