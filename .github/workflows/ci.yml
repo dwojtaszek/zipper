@@ -598,6 +598,10 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux-x64
+            scope: sh-core
+          - os: ubuntu-latest
+            platform: linux-x64
+            scope: sh-archive
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -638,6 +642,7 @@ jobs:
       - name: Run full E2E suite (Unix)
         shell: bash
         env:
+          SCOPE: ${{ matrix.scope }}
           # golden-tests owns the same discovery on Linux. Keep native macOS and local coverage.
           GOLDEN_HELPERS_SEPARATE: ${{ runner.os == 'Linux' }}
           BUILD_VERSION: ${{ inputs.version }}
@@ -646,11 +651,11 @@ jobs:
         run: |
           export ZIPPER_EVIDENCE="$RUNNER_TEMP/runner-$GITHUB_RUN_ATTEMPT.txt"
           : > "$ZIPPER_EVIDENCE"
-          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 tests/time_suite.py sh total bash ./tests/run-tests.sh
-          python3 .github/scripts/execution_evidence.py sh "$ZIPPER_EVIDENCE"
+          ZIPPER_EXECUTABLE="$PWD/src/bin/Release/net10.0/Zipper" python3 tests/time_suite.py "$SCOPE" total bash ./tests/run-tests.sh "--$SCOPE"
+          python3 .github/scripts/execution_evidence.py "$SCOPE" "$ZIPPER_EVIDENCE"
 
       - name: Verify Conformance Suites (Linux)
-        if: runner.os == 'Linux'
+        if: matrix.scope == 'sh-archive'
         shell: bash
         run: |
           output=$(mktemp -d ./conformance.XXXXXXXX)
@@ -664,7 +669,7 @@ jobs:
           python3 .github/scripts/execution_evidence.py conformance "$output/verified.txt" "$output"
 
       - name: Run Conformance Verifier Tests (Linux)
-        if: runner.os == 'Linux'
+        if: matrix.scope == 'sh-archive'
         shell: bash
         run: |
           test_files=(tests/conformance/test_*.py)
@@ -675,7 +680,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: e2e-diagnostics-${{ matrix.platform }}
+          name: e2e-diagnostics-${{ matrix.platform }}-${{ matrix.scope }}
           path: |
             test_output
             results
