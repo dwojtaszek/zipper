@@ -37,6 +37,8 @@ GATES = {
     "Run release recovery and executable override regressions": ("local", "discover -s tests/ci"),
     # golden-tests job
     "Run golden helper and runner tests": ("local", "tests/goldens/lib/_test"),
+    "Build Unix E2E harness": ("ci_only", "independent runner needs the CLI and reference reader"),
+    "Upload Unix E2E failure diagnostics": ("ci_only", "artifact plumbing"),
     # build-and-test job
     "Build solution (Release, includes tests)": ("local", "dotnet build zipper.sln"),
     "Unit tests + coverage (Linux)": ("local", "src/Zipper.Tests/Zipper.Tests.csproj"),

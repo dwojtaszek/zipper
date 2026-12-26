@@ -246,19 +246,32 @@ def _record_audit_job(groups, excluded, sha, attempt_key, job):
     _record_attempt(groups[key], attempt_key, outcome, excluded)
 
 
-def _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job):
+def _unix_platform(job):
+    return {"unix-e2e (ubuntu-latest)": "linux-x64", "unix-e2e (macos-latest)": "osx-arm64"}.get(
+        job.get("name", "").split(" / ")[-1]
+    )
+
+
+def _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job, unix_platforms):
     name = job.get("name", "")
     conclusion = job.get("conclusion")
     if conclusion == "cancelled":
         return
     steps = _steps_map(job)
-    platform = _platform_from_job(name)
+    unix = _unix_platform(job)
+    platform = unix or _platform_from_job(name)
     if platform:
         if conclusion == "skipped":
             return
         for layer, suite_name, required in suites(scope, platform):
+            # Older runs recorded all layers in the build job.
+            if platform in unix_platforms and bool(unix) != (layer in ("e2e", "conformance", "artifact-mutation")):
+                continue
             key = (scope, sha, platform, layer, suite_name)
-            outcome = observe(steps.get(suite_name), required, job_conclusion=conclusion)
+            if platform == "osx-arm64" and layer == "e2e" and not required and not unix and "linux-x64" in unix_platforms:
+                outcome = ("permitted skip", None)
+            else:
+                outcome = observe(steps.get(suite_name), required, job_conclusion=conclusion)
             _record_attempt(groups[key], attempt_key, outcome, excluded)
         return
     if scope == "PR" and name == "goldens":
@@ -302,6 +315,7 @@ def aggregate(records):
             seen_runs.add(run_id)
             evidence_runs.append((scope, run))
 
+        unix_platforms = {_unix_platform(job) for job in jobs}
         sha = run.get("head_sha") or "unknown"
         for job in jobs:
             attempt = _coerce_int(job.get("run_attempt"), default=1)
@@ -309,7 +323,7 @@ def aggregate(records):
             if scope == "quality-audit":
                 _record_audit_job(groups, excluded, sha, attempt_key, job)
             else:
-                _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job)
+                _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job, unix_platforms)
 
     return groups, excluded, evidence_runs
 

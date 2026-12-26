@@ -495,7 +495,7 @@ class RunnerWorkflowGraphTests(unittest.TestCase):
             return match.group(0)
         for name in ('lint', 'runner-tests', 'golden-tests'):
             self.assertNotRegex(job(name), r'(?m)^    if:', name)
-        for name in ('version-metadata', 'build-and-test'):
+        for name in ('version-metadata', 'build-and-test', 'unix-e2e'):
             self.assertIn('if: ${{ !inputs.runner_only && !inputs.scripts_only }}', job(name))
         for name, command in [('lint', 'actionlint-action@'),
                               ('runner-tests', 'python3 -m unittest discover -s .zipper-runner/tests')]:

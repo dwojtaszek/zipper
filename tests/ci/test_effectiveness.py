@@ -52,6 +52,21 @@ def _build_job(platform, steps, attempt=1, conclusion="success"):
 
 
 class EffectivenessAggregationTests(unittest.TestCase):
+    def test_unix_e2e_job_owns_native_results_without_duplicate_build_observations(self):
+        sha = "a" * 40
+        jobs = [
+            _build_job("linux-x64", [_step("Unit tests + coverage (Linux)")]),
+            _build_job("osx-arm64", [_step("Unit tests (non-Linux)")]),
+            {"name": "ci / unix-e2e (ubuntu-latest)", "conclusion": "failure",
+             "steps": [_step("Run full E2E suite (Unix)", "failure")]},
+        ]
+        groups, excluded, _ = effectiveness.aggregate([("PR", _run(100, sha, "failure"), jobs)])
+        key = ("PR", sha, "linux-x64", "e2e", "Run full E2E suite (Unix)")
+        self.assertEqual(groups[key], {(100, 1): ("failure", None)})
+        self.assertEqual(excluded["duplicate_attempts"], 0)
+        mac = ("PR", sha, "osx-arm64", "e2e", "Run full E2E suite (Unix)")
+        self.assertEqual(groups[mac], {(100, 1): ("permitted skip", None)})
+
     def test_duplicate_attempts_are_deduplicated_and_prefer_failure(self):
         sha = "a" * 40
         step_fail = _step("Unit tests + coverage (Linux)", "failure")
