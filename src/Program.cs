@@ -23,10 +23,13 @@ public static class Program
         if (ContainsFlag(args, "--audit-production"))
             return Validation.AuditProductionCliWorkflow.Run(args);
 
+        if (ContainsFlag(args, "--score-answer-key"))
+            return AnswerKey.AnswerKeyScorerCliWorkflow.Run(args);
+
         if (ContainsFlag(args, "--check-export"))
             return await Validation.CheckExportCliWorkflow.RunAsync(args).ConfigureAwait(false);
 
-        if (ContainsFlag(args, "--explain-request") && ContainsFlag(args, Benchmark, "--zip-workload", ChaosList, "--compare-production-manifests", "--archive-test-suite", "--archive-test-cases", "--overlay-sequence", "--capture-shape", "--regenerate-from-shape", "--version", "--check-export", "--audit-production"))
+        if (ContainsFlag(args, "--explain-request") && ContainsFlag(args, Benchmark, "--zip-workload", ChaosList, "--compare-production-manifests", "--archive-test-suite", "--archive-test-cases", "--overlay-sequence", "--capture-shape", "--regenerate-from-shape", "--version", "--check-export", "--audit-production", "--score-answer-key"))
         {
             await Console.Error.WriteLineAsync("Error: --explain-request requires an ordinary generation request and cannot be combined with standalone commands.");
             return 1;

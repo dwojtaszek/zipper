@@ -45,6 +45,13 @@ internal static class CheckExportCliWorkflow
             await File.WriteAllTextAsync(options.OutputPath, json, cancellationToken).ConfigureAwait(false);
         }
 
+        if (!string.IsNullOrEmpty(options.OracleReportPath))
+        {
+            var oracle = OracleReport.FromCheckExport(report, options.Directory);
+            string oracleJson = JsonSerializer.Serialize(oracle, JsonOptions);
+            await File.WriteAllTextAsync(options.OracleReportPath, oracleJson, cancellationToken).ConfigureAwait(false);
+        }
+
         return string.Equals(report.Status, "passed", StringComparison.Ordinal) ? 0 : 1;
     }
 
@@ -100,13 +107,18 @@ internal static class CheckExportCliWorkflow
                 options.AttachmentRate = att;
             }
             else if ((string.Equals(flag, "--type", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(flag, "--output", StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(flag, "--output", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(flag, "--oracle-report", StringComparison.OrdinalIgnoreCase))
                 && i + 1 < args.Length)
             {
                 string value = args[++i];
                 if (string.Equals(flag, "--type", StringComparison.OrdinalIgnoreCase))
                 {
                     options.FileType = value;
+                }
+                else if (string.Equals(flag, "--oracle-report", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.OracleReportPath = value;
                 }
                 else
                 {
@@ -115,7 +127,7 @@ internal static class CheckExportCliWorkflow
             }
             else
             {
-                error = $"--check-export accepts only --check-export <dir>, --seed, --count, --duplicate-rate, --attachment-rate, --type, and --output. Unexpected: '{flag}'.";
+                error = $"--check-export accepts only --check-export <dir>, --seed, --count, --duplicate-rate, --attachment-rate, --type, --output, and --oracle-report. Unexpected: '{flag}'.";
                 return false;
             }
         }
@@ -799,6 +811,8 @@ internal static class CheckExportCliWorkflow
         public string? FileType { get; set; }
 
         public string? OutputPath { get; set; }
+
+        public string? OracleReportPath { get; set; }
     }
 
     private readonly record struct ResolvedPlan(int Seed, long Count, int DuplicateRate, int AttachmentRate, string FileType);
