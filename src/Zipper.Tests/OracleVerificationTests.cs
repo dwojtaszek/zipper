@@ -94,6 +94,10 @@ public sealed class OracleVerificationTests : IDisposable
     [Fact]
     public void AnswerKeyScorer_HandlesQuotedCsvSingleColumnHeaderAndTruncatedRows()
     {
+        string plain = Path.Combine(this._tempDir, "plain.txt");
+        File.WriteAllText(plain, "DOC00000001\n\nDOC00000002");
+        Assert.True(AnswerKeyScorer.ReadPredictedIds(plain).SetEquals(["DOC00000001", "DOC00000002"]));
+
         string quotedCsv = Path.Combine(this._tempDir, "quoted.csv");
         File.WriteAllText(quotedCsv, "notes,docid,predicted\n\"needs,review\",DOC00000001,true\n\"skip\",DOC00000002,false\n");
         Assert.Equal(new HashSet<string>(["DOC00000001"], StringComparer.OrdinalIgnoreCase), AnswerKeyScorer.ReadPredictedIds(quotedCsv));
