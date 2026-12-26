@@ -1237,9 +1237,11 @@ public class ArchiveFixtureMutationTests : WorkingDirectoryTestBase
     {
         var malformedCases = ArchiveTestCatalog.ListSuite(ArchiveTestCatalog.MalformedSuite);
 
+        // Coverage instrumentation can exceed the production deadline during fixture setup.
         var result = await ArchiveTestSuiteGenerator.GenerateAsync(
             ArchiveTestRequest.Create(malformedCases.Select(c => c.CaseKey).ToList(), 42, Path.Combine(TempDir, "malformed")),
-            CancellationToken.None);
+            CancellationToken.None,
+            deadlineOverride: TimeSpan.FromSeconds(60));
 
         Assert.Equal(malformedCases.Count, result.FixtureIds.Count);
         Assert.Equal(malformedCases.Count * 2, Directory.GetFiles(result.PublishedDirectory).Length);

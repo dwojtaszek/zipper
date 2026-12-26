@@ -671,9 +671,11 @@ public class ArchivePathPolicyCaseTests : WorkingDirectoryTestBase
             .ToList();
         Assert.Equal(54, securityKeys.Count);
 
+        // Coverage instrumentation can exceed the production deadline during fixture setup.
         var result = await ArchiveTestSuiteGenerator.GenerateAsync(
             ArchiveTestRequest.Create(securityKeys, 42, Path.Combine(TempDir, "security")),
-            CancellationToken.None);
+            CancellationToken.None,
+            deadlineOverride: TimeSpan.FromSeconds(60));
 
         Assert.Equal(securityKeys.Count, result.FixtureIds.Count);
         Assert.Equal(securityKeys.Count * 2, Directory.GetFiles(result.PublishedDirectory).Length);
