@@ -531,7 +531,7 @@ internal static class ProductionSetOrchestrator
 
         var selected = request.Output.RecordIndexes is { Count: > 0 } indexes ? indexes.ToHashSet() : null;
         int maxDegreeOfParallelism = ResolveMaxDegreeOfParallelism(request, materializer, plans.Count);
-        if (maxDegreeOfParallelism <= 1)
+        if (maxDegreeOfParallelism == 1)
         {
             return await GenerateVolumeFilesSequentialAsync(
                 productionPath,
