@@ -82,18 +82,6 @@ jobs:
       - name: Lint shell scripts
         shell: bash
         run: shellcheck -S warning tests/wait-for-reviews.sh dev.sh setup-hook.sh tests/check-repo-hygiene.sh .github/hooks/pre-commit .github/hooks/pre-push .github/hooks/post-commit specs/formal/run-formal-checks.sh
-      - if: ${{ !inputs.runner_only && !inputs.scripts_only }}
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
-      - name: Restore (locked)
-        if: ${{ !inputs.runner_only && !inputs.scripts_only }}
-        run: dotnet restore zipper.sln --locked-mode
-      - name: Lint code style
-        if: ${{ !inputs.runner_only && !inputs.scripts_only }}
-        run: dotnet format --verify-no-changes --no-restore
       - name: Validate requirement traceability
         shell: bash
         run: bash tests/validate-req-traceability.sh --strict
@@ -108,6 +96,25 @@ jobs:
       - name: Check repo hygiene (oversized files, swallowed output)
         shell: bash
         run: bash tests/check-repo-hygiene.sh
+
+  dotnet-format:
+    if: ${{ !inputs.runner_only && !inputs.scripts_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.source_sha || github.sha }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Restore (locked)
+        run: dotnet restore zipper.sln --locked-mode
+      - name: Lint code style
+        run: dotnet format --verify-no-changes --no-restore
 
   # `.zipper-runner/tests/` exercises the autonomous runner at its CLI,
   # subprocess, and Git boundaries. Running it here (instead of inside the .NET
