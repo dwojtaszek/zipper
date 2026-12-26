@@ -20,7 +20,8 @@ BACKLOG_RUN_RE = re.compile(r"\*\*Workflow run:\*\*\s*(\S+)")
 BACKLOG_TOTAL_RE = re.compile(r"\*\*Showing:\*\*\s*top\s+\d+\s+of\s+(\d+)\s+unique candidates")
 INFRA_CONCLUSIONS = frozenset({"startup_failure", "timed_out", "action_required"})
 PR_FAST_PATH_STEPS = ("Run DocsDriftTests", "Validate requirement traceability")
-GOLDEN_PR_STEP = "Run golden scenarios"
+GOLDEN_PR_STEP = "Run golden scenarios"  # Historical standalone PR jobs
+GOLDEN_BUILD_STEP = "Golden parity against shipped Linux candidate"
 AUDIT_NEUTRAL_SKIP_STEP = "Neutral skip summary"
 AUDIT_MUTATION_STEP = "Mutation testing shard (Phase 2)"
 OUTCOME_RANK = {
@@ -120,8 +121,6 @@ def suites(scope, platform):
             ("artifact-mutation", "Run Conformance Verifier Tests (Linux)", True),
             ("acceptance", "Accept exact self-contained executable (Unix)", True),
         ]
-        if scope == "main":
-            items.append(("golden", "Golden parity against shipped Linux candidate", True))
         return items
 
     items = [
@@ -312,6 +311,10 @@ def aggregate(records):
             excluded["invalid_run"] += 1
             continue
 
+        # Older PRs also have this step, skipped in favor of their standalone golden job.
+        inline_goldens = scope == "main" or (
+            scope == "PR" and not any(job.get("name") == "goldens" for job in jobs)
+        )
         if run_id not in seen_runs:
             seen_runs.add(run_id)
             evidence_runs.append((scope, run))
@@ -321,6 +324,12 @@ def aggregate(records):
         for job in jobs:
             attempt = _coerce_int(job.get("run_attempt"), default=1)
             attempt_key = (run_id, attempt if attempt and attempt > 0 else 1)
+            if inline_goldens and "build-and-test (" in job.get("name", "") and (
+                _platform_from_job(job["name"]) == "linux-x64" and job.get("conclusion") not in {"cancelled", "skipped"}
+            ):
+                key = (scope, sha, "linux-x64", "golden", GOLDEN_BUILD_STEP)
+                outcome = observe(_steps_map(job).get(GOLDEN_BUILD_STEP), True, job_conclusion=job.get("conclusion"))
+                _record_attempt(groups[key], attempt_key, outcome, excluded)
             if scope == "quality-audit":
                 _record_audit_job(groups, excluded, sha, attempt_key, job)
                 continue

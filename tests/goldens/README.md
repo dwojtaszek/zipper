@@ -28,9 +28,8 @@ tests/goldens/
 
 ## CI
 
-The `goldens` job in `.github/workflows/pr.yml` runs on every PR after unit
-tests pass. It publishes the CLI, then executes `run-goldens.sh` in diff mode
-against the committed fixtures.
+On product PRs, the Linux build in `.github/workflows/ci.yml` runs
+`run-goldens.sh` against the accepted executable and the committed fixtures.
 
 The shared Linux CI workflow also runs the golden helper and runner regression
 tests on PRs and pushes to `main`.
