@@ -6,7 +6,7 @@ Version-controlled git hooks for local code quality enforcement.
 
 ### pre-commit
 Runs on `git commit` against the **staged snapshot** (unstaged changes are stashed first):
-1. Short-circuits full build/test if **every** changed file matches a docs pattern (`*.md`, `docs/`, `CHANGELOG.md`), running only `DocsDriftTests`.
+1. Short-circuits full build/test via `.github/scripts/change-scope.py` for docs-only (`*.md`, `docs/`, `CHANGELOG.md` → `DocsDriftTests`), runner-only (`.zipper-runner/` → `DocsDriftTests` + `.zipper-runner/tests`), and CI/workflow/script-only (`tests/ci` → `tests/ci`).
 2. Stashes unstaged changes (and untracked files under `src/`) so the checks see exactly what's about to land without disturbing untracked notes outside `src/`.
 3. `dotnet format` — runs only on staged `*.cs` files (via `--include`). Fails the commit if those staged files need reformatting.
 4. Unit tests — runs with `--no-restore` when NuGet assets are present.

@@ -4,7 +4,7 @@ Thank you for your interest in contributing to Zipper! This document outlines ho
 
 ## Prerequisites
 
-- **.NET 10.0 SDK** (or newer)
+- **.NET 11.0 SDK** at the version pinned in `global.json` (and the **.NET 10.0 runtime** for local tests and framework-dependent builds)
 - **Git**
 
 ## Building the Code

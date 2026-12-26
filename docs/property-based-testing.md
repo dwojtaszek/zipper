@@ -44,6 +44,10 @@ All property-based test suites live under `src/Zipper.Tests/Properties/`:
 | `StreamingAndCliRulesPropertyTests.cs` | `OrderingWindow`, `DiskBackedFileDataList`, `FileDataSerializer`, `HashUtility`, `CrossCuttingRules`, `DelimiterModule` |
 | `EmailSerializerPropertyTests.cs` | MIME serialization, email headers, and body encodings |
 | `DatOptDocumentMatcherPropertyTests.cs` | Matching Concordance DAT records to OPT images |
+| `AnswerKeyPropertyTests.cs` | `AnswerKeyPlanner` relationships and copy-budget conservation |
+| `HelpersAndParsersPropertyTests.cs` | `QuotedPrintableHelper`, `NamingConventionHelper`, `HashUtility`, `FileTypeRatioParser`, `ArgumentHelpers`, `EncodingHelper`, `ContentTypeHelper` |
+| `RoundTwoDomainPropertyTests.cs` | Clustered `ChaosSampler`, `BatesRangeAnalyzer`, `Rfc2047Helper`, CSV/OPT serializers, `SourceRecordIntake`, and CCITT Group 4 TIFF encoding |
+| `PropertyTestConventionsTests.cs` | Guideline §6 enforcement for sealing, traits, `[Properties]`, and banned patterns in this directory |
 
 ### Mandatory Class & Attribute Structure
 

@@ -68,7 +68,7 @@ Do not silently skip blocked work or switch to adjacent tasks. A stuck report is
 
 ## Commands
 
-Prefer `./dev.sh` (`./dev.sh --help` for flags, `dev.bat` on Windows); it builds Release once and selects only diff-affected gates (`check`, `test`, `e2e`, `mutation`, `stryker`, `formal`, `lint`, `coverage`, `sonar`, `all`).
+Prefer `./dev.sh` (`./dev.sh --help` for flags, `dev.bat` on Windows); it builds Release once and selects only diff-affected gates (`check`, `test`, `e2e`, `mutation`, `stryker`, `formal`, `lint`, `coverage`, `sonar`, `hooks`, `all`).
 
 Non-discoverable gate conventions:
 - **Git hook reuse:** `dotnet build` syncs `.github/hooks/*` automatically. `pre-commit` validates staged formatting + Release unit tests (reusing the `dev.sh` Release build; short-circuiting on docs-only, runner-only, and CI-script-only commits); `pre-push` reuses fresh `pre-commit.ok` markers, skips baseline re-runs in `run-mutation-smoke.sh`, skips E2E smoke when no CLI/E2E files changed, and always runs the cheap CI `lint` contract gates (`tests/check-repo-hygiene.sh`, `tests/validate-req-traceability.sh --strict`, `tools/typesafe-audit/checks/requirements/prechecks.py origin/main`). Never forge markers.
@@ -112,6 +112,13 @@ See [CI.md](../CI.md) for SonarCloud, CodeRabbit, CodeQL, and golden file proced
 | `src/ArchiveTests/` & `src/ManifestComparison/` | Archive Test Suite fixtures/mutations and Production Manifest Comparison |
 | `src/OverlaySequences/` | Overlay Sequence short-circuit: Relativity Append/Overlay/Append-Overlay Concordance DAT files and expected end states |
 | `src/ShapeCapture/` | Shape File capture from a failing delivery and synthetic regeneration (REQ-287/REQ-288; not a generation mode) |
+| `src/AnswerKey/` | Answer Key planning, deduplication, PDF/Email builders, writer, and `--score-answer-key` CLI workflow |
+| `src/Bisect/` | Deterministic `ddmin` failure bisection (`--bisect-cmd`) |
+| `src/Conformance/` | Conformance Suite fixtures (`--conformance-suite`) and CLI workflow |
+| `src/Protocols/` | Declarative ESI protocol profiles and embedded `sec-2026` field contract |
+| `src/Redaction/` | Real redaction service and Rule 502(b) leak verifier (`--real-redaction`, `--plant-redaction-leaks`) |
+| `src/RoundTrip/` | Round-Trip Identity payload and in-repo QR encoder/layout (`--round-trip-identity`) |
+| `src/Utils/` | Naming convention and Source Metadata key normalization helpers |
 | `src/Zipper.Tests/` | Unit, NetArchTest architecture (`ArchitectureTests.cs`), config contract (`EditorConfigTests.cs`, `BuildPropsTests.cs`), and FsCheck property tests (`Properties/`) |
 | `src/Zipper.Analyzers/` & `src/Zipper.Analyzers.Tests/` | Custom Roslyn analyzers (`ZIP001`–`ZIP004`, `FGR_FLAT_ACCESS`) and tests |
 | `.github/`, `.zipper-runner/`, `tests/` | CI workflows/scripts, autonomous runner, and E2E/CI test suites |
