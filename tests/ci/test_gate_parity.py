@@ -33,7 +33,7 @@ GATES = {
     "Run formal model checks (everystate + spock)": ("local", "specs/formal/run-formal-checks.sh"),
     "Check repo hygiene (oversized files, swallowed output)": ("local", "tests/check-repo-hygiene.sh"),
     # runner-tests job
-    "Run zipper-runner unit tests": ("local", ".zipper-runner/tests"),
+    "Run zipper-runner unit tests": ("local", ".zipper-runner/run-tests.sh"),
     "Run release recovery and executable override regressions": ("local", "discover -s tests/ci"),
     # golden-tests job
     "Run golden helper and runner tests": ("local", "tests/goldens/lib/_test"),

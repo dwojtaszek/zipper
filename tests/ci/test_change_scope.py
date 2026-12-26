@@ -486,6 +486,27 @@ class AgentInstructionsTests(unittest.TestCase):
 
 
 class RunnerWorkflowGraphTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "runner modules require a POSIX host")
+    def test_runner_shards_run_all_modules_and_surface_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runner = Path(directory) / ".zipper-runner"
+            suite = runner / "tests"
+            suite.mkdir(parents=True)
+            script = runner / "run-tests.sh"
+            shutil.copyfile(ROOT / ".zipper-runner/run-tests.sh", script)
+            for name in ("bad", "good"):
+                (suite / f"test_{name}.py").write_text(
+                    "import unittest\nfrom pathlib import Path\n"
+                    "class Check(unittest.TestCase):\n"
+                    "    def test_run(self):\n"
+                    f"        Path('{name}').touch()\n"
+                    f"        self.assertEqual('{name}', 'good')\n")
+            result = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("AssertionError", result.stderr)
+            for name in ("bad", "good"):
+                self.assertTrue((Path(directory) / name).exists())
+
     def test_runner_only_keeps_static_runner_and_helper_jobs_enabled(self):
         import re
         text = (ROOT / '.github/workflows/ci.yml').read_text()
@@ -498,7 +519,7 @@ class RunnerWorkflowGraphTests(unittest.TestCase):
         for name in ('version-metadata', 'build-and-test'):
             self.assertIn('if: ${{ !inputs.runner_only && !inputs.scripts_only }}', job(name))
         for name, command in [('lint', 'actionlint-action@'),
-                              ('runner-tests', 'python3 -m unittest discover -s .zipper-runner/tests')]:
+                              ('runner-tests', 'bash .zipper-runner/run-tests.sh')]:
             steps = re.split(r'(?m)(?=^      - )', job(name))
             selected = [step for step in steps if command in step]
             self.assertEqual(len(selected), 1)
