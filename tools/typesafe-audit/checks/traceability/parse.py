@@ -799,7 +799,8 @@ def resolve_unit_reference(tests_root: Path, reference: str, source_index: Sourc
     bodies: list[tuple[Path, int, str]] = []
     by_type: dict[str, list[ClassDeclaration]] = {}
     for decl in matched_classes:
-        by_type.setdefault(decl.full_name, []).append(decl)
+        name = ".".join(_normalize_name(part) for part in decl.full_name.split("."))
+        by_type.setdefault(name, []).append(decl)
     for parts in by_type.values():
         direct = [
             (d.file_path, m.start_line, m.body)
