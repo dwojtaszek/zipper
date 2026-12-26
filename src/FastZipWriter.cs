@@ -363,7 +363,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             _ => 20,
         };
 
-    public void WritePrecompressedEntry(string entryName, in PrecompressedZipPayload payload)
+    public void WritePrecompressedEntry(string entryName, in PrecompressedZipPayload payload, DateTime? lastWriteTime = null)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);
         if (this.hasOpenEntryStream)
@@ -384,6 +384,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         long localHeaderOffset = this.writtenBytes;
         long compressedSize = payload.CompressedData.Length;
         long uncompressedSize = payload.UncompressedLength;
+        var timestamp = lastWriteTime.HasValue ? EncodeDosDateTime(lastWriteTime.Value) : this.defaultTimestamp;
 
         int maxNameBytes = Encoding.UTF8.GetMaxByteCount(entryName.Length);
         byte[]? rentedName = maxNameBytes > 512 ? ArrayPool<byte>.Shared.Rent(maxNameBytes) : null;
@@ -419,8 +420,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[4..6], versionNeeded);
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[6..8], flags);
             BinaryPrimitives.WriteUInt16LittleEndian(lfh[8..10], payload.Method);
-            BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], this.defaultTimestamp.Time);
-            BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], this.defaultTimestamp.Date);
+            BinaryPrimitives.WriteUInt16LittleEndian(lfh[10..12], timestamp.Time);
+            BinaryPrimitives.WriteUInt16LittleEndian(lfh[12..14], timestamp.Date);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[14..18], payload.Crc32);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[18..22], needsZip64Sizes ? uint.MaxValue : (uint)compressedSize);
             BinaryPrimitives.WriteUInt32LittleEndian(lfh[22..26], needsZip64Sizes ? uint.MaxValue : (uint)uncompressedSize);
@@ -457,7 +458,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                 payload.Crc32,
                 compressedSize,
                 uncompressedSize,
-                localHeaderOffset);
+                localHeaderOffset,
+                timestamp: timestamp);
             this.entryCount++;
         }
         finally
@@ -638,7 +640,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         long compressedSize,
         long uncompressedSize,
         long localHeaderOffset,
-        bool forceZip64Sizes = false)
+        bool forceZip64Sizes = false,
+        (ushort Time, ushort Date)? timestamp = null)
     {
         bool z64Uncomp = forceZip64Sizes || uncompressedSize >= uint.MaxValue;
         bool z64Comp = forceZip64Sizes || compressedSize >= uint.MaxValue;
@@ -648,6 +651,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         int extraDataLen = (z64Uncomp ? 8 : 0) + (z64Comp ? 8 : 0) + (z64Offset ? 8 : 0);
         int extraTotalLen = needsZip64 ? 4 + extraDataLen : 0;
         ushort versionNeeded = VersionNeeded(method, needsZip64);
+        var entryTimestamp = timestamp ?? this.CurrentTimestamp;
 
         Span<byte> cd = stackalloc byte[46 + 28];
         BinaryPrimitives.WriteUInt32LittleEndian(cd[0..4], CentralDirHeaderSignature);
@@ -655,8 +659,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(cd[6..8], versionNeeded);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[8..10], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[10..12], method);
-        BinaryPrimitives.WriteUInt16LittleEndian(cd[12..14], this.CurrentTimestamp.Time);
-        BinaryPrimitives.WriteUInt16LittleEndian(cd[14..16], this.CurrentTimestamp.Date);
+        BinaryPrimitives.WriteUInt16LittleEndian(cd[12..14], entryTimestamp.Time);
+        BinaryPrimitives.WriteUInt16LittleEndian(cd[14..16], entryTimestamp.Date);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[16..20], crc32);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[20..24], z64Comp ? uint.MaxValue : (uint)compressedSize);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[24..28], z64Uncomp ? uint.MaxValue : (uint)uncompressedSize);
