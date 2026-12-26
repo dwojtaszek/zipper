@@ -1,5 +1,6 @@
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Zipper.LoadFiles;
 
 namespace Zipper;
@@ -10,11 +11,11 @@ namespace Zipper;
 /// </summary>
 internal static class LoadFileAuditWriter
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    private const int WriterFlushThresholdBytes = 65536;
+
+    private static readonly JsonWriterOptions WriterOptions = new()
     {
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Indented = true,
     };
 
     /// <summary>
@@ -55,29 +56,22 @@ internal static class LoadFileAuditWriter
         long? totalRecordsOverride = null,
         CancellationToken cancellationToken = default)
     {
-        await WriteJsonAsync(auditPath,
-            GenerateAuditJson(outputPath, request, records, anomalies, format, totalRecordsOverride),
-            openTarget, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var auditStream = openTarget(auditPath);
+        await using (auditStream.ConfigureAwait(false))
+        {
+            await WriteAuditJsonAsync(auditStream, outputPath, request, records, anomalies, format, totalRecordsOverride, cancellationToken).ConfigureAwait(false);
+        }
 
         if (request.Chaos.ChaosMode && anomalies is not null
             && !ChaosScenarios.GeneratesAdversarialValues(request.Chaos.ChaosScenario))
         {
-            await WriteJsonAsync(ExpectationSidecarPath(auditPath),
-                GenerateExpectationSidecarJson(outputPath, request, records, anomalies, format, totalRecordsOverride),
-                openTarget, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private static async Task WriteJsonAsync(
-        string path, string json, Func<string, Stream> openTarget, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var stream = openTarget(path);
-        await using (stream.ConfigureAwait(false))
-        {
-            await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), leaveOpen: true);
-            await writer.WriteAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
-            await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var sidecarStream = openTarget(ExpectationSidecarPath(auditPath));
+            await using (sidecarStream.ConfigureAwait(false))
+            {
+                await WriteExpectationSidecarJsonAsync(sidecarStream, outputPath, request, records, anomalies, format, totalRecordsOverride, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -113,33 +107,125 @@ internal static class LoadFileAuditWriter
         LoadFileFormat? format = null,
         long? expectedDataRecords = null)
     {
+        var buffer = new ArrayBufferWriter<byte>(1024);
+        using var writer = new Utf8JsonWriter(buffer, WriterOptions);
+        WriteExpectationHeader(writer, outputPath, request, composedRecords, anomalies, format, expectedDataRecords);
+        if (anomalies is not null)
+        {
+            for (int i = 0; i < anomalies.Count; i++)
+            {
+                WriteExpectationAnomaly(writer, anomalies[i]);
+            }
+        }
+
+        WriteExpectationFooter(writer);
+        writer.Flush();
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static async Task WriteExpectationSidecarJsonAsync(
+        Stream stream,
+        string outputPath,
+        FileGenerationRequest request,
+        IReadOnlyCollection<FileData> composedRecords,
+        IReadOnlyList<ChaosAnomaly>? anomalies,
+        LoadFileFormat? format,
+        long? expectedDataRecords,
+        CancellationToken cancellationToken)
+    {
+        await using var writer = new Utf8JsonWriter(stream, WriterOptions);
+        WriteExpectationHeader(writer, outputPath, request, composedRecords, anomalies, format, expectedDataRecords);
+        if (anomalies is not null)
+        {
+            for (int i = 0; i < anomalies.Count; i++)
+            {
+                WriteExpectationAnomaly(writer, anomalies[i]);
+                if (writer.BytesPending >= WriterFlushThresholdBytes)
+                {
+                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        WriteExpectationFooter(writer);
+        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void WriteExpectationHeader(
+        Utf8JsonWriter writer,
+        string outputPath,
+        FileGenerationRequest request,
+        IReadOnlyCollection<FileData> composedRecords,
+        IReadOnlyList<ChaosAnomaly>? anomalies,
+        LoadFileFormat? format,
+        long? expectedDataRecords)
+    {
         var activeFormat = format ?? (request.LoadFile.Formats.Count > 0 ? request.LoadFile.Formats[0] : LoadFileFormat.Dat);
         long expectedRecords = expectedDataRecords ?? ComputeRecordCounts(request, composedRecords, activeFormat).TotalRecords;
 
-        var document = new ChaosExpectationDocument
-        {
-            SchemaVersion = 1,
-            LoadFile = Path.GetFileName(outputPath),
-            LoadFileFormat = FormatCode(activeFormat),
-            TotalAnomalies = anomalies?.Count ?? 0,
-            Invariants = new ChaosExpectationInvariants { ExpectedDataRecords = expectedRecords },
-            Anomalies = anomalies is null
-                ? new List<ChaosExpectationAnomaly>()
-                : anomalies.Select(a => new ChaosExpectationAnomaly
-                {
-                    File = a.File,
-                    Location = a.Location,
-                    ErrorType = a.ErrorType,
-                    OutcomeClass = ChaosExpectationOracle.ExpectedOutcomeClass(a.ErrorType),
-                    LineNumber = a.LineNumber,
-                    RecordID = a.RecordID,
-                    Columns = string.IsNullOrEmpty(a.Column) || string.Equals(a.Column, "N/A", StringComparison.Ordinal)
-                        ? new List<string>()
-                        : new List<string> { a.Column },
-                }).ToList(),
-        };
+        writer.WriteStartObject();
+        writer.WriteNumber("schemaVersion"u8, 1);
+        writer.WriteString("loadFile"u8, Path.GetFileName(outputPath));
+        writer.WriteString("loadFileFormat"u8, FormatCode(activeFormat));
+        writer.WriteNumber("totalAnomalies"u8, anomalies?.Count ?? 0);
+        writer.WritePropertyName("invariants"u8);
+        writer.WriteStartObject();
+        writer.WriteNumber("expectedDataRecords"u8, expectedRecords);
+        writer.WriteBoolean("remainingRecordsParseCleanly"u8, true);
+        writer.WriteEndObject();
+        writer.WritePropertyName("anomalies"u8);
+        writer.WriteStartArray();
+    }
 
-        return JsonSerializer.Serialize(document, JsonOptions);
+    private static void WriteExpectationAnomaly(Utf8JsonWriter writer, ChaosAnomaly anomaly)
+    {
+        writer.WriteStartObject();
+        if (anomaly.File is not null)
+        {
+            writer.WriteString("file"u8, anomaly.File);
+        }
+
+        if (anomaly.Location is not null)
+        {
+            writer.WriteString("location"u8, anomaly.Location);
+        }
+
+        if (anomaly.ErrorType is not null)
+        {
+            writer.WriteString("errorType"u8, anomaly.ErrorType);
+        }
+
+        string outcomeClass = ChaosExpectationOracle.ExpectedOutcomeClass(anomaly.ErrorType ?? string.Empty);
+        if (outcomeClass is not null)
+        {
+            writer.WriteString("outcomeClass"u8, outcomeClass);
+        }
+
+        if (anomaly.LineNumber is not null)
+        {
+            writer.WriteString("lineNumber"u8, anomaly.LineNumber);
+        }
+
+        if (anomaly.RecordID is not null)
+        {
+            writer.WriteString("recordID"u8, anomaly.RecordID);
+        }
+
+        writer.WritePropertyName("columns"u8);
+        writer.WriteStartArray();
+        if (!string.IsNullOrEmpty(anomaly.Column) && !string.Equals(anomaly.Column, "N/A", StringComparison.Ordinal))
+        {
+            writer.WriteStringValue(anomaly.Column);
+        }
+
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static void WriteExpectationFooter(Utf8JsonWriter writer)
+    {
+        writer.WriteEndArray();
+        writer.WriteEndObject();
     }
 
     /// <summary>
@@ -277,33 +363,84 @@ internal static class LoadFileAuditWriter
         LoadFileFormat? format = null,
         long? totalRecordsOverride = null)
     {
+        var buffer = new ArrayBufferWriter<byte>(1024);
+        using var writer = new Utf8JsonWriter(buffer, WriterOptions);
+        bool hasAnomalies = WriteAuditHeader(writer, outputPath, request, composedRecords, anomalies, format, totalRecordsOverride);
+        if (hasAnomalies)
+        {
+            for (int i = 0; i < anomalies!.Count; i++)
+            {
+                WriteAuditAnomaly(writer, anomalies[i]);
+            }
+        }
+
+        WriteAuditFooter(writer, hasAnomalies);
+        writer.Flush();
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static async Task WriteAuditJsonAsync(
+        Stream stream,
+        string outputPath,
+        FileGenerationRequest request,
+        IReadOnlyCollection<FileData> composedRecords,
+        IReadOnlyList<ChaosAnomaly>? anomalies,
+        LoadFileFormat? format,
+        long? totalRecordsOverride,
+        CancellationToken cancellationToken)
+    {
+        await using var writer = new Utf8JsonWriter(stream, WriterOptions);
+        bool hasAnomalies = WriteAuditHeader(writer, outputPath, request, composedRecords, anomalies, format, totalRecordsOverride);
+        if (hasAnomalies)
+        {
+            for (int i = 0; i < anomalies!.Count; i++)
+            {
+                WriteAuditAnomaly(writer, anomalies[i]);
+                if (writer.BytesPending >= WriterFlushThresholdBytes)
+                {
+                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        WriteAuditFooter(writer, hasAnomalies);
+        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool WriteAuditHeader(
+        Utf8JsonWriter writer,
+        string outputPath,
+        FileGenerationRequest request,
+        IReadOnlyCollection<FileData> composedRecords,
+        IReadOnlyList<ChaosAnomaly>? anomalies,
+        LoadFileFormat? format,
+        long? totalRecordsOverride)
+    {
         var activeFormat = format ?? (request.LoadFile.Formats.Count > 0 ? request.LoadFile.Formats[0] : LoadFileFormat.Dat);
         var (computedTotalRecords, _) = ComputeRecordCounts(request, composedRecords, activeFormat);
         long totalRecords = totalRecordsOverride ?? computedTotalRecords;
         var formatName = FormatDisplayName(activeFormat);
 
-        AuditDelimiters delimiters;
+        string columnDelimiter;
+        string quoteDelimiter;
+        string newlineDelimiter;
+        string multiValueDelimiter;
+        string nestedValueDelimiter;
         if (activeFormat is LoadFileFormat.Opt or LoadFileFormat.Csv or LoadFileFormat.EdrmXml)
         {
-            delimiters = new AuditDelimiters
-            {
-                Column = activeFormat == LoadFileFormat.EdrmXml ? "none" : "char:,",
-                Quote = activeFormat == LoadFileFormat.Csv ? "char:\"" : "none",
-                Newline = "none",
-                MultiValue = "none",
-                NestedValue = "none",
-            };
+            columnDelimiter = activeFormat == LoadFileFormat.EdrmXml ? "none" : "char:,";
+            quoteDelimiter = activeFormat == LoadFileFormat.Csv ? "char:\"" : "none";
+            newlineDelimiter = "none";
+            multiValueDelimiter = "none";
+            nestedValueDelimiter = "none";
         }
         else
         {
-            delimiters = new AuditDelimiters
-            {
-                Column = FormatDelimiter(request.Delimiters.ColumnDelimiter),
-                Quote = string.IsNullOrEmpty(request.Delimiters.QuoteDelimiter) ? "none" : FormatDelimiter(request.Delimiters.QuoteDelimiter),
-                Newline = FormatDelimiter(request.Delimiters.NewlineDelimiter),
-                MultiValue = FormatDelimiter(request.Delimiters.MultiValueDelimiter),
-                NestedValue = FormatDelimiter(request.Delimiters.NestedValueDelimiter),
-            };
+            columnDelimiter = FormatDelimiter(request.Delimiters.ColumnDelimiter);
+            quoteDelimiter = string.IsNullOrEmpty(request.Delimiters.QuoteDelimiter) ? "none" : FormatDelimiter(request.Delimiters.QuoteDelimiter);
+            newlineDelimiter = FormatDelimiter(request.Delimiters.NewlineDelimiter);
+            multiValueDelimiter = FormatDelimiter(request.Delimiters.MultiValueDelimiter);
+            nestedValueDelimiter = FormatDelimiter(request.Delimiters.NestedValueDelimiter);
         }
 
         var encodingName = activeFormat == LoadFileFormat.EdrmXml ? "UTF-8" : request.LoadFile.Encoding;
@@ -315,27 +452,6 @@ internal static class LoadFileAuditWriter
             }
         }
 
-        var audit = new AuditDocument
-        {
-            FileName = Path.GetFileName(outputPath),
-            Format = formatName,
-            TotalRecords = totalRecords,
-            Properties = new AuditProperties
-            {
-                Encoding = encodingName,
-                LineEnding = ResolveAuditLineEnding(request, activeFormat),
-                Delimiters = delimiters,
-            },
-            ChaosMode = CreateAuditChaosMode(request, anomalies),
-        };
-
-        return JsonSerializer.Serialize(audit, JsonOptions);
-    }
-
-    private static AuditChaosMode CreateAuditChaosMode(
-        FileGenerationRequest request,
-        IReadOnlyList<ChaosAnomaly>? anomalies)
-    {
         bool adversarialValues = ChaosScenarios.GeneratesAdversarialValues(request.Chaos.ChaosScenario);
         bool isEnabled = request.Chaos.ChaosMode && (anomalies is not null || adversarialValues);
         string? targetAmount = request.Chaos.ChaosAmount;
@@ -344,33 +460,126 @@ internal static class LoadFileAuditWriter
             targetAmount = ChaosScenarios.GetByName(scenarioName)?.DefaultAmount;
         }
 
-        return new AuditChaosMode
+        bool hasAnomalies = anomalies is not null && anomalies.Count > 0;
+
+        writer.WriteStartObject();
+        writer.WriteString("fileName"u8, Path.GetFileName(outputPath));
+        writer.WriteString("format"u8, formatName);
+        writer.WriteNumber("totalRecords"u8, totalRecords);
+
+        writer.WritePropertyName("properties"u8);
+        writer.WriteStartObject();
+        if (encodingName is not null)
         {
-            Enabled = isEnabled,
-            TargetAmount = isEnabled ? targetAmount : null,
-            TotalAnomalies = anomalies?.Count ?? 0,
-            InjectedAnomalies = anomalies is not null && anomalies.Count > 0
-                ? anomalies.Select(a => new AuditAnomalyEntry
-                {
-                    File = a.File,
-                    LineNumber = a.LineNumber,
-                    RecordID = a.RecordID,
-                    Column = a.Column,
-                    ErrorType = a.ErrorType,
-                    Description = a.Description,
-                    Location = a.Location,
-                    Peer = a.Peer is not null
-                        ? new AuditPeerEntry
-                        {
-                            File = a.Peer.File,
-                            LineNumber = a.Peer.LineNumber,
-                            RecordID = a.Peer.RecordID,
-                            Column = a.Peer.Column,
-                        }
-                        : null,
-                }).ToList()
-                : null,
-        };
+            writer.WriteString("encoding"u8, encodingName);
+        }
+
+        writer.WriteString("lineEnding"u8, ResolveAuditLineEnding(request, activeFormat));
+        writer.WritePropertyName("delimiters"u8);
+        writer.WriteStartObject();
+        writer.WriteString("column"u8, columnDelimiter);
+        writer.WriteString("quote"u8, quoteDelimiter);
+        writer.WriteString("newline"u8, newlineDelimiter);
+        writer.WriteString("multiValue"u8, multiValueDelimiter);
+        writer.WriteString("nestedValue"u8, nestedValueDelimiter);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+
+        writer.WritePropertyName("chaosMode"u8);
+        writer.WriteStartObject();
+        writer.WriteBoolean("enabled"u8, isEnabled);
+        if (isEnabled && targetAmount is not null)
+        {
+            writer.WriteString("targetAmount"u8, targetAmount);
+        }
+
+        writer.WriteNumber("totalAnomalies"u8, anomalies?.Count ?? 0);
+        if (hasAnomalies)
+        {
+            writer.WritePropertyName("injectedAnomalies"u8);
+            writer.WriteStartArray();
+        }
+
+        return hasAnomalies;
+    }
+
+    private static void WriteAuditAnomaly(Utf8JsonWriter writer, ChaosAnomaly anomaly)
+    {
+        writer.WriteStartObject();
+        if (anomaly.File is not null)
+        {
+            writer.WriteString("file"u8, anomaly.File);
+        }
+
+        if (anomaly.LineNumber is not null)
+        {
+            writer.WriteString("lineNumber"u8, anomaly.LineNumber);
+        }
+
+        if (anomaly.RecordID is not null)
+        {
+            writer.WriteString("recordID"u8, anomaly.RecordID);
+        }
+
+        if (anomaly.Column is not null)
+        {
+            writer.WriteString("column"u8, anomaly.Column);
+        }
+
+        if (anomaly.ErrorType is not null)
+        {
+            writer.WriteString("errorType"u8, anomaly.ErrorType);
+        }
+
+        if (anomaly.Description is not null)
+        {
+            writer.WriteString("description"u8, anomaly.Description);
+        }
+
+        if (anomaly.Location is not null)
+        {
+            writer.WriteString("location"u8, anomaly.Location);
+        }
+
+        if (anomaly.Peer is not null)
+        {
+            writer.WritePropertyName("peer"u8);
+            writer.WriteStartObject();
+            if (anomaly.Peer.File is not null)
+            {
+                writer.WriteString("file"u8, anomaly.Peer.File);
+            }
+
+            if (anomaly.Peer.LineNumber is not null)
+            {
+                writer.WriteString("lineNumber"u8, anomaly.Peer.LineNumber);
+            }
+
+            if (anomaly.Peer.RecordID is not null)
+            {
+                writer.WriteString("recordID"u8, anomaly.Peer.RecordID);
+            }
+
+            if (anomaly.Peer.Column is not null)
+            {
+                writer.WriteString("column"u8, anomaly.Peer.Column);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static void WriteAuditFooter(Utf8JsonWriter writer, bool hasAnomalies)
+    {
+        if (hasAnomalies)
+        {
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndObject();
+        writer.WriteEndObject();
     }
 
     private static string FormatDisplayName(LoadFileFormat format) => format switch
@@ -428,123 +637,5 @@ internal static class LoadFileAuditWriter
         }
 
         return $"char:{delimiter[0]}";
-    }
-
-    private record AuditDocument
-    {
-        public string FileName { get; init; } = string.Empty;
-
-        public string Format { get; init; } = string.Empty;
-
-        public long TotalRecords { get; init; }
-
-        public AuditProperties Properties { get; init; } = new();
-
-        public AuditChaosMode ChaosMode { get; init; } = new();
-    }
-
-    private record AuditProperties
-    {
-        public string Encoding { get; init; } = string.Empty;
-
-        public string LineEnding { get; init; } = string.Empty;
-
-        public AuditDelimiters Delimiters { get; init; } = new();
-    }
-
-    private record AuditDelimiters
-    {
-        public string Column { get; init; } = string.Empty;
-
-        public string Quote { get; init; } = string.Empty;
-
-        public string Newline { get; init; } = string.Empty;
-
-        public string MultiValue { get; init; } = string.Empty;
-
-        public string NestedValue { get; init; } = string.Empty;
-    }
-
-    private sealed record AuditChaosMode
-    {
-        public bool Enabled { get; init; }
-
-        public string? TargetAmount { get; init; }
-
-        public int TotalAnomalies { get; init; }
-
-        public List<AuditAnomalyEntry>? InjectedAnomalies { get; init; }
-    }
-
-    private record AuditAnomalyEntry
-    {
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? File { get; init; }
-
-        public string LineNumber { get; init; } = string.Empty;
-
-        public string RecordID { get; init; } = string.Empty;
-
-        public string Column { get; init; } = string.Empty;
-
-        public string ErrorType { get; init; } = string.Empty;
-
-        public string Description { get; init; } = string.Empty;
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? Location { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public AuditPeerEntry? Peer { get; init; }
-    }
-
-    private record AuditPeerEntry
-    {
-        public string File { get; init; } = string.Empty;
-
-        public string LineNumber { get; init; } = string.Empty;
-
-        public string RecordID { get; init; } = string.Empty;
-
-        public string Column { get; init; } = string.Empty;
-    }
-
-    private record ChaosExpectationDocument
-    {
-        public int SchemaVersion { get; init; }
-
-        public string LoadFile { get; init; } = string.Empty;
-
-        public string LoadFileFormat { get; init; } = string.Empty;
-
-        public int TotalAnomalies { get; init; }
-
-        public ChaosExpectationInvariants Invariants { get; init; } = new();
-
-        public List<ChaosExpectationAnomaly> Anomalies { get; init; } = new();
-    }
-
-    private record ChaosExpectationInvariants
-    {
-        public long ExpectedDataRecords { get; init; }
-
-        public bool RemainingRecordsParseCleanly { get; init; } = true;
-    }
-
-    private record ChaosExpectationAnomaly
-    {
-        public string? File { get; init; }
-
-        public string? Location { get; init; }
-
-        public string ErrorType { get; init; } = string.Empty;
-
-        public string OutcomeClass { get; init; } = string.Empty;
-
-        public string LineNumber { get; init; } = string.Empty;
-
-        public string RecordID { get; init; } = string.Empty;
-
-        public List<string> Columns { get; init; } = new();
     }
 }
