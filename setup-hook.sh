@@ -51,12 +51,12 @@ install_hook() {
         [[ "$QUIET" -eq 0 ]] && echo "Up-to-date: $dst"
         return 0
     fi
-    if ! cp "$src" "$dst" 2>/dev/null; then
-        [[ "$QUIET" -eq 0 ]] && echo "Error: failed to copy $src -> $dst" >&2
-        [[ "$QUIET" -eq 1 ]] && return 0 || exit 1
-    fi
-    if ! chmod u+x "$dst" 2>/dev/null; then
-        [[ "$QUIET" -eq 0 ]] && echo "Error: failed to make $dst executable" >&2
+    # Another worktree may be executing this hook while a build syncs it.
+    local tmp
+    if ! tmp=$(mktemp "$HOOK_DIR/.$name.XXXXXX") ||
+       ! cp -p "$src" "$tmp" || ! chmod u+x "$tmp" || ! mv -f "$tmp" "$dst"; then
+        [[ -z "$tmp" ]] || rm -f "$tmp"
+        [[ "$QUIET" -eq 0 ]] && echo "Error: failed to install $src -> $dst" >&2
         [[ "$QUIET" -eq 1 ]] && return 0 || exit 1
     fi
     [[ "$QUIET" -eq 0 ]] && echo "Installed: $dst"
