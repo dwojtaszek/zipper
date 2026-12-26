@@ -197,6 +197,60 @@ public sealed class OracleVerificationTests : IDisposable
         Assert.Contains(result.Findings, f => f.Bates == "DOC00000003" && f.Outcome == "spilled");
     }
 
+    [Fact]
+    public void RedactionLeakVerifier_CoversEdgeCasesAndChunkOverlap()
+    {
+        string exportDir = Path.Combine(this._tempDir, "export_edges");
+        Directory.CreateDirectory(exportDir);
+
+        string indirectSecret = RealRedactionService.BuildSecret(7, "DOC00000010");
+        string chunkSecret = RealRedactionService.BuildSecret(7, "DOC00000011");
+
+        // Indirect /Length 5 0 R + \r-only EOL + bitstream decoy + non-Flate stream + missing endstream.
+        byte[] indirectZlib = CompressZlib($"BT ({indirectSecret}) Tj ET");
+        byte[] indirectPdf =
+        [
+            .. Encoding.Latin1.GetBytes("%PDF-1.4\nbitstream\n1 0 obj\n<< /Type /Metadata >>\nstream\nplain\nendstream\n2 0 obj\n<< /Filter /FlateDecode /Length 5 0 R >>\nstream\r"),
+            .. indirectZlib,
+            .. Encoding.Latin1.GetBytes("\rendstream\n3 0 obj\n<< /Filter /FlateDecode >>\nstream\nno-end"),
+        ];
+        File.WriteAllBytes(Path.Combine(exportDir, "indirect.pdf"), indirectPdf);
+
+        // Secret straddling the 64 KiB ScanChunkBytes boundary.
+        string padded = new string('A', (64 * 1024) - 8) + chunkSecret + "tail";
+        File.WriteAllBytes(Path.Combine(exportDir, "chunk.pdf"), BuildFlatePdf(padded, "/FlateDecode", "\n"));
+
+        var key = new RedactionAnswerKey(
+            SchemaVersion: 1,
+            Seed: 7,
+            Leaks:
+            [
+                new RedactionLeakEntry("DOC00000010", "text-under-box-pdf", indirectSecret, "indirect.pdf"),
+                new RedactionLeakEntry("DOC00000011", "text-under-box-pdf", chunkSecret, "chunk.pdf"),
+                new RedactionLeakEntry("DOC00000012", "unredacted-text-left", "", "empty.txt"),
+            ],
+            CleanDocuments: []);
+
+        var result = RedactionLeakVerifier.Verify(exportDir, key);
+        Assert.Equal(2, result.LeaksDetected);
+        Assert.Equal(1, result.LeaksMissed);
+
+        var emptyKey = new RedactionAnswerKey(1, 7, [], []);
+        Assert.Equal(1.0, RedactionLeakVerifier.Verify(exportDir, emptyKey).LeakDetectionRate);
+    }
+
+    private static byte[] CompressZlib(string content)
+    {
+        using var ms = new MemoryStream();
+        using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            byte[] plain = Encoding.ASCII.GetBytes(content);
+            zlib.Write(plain, 0, plain.Length);
+        }
+
+        return ms.ToArray();
+    }
+
     private static byte[] BuildUncompressedFlatePdf(string content)
     {
         byte[] compressed;
