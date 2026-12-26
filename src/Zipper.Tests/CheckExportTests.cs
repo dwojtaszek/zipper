@@ -166,6 +166,170 @@ public class CheckExportTests : TempDirectoryTestBase
         }
     }
 
+    [Fact]
+    public async Task TextMismatch_DistinguishesSwappedFromModified()
+    {
+        var delivery = await GenerateDeliveryAsync("text-mismatch", fileCount: 6, duplicateRate: 0);
+        var texts = Directory.GetFiles(Path.Combine(delivery, "TEXT"), "*.txt", SearchOption.AllDirectories)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(6, texts.Length);
+
+        // Swap texts[0] and texts[1]
+        var t0 = await File.ReadAllBytesAsync(texts[0]);
+        var t1 = await File.ReadAllBytesAsync(texts[1]);
+        await File.WriteAllBytesAsync(texts[0], t1);
+        await File.WriteAllBytesAsync(texts[1], t0);
+
+        // Modify texts[2] and texts[3] with novel content
+        await File.AppendAllTextAsync(texts[2], "\nNOVEL_MUTATION_2\n");
+        await File.AppendAllTextAsync(texts[3], "\nNOVEL_MUTATION_3\n");
+
+        var reportPath = Path.Combine(this.TempDir, "text-mismatch.json");
+        var (exit, _, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(
+            () => Program.Main(["--check-export", delivery, "--output", reportPath]));
+        Assert.Equal(1, exit);
+
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(reportPath));
+        var findings = json.RootElement.GetProperty("findings").EnumerateArray().ToList();
+        Assert.Equal(4, findings.Count);
+        Assert.Equal(2, findings.Count(f =>
+            f.GetProperty("class").GetString() == "extracted-text-swapped"
+            && f.GetProperty("detail").GetString() == "Extracted Text matches a different regenerated record."));
+        Assert.Equal(2, findings.Count(f =>
+            f.GetProperty("class").GetString() == "extracted-text-swapped"
+            && f.GetProperty("detail").GetString() == "Extracted Text differs from the regenerated record."));
+    }
+
+    [Fact]
+    public async Task ArtifactMismatch_DistinguishesSwappedFromModified()
+    {
+        var delivery = await GenerateDeliveryAsync("artifact-mismatch", fileCount: 6, duplicateRate: 0);
+        var natives = Directory.GetFiles(Path.Combine(delivery, "NATIVES"), "*.eml", SearchOption.AllDirectories)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(6, natives.Length);
+
+        // Swap natives[0] and natives[1]
+        var n0 = await File.ReadAllBytesAsync(natives[0]);
+        var n1 = await File.ReadAllBytesAsync(natives[1]);
+        await File.WriteAllBytesAsync(natives[0], n1);
+        await File.WriteAllBytesAsync(natives[1], n0);
+
+        // Modify natives[2] and natives[3] while keeping identity header intact
+        await File.AppendAllTextAsync(natives[2], "\r\nNOVEL_NATIVE_2\r\n");
+        await File.AppendAllTextAsync(natives[3], "\r\nNOVEL_NATIVE_3\r\n");
+
+        var reportPath = Path.Combine(this.TempDir, "artifact-mismatch.json");
+        var (exit, _, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(
+            () => Program.Main(["--check-export", delivery, "--output", reportPath]));
+        Assert.Equal(1, exit);
+
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(reportPath));
+        var findings = json.RootElement.GetProperty("findings").EnumerateArray().ToList();
+        Assert.Equal(4, findings.Count);
+        Assert.Equal(2, findings.Count(f =>
+            f.GetProperty("class").GetString() == "native-content-swapped"
+            && f.GetProperty("detail").GetString() == "Artifact bytes match a different regenerated record."));
+        Assert.Equal(2, findings.Count(f =>
+            f.GetProperty("class").GetString() == "native-content-swapped"
+            && f.GetProperty("detail").GetString() == "Artifact bytes differ from the regenerated record."));
+    }
+
+    [Fact]
+    public async Task LargeBatch_AllTextAndNativeMismatchWithMissingNatives_ReportsExactFindings()
+    {
+        const int count = 200;
+        var delivery = await GenerateDeliveryAsync("large-batch", fileCount: count, duplicateRate: 0);
+        var texts = Directory.GetFiles(Path.Combine(delivery, "TEXT"), "*.txt", SearchOption.AllDirectories)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        var natives = Directory.GetFiles(Path.Combine(delivery, "NATIVES"), "*.eml", SearchOption.AllDirectories)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(count, texts.Length);
+        Assert.Equal(count, natives.Length);
+
+        foreach (var text in texts)
+        {
+            await File.AppendAllTextAsync(text, "\nBATCH_MUTATED\n");
+        }
+
+        const int deletedCount = 20;
+        for (int i = 0; i < deletedCount; i++)
+        {
+            File.Delete(natives[i]);
+        }
+
+        for (int i = deletedCount; i < count; i++)
+        {
+            await File.AppendAllTextAsync(natives[i], "\r\nBATCH_MUTATED\r\n");
+        }
+
+        var reportPath = Path.Combine(this.TempDir, "large-batch.json");
+        var (exit, _, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(
+            () => Program.Main(["--check-export", delivery, "--output", reportPath]));
+        Assert.Equal(1, exit);
+
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(reportPath));
+        var findings = json.RootElement.GetProperty("findings").EnumerateArray().ToList();
+        Assert.Equal(count, findings.Count(f => f.GetProperty("class").GetString() == "extracted-text-swapped"));
+        Assert.Equal(count - deletedCount, findings.Count(f => f.GetProperty("class").GetString() == "native-content-swapped"));
+
+        var deletedFindings = findings.Where(f => f.GetProperty("class").GetString() == "native-deleted").ToList();
+        Assert.Equal(deletedCount * 2, deletedFindings.Count);
+        Assert.All(deletedFindings, f => Assert.False(string.IsNullOrEmpty(f.GetProperty("record").GetString())));
+        Assert.Equal(count, json.RootElement.GetProperty("counts").GetProperty("passed").GetInt32());
+    }
+
+    [Fact]
+    public async Task RenumberedBates_WithMissingAndTruncatedNatives_ReportsExpectedFindings()
+    {
+        var delivery = await GenerateDeliveryAsync("renumbered-edge", fileCount: 10, duplicateRate: 0);
+        string datPath = Path.Combine(delivery, "DATA", "loadfile.dat");
+        var lines = await File.ReadAllLinesAsync(datPath);
+        const char col = '\x14';
+        for (int i = 1; i <= 3; i++)
+        {
+            string oldBates = $"RT{i:D8}";
+            string newBates = $"RT{i + 100:D8}";
+            var parts = lines[i].Split(col);
+            for (int c = 0; c < parts.Length; c++)
+            {
+                if (parts[c].Contains(oldBates, StringComparison.Ordinal)
+                    && !parts[c].Contains("NATIVES", StringComparison.Ordinal)
+                    && !parts[c].Contains("TEXT", StringComparison.Ordinal)
+                    && !parts[c].Contains("IMAGES", StringComparison.Ordinal))
+                {
+                    parts[c] = parts[c].Replace(oldBates, newBates, StringComparison.Ordinal);
+                }
+            }
+
+            lines[i] = string.Join(col, parts);
+        }
+
+        await File.WriteAllLinesAsync(datPath, lines);
+
+        var natives = Directory.GetFiles(Path.Combine(delivery, "NATIVES"), "*.eml", SearchOption.AllDirectories)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        File.Delete(natives[4]);
+        var truncBytes = await File.ReadAllBytesAsync(natives[5]);
+        await File.WriteAllBytesAsync(natives[5], truncBytes[..Math.Max(1, truncBytes.Length / 2)]);
+
+        var reportPath = Path.Combine(this.TempDir, "renumbered-edge.json");
+        var (exit, _, _) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(
+            () => Program.Main(["--check-export", delivery, "--output", reportPath]));
+        Assert.Equal(1, exit);
+
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(reportPath));
+        var findings = json.RootElement.GetProperty("findings").EnumerateArray().ToList();
+        Assert.Contains(findings, f => f.GetProperty("class").GetString() == "native-deleted");
+        Assert.Contains(findings, f => f.GetProperty("class").GetString() == "native-truncated");
+        Assert.Equal(3, findings.Count(f =>
+            f.GetProperty("class").GetString() is "dat-row-dropped" or "renumbered"));
+    }
+
     private async Task<string> GenerateDeliveryAsync(
         string name,
         int fileCount = 2,
