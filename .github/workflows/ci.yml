@@ -264,11 +264,15 @@ jobs:
       - name: Build solution (Release, includes tests)
         shell: bash
         env:
+          WINDOWS_PR: ${{ runner.os == 'Windows' && inputs.publish_mode == 'goldens' }}
           BUILD_VERSION: ${{ inputs.version }}
           SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
         run: |
           flags=("-p:SourceRevisionId=$SOURCE_SHA")
           if [[ -n "$BUILD_VERSION" ]]; then flags+=("-p:Version=$BUILD_VERSION"); fi
+          # PRs compile the same portable targets on Linux with all analyzers enabled.
+          # Keep native Windows compilation, tests and smoke, and full analysis on releases.
+          if [[ "$WINDOWS_PR" == "true" ]]; then flags+=("-p:RunAnalyzers=false"); fi
           dotnet build zipper.sln -c Release --no-restore "${flags[@]}"
 
       # Unit tests + coverage on Linux only (single pass with the coverage collector).
