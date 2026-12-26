@@ -420,7 +420,7 @@ if "!_DO_BUILD!"=="1" (
 
 if "!NEED_FORMAT!"=="1" (
     set "_STEP_LABEL=Verify code formatting"
-    call :run_step dotnet format --verify-no-changes zipper.sln
+    call :run_step dotnet format --verify-no-changes zipper.sln --no-restore
     if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 )
 
@@ -483,7 +483,7 @@ set "_STEP_LABEL=Build solution (Release)"
 call :run_step dotnet build zipper.sln -c Release
 if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 set "_STEP_LABEL=Verify code formatting"
-call :run_step dotnet format --verify-no-changes zipper.sln
+call :run_step dotnet format --verify-no-changes zipper.sln --no-restore
 if !ERRORLEVEL! neq 0 ( popd & exit /b !ERRORLEVEL! )
 set "_STEP_LABEL=Run unit + property tests"
 call :run_step dotnet test src\Zipper.Tests\Zipper.Tests.csproj --no-build -c Release

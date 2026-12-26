@@ -112,6 +112,7 @@ class DevCliAndLocalWorkflowTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("Build solution (Release)", res.stdout)
         self.assertIn("Verify code formatting", res.stdout)
+        self.assertIn("dotnet format --verify-no-changes zipper.sln --no-restore", res.stdout)
         self.assertIn("Run Roslyn analyzer tests", res.stdout)
         self.assertIn("Check diff complexity", res.stdout)
         self.assertNotIn("Run incremental mutation smoke", res.stdout)
