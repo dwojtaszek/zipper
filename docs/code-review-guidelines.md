@@ -5,7 +5,7 @@ Check this list before filing a finding. If a finding matches one of
 these, either skip it or file it with an explicit note that the
 guideline was considered and why an exception applies.
 
-## 1. Output-parity invariant (Critical Rule 6)
+## 1. Output-parity invariant
 
 Any code that produces Load File / Audit File / Production Set output
 must stay byte-for-byte identical to the legacy writers unless a golden

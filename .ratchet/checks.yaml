@@ -18,7 +18,7 @@ checks:
     from: { source: AGENTS.md, quote: "never delete test files to pass" }
     level: enforce
     match: { program: [rm, git], pattern: "(?:^|\\s)(?:rm|git\\s+rm)\\b[^\\n]*Tests\\.cs\\b" }
-    message: "Deleting test files to pass violates Critical Rule 3."
+    message: "Deleting test files to pass weakens test coverage."
     fix: "Retarget or replace assertions behind stable interfaces instead of deleting test files."
     tests:
       match:    ["rm src/Zipper.Tests/FooTests.cs", "git rm src/Zipper.Tests/FooTests.cs", "rm -f src/Zipper.Tests/BarTests.cs"]
@@ -207,14 +207,14 @@ checks:
 
   - id: no-hook-env-bypass
     kind: action
-    from: { source: "pack:git-hygiene", quote: "Never commit with --no-verify." }
+    from: { source: docs/issue-workflow.md, quote: "Never bypass with `SKIP_MUTATION_SMOKE`." }
     level: enforce
-    match: { pattern: "\\b(?:HUSKY|LEFTHOOK)=0\\b" }
-    message: "Setting `HUSKY=0` or `LEFTHOOK=0` bypasses this repo's git hooks."
-    fix: "Run git without `HUSKY=0` or `LEFTHOOK=0` and fix what the hooks report."
+    match: { pattern: "\\b(?:(?:HUSKY|LEFTHOOK)=0|SKIP_MUTATION_SMOKE=[^\\s]+)\\b" }
+    message: "Setting `HUSKY=0`, `LEFTHOOK=0`, or `SKIP_MUTATION_SMOKE=...` bypasses this repo's git hooks."
+    fix: "Run git without hook-bypass environment variables and fix what the hooks report."
     tests:
-      match:    ["HUSKY=0 git commit -m wip", "LEFTHOOK=0 git push origin main", "export HUSKY=0; git commit -m wip"]
-      no_match: ["HUSKY=1 git commit -m fix", "git commit -m fix", "echo HUSKY=0"]
+      match:    ["HUSKY=0 git commit -m wip", "LEFTHOOK=0 git push origin main", "export HUSKY=0; git commit -m wip", "SKIP_MUTATION_SMOKE=1 git push origin main"]
+      no_match: ["HUSKY=1 git commit -m fix", "git commit -m fix", "echo HUSKY=0", "SKIP_MUTATION_SMOKE is forbidden"]
 
   - id: no-force-push
     kind: action
