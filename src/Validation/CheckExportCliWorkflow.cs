@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -193,11 +194,17 @@ internal static class CheckExportCliWorkflow
         }
 
         var nativeErrors = ProductionSetPostValidator.FindNativePathErrors(exportRoot, AuditRequest());
+        Dictionary<string, string>? nativePathToRecord = null;
         foreach (var finding in nativeErrors)
         {
             if (finding.Message.Contains("does not exist", StringComparison.OrdinalIgnoreCase))
             {
-                report.Add("native-deleted", "error", RecordFromMessage(finding.Message, exportRows), finding.ReferencedPath ?? finding.Path, finding.Message);
+                report.Add(
+                    "native-deleted",
+                    "error",
+                    RecordFromMessage(finding.Message, finding.ReferencedPath, exportRows, ref nativePathToRecord),
+                    finding.ReferencedPath ?? finding.Path,
+                    finding.Message);
             }
         }
 
@@ -366,12 +373,10 @@ internal static class CheckExportCliWorkflow
             .Where(row => row.Bates.Length > 0)
             .GroupBy(row => row.Bates, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var expectedNatives = IndexFiles(expectedRoot, "NATIVES");
-        var expectedTexts = IndexFiles(expectedRoot, "TEXT");
-        var expectedImages = IndexFiles(expectedRoot, "IMAGES");
-        var exportNatives = IndexFiles(exportRoot, "NATIVES");
-        var exportTexts = IndexFiles(exportRoot, "TEXT");
-        var exportImages = IndexFiles(exportRoot, "IMAGES");
+        var expectedNativeHashes = new Lazy<Dictionary<string, string>>(() => IndexArtifactHashes(expectedRoot, "NATIVES"));
+        var expectedTextHashes = new Lazy<Dictionary<string, string>>(() => IndexTextHashes(expectedRoot, "TEXT"));
+        var expectedImageHashes = new Lazy<Dictionary<string, string>>(() => IndexArtifactHashes(expectedRoot, "IMAGES"));
+        var exportByIdentity = new Lazy<Dictionary<(char Kind, long Index), DatRow>>(() => BuildExportIdentityIndex(exportRows));
 
         var expectedRecordNumbers = expectedRows.Select((_, index) => index + 1L).ToList();
         var exportRecordOrder = new List<long>();
@@ -382,7 +387,7 @@ internal static class CheckExportCliWorkflow
             var expected = expectedRows[i];
             if (!exportByBates.TryGetValue(expected.Bates, out var export))
             {
-                var renamed = MatchByIdentity(exportRows, expectedRoot, expected, expectedTexts);
+                var renamed = MatchByIdentity(expectedRoot, expected, exportByIdentity);
                 if (renamed is not null)
                 {
                     export = renamed;
@@ -396,9 +401,9 @@ internal static class CheckExportCliWorkflow
             }
 
             exportRecordOrder.Add(recordNumber);
-            report.Checked.Natives += CompareArtifact(report, "native-content-swapped", "native-truncated", doc, export.NativePath, Lookup(exportRoot, export.NativePath), Lookup(expectedRoot, expected.NativePath), expectedNatives, truncated: true, identityReadable: actual => actual is not null && TryReadNativeIdentity(actual, out _));
-            report.Checked.TextFiles += CompareText(report, doc, export.TextPath, Lookup(exportRoot, export.TextPath), Lookup(expectedRoot, expected.TextPath), expectedTexts);
-            report.Checked.PageImages += CompareArtifact(report, "page-image-swapped", "page-image-swapped", doc, export.ImagePath, Lookup(exportRoot, export.ImagePath), Lookup(expectedRoot, expected.ImagePath), expectedImages, truncated: false, identityReadable: _ => false);
+            report.Checked.Natives += CompareArtifact(report, "native-content-swapped", "native-truncated", doc, export.NativePath, Lookup(exportRoot, export.NativePath), Lookup(expectedRoot, expected.NativePath), expectedNativeHashes, truncated: true, identityReadable: actual => actual is not null && TryReadNativeIdentity(actual, out _));
+            report.Checked.TextFiles += CompareText(report, doc, export.TextPath, Lookup(exportRoot, export.TextPath), Lookup(expectedRoot, expected.TextPath), expectedTextHashes);
+            report.Checked.PageImages += CompareArtifact(report, "page-image-swapped", "page-image-swapped", doc, export.ImagePath, Lookup(exportRoot, export.ImagePath), Lookup(expectedRoot, expected.ImagePath), expectedImageHashes, truncated: false, identityReadable: _ => false);
             CompareDatFields(report, doc, expected, export);
         }
 
@@ -409,15 +414,14 @@ internal static class CheckExportCliWorkflow
             report.Add("reordered", "info", record: null, ProductionSetPostValidator.DatRelativePath, "DAT row order differs from generation order.");
         }
 
-        if (exportRows.Count == 0 && exportNatives.Count > 0)
+        if (exportRows.Count == 0)
         {
-            ReportLooseCopies(report, exportNatives, plan);
+            var exportNatives = IndexFiles(exportRoot, "NATIVES");
+            if (exportNatives.Count > 0)
+            {
+                ReportLooseCopies(report, exportNatives, plan);
+            }
         }
-
-        _ = exportTexts;
-        _ = exportImages;
-        _ = expectedRoot;
-        _ = plan;
     }
 
     private static void ReportLooseCopies(CheckExportReport report, Dictionary<string, byte[]> natives, ResolvedPlan plan)
@@ -469,7 +473,7 @@ internal static class CheckExportCliWorkflow
         string relativePath,
         byte[]? actual,
         byte[]? expected,
-        Dictionary<string, byte[]> expectedIndex,
+        Lazy<Dictionary<string, string>> expectedHashes,
         bool truncated,
         Func<byte[]?, bool> identityReadable)
     {
@@ -489,13 +493,12 @@ internal static class CheckExportCliWorkflow
             return 1;
         }
 
-        foreach (var other in expectedIndex.Values)
+        string actualHash = HashBytes(actual);
+        if (expectedHashes.Value.TryGetValue(actualHash, out var matchedPath)
+            && File.ReadAllBytes(matchedPath).AsSpan().SequenceEqual(actual))
         {
-            if (!other.AsSpan().SequenceEqual(expected) && actual.AsSpan().SequenceEqual(other))
-            {
-                report.Add(swapClass, "error", doc, relativePath, "Artifact bytes match a different regenerated record.");
-                return 1;
-            }
+            report.Add(swapClass, "error", doc, relativePath, "Artifact bytes match a different regenerated record.");
+            return 1;
         }
 
         if (truncated && actual.Length < expected.Length)
@@ -520,7 +523,7 @@ internal static class CheckExportCliWorkflow
         string relativePath,
         byte[]? actualBytes,
         byte[]? expectedBytes,
-        Dictionary<string, byte[]> expectedIndex)
+        Lazy<Dictionary<string, string>> expectedTextHashes)
     {
         if (expectedBytes is null)
         {
@@ -546,14 +549,12 @@ internal static class CheckExportCliWorkflow
             return 1;
         }
 
-        foreach (var otherBytes in expectedIndex.Values)
+        string actualHash = HashText(actual);
+        if (expectedTextHashes.Value.TryGetValue(actualHash, out var matchedPath)
+            && string.Equals(NormalizeText(Encoding.UTF8.GetString(File.ReadAllBytes(matchedPath))), actual, StringComparison.Ordinal))
         {
-            string other = NormalizeText(Encoding.UTF8.GetString(otherBytes));
-            if (other != expected && actual == other)
-            {
-                report.Add("extracted-text-swapped", "error", doc, relativePath, "Extracted Text matches a different regenerated record.");
-                return 1;
-            }
+            report.Add("extracted-text-swapped", "error", doc, relativePath, "Extracted Text matches a different regenerated record.");
+            return 1;
         }
 
         report.Add("extracted-text-swapped", "error", doc, relativePath, "Extracted Text differs from the regenerated record.");
@@ -587,28 +588,35 @@ internal static class CheckExportCliWorkflow
         }
     }
 
-    private static DatRow? MatchByIdentity(List<DatRow> exportRows, string expectedRoot, DatRow expected, Dictionary<string, byte[]> expectedTexts)
+    private static DatRow? MatchByIdentity(
+        string expectedRoot,
+        DatRow expected,
+        Lazy<Dictionary<(char Kind, long Index), DatRow>> exportByIdentity)
     {
-        _ = expectedTexts;
         var expectedText = Lookup(expectedRoot, expected.TextPath);
         if (expectedText is null || !TryReadTextIdentity(Encoding.UTF8.GetString(expectedText), out var expectedPayload))
         {
             return null;
         }
 
+        return exportByIdentity.Value.TryGetValue((expectedPayload.Kind, expectedPayload.Index), out var export)
+            ? export
+            : null;
+    }
+
+    private static Dictionary<(char Kind, long Index), DatRow> BuildExportIdentityIndex(List<DatRow> exportRows)
+    {
+        var index = new Dictionary<(char Kind, long Index), DatRow>();
         foreach (var export in exportRows)
         {
             var bytes = Lookup(export.SourceRoot, export.TextPath);
-            if (bytes is not null
-                && TryReadTextIdentity(Encoding.UTF8.GetString(bytes), out var payload)
-                && payload.Index == expectedPayload.Index
-                && payload.Kind == expectedPayload.Kind)
+            if (bytes is not null && TryReadTextIdentity(Encoding.UTF8.GetString(bytes), out var payload))
             {
-                return export;
+                index.TryAdd((payload.Kind, payload.Index), export);
             }
         }
 
-        return null;
+        return index;
     }
 
     private static List<ReadIdentity> CollectIdentities(string root, List<DatRow> rows)
@@ -747,6 +755,35 @@ internal static class CheckExportCliWorkflow
         return RoundTripIdentity.StripExtractedTextStamp(text).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
     }
 
+    private static Dictionary<string, string> IndexArtifactHashes(string root, string folder)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in EnumerateFiles(root, folder))
+        {
+            map.TryAdd(HashBytes(File.ReadAllBytes(path)), path);
+        }
+
+        return map;
+    }
+
+    private static Dictionary<string, string> IndexTextHashes(string root, string folder)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in EnumerateFiles(root, folder))
+        {
+            string normalized = NormalizeText(Encoding.UTF8.GetString(File.ReadAllBytes(path)));
+            map.TryAdd(HashText(normalized), path);
+        }
+
+        return map;
+    }
+
+    private static string HashBytes(byte[] bytes)
+        => Convert.ToHexString(SHA256.HashData(bytes));
+
+    private static string HashText(string normalized)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
+
     private static Dictionary<string, byte[]> IndexFiles(string root, string folder)
     {
         var map = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -783,8 +820,34 @@ internal static class CheckExportCliWorkflow
     private static string FormatDoc(long recordNumber)
         => string.Create(CultureInfo.InvariantCulture, $"DOC{recordNumber:D8}");
 
-    private static string? RecordFromMessage(string message, List<DatRow> rows)
+    private static string? RecordFromMessage(
+        string message,
+        string? referencedPath,
+        List<DatRow> rows,
+        ref Dictionary<string, string>? nativePathToRecord)
     {
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        nativePathToRecord ??= BuildNativePathRecordIndex(rows);
+        if (!string.IsNullOrEmpty(referencedPath) && nativePathToRecord.TryGetValue(referencedPath, out var byRef))
+        {
+            return byRef;
+        }
+
+        int firstQuote = message.IndexOf('\'', StringComparison.Ordinal);
+        int lastQuote = message.LastIndexOf('\'');
+        if (firstQuote >= 0 && lastQuote > firstQuote)
+        {
+            string quoted = message[(firstQuote + 1)..lastQuote];
+            if (nativePathToRecord.TryGetValue(quoted, out var byQuoted))
+            {
+                return byQuoted;
+            }
+        }
+
         foreach (var row in rows)
         {
             if (row.NativePath.Length > 0 && message.Contains(row.NativePath, StringComparison.Ordinal))
@@ -794,6 +857,20 @@ internal static class CheckExportCliWorkflow
         }
 
         return null;
+    }
+
+    private static Dictionary<string, string> BuildNativePathRecordIndex(List<DatRow> rows)
+    {
+        var map = new Dictionary<string, string>(rows.Count, StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (row.NativePath.Length > 0)
+            {
+                map.TryAdd(row.NativePath, row.DocId.Length > 0 ? row.DocId : row.Bates);
+            }
+        }
+
+        return map;
     }
 
     internal sealed class CheckExportOptions
