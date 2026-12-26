@@ -142,6 +142,9 @@ if [[ "$DOCS_ONLY" == "true" || "$RUNNER_ONLY" == "true" ]]; then
             echo "   To bypass: git commit --no-verify" >&2
             exit 1
         fi
+        if [[ "$DOCS_ONLY" == "true" ]]; then
+            record_verified_scope docs
+        fi
     fi
     if [[ "$RUNNER_ONLY" == "true" ]]; then
         echo "▶ Running runner tests for the staged runner-only change..."

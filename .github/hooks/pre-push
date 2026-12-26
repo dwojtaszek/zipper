@@ -180,8 +180,7 @@ fi
 RUN_UNIT_TESTS=true
 MARKER=$(git rev-parse --git-path zipper-hooks/pre-commit.ok 2>/dev/null || echo "")
 MARKER_VALID=false
-RUNNER_MARKER_VALID=false
-CI_MARKER_VALID=false
+VERIFIED_SCOPE=""
 MARKER_SCOPE=full
 MARKER_HEAD=""
 AGE=0
@@ -194,7 +193,7 @@ if [[ -n "$MARKER" && -f "$MARKER" ]] && git diff --quiet 2>/dev/null && git dif
         NOW=$(date +%s)
         AGE=$((NOW - MARKER_TS))
         if [[ "$AGE" -ge 0 && "$AGE" -lt "$SKIP_WINDOW_SECONDS" ]]; then
-            if [[ "$MARKER_SCOPE" == "full" || "$MARKER_SCOPE" == "runner" || "$MARKER_SCOPE" == "ci" ]]; then
+            if [[ "$MARKER_SCOPE" == "full" || "$MARKER_SCOPE" == "runner" || "$MARKER_SCOPE" == "ci" || "$MARKER_SCOPE" == "docs" ]]; then
                 MARKER_VALID=true
             fi
         fi
@@ -215,11 +214,8 @@ if [[ "$MARKER_VALID" == "true" && ${#REFS_TO_CHECK[@]} -gt 0 ]]; then
         fi
     done
     if [[ "$ALL_MATCH" == "true" ]]; then
-        if [[ "$MARKER_SCOPE" == "runner" ]]; then
-            RUNNER_MARKER_VALID=true
-        elif [[ "$MARKER_SCOPE" == "ci" ]]; then
-            CI_MARKER_VALID=true
-        else
+        VERIFIED_SCOPE=$MARKER_SCOPE
+        if [[ "$VERIFIED_SCOPE" == "full" ]]; then
             RUN_UNIT_TESTS=false
         fi
     fi
@@ -285,7 +281,9 @@ if [[ "$RUN_UNIT_TESTS" == "true" ]]; then
     done
 
     if [[ "$ALL_REFS_DOCS_ONLY" == "true" ]]; then
-        if [[ "$ANY_RUNNER_ONLY" == "true" && "$RUNNER_MARKER_VALID" == "true" && "$ANY_CI_ONLY" == "false" ]] || [[ "$ANY_CI_ONLY" == "true" && "$CI_MARKER_VALID" == "true" && "$ANY_RUNNER_ONLY" == "false" ]]; then
+        if [[ "$VERIFIED_SCOPE:$ANY_RUNNER_ONLY:$ANY_CI_ONLY" == "runner:true:false" ||
+              "$VERIFIED_SCOPE:$ANY_RUNNER_ONLY:$ANY_CI_ONLY" == "ci:false:true" ||
+              "$VERIFIED_SCOPE:$ANY_RUNNER_ONLY:$ANY_CI_ONLY" == "docs:false:false" ]]; then
             echo "✓ Scoped tests already passed for this clean HEAD; skipping duplicate checks."
         else
             echo ""

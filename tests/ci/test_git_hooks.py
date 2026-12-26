@@ -446,6 +446,34 @@ class GitHooksBehavioralTests(unittest.TestCase):
         self.assertIn("Scoped tests already passed for this clean HEAD", push_res.stdout)
         self.assertNotIn("MOCK_DOTNET_CALLED: test src/Zipper.Tests/Zipper.Tests.csproj --logger", push_res.stdout)
 
+    def test_docs_marker_only_reuses_drift_for_docs_branch(self):
+        base = self._commit_readme()
+        project = self.repo_dir / "src/Zipper.Tests/Zipper.Tests.csproj"
+        project.parent.mkdir(parents=True)
+        project.touch()
+        self._git("add", "src")
+        self._git("commit", "-m", "add project")
+        self._git("update-ref", "refs/remotes/origin/main", "HEAD")
+        (self.repo_dir / "README.md").write_text("update")
+        self._git("add", "README.md")
+        env = self._env_with_logging_dotnet()
+        env["ZIPPER_RUNNER_THIN_HOST"] = "0"
+        subprocess.run(["bash", self.hooks_dir / "pre-commit"], cwd=self.repo_dir, env=env, check=True)
+        self._git("commit", "-m", "docs")
+        subprocess.run(["bash", self.hooks_dir / "post-commit"], cwd=self.repo_dir, env=env, check=True)
+        head = self._git("rev-parse", "HEAD")
+        refs = f"refs/heads/main {head} refs/heads/main {'0' * 40}\n"
+        docs = self._run_pre_push(refs, env=env)
+        self.assertEqual(docs.returncode, 0, docs.stdout + docs.stderr)
+        self.assertIn("Scoped tests already passed", docs.stdout)
+        self.assertNotIn("MOCK_DOTNET_CALLED", docs.stdout)
+
+        self._git("update-ref", "refs/remotes/origin/main", base)
+        mixed = self._run_pre_push(refs, env=env)
+        self.assertEqual(mixed.returncode, 0, mixed.stdout + mixed.stderr)
+        self.assertIn("MOCK_DOTNET_CALLED", mixed.stdout)
+        self.assertNotIn("DocsDriftTests", mixed.stdout)
+
     def test_perf_measure_script_only_change_uses_ci_scope_in_pre_commit_and_pre_push(self):
         """tests/test-perf-measure.sh must be classified as CI-only by both pre-commit and pre-push."""
         commit = self._commit_readme(msg="initial")
