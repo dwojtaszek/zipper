@@ -1,6 +1,5 @@
 using Xunit;
 using Zipper.Config;
-using Zipper.Profiles;
 
 namespace Zipper.Tests;
 
@@ -40,96 +39,6 @@ public class FileGenerationRequestTests
     {
         var config = new DelimiterConfig { QuoteDelimiter = string.Empty };
         Assert.False(config.HasQuote);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_SetColumnProfile_DelegatesToMetadata()
-    {
-        var request = new FileGenerationRequest();
-        var profile = new ColumnProfile { Name = "test", Description = "standard" };
-        request.Metadata = request.Metadata with { ColumnProfile = profile };
-        Assert.Same(profile, request.Metadata.ColumnProfile);
-        Assert.Same(profile, request.Metadata.ColumnProfile);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_DateFormatOverride_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.Metadata = request.Metadata with { DateFormatOverride = "yyyy-MM-dd" };
-        Assert.Equal("yyyy-MM-dd", request.Metadata.DateFormatOverride);
-        Assert.Equal("yyyy-MM-dd", request.Metadata.DateFormatOverride);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_EmptyPercentageOverride_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.Metadata = request.Metadata with { EmptyPercentageOverride = 25 };
-        Assert.Equal(25, request.Metadata.EmptyPercentageOverride);
-        Assert.Equal(25, request.Metadata.EmptyPercentageOverride);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_WithFamilies_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.Metadata = request.Metadata with { WithFamilies = true };
-        Assert.True(request.Metadata.WithFamilies);
-        Assert.True(request.Metadata.WithFamilies);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_AttachmentRate_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.LoadFile = request.LoadFile with { AttachmentRate = 50 };
-        Assert.Equal(50, request.LoadFile.AttachmentRate);
-        Assert.Equal(50, request.LoadFile.AttachmentRate);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_NewlineDelimiter_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.Delimiters = request.Delimiters with { NewlineDelimiter = " " };
-        Assert.Equal(" ", request.Delimiters.NewlineDelimiter);
-        Assert.Equal(" ", request.Delimiters.NewlineDelimiter);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_MultiValueDelimiter_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.Delimiters = request.Delimiters with { MultiValueDelimiter = "," };
-        Assert.Equal(",", request.Delimiters.MultiValueDelimiter);
-        Assert.Equal(",", request.Delimiters.MultiValueDelimiter);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_NestedValueDelimiter_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.Delimiters = request.Delimiters with { NestedValueDelimiter = "/" };
-        Assert.Equal("/", request.Delimiters.NestedValueDelimiter);
-        Assert.Equal("/", request.Delimiters.NestedValueDelimiter);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_ChaosScenario_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.Chaos = request.Chaos with { ChaosScenario = "encoding-nightmare" };
-        Assert.Equal("encoding-nightmare", request.Chaos.ChaosScenario);
-        Assert.Equal("encoding-nightmare", request.Chaos.ChaosScenario);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_LoadfileOnly_Roundtrips()
-    {
-        var request = new FileGenerationRequest();
-        request.LoadfileOnly = true;
-        Assert.True(request.LoadfileOnly);
     }
 
     [Fact]

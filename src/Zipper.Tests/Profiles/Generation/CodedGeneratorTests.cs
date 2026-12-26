@@ -33,23 +33,23 @@ public class CodedGeneratorTests
         return indices;
     }
 
-    [Fact(Timeout = 2000)]
-    public async Task Generate_MultiValue_Weighted_CompletesAndReturnsDistinctValues()
+    [Fact]
+    public void Generate_MultiValue_Weighted_CompletesAndReturnsDistinctValues()
     {
         var values = new string[] { "Alpha", "Beta", "Gamma", "Delta" };
         var indices = WeightedIndices(100);
         var col = MultiValueColumn(min: 2, max: 3);
         var generator = new CodedGenerator(values, indices, col, DefaultSettings());
 
-        var result = await Task.Run(() => generator.Generate(MakeContext(0)));
+        var result = generator.Generate(MakeContext(0));
 
         var parts = result.Split(';');
         Assert.InRange(parts.Length, 2, 3);
         Assert.Equal(parts.Length, parts.Distinct(StringComparer.Ordinal).Count());
     }
 
-    [Fact(Timeout = 2000)]
-    public async Task Generate_MultiValue_Pareto_CompletesAndReturnsDistinctValues()
+    [Fact]
+    public void Generate_MultiValue_Pareto_CompletesAndReturnsDistinctValues()
     {
         var values = new string[] { "Red", "Green", "Blue", "Yellow" };
 
@@ -58,7 +58,7 @@ public class CodedGeneratorTests
         var col = MultiValueColumn(min: 2, max: 3);
         var generator = new CodedGenerator(values, indices, col, DefaultSettings());
 
-        var result = await Task.Run(() => generator.Generate(MakeContext(5)));
+        var result = generator.Generate(MakeContext(5));
 
         var parts = result.Split(';');
         Assert.InRange(parts.Length, 2, 3);

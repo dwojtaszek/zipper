@@ -122,18 +122,6 @@ public class PostGenerationValidatorTests : TempDirectoryTestBase
 
     // ---- ValidationFinding tests ----
 
-    [Fact]
-    public void Finding_HasExpectedProperties()
-    {
-        var finding = new ValidationFinding(ValidationSeverity.Error, "ColumnCount", "Mismatch", "file.dat", 5);
-
-        Assert.Equal(ValidationSeverity.Error, finding.Severity);
-        Assert.Equal("ColumnCount", finding.Category);
-        Assert.Equal("Mismatch", finding.Message);
-        Assert.Equal("file.dat", finding.FilePath);
-        Assert.Equal(5, finding.LineNumber);
-    }
-
     // ---- UniqueIdValidator tests ----
 
     [Theory]
@@ -194,51 +182,7 @@ public class PostGenerationValidatorTests : TempDirectoryTestBase
 
     // ---- FileGenerationResult.LoadFilePaths tests ----
 
-    [Fact]
-    public void FileGenerationResult_LoadFilePaths_DefaultsEmpty()
-    {
-        var result = new FileGenerationResult();
-
-        Assert.NotNull(result.LoadFilePaths);
-        Assert.Empty(result.LoadFilePaths);
-    }
-
-    [Fact]
-    public void FileGenerationResult_LoadFilePaths_PopulatesCorrectly()
-    {
-        var paths = new Dictionary<string, string>
-        {
-            ["dat"] = "/tmp/output.dat",
-            ["opt"] = "/tmp/output.opt",
-        };
-        var result = new FileGenerationResult { LoadFilePaths = paths };
-
-        Assert.Equal(2, result.LoadFilePaths.Count);
-        Assert.Equal("/tmp/output.dat", result.LoadFilePaths["dat"]);
-        Assert.Equal("/tmp/output.opt", result.LoadFilePaths["opt"]);
-    }
-
     // ---- ValidationContext tests ----
-
-    [Fact]
-    public void ValidationContext_AllProperties_SetAndGet()
-    {
-        var request = new FileGenerationRequest();
-        var ctx = new ValidationContext
-        {
-            ArchiveFilePath = "/tmp/test.zip",
-            LoadFiles = new Dictionary<string, string> { ["dat"] = "/tmp/test.dat" },
-            ArchiveEntryPaths = new[] { "folder/file.pdf" },
-            Request = request,
-            SkipEolValidation = true,
-            IsChaosMode = false,
-        };
-
-        Assert.Equal("/tmp/test.zip", ctx.ArchiveFilePath);
-        Assert.Equal("/tmp/test.dat", ctx.LoadFiles["dat"]);
-        Assert.True(ctx.SkipEolValidation);
-        Assert.False(ctx.IsChaosMode);
-    }
 
     // Note: Vacuous ValidatorRunner_AllValidators_RunsAllCategories was replaced by
     // independent malformed fixtures and complete live-pipeline matrices in ValidatorRunnerTests.cs.

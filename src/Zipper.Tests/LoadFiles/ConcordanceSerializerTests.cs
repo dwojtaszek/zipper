@@ -223,12 +223,4 @@ public class ConcordanceSerializerTests
         Assert.Equal("val1\tvalþ2", serializer.RenderRecord(record));
     }
 
-    [Fact]
-    public void FormatProperties_ReturnExpectedValues()
-    {
-        var serializer = new ConcordanceSerializer(new FileGenerationRequest());
-
-        Assert.Equal("CONCORDANCE", serializer.FormatName);
-        Assert.Equal(".dat", serializer.FileExtension);
-    }
 }

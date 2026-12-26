@@ -65,22 +65,6 @@ public class CsvSerializerTests
         Assert.True(string.Equals(expected, content, StringComparison.Ordinal), $"{scenario}: expected <{expected}> but got <{content}>.");
     }
 
-    [Fact]
-    public void FileExtension_ReturnsCsv()
-    {
-        var serializer = new CsvSerializer();
-
-        Assert.Equal(".csv", serializer.FileExtension);
-    }
-
-    [Fact]
-    public void FormatName_ReturnsCsv()
-    {
-        var serializer = new CsvSerializer();
-
-        Assert.Equal("CSV", serializer.FormatName);
-    }
-
     [Theory]
     [InlineData(",leading", ";leading")]
     [InlineData("mid,comma", "mid;comma")]

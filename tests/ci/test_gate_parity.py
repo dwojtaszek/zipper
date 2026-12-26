@@ -97,6 +97,7 @@ GATES = {
     "Stage accepted Linux candidate for goldens": ("ci_only", "artifact plumbing"),
     "Upload CLI artifact for goldens (Linux)": ("ci_only", "artifact plumbing"),
     "Upload failure diagnostics (TestResults and E2E)": ("ci_only", "artifact plumbing"),
+    "Upload failure diagnostics (E2E)": ("ci_only", "artifact plumbing"),
 }
 
 STEP_NAME = re.compile(r"^\s+- name:\s*(.+?)\s*$", re.MULTILINE)

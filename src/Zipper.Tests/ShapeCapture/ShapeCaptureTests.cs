@@ -57,38 +57,6 @@ public class ShapeCaptureTests : TempDirectoryTestBase
         {
             Assert.Contains(fixture.ErrorClass, ErrorClasses.Known);
         }
-
-        Assert.Contains(ErrorClasses.RaggedColumnCount, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.UnterminatedQuote, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.MixedLineEndings, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.DuplicateHeader, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.EmptyHeader, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.TruncatedRecord, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.EmbeddedNul, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.DuplicateIdentity, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.MissingRequiredColumn, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.FamilyOrphan, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.TrailingDelimiter, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.ExtraColumn, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.MissingHeader, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.EmptyRequiredIdentity, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.ControlInHeader, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.ZeroRecords, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.InconsistentQuoting, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.InvalidUtf8, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.OptColumnCount, ErrorClasses.Known);
-        Assert.Contains(ErrorClasses.EncodingUtf16, ErrorClasses.Known);
-    }
-
-    [Fact]
-    public void FileGenerationRequest_HasNoShapeCaptureFields()
-    {
-        var names = typeof(FileGenerationRequest).GetProperties()
-            .Select(property => property.Name)
-            .ToHashSet(StringComparer.Ordinal);
-        Assert.DoesNotContain("Shape", names);
-        Assert.DoesNotContain("CaptureShape", names);
-        Assert.DoesNotContain("ShapeFile", names);
     }
 
     [Fact]

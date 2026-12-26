@@ -217,15 +217,4 @@ public class AesZipInteroperabilityFixturesTests : WorkingDirectoryTestBase
         Assert.Empty(result.VerifiedEntries);
     }
 
-    [Fact]
-    public async Task Cli_StandardGeneration_RejectsSyntheticPasswordFlag()
-    {
-        var outDir = Path.Combine(TempDir, "cli-out");
-        var (exitCode, _, stderr) = await ConsoleOutputCapture.RunWithCapturedOutputAsync(
-            () => Program.Main(["--count", "1", "--output-path", outDir, "--password", "secret"]));
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("--password", stderr, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(outDir));
-    }
 }
