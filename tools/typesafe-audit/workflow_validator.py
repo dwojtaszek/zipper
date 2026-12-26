@@ -755,7 +755,7 @@ def validate_cache_configuration(ci_workflow: dict, coverage_action: dict | None
     _require_mapping(ci_workflow, "CI workflow root")
     jobs = _require_mapping(ci_workflow.get("jobs", {}), "Jobs section")
 
-    for job_name in ("lint", "build-and-test"):
+    for job_name in ("dotnet-format", "build-and-test"):
         if job_name not in jobs:
             raise WorkflowValidationError(f"CI workflow missing required job '{job_name}' for cache validation")
         _validate_job_setup_dotnet_cache(job_name, jobs[job_name])
