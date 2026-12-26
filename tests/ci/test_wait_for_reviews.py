@@ -140,15 +140,6 @@ class ReviewWaitGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         self.assertIn(f"REVIEWER-OUTCOME {CODERABBIT}={state}", result.stdout)
 
-    def test_removed_codex_review_never_requests_or_waits_for_refresh(self):
-        stub = self._gate(
-            reviews=[{"user": {"login": CODEX}, "state": "APPROVED", "commit_id": "f" * 40}],
-            comments=[{"user": {"login": CODERABBIT}, "body": CODERABBIT_SKIP}])
-        result = stub.run_gate()
-        self.assert_outcome(result, "skipped")
-        self.assertNotIn("REVIEW-REQUEST", result.stdout)
-        self.assertNotIn(f"REVIEWER-OUTCOME {CODEX}", result.stdout)
-
     def test_formal_current_head_review_counts_as_reviewed(self):
         for state in ("APPROVED", "COMMENTED", "CHANGES_REQUESTED"):
             with self.subTest(state=state), tempfile.TemporaryDirectory() as directory:

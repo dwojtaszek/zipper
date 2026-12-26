@@ -71,15 +71,34 @@ cleanup_parallel_logs() {
 trap cleanup_parallel_logs EXIT
 trap 'cleanup_parallel_logs; exit 130' INT TERM
 
-reap_oldest_parallel_suite() {
+reap_parallel_suite() {
     if [[ "${#PARALLEL_PIDS[@]}" -eq 0 ]]; then
         return 0
     fi
-    local pid="${PARALLEL_PIDS[0]}"
-    local log_file="${PARALLEL_LOGS[0]}"
-    local script_name="${PARALLEL_NAMES[0]}"
-    local rc=0
-    wait "$pid" || rc=$?
+    local pid="" idx=0 rc=0
+    # Bash 5.1 can report which worker finished. Older macOS Bash waits in launch order.
+    if (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1) )); then
+        # Completed jobs may have only a cached status, invisible to wait -n.
+        local candidate
+        for candidate in "${PARALLEL_PIDS[@]}"; do
+            if ! kill -0 "$candidate" 2>/dev/null; then
+                pid=$candidate
+                wait "$pid" || rc=$?
+                break
+            fi
+        done
+        if [[ -z "$pid" ]]; then
+            wait -n -p pid "${PARALLEL_PIDS[@]}" || rc=$?
+        fi
+    fi
+    if [[ -z "${pid:-}" ]]; then
+        rc=0
+        wait "${PARALLEL_PIDS[0]}" || rc=$?
+    else
+        while [[ "${PARALLEL_PIDS[idx]}" != "$pid" ]]; do idx=$((idx + 1)); done
+    fi
+    local log_file="${PARALLEL_LOGS[idx]}"
+    local script_name="${PARALLEL_NAMES[idx]}"
     if [[ -f "$log_file" ]]; then
         cat "$log_file"
         rm -f "$log_file"
@@ -88,14 +107,14 @@ reap_oldest_parallel_suite() {
         print_error "${script_name} failed."
     fi
     if [[ "$rc" -eq 0 ]]; then record_pass "${script_name%.sh}"; fi
-    PARALLEL_PIDS=("${PARALLEL_PIDS[@]:1}")
-    PARALLEL_LOGS=("${PARALLEL_LOGS[@]:1}")
-    PARALLEL_NAMES=("${PARALLEL_NAMES[@]:1}")
+    PARALLEL_PIDS=("${PARALLEL_PIDS[@]:0:idx}" "${PARALLEL_PIDS[@]:idx+1}")
+    PARALLEL_LOGS=("${PARALLEL_LOGS[@]:0:idx}" "${PARALLEL_LOGS[@]:idx+1}")
+    PARALLEL_NAMES=("${PARALLEL_NAMES[@]:0:idx}" "${PARALLEL_NAMES[@]:idx+1}")
 }
 
 flush_parallel_suites() {
     while [[ "${#PARALLEL_PIDS[@]}" -gt 0 ]]; do
-        reap_oldest_parallel_suite
+        reap_parallel_suite
     done
 }
 
@@ -145,7 +164,7 @@ run_standalone_suite() {
     fi
 
     while [[ "${#PARALLEL_PIDS[@]}" -ge "$RUN_TESTS_JOBS" ]]; do
-        reap_oldest_parallel_suite
+        reap_parallel_suite
     done
 
     local idx="$PARALLEL_NEXT_IDX"
@@ -727,6 +746,12 @@ mkdir -p "$TEST_OUTPUT_DIR"
 
 print_info "Running standalone feature test suites (jobs=$RUN_TESTS_JOBS)..."
 
+# Test 6: Artifact handling tests
+run_standalone_suite "artifact handling tests" bash ./tests/test-artifact-handling.sh
+
+# Test 11b: Archive Test workflow CLI tests
+run_standalone_suite "Archive Test suite CLI tests" bash ./tests/test-archive-test-suites.sh
+
 # Test 1: EML comprehensive tests
 run_standalone_suite "EML comprehensive tests" bash ./tests/test-eml-comprehensive.sh
 
@@ -752,9 +777,6 @@ run_standalone_suite "office formats tests" bash ./tests/test-office-formats.sh
 # Test 5: Load file formats tests
 run_standalone_suite "load file formats tests" bash ./tests/test-load-file-formats.sh
 
-# Test 6: Artifact handling tests
-run_standalone_suite "artifact handling tests" bash ./tests/test-artifact-handling.sh
-
 # Test 7: Cross-platform tests
 run_standalone_suite "cross-platform tests" bash ./tests/test-cross-platform.sh
 
@@ -763,9 +785,6 @@ run_standalone_suite "path traversal security tests" bash ./tests/test-path-trav
 
 # Test 11: Unified workflow tests
 run_standalone_suite "unified workflow tests" bash ./tests/test-unified-workflow.sh
-
-# Test 11b: Archive Test workflow CLI tests
-run_standalone_suite "Archive Test suite CLI tests" bash ./tests/test-archive-test-suites.sh
 
 # Test 12: Loadfile-only and Chaos Engine tests
 run_standalone_suite "loadfile-only and Chaos Engine tests" bash ./tests/run-e2e-loadfile.sh
@@ -798,7 +817,7 @@ run_standalone_suite "mixed file types tests" bash ./tests/test-mixed-file-types
 
 run_standalone_suite "source-driven generation tests" bash ./tests/test-source-driven.sh
 
-run_standalone_suite "CI build properties and docs-only classification tests" bash ./tests/test-ci-build-props.sh
+run_standalone_suite "CI build properties tests" bash ./tests/test-ci-build-props.sh
 
 run_standalone_suite "CI per-file coverage gate action tests" bash ./.github/actions/coverage-gate/test-coverage-gate.sh
 

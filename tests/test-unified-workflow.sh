@@ -39,20 +39,6 @@ else
     exit 1
 fi
 
-# Check if old workflows still exist (they should until cleanup phase)
-echo "2. Checking old workflow files..."
-if [ -f ".github/workflows/build.yml" ]; then
-    echo "✓ build.yml still exists (expected before cleanup)"
-else
-    echo "⚠ build.yml already removed (cleanup may have been done)"
-fi
-
-if [ -f ".github/workflows/test.yml" ]; then
-    echo "✓ test.yml still exists (expected before cleanup)"
-else
-    echo "⚠ test.yml already removed (cleanup may have been done)"
-fi
-
 # Validate unified workflow structure
 echo "3. Validating unified workflow structure..."
 if grep -q "name: Build and Test" "$CALLER_WORKFLOW_FILE"; then

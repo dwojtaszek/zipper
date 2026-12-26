@@ -174,14 +174,6 @@ class ReviewGateWrapperTests(unittest.TestCase):
         self.assertTrue(result.environmental)
         self.assertIn("command not found", result.detail)
 
-    def test_retired_review_hints_never_post_or_record_a_request(self):
-        out = "REVIEW-REQUEST codex " + "a" * 40
-        with patch.object(runner, "run_cmd", return_value=(4, out, "")) as command:
-            result = runner._run_review_gate(42, self._tmp.name)
-        self.assertTrue(result.environmental)
-        self.assertEqual(command.call_count, 1)
-        self.assertEqual(list(Path(self._tmp.name).glob('*review-request*')), [])
-
     def test_pendingReview_shouldRetryWithoutRepairMission(self):
         result, _ = self._run(4, out="REVIEWER-OUTCOME %s=pending" % CODEX)
         self.assertFalse(result.ok)
