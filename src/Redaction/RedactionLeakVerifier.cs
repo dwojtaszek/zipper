@@ -76,7 +76,7 @@ internal static class RedactionLeakVerifier
                 byte[] bytes = File.ReadAllBytes(path);
                 ScanTextForSecrets(Encoding.Latin1.GetString(bytes), relative, pendingSecrets, foundAt);
 
-                if (pendingSecrets.Count > 0 && bytes.AsSpan().StartsWith("%PDF-"u8))
+                if (bytes.AsSpan().StartsWith("%PDF-"u8))
                 {
                     ScanPdfFlateStreams(bytes, relative, pendingSecrets, foundAt);
                 }

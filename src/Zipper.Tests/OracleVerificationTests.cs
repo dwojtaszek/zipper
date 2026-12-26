@@ -147,11 +147,12 @@ public sealed class OracleVerificationTests : IDisposable
             Leaks: [new RedactionLeakEntry("DOC00000001", "unredacted-text-left", "ONLY-IN-KEY", "DOC00000001.txt")],
             CleanDocuments: [new RedactionCleanEntry("DOC00000009", cleanSecret)]);
         File.WriteAllText(keyPath, JsonSerializer.Serialize(key));
+        File.WriteAllText(Path.Combine(exportDir, "DOC00000009.txt"), $"leaked {cleanSecret}");
 
         var result = RedactionLeakVerifier.Verify(exportDir, key, keyPath);
         Assert.Equal(0, result.LeaksDetected);
         Assert.Equal(1, result.LeaksMissed);
-        Assert.Equal(0, result.CleanSpilled);
+        Assert.Equal(1, result.CleanSpilled);
     }
 
     [Fact]
