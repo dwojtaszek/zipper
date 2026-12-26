@@ -169,7 +169,7 @@ jobs:
 
       - name: Run release recovery and executable override regressions
         shell: bash
-        run: python3 -m unittest discover -s tests/ci -v
+        run: bash .zipper-runner/run-tests.sh tests/ci
 
   golden-tests:
     name: Golden helper and runner tests
