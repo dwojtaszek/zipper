@@ -141,7 +141,7 @@ internal static class CheckExportCliWorkflow
 
         var exportRows = ReadDatRows(exportRoot);
         var identities = CollectIdentities(exportRoot, exportRows);
-        if (!TryResolvePlan(options, identities, exportRows.Count, out var plan, out var planError))
+        if (!TryResolvePlan(options, identities, exportRows, out var plan, out var planError))
         {
             report.Add("identity-unread", "unverified", record: null, exportRoot, planError);
             return report.FinalizeStatus();
@@ -202,7 +202,7 @@ internal static class CheckExportCliWorkflow
     private static bool TryResolvePlan(
         CheckExportOptions options,
         List<ReadIdentity> identities,
-        int datRowCount,
+        List<DatRow> exportRows,
         out ResolvedPlan plan,
         out string error)
     {
@@ -229,24 +229,47 @@ internal static class CheckExportCliWorkflow
 
         if (count is null)
         {
-            if (datRowCount <= 0)
+            if (exportRows.Count == 0)
             {
                 error = "--count is required when no identity could be read.";
                 return false;
             }
 
-            count = datRowCount;
+            count = exportRows.Count;
         }
 
         dup ??= 0;
         att ??= 0;
-        fileType ??= InferFileType(options.Directory) ?? "eml";
+        fileType ??= InferFileType(options.Directory, exportRows) ?? "eml";
         plan = new ResolvedPlan(seed.Value, count.Value, dup.Value, att.Value, fileType);
         return true;
     }
 
-    private static string? InferFileType(string root)
+    private static string? InferFileType(string root, List<DatRow> exportRows)
     {
+        foreach (var row in exportRows)
+        {
+            if (row.ParentDocId.Length > 0)
+            {
+                continue;
+            }
+
+            string ext = Path.GetExtension(NormalizeRelativePath(row.NativePath)).TrimStart('.');
+            if (ext.Length > 0)
+            {
+                return ext.ToLowerInvariant();
+            }
+        }
+
+        foreach (var row in exportRows)
+        {
+            string ext = Path.GetExtension(NormalizeRelativePath(row.NativePath)).TrimStart('.');
+            if (ext.Length > 0)
+            {
+                return ext.ToLowerInvariant();
+            }
+        }
+
         foreach (var path in EnumerateFiles(root, "NATIVES"))
         {
             var ext = Path.GetExtension(path).TrimStart('.');
@@ -727,9 +750,12 @@ internal static class CheckExportCliWorkflow
     {
         string dir = Path.Combine(root, folder);
         return Directory.Exists(dir)
-            ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
+            ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
             : [];
     }
+
+    private static string NormalizeRelativePath(string relative)
+        => relative.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
 
     private static byte[]? Lookup(string root, string relative)
     {
@@ -738,8 +764,7 @@ internal static class CheckExportCliWorkflow
             return null;
         }
 
-        string normalized = relative.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
-        string path = Path.Combine(root, normalized);
+        string path = Path.Combine(root, NormalizeRelativePath(relative));
         return File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
 
