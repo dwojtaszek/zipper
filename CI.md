@@ -16,6 +16,12 @@ gh api repos/dwojtaszek/zipper/actions/runs/RUN_ID --jq '{id, event, head_sha, h
 - When installation/settings or delivery logs are inaccessible, record the denied endpoint and status. Do not treat a permission-denied or private-resource response as proof of absence. Public documentation cannot reveal private settings: identify the exact owner-controlled setting or support request needed, then stop that branch of investigation. Do not add duplicate review-trigger Actions to bypass an unknown cause.
 - Keep one current-state block in the task's evidence record: head, delivered state, verified checks, blocker/unknown, and next action. Link retained logs and historical runs below it rather than appending conflicting status summaries; progress replies report changes only.
 
+## Reuse successful builds on PR retries
+
+After diagnosing a transient failure and confirming the retry is authorized for the current PR head, use `gh run rerun RUN_ID --failed --repo dwojtaszek/zipper`. GitHub reruns failed jobs and their dependents while retaining independent successful jobs on that revision. This avoids rebuilding a passing Linux solution when another job failed.
+
+Use a full rerun when fresh evidence from a passing job is required or its downstream artifacts have expired. A new commit needs its own build because the CLI embeds the source revision.
+
 ## SonarCloud
 
 SonarCloud issues are NOT surfaced as GitHub check failures — query them after CI completes on your PR (see [docs/issue-workflow.md](docs/issue-workflow.md)):
