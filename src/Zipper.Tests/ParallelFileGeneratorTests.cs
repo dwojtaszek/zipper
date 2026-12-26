@@ -1549,6 +1549,68 @@ public class ParallelFileGeneratorTests
         Chaos = chaos,
     };
 
+    [Fact]
+    public async Task GenerateFilesAsync_WithTargetZipSize_DoesNotPrecomputeUnusedStaticPayload()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var payload = new byte[128];
+            var counting = new CountingStaticGenerator(payload);
+            var generator = new ParallelFileGenerator(
+                new ZipArchiveSink(),
+                customGenerators: new Dictionary<string, IFileGenerator>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["tiff"] = counting,
+                });
+
+            await generator.GenerateFilesAsync(new FileGenerationRequest
+            {
+                Output = new OutputConfig
+                {
+                    OutputPath = tempDir,
+                    FileCount = 4,
+                    FileType = "tiff",
+                    Folders = 1,
+                    Concurrency = 1,
+                    TargetZipSize = 100_000,
+                },
+                Metadata = new MetadataConfig { Seed = 42 },
+            });
+
+            // When paddingPerFile > 0, staticPayloads must not be precomputed (would add an extra Generate call).
+            Assert.Equal(4, counting.CallCount);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    private sealed class CountingStaticGenerator(byte[] content) : IFileGenerator
+    {
+        private int _calls;
+
+        public int CallCount => Volatile.Read(ref this._calls);
+
+        public string FileType => "tiff";
+
+        public bool IsPlaceholderBased => false;
+
+        public bool UsesStaticPayload(FileGenerationRequest request) => true;
+
+        public GeneratedFileContent Generate(FileWorkItem workItem, FileGenerationRequest request)
+        {
+            Interlocked.Increment(ref this._calls);
+            return new GeneratedFileContent { Content = content };
+        }
+    }
+
     private sealed class FixedContentGenerator(byte[] content) : IFileGenerator
     {
         public string FileType => "tiff";
