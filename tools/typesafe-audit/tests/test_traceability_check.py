@@ -453,6 +453,11 @@ class UnitResolverTests(unittest.TestCase):
             direct = resolve_unit_reference(root, "PartialNestedTests.Shared")
             self.assertIn("Assert.True(true)", direct["body"])
 
+            nested_file = root / "PartNested.cs"
+            nested_file.write_text(nested_file.read_text().replace("class PartialNestedTests", "class @PartialNestedTests"))
+            indexed = resolve_unit_reference(root, "PartialNestedTests.Shared", trace_parse.SourceIndex(root))
+            self.assertEqual(direct, indexed)
+
             # When no partial block has a direct match, nested fallback still applies
             nested_only = resolve_unit_reference(root, "PartialNestedTests.OnlyInNested")
             self.assertIn("Assert.Equal(2, 2)", nested_only["body"])
