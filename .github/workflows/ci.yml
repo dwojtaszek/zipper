@@ -301,11 +301,11 @@ jobs:
           # Deprecated: informational only — xunit v2 is flagged "Legacy" by
           # design, which would otherwise break every build.
           echo "::group::Deprecated packages (informational)"
-          dotnet list package --deprecated --include-transitive
+          dotnet list package --deprecated --include-transitive --no-restore
           echo "::endgroup::"
           # Vulnerable: hard gate. The tool prints finding rows prefixed with
           # `>`; a clean project prints "has no vulnerable packages".
-          vuln=$(dotnet list package --vulnerable --include-transitive)
+          vuln=$(dotnet list package --vulnerable --include-transitive --no-restore)
           echo "$vuln"
           if echo "$vuln" | grep -qE '^[[:space:]]*>'; then
             echo "ERROR: vulnerable packages detected." >&2
