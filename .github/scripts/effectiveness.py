@@ -119,9 +119,8 @@ def suites(scope, platform):
             ("conformance", "Verify Conformance Suites (Linux)", True),
             ("artifact-mutation", "Run Conformance Verifier Tests (Linux)", True),
             ("acceptance", "Accept exact self-contained executable (Unix)", True),
+            ("golden", "Golden parity against shipped Linux candidate", True),
         ]
-        if scope == "main":
-            items.append(("golden", "Golden parity against shipped Linux candidate", True))
         return items
 
     items = [
@@ -246,7 +245,7 @@ def _record_audit_job(groups, excluded, sha, attempt_key, job):
     _record_attempt(groups[key], attempt_key, outcome, excluded)
 
 
-def _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job):
+def _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job, separate_goldens):
     name = job.get("name", "")
     conclusion = job.get("conclusion")
     if conclusion == "cancelled":
@@ -257,6 +256,8 @@ def _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job):
         if conclusion == "skipped":
             return
         for layer, suite_name, required in suites(scope, platform):
+            if layer == "golden" and separate_goldens:
+                continue
             key = (scope, sha, platform, layer, suite_name)
             outcome = observe(steps.get(suite_name), required, job_conclusion=conclusion)
             _record_attempt(groups[key], attempt_key, outcome, excluded)
@@ -303,13 +304,15 @@ def aggregate(records):
             evidence_runs.append((scope, run))
 
         sha = run.get("head_sha") or "unknown"
+        # Older PR runs include a skipped release-only step and a separate golden job.
+        separate_goldens = scope == "PR" and any(job.get("name") == "goldens" for job in jobs)
         for job in jobs:
             attempt = _coerce_int(job.get("run_attempt"), default=1)
             attempt_key = (run_id, attempt if attempt and attempt > 0 else 1)
             if scope == "quality-audit":
                 _record_audit_job(groups, excluded, sha, attempt_key, job)
             else:
-                _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job)
+                _record_build_or_golden_job(groups, excluded, scope, sha, attempt_key, job, separate_goldens)
 
     return groups, excluded, evidence_runs
 

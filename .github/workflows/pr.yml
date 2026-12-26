@@ -61,7 +61,7 @@ jobs:
 
   # Single source of truth for the shared gates (lint, runner-tests,
   # version-metadata, the three-OS build-and-test matrix, and the accepted
-  # Linux candidate staged for the `goldens` job). See ci.yml.
+  # Linux candidate checked against goldens). See ci.yml.
   # A PR may edit ci.yml itself: `pull_request` checks out the PR head with a
   # read-only token, so a change is validated by the version it ships with.
   ci:
@@ -75,40 +75,13 @@ jobs:
       runner_only: ${{ needs.docs-only.outputs.only_runner == 'true' }}
       scripts_only: ${{ needs.docs-only.outputs.only_ci_scripts == 'true' }}
 
-  goldens:
-    needs: [docs-only, ci]
-    if: needs.docs-only.outputs.only_docs != 'true' && needs.docs-only.outputs.only_runner != 'true' && needs.docs-only.outputs.only_ci_scripts != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # Runtime only — the artifact is the self-contained Linux candidate
-      # staged by ci.yml; no restore/build here.
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Download CLI artifact (built by the Linux build-and-test leg)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: zipper-cli-linux
-          path: publish-bin
-
-      - name: Run golden scenarios
-        run: |
-          chmod +x ./publish-bin/Zipper ./tests/goldens/run-goldens.sh
-          ZIPPER_CLI="$(pwd)/publish-bin/Zipper" bash ./tests/goldens/run-goldens.sh
-
   # Aggregate merge gate. Branch protection requires exactly this check.
   # It always runs (even on docs-only PRs where the other jobs are
   # skipped), so the required check context is always posted. It fails
   # unless every needed job is proven to have passed or been deliberately
   # skipped (docs-only fast path).
   ci-gate:
-    needs: [docs-only, ci, goldens]
+    needs: [docs-only, ci]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -147,7 +120,6 @@ jobs:
           ALLOWED = {
               "docs-only": {"success"},
               "ci": {"success", "skipped"},
-              "goldens": {"success", "skipped"},
           }
 
           try:
@@ -173,9 +145,6 @@ jobs:
               return value.get("outputs", {}) if isinstance(value, dict) else {}
 
           only_docs = outputs_of("docs-only").get("only_docs")
-          only_runner = outputs_of("docs-only").get("only_runner")
-          only_ci_scripts = outputs_of("docs-only").get("only_ci_scripts")
-
           failed = []
           # A job absent from the payload yields a None result here and is
           # rejected by the same allowlist check, so a missing result cannot pass
@@ -184,9 +153,7 @@ jobs:
               result = result_of(name)
               if result not in allowed:
                   failed.append((name, result, "allowed here: " + "/".join(sorted(allowed))))
-              elif result == "skipped" and only_docs != "true" and not (
-                  name == "goldens" and (only_runner == "true" or only_ci_scripts == "true")
-              ):
+              elif result == "skipped" and only_docs != "true":
                   failed.append((name, result, "skipped without a docs-only fast path"))
           for name in sorted(set(needs) - set(ALLOWED)):
               failed.append((name, result_of(name), "not a job this gate knows how to judge"))

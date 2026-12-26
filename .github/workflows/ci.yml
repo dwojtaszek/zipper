@@ -1,6 +1,6 @@
 # Shared CI job graph: `lint`, `runner-tests`, `version-metadata`, and the
-# three-OS `build-and-test` matrix, which stages the accepted Linux candidate
-# for the caller's `goldens` job. Both `pr.yml` and `build-and-test.yml` call
+# three-OS `build-and-test` matrix, which runs golden scenarios against the
+# accepted Linux candidate. Both `pr.yml` and `build-and-test.yml` call
 # this file, so a gate added once applies to PRs and main together — the
 # git-identity divergence that reddened main CI for 15 hours (#1173) came from
 # these two callers drifting apart, and this file removes that class of bug.
@@ -35,8 +35,7 @@ on:
       publish_mode:
         description: >-
           self-contained = publish per-RID binaries for the release job;
-          goldens = publish per-RID candidates for acceptance, then stage the
-          accepted Linux candidate for the caller's goldens job;
+          goldens = publish and check the Linux candidate on PRs;
           none = publish nothing.
         type: string
         default: none
@@ -506,7 +505,7 @@ jobs:
           call tests\test-published-artifact.bat
 
       - name: Golden parity against shipped Linux candidate
-        if: inputs.publish_mode == 'self-contained' && matrix.coverage == true
+        if: (inputs.publish_mode == 'self-contained' || inputs.publish_mode == 'goldens') && matrix.coverage == true
         shell: bash
         run: ZIPPER_CLI="$PWD/publish/linux-x64/zipper-linux-x64" bash tests/goldens/run-goldens.sh
 
@@ -538,29 +537,6 @@ jobs:
           path: artifact-identity-${{ matrix.platform }}.json
           if-no-files-found: error
           retention-days: 30
-
-      # Hand the caller's `goldens` job the accepted Linux candidate. The
-      # "Publish self-contained binaries" step above already produced (and
-      # acceptance-tested) those bytes; a second `dotnet publish` here
-      # recompiled an identical bundle (~1 min per PR) because
-      # PublishSingleFile infers a RID and cannot reuse the RID-less solution
-      # build. Copying keeps goldens on the accepted bytes without relying on
-      # compile order between two publishes.
-      - name: Stage accepted Linux candidate for goldens
-        if: inputs.publish_mode == 'goldens' && matrix.coverage == true
-        run: |
-          set -euo pipefail
-          mkdir -p publish-bin
-          cp publish/linux-x64/zipper-linux-x64 publish-bin/Zipper
-
-      - name: Upload CLI artifact for goldens (Linux)
-        if: inputs.publish_mode == 'goldens' && matrix.coverage == true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: zipper-cli-linux
-          path: publish-bin/
-          if-no-files-found: error
-          retention-days: 1
 
       - name: Upload failure diagnostics (TestResults and E2E)
         if: failure()

@@ -169,33 +169,17 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
 
         embedded = condition_for(ci_text, "tests/goldens/run-goldens.sh")
         pr_mode = re.search(r"(?m)^      publish_mode: (.*)$", self.workflow_text).group(1)
-        goldens = self.workflow_text.split("\n  goldens:\n", 1)[1].split("\n  ci-gate:\n", 1)[0]
-        self.assertIn("needs: [docs-only, ci]", goldens)
-        self.assertIn("tests/goldens/run-goldens.sh", goldens)
-        downstream = re.search(r"(?m)^    if: (.*)$", goldens).group(1)
-        for docs, runner, scripts, expected in (
-            (True, False, False, 0),
-            (False, True, False, 0),
-            (False, False, True, 0),
-            (False, False, False, 1),
-        ):
-            with self.subTest(docs=docs, runner=runner, scripts=scripts):
-                condition = downstream.replace("needs.docs-only.outputs.only_docs", repr(str(docs).lower()))
-                condition = condition.replace("needs.docs-only.outputs.only_runner", repr(str(runner).lower()))
-                condition = condition.replace("needs.docs-only.outputs.only_ci_scripts", repr(str(scripts).lower()))
-                downstream_runs = eval(condition.replace("&&", " and ").replace("false", "False"), {"__builtins__": {}})
-                self.assertEqual(int(downstream_runs), expected)
-                condition = embedded.replace("inputs.publish_mode", repr(pr_mode)).replace("matrix.coverage", "True")
-                embedded_runs = eval(condition.replace("&&", " and ").replace("true", "True"), {"__builtins__": {}})
-                self.assertEqual(int(embedded_runs) + int(downstream_runs), expected)
-        for mode, expected in (("self-contained", True), ("none", False)):
-            with self.subTest(mode=mode):
-                condition = embedded.replace("inputs.publish_mode", repr(mode)).replace("matrix.coverage", "True")
-                embedded_runs = eval(condition.replace("&&", " and ").replace("true", "True"), {"__builtins__": {}})
-                self.assertEqual(embedded_runs, expected)
-        upload = re.search(r"Upload CLI artifact for goldens.*?\n          name: (.*)$", ci_text, re.MULTILINE | re.DOTALL)
-        download = re.search(r"Download CLI artifact.*?\n          name: (.*)$", goldens, re.MULTILINE | re.DOTALL)
-        self.assertEqual(upload.group(1).splitlines()[0], download.group(1).splitlines()[0])
+        self.assertEqual("goldens", pr_mode)
+        self.assertEqual(1, ci_text.count("tests/goldens/run-goldens.sh"))
+        self.assertIn('ZIPPER_CLI="$PWD/publish/linux-x64/zipper-linux-x64" bash tests/goldens/run-goldens.sh', ci_text)
+        self.assertLess(ci_text.index("Accept exact self-contained executable (Unix)"),
+                        ci_text.index("tests/goldens/run-goldens.sh"))
+        for mode in (pr_mode, "self-contained", "none"):
+            for linux in (True, False):
+                with self.subTest(mode=mode, linux=linux):
+                    condition = embedded.replace("inputs.publish_mode", repr(mode)).replace("matrix.coverage", repr(linux))
+                    condition = condition.replace("&&", " and ").replace("||", " or ").replace("true", "True")
+                    self.assertEqual(eval(condition, {"__builtins__": {}}), linux and mode != "none")
 
     @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "POSIX bash execution boundary")
     def test_traceability_script_detects_stale_tsv_row_on_deleted_req(self):
@@ -340,23 +324,23 @@ class CiGateContractTests(unittest.TestCase):
             payload["docs-only"]["outputs"]["only_docs"] = only_docs
         return payload
 
-    def test_runner_only_allows_only_golden_skip(self):
-        payload = self._needs({"docs-only": "success", "ci": "success", "goldens": "skipped"}, only_docs="false")
+    def test_runner_only_still_requires_ci(self):
+        payload = self._needs({"docs-only": "success", "ci": "success"}, only_docs="false")
         payload["docs-only"]["outputs"]["only_runner"] = "true"
         self._assert_passes(payload)
         payload["ci"]["result"] = "skipped"
         self._assert_blocks(payload, names=("ci",))
 
-    def test_ci_scripts_only_allows_only_golden_skip(self):
-        payload = self._needs({"docs-only": "success", "ci": "success", "goldens": "skipped"}, only_docs="false")
+    def test_ci_scripts_only_still_requires_ci(self):
+        payload = self._needs({"docs-only": "success", "ci": "success"}, only_docs="false")
         payload["docs-only"]["outputs"]["only_ci_scripts"] = "true"
         self._assert_passes(payload)
         payload["ci"]["result"] = "skipped"
         self._assert_blocks(payload, names=("ci",))
 
     def test_runner_only_does_not_excuse_failed_checks(self):
-        for job in ("docs-only", "ci", "goldens"):
-            payload = self._needs({"docs-only": "success", "ci": "success", "goldens": "skipped"}, only_docs="false")
+        for job in ("docs-only", "ci"):
+            payload = self._needs({"docs-only": "success", "ci": "success"}, only_docs="false")
             payload["docs-only"]["outputs"]["only_runner"] = "true"
             payload[job]["result"] = "failure"
             self._assert_blocks(payload, names=(job,))
@@ -366,46 +350,39 @@ class CiGateContractTests(unittest.TestCase):
     def test_abandoned_ci_job_should_block_the_merge(self):
         """The exact #1377 shape: the caller's reusable workflow was abandoned."""
         self._assert_blocks(self._needs(
-            {"docs-only": "success", "ci": "abandoned", "goldens": "skipped"}, only_docs="false"),
+            {"docs-only": "success", "ci": "abandoned"}, only_docs="false"),
             names=("ci",))
-
-    def test_abandoned_ci_job_should_not_be_excused_by_a_skipped_sibling(self):
-        """In #1377 `goldens` skipped only because its abandoned dependency skipped
-        it. A bare 'skipped is fine' would have waved that through."""
-        self._assert_blocks(self._needs(
-            {"docs-only": "success", "ci": "abandoned", "goldens": "skipped"}, only_docs="false"),
-            names=("ci", "goldens"))
 
     # --- allowlist totality ----------------------------------------------------
 
     def test_cancelled_job_should_block_the_merge(self):
         self._assert_blocks(self._needs(
-            {"docs-only": "success", "ci": "cancelled", "goldens": "success"}), names=("ci",))
+            {"docs-only": "success", "ci": "cancelled"}), names=("ci",))
 
     def test_failed_job_should_block_the_merge(self):
         self._assert_blocks(self._needs(
-            {"docs-only": "success", "ci": "failure", "goldens": "success"}), names=("ci",))
+            {"docs-only": "success", "ci": "failure"}), names=("ci",))
 
     def test_unrecognised_result_should_block_the_merge(self):
         """Allowlist by construction: a result nobody anticipated still blocks."""
         for result in ("timed_out", "startup_failure", "stale", "some_future_state"):
             with self.subTest(result=result):
                 self._assert_blocks(self._needs(
-                    {"docs-only": "success", "ci": result, "goldens": "success"}), names=("ci",))
+                    {"docs-only": "success", "ci": result}), names=("ci",))
 
     def test_null_result_should_block_the_merge(self):
         """A job that never reported a result proves nothing."""
         self._assert_blocks(self._needs(
-            {"docs-only": "success", "ci": None, "goldens": "success"}), names=("ci",))
+            {"docs-only": "success", "ci": None}), names=("ci",))
 
     def test_missing_job_should_block_the_merge(self):
         """A payload that omits a needed job must not pass by omission."""
         self._assert_blocks({"docs-only": {"result": "success", "outputs": {"only_docs": "true"}}},
-                            names=("ci", "goldens"))
+                            names=("ci",))
 
     def test_unknown_job_should_block_the_merge(self):
         """A new entry in `needs` must be judged explicitly, not ignored."""
-        payload = self._needs({"docs-only": "success", "ci": "success", "goldens": "success"})
+        payload = self._needs({"docs-only": "success", "ci": "success"})
         payload["security"] = {"result": "success", "outputs": {}}
         self._assert_blocks(payload, names=("security",))
 
@@ -414,32 +391,32 @@ class CiGateContractTests(unittest.TestCase):
     def test_skipped_docs_only_should_block_the_merge(self):
         """`docs-only` has no `if:`, so a skip means the run never executed."""
         self._assert_blocks(self._needs(
-            {"docs-only": "skipped", "ci": "skipped", "goldens": "skipped"}), names=("docs-only",))
+            {"docs-only": "skipped", "ci": "skipped"}), names=("docs-only",))
 
     def test_skipped_heavy_jobs_without_the_fast_path_should_block_the_merge(self):
         self._assert_blocks(self._needs(
-            {"docs-only": "success", "ci": "skipped", "goldens": "skipped"}, only_docs="false"),
-            names=("ci", "goldens"))
+            {"docs-only": "success", "ci": "skipped"}, only_docs="false"),
+            names=("ci",))
 
     def test_skipped_heavy_jobs_without_any_only_docs_output_should_block_the_merge(self):
         self._assert_blocks(self._needs(
-            {"docs-only": "success", "ci": "skipped", "goldens": "skipped"}), names=("ci", "goldens"))
+            {"docs-only": "success", "ci": "skipped"}), names=("ci",))
 
     # --- legitimate passes ----------------------------------------------------
 
     def test_all_success_should_pass(self):
         self._assert_passes(self._needs(
-            {"docs-only": "success", "ci": "success", "goldens": "success"}, only_docs="false"))
+            {"docs-only": "success", "ci": "success"}, only_docs="false"))
 
     def test_docs_only_fast_path_should_pass(self):
         """On a docs-only PR the heavy jobs are deliberately skipped, not failed."""
         self._assert_passes(self._needs(
-            {"docs-only": "success", "ci": "skipped", "goldens": "skipped"}, only_docs="true"))
+            {"docs-only": "success", "ci": "skipped"}, only_docs="true"))
 
     def test_bare_string_results_should_be_understood(self):
         """`needs.*.result` can arrive without the nesting; both shapes must work."""
-        self._assert_passes({"docs-only": "success", "ci": "success", "goldens": "success"})
-        self._assert_blocks({"docs-only": "success", "ci": "abandoned", "goldens": "success"},
+        self._assert_passes({"docs-only": "success", "ci": "success"})
+        self._assert_blocks({"docs-only": "success", "ci": "abandoned"},
                             names=("ci",))
 
     # --- fail closed ----------------------------------------------------------
@@ -479,7 +456,7 @@ class CiGateContractTests(unittest.TestCase):
     def test_the_gate_should_report_what_it_saw(self):
         """The payload echo is what made #1377 diagnosable at all."""
         result = self._run_gate(self._needs(
-            {"docs-only": "success", "ci": "success", "goldens": "success"}, only_docs="false"))
+            {"docs-only": "success", "ci": "success"}, only_docs="false"))
         self.assertIn("Required job results:", result.stdout)
         self.assertIn('"ci"', result.stdout)
 
@@ -507,7 +484,7 @@ class CiGateContractTests(unittest.TestCase):
         needs_line = re.search(r"needs:\s*\[([^\]]*)\]", ci_gate)
         self.assertIsNotNone(needs_line, "ci-gate must declare its needs")
         declared = {part.strip() for part in needs_line.group(1).split(",") if part.strip()}
-        self.assertEqual({"docs-only", "ci", "goldens"}, declared)
+        self.assertEqual({"docs-only", "ci"}, declared)
         for job in declared:
             self.assertIn(f'"{job}":', self._gate_step(),
                           f"{job} is in `needs` but the gate has no rule for it")
