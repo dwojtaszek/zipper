@@ -254,9 +254,11 @@ public class ArchiveReferenceReaderTests : WorkingDirectoryTestBase
         // the classification field is trusted here; the Python verifier derives
         // extraction safety independently instead.
         var destination = Path.Combine(TempDir, caseKey);
+        // Coverage instrumentation can exceed the production deadline during fixture setup.
         await ArchiveTestSuiteGenerator.GenerateAsync(
             ArchiveTestRequest.Create([caseKey], seed: 42, outputPath: destination),
-            CancellationToken.None);
+            CancellationToken.None,
+            deadlineOverride: TimeSpan.FromSeconds(60));
 
         var jsonPath = Directory.GetFiles(destination, "*.json").Single();
         var zipPath = Path.ChangeExtension(jsonPath, ".zip");
