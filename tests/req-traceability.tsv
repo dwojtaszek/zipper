@@ -1203,7 +1203,11 @@ REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_DateTimeZoneSplit	SEC 20
 REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_AllCustodians	SEC 2026 ALLCUSTODIANS populated across duplicate groups
 REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_NoProtocolUnchanged	Non-protocol Production Set DAT remains byte-identical
 REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_ImageRules_ColorJpegAndExcelPlaceholder	SEC 2026 emits JPEG for color types and Bates-named placeholder for Excel
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_Sha256MatchesNativeFiles	SEC 2026 DAT SHA256 is the Native File hash, not a Bates-derived fallback
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_Sha256MatchesNativeFiles_WhenHashModeSimulated	SEC 2026 SHA256 stays the actual Native File hash under simulated --hash-mode
+REQ-285	unit	Sec2026ProductionAndAuditTests.SecContract_Sha256MatchesFamilyAttachmentNatives	SEC 2026 SHA256 matches parent and attachment Native Files
 REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_MissingFieldFails	SEC 2026 audit rejects every single-field removal with the field named
+REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_Sha256MismatchFails	SEC 2026 audit rejects a SHA256 value that does not match the Native File
 REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_MalformedDateFails	SEC 2026 audit rejects combined or malformed date values
 REQ-286	unit	Sec2026ProductionAndAuditTests.SecAudit_NoProtocolUnchanged	Audit without protocol preserves existing skipped-no-protocol behavior
 REQ-292	unit	RealRedactionTests.RealRedaction_RemovesSecrets_NoSurvivingSecretsInDelivery	Real redaction removes secrets from text/images and omits unredacted natives/text under omit-native-path

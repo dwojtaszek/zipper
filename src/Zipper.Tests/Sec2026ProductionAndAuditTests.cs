@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using Xunit;
 using Zipper.Protocols;
@@ -245,6 +246,77 @@ public sealed class Sec2026ProductionAndAuditTests : IDisposable
     }
 
     [Fact]
+    public async Task SecContract_Sha256MatchesNativeFiles()
+    {
+        var outDir = Path.Combine(this.tempDir, "sha256-natives");
+        Assert.Equal(0, await Program.Main([
+            "--type", "pdf", "--count", "2", "--seed", "7",
+            "--production-set", "--bates-prefix", "SEC",
+            "--esi-protocol", "sec-2026",
+            "--output-path", outDir,
+        ]));
+
+        AssertDatSha256MatchesNatives(FindProductionDir(outDir));
+    }
+
+    [Fact]
+    public async Task SecContract_Sha256MatchesNativeFiles_WhenHashModeSimulated()
+    {
+        var outDir = Path.Combine(this.tempDir, "sha256-simulated");
+        Assert.Equal(0, await Program.Main([
+            "--type", "pdf", "--count", "2", "--seed", "7",
+            "--hash-mode", "simulated", "--hash-algorithms", "sha256",
+            "--production-set", "--bates-prefix", "SEC",
+            "--esi-protocol", "sec-2026",
+            "--output-path", outDir,
+        ]));
+
+        AssertDatSha256MatchesNatives(FindProductionDir(outDir));
+    }
+
+    [Fact]
+    public async Task SecContract_Sha256MatchesFamilyAttachmentNatives()
+    {
+        var outDir = Path.Combine(this.tempDir, "sha256-families");
+        Assert.Equal(0, await Program.Main([
+            "--type", "eml", "--count", "3", "--seed", "11",
+            "--attachment-rate", "100", "--with-families",
+            "--production-set", "--bates-prefix", "SEC",
+            "--esi-protocol", "sec-2026",
+            "--output-path", outDir,
+        ]));
+
+        var prodDir = FindProductionDir(outDir);
+        var (_, rows) = ReadDat(Path.Combine(prodDir, "DATA", "loadfile.dat"));
+        Assert.True(rows.Count > 3, "Expected parent and attachment rows.");
+        AssertDatSha256MatchesNatives(prodDir);
+    }
+
+    [Fact]
+    public async Task SecAudit_Sha256MismatchFails()
+    {
+        var outDir = Path.Combine(this.tempDir, "audit-sha256");
+        Assert.Equal(0, await Program.Main([
+            "--type", "pdf", "--count", "2", "--seed", "7",
+            "--production-set", "--bates-prefix", "SEC",
+            "--esi-protocol", "sec-2026",
+            "--output-path", outDir,
+        ]));
+
+        var prodDir = FindProductionDir(outDir);
+        var datPath = Path.Combine(prodDir, "DATA", "loadfile.dat");
+        var (headers, rows) = ReadDat(datPath);
+        int shaIdx = headers.IndexOf("SHA256");
+        Assert.True(shaIdx >= 0);
+        rows[0][shaIdx] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rows[0][headers.IndexOf("FIRSTBATES")])));
+        WriteDat(datPath, headers, rows);
+
+        var report = EsiProtocolValidator.AuditDirectory(prodDir, EsiProtocolProfile.Sec2026);
+        Assert.Equal("failed", report.Status);
+        Assert.Contains(report.Findings, f => f.Code == "ESI_SHA256_MISMATCH");
+    }
+
+    [Fact]
     public async Task SecAudit_NoProtocolUnchanged()
     {
         var outDir = Path.Combine(this.tempDir, "audit-no-proto");
@@ -258,6 +330,28 @@ public sealed class Sec2026ProductionAndAuditTests : IDisposable
         var report = EsiProtocolValidator.AuditDirectory(prodDir, profile: null);
         Assert.Equal("passed", report.Status);
         Assert.Equal("skipped-no-protocol", report.Checks["protocol"]);
+    }
+
+    private static void AssertDatSha256MatchesNatives(string prodDir)
+    {
+        var (headers, rows) = ReadDat(Path.Combine(prodDir, "DATA", "loadfile.dat"));
+        int shaIdx = headers.IndexOf("SHA256");
+        int linkIdx = headers.IndexOf("LINK");
+        int batesIdx = headers.IndexOf("FIRSTBATES");
+        Assert.True(shaIdx >= 0 && linkIdx >= 0 && batesIdx >= 0);
+
+        foreach (var row in rows)
+        {
+            string nativePath = Path.Combine(prodDir, row[linkIdx].Replace('\\', Path.DirectorySeparatorChar));
+            Assert.True(File.Exists(nativePath), nativePath);
+            string actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(nativePath)));
+            Assert.Equal(actual, row[shaIdx]);
+            string batesHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row[batesIdx])));
+            Assert.NotEqual(batesHash, row[shaIdx]);
+        }
+
+        var report = EsiProtocolValidator.AuditDirectory(prodDir, EsiProtocolProfile.Sec2026);
+        Assert.Equal("passed", report.Status);
     }
 
     private static string FindProductionDir(string outDir)
