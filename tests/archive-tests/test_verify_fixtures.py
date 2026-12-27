@@ -412,6 +412,12 @@ class BatchSchemaValidationTests(TempDirTest):
         with open(path, "rb") as handle:
             schema_hashes = {path: hashlib.sha256(handle.read()).hexdigest()}
 
+        second = case_for("valid-synthetic-second", "valid", zip_bytes,
+                          [entry_record(0, "a.txt", b"hello archive test")], [],
+                          VALID_EXPECTATIONS)
+        second["limits"]["deadlineSeconds"] = 1
+        write_pair(self.dir, second, zip_bytes)
+
         def delayed_batch(_ajv, _pairs):
             time.sleep(1.05)
             return schema_hashes, 1
@@ -420,7 +426,7 @@ class BatchSchemaValidationTests(TempDirTest):
             report, exit_code = verify(self.dir)
 
         self.assertEqual(1, exit_code)
-        self.assertEqual("deadline", report["fixtures"][0]["failure"]["check"])
+        self.assertEqual(["deadline", "deadline"], [f["failure"]["check"] for f in report["fixtures"]])
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files are Unix-only")
     def test_non_regular_expectation_file_is_rejected_without_opening(self):
