@@ -86,6 +86,20 @@ class ExecutionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'failed'):
             MODULE['reconcile']('verifier', ['case'], ['case'], failed=['case'])
 
+    def test_linux_shards_cover_each_registration_once(self):
+        core = MODULE['inventory']('sh-core')
+        archive = MODULE['inventory']('sh-archive')
+        self.assertCountEqual(core + archive, MODULE['inventory']('sh'))
+        self.assertCountEqual(archive, ['tests/test-archive-test-suites', 'reader/7zip'])
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text().split('  e2e-unix:')[1]
+        for scope in ('sh-core', 'sh-archive'):
+            self.assertEqual(workflow.count('scope: ' + scope), 1)
+        self.report.write_text('tests/test-archive-test-suites')
+        self.check('sh-archive', 'reader/7zip')
+        self.report.with_suffix('.7zip').write_text('checked')
+        self.check('sh-archive')
+        self.check('sh-core', 'unexpected')
+
     def test_native_runners_require_explicit_optional_reader_disposition(self):
         for group in ('bat', 'sh'):
             events = MODULE['inventory'](group)

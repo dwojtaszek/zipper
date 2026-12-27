@@ -69,6 +69,9 @@ def bash_executable():
 def inventory(scope):
     if scope == 'conformance':
         return list(conformance_catalog())
+    if scope in ('sh-core', 'sh-archive'):
+        archive = {'tests/test-archive-test-suites', 'reader/7zip'}
+        return [name for name in inventory('sh') if (name in archive) == (scope == 'sh-archive')]
     if scope not in ('sh', 'bat'):
         raise SystemExit(f'Unknown execution scope: {scope}')
     return ['reader/7zip'] + subprocess.check_output(
@@ -119,7 +122,7 @@ if __name__ == '__main__':
             raise SystemExit(f'{group}: missing execution report {report}')
         passed = report.read_text(encoding='utf-8-sig').splitlines()
         skips = []
-        if group in ('sh', 'bat'):
+        if group in ('sh', 'bat', 'sh-archive'):
             reader = Path(str(report) + '.7zip')
             if reader.is_file():
                 disposition = reader.read_text().strip()

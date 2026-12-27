@@ -26,8 +26,18 @@ if [[ -z "${RUN_TESTS_JOBS:-}" ]]; then
     fi
 fi
 
+archive_separate=false
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --sh-archive)
+            bash ./tests/test-archive-test-suites.sh
+            record_pass tests/test-archive-test-suites
+            exit 0
+            ;;
+        --sh-core)
+            archive_separate=true
+            shift
+            ;;
         --serial)
             RUN_TESTS_JOBS=1
             shift
@@ -750,7 +760,9 @@ print_info "Running standalone feature test suites (jobs=$RUN_TESTS_JOBS)..."
 run_standalone_suite "artifact handling tests" bash ./tests/test-artifact-handling.sh
 
 # Test 11b: Archive Test workflow CLI tests
-run_standalone_suite "Archive Test suite CLI tests" bash ./tests/test-archive-test-suites.sh
+if [[ "$archive_separate" == false ]]; then
+    run_standalone_suite "Archive Test suite CLI tests" bash ./tests/test-archive-test-suites.sh
+fi
 
 # Test 1: EML comprehensive tests
 run_standalone_suite "EML comprehensive tests" bash ./tests/test-eml-comprehensive.sh
