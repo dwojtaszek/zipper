@@ -1,4 +1,5 @@
 """Rolling PR Checks dashboard from GitHub Actions metadata."""
+# Temporary full PR timing probe for merged CI changes. Do not merge.
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from statistics import median
