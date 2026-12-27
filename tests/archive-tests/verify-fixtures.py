@@ -422,7 +422,7 @@ class AjvValidator:
                         if not isinstance(case, dict):
                             return None, 0
                         FixtureVerifier._validate_case_budgets(case)
-                    except (UnicodeDecodeError, ValueError, VerificationError):
+                    except (ValueError, RecursionError, VerificationError):
                         return None, 0
                     snapshot_path = os.path.join(temp_dir, "%d.json" % index)
                     with open(snapshot_path, "wb") as handle:

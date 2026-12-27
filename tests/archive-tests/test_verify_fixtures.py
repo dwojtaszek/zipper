@@ -362,6 +362,17 @@ class TempDirTest(unittest.TestCase):
 
 
 class BatchSchemaValidationTests(TempDirTest):
+    def test_deep_json_falls_back_to_individual_verification(self):
+        path = os.path.join(self.dir, "nested.json")
+        archive = os.path.join(self.dir, "nested.zip")
+        with open(path, "w") as handle:
+            handle.write("[" * 2000 + "]" * 2000)
+        with open(archive, "wb") as handle:
+            handle.write(b"zip")
+        validator = vf.AjvValidator(SCHEMA, DEFAULT_AJV)
+        self.assertEqual((None, 0), validator.validate_many([(path, archive)]))
+
+
     def test_batch_rejects_invalid_first_json_before_valid_last_json(self):
         case, _ = self.publish_valid()
         invalid_path = os.path.join(self.dir, "invalid.json")
