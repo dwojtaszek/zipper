@@ -412,6 +412,7 @@ class RunnerHookTests(HookFixture, unittest.TestCase):
         for fail in (False, True):
             with self.subTest(fail=fail), self.fixture() as (root, env, git, calls, base):
                 (root / '.zipper-runner/AGENT_PREFERENCES.md').write_text('changed')
+                shutil.copy(ROOT / '.zipper-runner/run-tests.sh', root / '.zipper-runner/run-tests.sh')
                 if fail:
                     (root / '.zipper-runner/input.txt').write_text('unexpected')
                 git('add', '.zipper-runner')
@@ -421,6 +422,21 @@ class RunnerHookTests(HookFixture, unittest.TestCase):
                 self.assertEqual(result.returncode, 1 if fail else 0, result.stdout + result.stderr)
                 self.assertIn('Ran 1 test', result.stdout)
                 self.assertTrue(all('--filter FullyQualifiedName~DocsDriftTests' in line for line in calls.read_text().splitlines()))
+
+    def test_docs_followup_reuses_drift_but_runs_outstanding_runner_checks(self):
+        with self.fixture() as (root, env, git, calls, base):
+            (root / '.zipper-runner/input.txt').write_text('unexpected')
+            git('commit', '-am', 'runner change')
+            (root / 'README.md').write_text('follow-up')
+            git('add', 'README.md')
+            subprocess.run([BASH, str(ROOT / '.github/hooks/pre-commit')], cwd=root, env=env, check=True)
+            git('commit', '-m', 'docs follow-up')
+            subprocess.run([BASH, str(ROOT / '.github/hooks/post-commit')], cwd=root, env=env, check=True)
+            before = calls.read_text()
+            result = self.push(root, env, git('rev-parse', 'HEAD').stdout.decode().strip(), base)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn('test_file', result.stdout)
+            self.assertEqual(calls.read_text(), before)
 
     def test_runner_marker_reused_only_for_complete_runner_scope(self):
         for mixed in (False, True):
