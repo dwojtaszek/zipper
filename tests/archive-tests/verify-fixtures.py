@@ -3684,8 +3684,9 @@ def verify_directory(fixture_dir, schema_path, ajv_command, platforms):
 
     validation_started = time.monotonic()
     schema_hashes, batch_subprocess_count = ajv.validate_many(pairs) if pairs else (None, 0)
-    schema_validation_elapsed = ((time.monotonic() - validation_started) / len(pairs)
-                                 if pairs else 0)
+    # Ajv does not expose per-file timings. Charge the full batch to each
+    # fixture so a slow validation cannot borrow another fixture's budget.
+    schema_validation_elapsed = time.monotonic() - validation_started
 
     total_read = 0
     total_subprocesses = 0
