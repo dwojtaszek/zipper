@@ -101,6 +101,11 @@ jobs:
     if: ${{ !inputs.runner_only && !inputs.scripts_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two costliest dataflow rules consume over half the analyzer time.
+        filter: [--diagnostics, --exclude-diagnostics]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,7 +119,9 @@ jobs:
       - name: Restore (locked)
         run: dotnet restore zipper.sln --locked-mode
       - name: Lint code style
-        run: dotnet format --verify-no-changes --no-restore
+        env:
+          FILTER: ${{ matrix.filter }}
+        run: dotnet format --verify-no-changes --no-restore "$FILTER" CA5403 CA5390
 
   # `.zipper-runner/tests/` exercises the autonomous runner at its CLI,
   # subprocess, and Git boundaries. Running it here (instead of inside the .NET

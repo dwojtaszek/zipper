@@ -493,5 +493,14 @@ class CiGateContractTests(unittest.TestCase):
                           f"{job} is in `needs` but the gate has no rule for it")
 
 
+class FormatTests(unittest.TestCase):
+    def test_format_workers_check_complementary_rules(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        job = workflow.split("\n  dotnet-format:\n", 1)[1].split("\n  runner-tests:", 1)[0]
+        self.assertIn("filter: [--diagnostics, --exclude-diagnostics]", job)
+        self.assertIn("FILTER: ${{ matrix.filter }}", job)
+        self.assertIn('dotnet format --verify-no-changes --no-restore "$FILTER" CA5403 CA5390', job)
+
+
 if __name__ == "__main__":
     unittest.main()
