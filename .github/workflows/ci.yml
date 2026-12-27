@@ -281,10 +281,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Same reusable-workflow limit as runner-tests: job `if` cannot use
-        # `matrix`, so macos-latest (osx-arm64) is omitted from the include
-        # list on PRs instead of queued and skipped.
-        include: ${{ fromJSON(inputs.include_macos && '[{"os":"ubuntu-latest","platform":"linux-x64","coverage":true},{"os":"windows-latest","platform":"win-x64","coverage":false},{"os":"macos-latest","platform":"osx-arm64","coverage":false}]' || '[{"os":"ubuntu-latest","platform":"linux-x64","coverage":true},{"os":"windows-latest","platform":"win-x64","coverage":false}]') }}
+        # pr.yml starts Windows alongside scope detection. Releases retain all three platforms.
+        include: ${{ fromJSON(inputs.include_macos && '[{"os":"ubuntu-latest","platform":"linux-x64","coverage":true},{"os":"windows-latest","platform":"win-x64","coverage":false},{"os":"macos-latest","platform":"osx-arm64","coverage":false}]' || '[{"os":"ubuntu-latest","platform":"linux-x64","coverage":true}]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -510,15 +508,6 @@ jobs:
           python tests\time_suite.py bat total tests\run-tests.bat
           if errorlevel 1 exit /b 1
           python .github\scripts\execution_evidence.py bat "%ZIPPER_EVIDENCE%"
-
-      - name: Run Windows CLI batch smoke (PR)
-        if: runner.os == 'Windows' && inputs.e2e_scope == 'linux-only'
-        shell: cmd
-        run: |
-          set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
-          python -m unittest discover -s tests/ci -p test_execution_evidence.py
-          if errorlevel 1 exit /b 1
-          call tests\test-argument-interactions.bat
 
       # Release candidates stay on the native matrix until upload.
       - name: Publish self-contained binaries
