@@ -135,11 +135,41 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
         )
         ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("include_macos:", ci_text)
-        # Job-level `if` cannot read `matrix` in a reusable workflow, so the
-        # macos cells must leave the matrix entirely when the input is false.
         self.assertIn("fromJSON(inputs.include_macos", ci_text)
-        self.assertIn('["ubuntu-latest","macos-latest"]', ci_text)
         self.assertIn('"osx-arm64"', ci_text)
+
+        def job(name):
+            match = re.search(
+                r"(?ms)^  " + re.escape(name) + r":\n.*?(?=^  [a-z0-9-]+:|\Z)",
+                ci_text,
+            )
+            self.assertIsNotNone(match, name)
+            return match.group(0)
+
+        self.assertIn("os: [ubuntu-latest]", job("runner-tests"))
+        hook_job = job("hook-canary")
+        self.assertIn("os: [ubuntu-latest, windows-latest]", hook_job)
+        self.assertNotIn("macos-latest", hook_job)
+
+        macos_job = job("build-and-test")
+        self.assertIn('"os":"macos-latest","platform":"osx-arm64"', macos_job)
+        for command in (
+            "bash .zipper-runner/run-tests.sh 2>&1 | tee zipper-runner-tests.log",
+            "bash .zipper-runner/run-tests.sh tests/ci",
+            "python3 .github/scripts/validate-hooks.py",
+        ):
+            self.assertIn(command, macos_job)
+        macos_steps = re.findall(
+            r"(?ms)^      - name: .*?\n(?=^      - |\Z)", macos_job
+        )
+        for command in (
+            "bash .zipper-runner/run-tests.sh 2>&1 | tee zipper-runner-tests.log",
+            "bash .zipper-runner/run-tests.sh tests/ci",
+            "python3 .github/scripts/validate-hooks.py",
+        ):
+            matching_steps = [step for step in macos_steps if command in step]
+            self.assertEqual(len(matching_steps), 1)
+            self.assertIn("if: runner.os == 'macOS'", matching_steps[0])
 
     def test_ci_gate_depends_on_docs_only_job(self):
         """ci-gate must depend on docs-only job so a failure in docs-only blocks merge."""

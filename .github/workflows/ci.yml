@@ -48,8 +48,9 @@ on:
         default: all
       include_macos:
         description: >-
-          Run macos-latest matrix cells. Main/release keep this true so
-          osx-arm64 candidates still build. PRs set false: GitHub-hosted
+          Run the macos-latest build-and-test leg. Main/release keep this true
+          so osx-arm64 candidates and macOS runner and hook checks still run.
+          PRs set false: GitHub-hosted
           macOS often never assigns a runner, cancels at ~15 minutes with
           runner_id 0, and marks the reusable ci workflow abandoned so
           required ci-gate fails even when Linux and Windows passed.
@@ -149,10 +150,9 @@ jobs:
         # were never actually exercised on Windows — the run-tests.bat that
         # supposedly ran them was a no-op (see ci.yml's E2E steps).
         #
-        # Job-level `if` cannot read `matrix` in a reusable workflow
-        # (Unrecognized named-value: 'matrix'). Drop macos from the matrix
-        # when include_macos is false so GitHub never queues a starved runner.
-        os: ${{ fromJSON(inputs.include_macos && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        # macOS runner and release checks share the build-and-test macOS leg
+        # to avoid opening a second macOS runner request on main.
+        os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,6 +226,7 @@ jobs:
         run: bash tests/test-build-version.sh
 
   # Hook fixtures carry their own Git identity and need no SDK or restored packages.
+  # macOS runs this canary in build-and-test so it shares the release runner.
   hook-canary:
     if: ${{ !inputs.runner_only && !inputs.scripts_only }}
     runs-on: ${{ matrix.os }}
@@ -233,7 +234,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.include_macos && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -292,6 +293,34 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.source_sha || github.sha }}
+
+      - name: Initialize missing Git identity for macOS CI fixtures
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if ! git config user.name >/dev/null; then
+            git config --global user.name 'github-actions[bot]'
+          fi
+          if ! git config user.email >/dev/null; then
+            git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+          fi
+
+      - name: Run zipper-runner unit tests (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash .zipper-runner/run-tests.sh 2>&1 | tee zipper-runner-tests.log
+
+      - name: Run release recovery and executable override regressions (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash .zipper-runner/run-tests.sh tests/ci
+
+      - name: Validate candidate Git hooks in an independent clone (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python3 .github/scripts/validate-hooks.py
+          python3 -m unittest discover -s tests/ci -p test_hook_installation.py
 
       - name: Initialize missing Git identity for CI fixtures
         if: runner.os == 'Linux'
