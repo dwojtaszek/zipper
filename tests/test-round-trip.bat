@@ -25,14 +25,6 @@ if not defined PYCMD (
     exit /b 1
 )
 
-where zbarimg >nul 2>&1
-if errorlevel 1 (
-    echo [ SKIP ] zbarimg is not installed; QR identities will not be decoded on Windows.
-    set "ZBAR_ARGS=--skip-zbar"
-) else (
-    set "ZBAR_ARGS="
-)
-
 echo Creating test directory: %TEST_DIR%
 mkdir "%TEST_DIR%" >nul 2>&1
 mkdir "%TEST_DIR%\gen" >nul 2>&1
@@ -55,28 +47,11 @@ if not defined PROD_DIR (
     exit /b 1
 )
 
-echo Verifying clean delivery...
-%PYCMD% "%REPO_ROOT%\tests\verify_round_trip.py" "%PROD_DIR%" %ZBAR_ARGS% --report "%TEST_DIR%\clean.json"
+%PYCMD% "%REPO_ROOT%\tests\round_trip_matrix.py" "%PROD_DIR%" "%TEST_DIR%"
 if errorlevel 1 (
-    echo Clean delivery failed the round-trip check.
+    echo Round-trip damage matrix failed.
     rmdir /s /q "%TEST_DIR%" 2>nul
     exit /b 1
-)
-
-for %%C in (native-content-swapped extracted-text-swapped page-image-swapped extracted-text-emptied native-truncated sent-time-shifted custodian-blanked attachment-reparented native-deleted dat-row-dropped) do (
-    echo Fail check: %%C...
-    %PYCMD% "%REPO_ROOT%\tests\damage_export.py" --class %%C --src "%PROD_DIR%" --dst "%TEST_DIR%\damage-%%C"
-    if errorlevel 1 (
-        echo Damage script failed for %%C.
-        rmdir /s /q "%TEST_DIR%" 2>nul
-        exit /b 1
-    )
-    %PYCMD% "%REPO_ROOT%\tests\verify_round_trip.py" "%TEST_DIR%\damage-%%C" --expected-class %%C %ZBAR_ARGS% --report "%TEST_DIR%\%%C.json"
-    if errorlevel 1 (
-        echo Checker did not name %%C.
-        rmdir /s /q "%TEST_DIR%" 2>nul
-        exit /b 1
-    )
 )
 
 rmdir /s /q "%TEST_DIR%" 2>nul

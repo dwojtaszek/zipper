@@ -30,14 +30,12 @@ if ! command -v zbarimg >/dev/null 2>&1; then
     fi
 fi
 
-ZBAR_ARGS=()
 if ! command -v zbarimg >/dev/null 2>&1; then
     if [[ "${GITHUB_ACTIONS:-}" == "true" && "$(uname -s)" == "Linux" ]]; then
         echo "✗ zbarimg is required on Linux CI for page identity checks."
         exit 1
     fi
     echo "[ SKIP ] zbarimg is not installed; QR identities will not be decoded locally."
-    ZBAR_ARGS=(--skip-zbar)
 fi
 
 mkdir -p "$TEST_DIR"
@@ -54,27 +52,6 @@ if [[ -z "$PROD_DIR" || ! -f "$PROD_DIR/DATA/loadfile.dat" ]]; then
 fi
 
 echo "Verifying clean delivery..."
-python3 "$REPO_ROOT/tests/verify_round_trip.py" "$PROD_DIR" "${ZBAR_ARGS[@]}" --report "$TEST_DIR/clean.json"
+python3 "$REPO_ROOT/tests/round_trip_matrix.py" "$PROD_DIR" "$TEST_DIR"
 
-CLASSES=(
-    native-content-swapped
-    extracted-text-swapped
-    page-image-swapped
-    extracted-text-emptied
-    native-truncated
-    sent-time-shifted
-    custodian-blanked
-    attachment-reparented
-    native-deleted
-    dat-row-dropped
-)
-
-for class in "${CLASSES[@]}"; do
-    echo "Fail check: $class..."
-    damaged="$TEST_DIR/damage-$class"
-    python3 "$REPO_ROOT/tests/damage_export.py" --class "$class" --src "$PROD_DIR" --dst "$damaged"
-    python3 "$REPO_ROOT/tests/verify_round_trip.py" "$damaged" --expected-class "$class" \
-        "${ZBAR_ARGS[@]}" --report "$TEST_DIR/$class.json"
-done
-
-echo "✓ Round-trip damage matrix tests passed."
+echo "Round-trip damage matrix tests passed."
