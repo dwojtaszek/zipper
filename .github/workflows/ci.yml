@@ -136,6 +136,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        suite: ${{ fromJSON(inputs.include_macos && '["both"]' || '["runner","ci"]') }}
         # POSIX runners only. These suites install fake executables with a
         # `#!/usr/bin/env python3` shebang and chmod +x (test_droid_plugin.py,
         # test_runner_friction.py's `_create_fake_cr`); Windows has no shebang
@@ -148,7 +149,6 @@ jobs:
         # (Unrecognized named-value: 'matrix'). Drop macos from the matrix
         # when include_macos is false so GitHub never queues a starved runner.
         os: ${{ fromJSON(inputs.include_macos && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
-        suite: ${{ fromJSON(inputs.include_macos && '["both"]' || '["runner","ci"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
