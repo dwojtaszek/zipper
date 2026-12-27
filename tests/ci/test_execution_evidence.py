@@ -89,10 +89,12 @@ class ExecutionEvidenceTests(unittest.TestCase):
     def test_linux_shards_cover_each_registration_once(self):
         core = MODULE['inventory']('sh-core')
         archive = MODULE['inventory']('sh-archive')
-        self.assertCountEqual(core + archive, MODULE['inventory']('sh'))
+        roundtrip = MODULE['inventory']('sh-roundtrip')
+        self.assertEqual(len(roundtrip), 3)
+        self.assertCountEqual(core + archive + roundtrip, MODULE['inventory']('sh'))
         self.assertCountEqual(archive, ['tests/test-archive-test-suites', 'reader/7zip'])
         workflow = (ROOT / '.github/workflows/ci.yml').read_text().split('  e2e-unix:')[1]
-        for scope in ('sh-core', 'sh-archive'):
+        for scope in ('sh-core', 'sh-roundtrip', 'sh-archive'):
             self.assertEqual(workflow.count('scope: ' + scope), 1)
         self.report.write_text('tests/test-archive-test-suites')
         self.check('sh-archive', 'reader/7zip')
