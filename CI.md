@@ -2,6 +2,8 @@
 
 This file supplements [AGENTS.md](AGENTS.md). The Principles hierarchy in AGENTS.md applies — Critical Rules here may be overridden by Principles when flagged.
 
+[CI performance dashboard](https://github.com/dwojtaszek/zipper/actions/workflows/ci-performance.yml) — open the latest successful summary for rolling 30-day PR latency, retries and runner hours. Refreshes daily or on manual dispatch.
+
 ## Hosted integration diagnosis
 
 - Collect execution evidence before proposing a cause: PR/head, event, run URL, workflow source ref/SHA, actor, and failed step or review output. Distinguish the PR head, workflow source, and actual checkout SHA; they can differ. A workflow deletion in an unmerged PR does not remove the workflow on main.
