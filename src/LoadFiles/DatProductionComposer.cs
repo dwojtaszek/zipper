@@ -101,6 +101,7 @@ internal sealed class DatProductionComposer
                         Attachment = (attach.FileName, Array.Empty<byte>()),
                         AttachmentLength = attach.Length,
                         Hashes = attach.Hashes,
+                        NativeSha256 = attach.NativeSha256,
                     };
                     var childExt = Path.GetExtension(FamilyPlan.SanitizeAttachmentFilename(attach.FileName));
                     var childVolume = attachments[attachmentIndex].VolumeName ?? fileData.WorkItem.FolderName;

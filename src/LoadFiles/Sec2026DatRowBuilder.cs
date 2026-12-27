@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using Zipper.Protocols;
 
 namespace Zipper.LoadFiles;
@@ -115,7 +113,7 @@ internal static class Sec2026DatRowBuilder
             : string.Empty;
         string childBates = childBatesList.Count > 0 ? string.Join("; ", childBatesList) : string.Empty;
 
-        string sha256 = ResolveSha256(fileData, batesNumber);
+        string sha256 = ResolveSha256(fileData);
         string mimeType = ResolveMimeType(fileExt);
         string fromVal = isEml ? (fileData.Email?.From ?? $"sender{wi.Index}@example.com") : string.Empty;
         string toVal = isEml ? (fileData.Email?.To ?? $"recipient{wi.Index}@example.com") : string.Empty;
@@ -210,17 +208,15 @@ internal static class Sec2026DatRowBuilder
         return null;
     }
 
-    private static string ResolveSha256(FileData fileData, string batesNumber)
+    private static string ResolveSha256(FileData fileData)
     {
-        if (fileData.Hashes is not null
-            && fileData.Hashes.TryGetValue(Zipper.Config.HashAlgorithm.SHA256, out var sha)
-            && !string.IsNullOrWhiteSpace(sha))
+        if (!string.IsNullOrWhiteSpace(fileData.NativeSha256))
         {
-            return sha.ToUpperInvariant();
+            return fileData.NativeSha256.ToUpperInvariant();
         }
 
-        byte[] fallback = SHA256.HashData(Encoding.UTF8.GetBytes(batesNumber));
-        return Convert.ToHexString(fallback);
+        throw new InvalidOperationException(
+            "SEC 2026 SHA256 requires the SHA-256 hash of the Native File bytes.");
     }
 
     private static string FormatTimeZone(TimeSpan offset)
