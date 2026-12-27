@@ -142,12 +142,31 @@ internal static class RealRedactionService
         return Encoding.ASCII.GetBytes(sb.ToString());
     }
 
-    public static Task WriteAnswerKeySidecarAsync(
+    public static async Task WriteAnswerKeySidecarAsync(
         string sidecarPath,
         RedactionAnswerKey answerKey,
         CancellationToken cancellationToken)
     {
-        string json = JsonSerializer.Serialize(answerKey, JsonOptions);
-        return File.WriteAllTextAsync(sidecarPath, json, Encoding.UTF8, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sidecarPath);
+        ArgumentNullException.ThrowIfNull(answerKey);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        string staging = sidecarPath + "." + Path.GetRandomFileName();
+        var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous);
+        try
+        {
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer.SerializeAsync(stream, answerKey, JsonOptions, cancellationToken).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(staging, sidecarPath, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(staging);
+            throw;
+        }
     }
 }
