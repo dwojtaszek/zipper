@@ -59,8 +59,69 @@ jobs:
         shell: bash
         run: dotnet test src/Zipper.Tests/Zipper.Tests.csproj --filter "FullyQualifiedName~DocsDriftTests" --logger "console;verbosity=normal"
 
+  # Start immediately. Depth two includes both parents of GitHub's PR merge.
+  windows:
+    name: build-and-test (windows-latest, win-x64, false)
+    runs-on: windows-latest
+    timeout-minutes: 35
+    outputs:
+      unit: ${{ steps.unit.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: scope
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python .github/scripts/change-scope.py --base "$BASE" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: &product steps.scope.outputs.only_docs != 'true' && steps.scope.outputs.only_runner != 'true' && steps.scope.outputs.only_ci_scripts != 'true'
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore (locked)
+        if: *product
+        run: dotnet restore zipper.sln --locked-mode
+
+      - name: Build solution (Release, includes tests)
+        if: *product
+        shell: bash
+        # The required Linux solution-analysis job runs the same diagnostics.
+        run: dotnet build zipper.sln -c Release --no-restore "-p:SourceRevisionId=$GITHUB_SHA" -p:RunAnalyzers=false
+
+      - name: Unit tests (non-Linux)
+        if: *product
+        id: unit
+        env:
+          ZIPPER_SCALE_RECIPES: "1"
+        shell: bash
+        run: |
+          dotnet test src/Zipper.Tests/Zipper.Tests.csproj \
+            -c Release --no-build \
+            --logger "console;verbosity=normal" \
+            --logger "junit;LogFilePath=TestResults/test-results.xml" \
+            --results-directory ./TestResults
+
+      - name: Analyzer unit tests (non-Linux)
+        if: *product
+        run: dotnet test src/Zipper.Analyzers.Tests/Zipper.Analyzers.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Run Windows CLI batch smoke (PR)
+        if: *product
+        shell: cmd
+        run: |
+          set "ZIPPER_EXECUTABLE=%CD%\src\bin\Release\net10.0\Zipper.exe"
+          python -m unittest discover -s tests/ci -p test_execution_evidence.py
+          if errorlevel 1 exit /b 1
+          call tests\test-argument-interactions.bat
+
   # Single source of truth for the shared gates (lint, runner-tests,
-  # version-metadata, the three-OS build-and-test matrix, and the accepted
+  # version-metadata, the Linux build, and the accepted
   # Linux candidate checked against goldens). See ci.yml.
   # A PR may edit ci.yml itself: `pull_request` checks out the PR head with a
   # read-only token, so a change is validated by the version it ships with.
@@ -81,7 +142,7 @@ jobs:
   # unless every needed job is proven to have passed or been deliberately
   # skipped (docs-only fast path).
   ci-gate:
-    needs: [docs-only, ci]
+    needs: [docs-only, ci, windows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -119,6 +180,7 @@ jobs:
           # there means the run never really executed.
           ALLOWED = {
               "docs-only": {"success"},
+              "windows": {"success"},
               "ci": {"success", "skipped"},
           }
 
@@ -146,6 +208,11 @@ jobs:
 
           only_docs = outputs_of("docs-only").get("only_docs")
           failed = []
+          # The independent classifier may save work, never excuse a missing product test.
+          fast_path = any(outputs_of("docs-only").get(k) == "true"
+                          for k in ("only_docs", "only_runner", "only_ci_scripts"))
+          if not fast_path and outputs_of("windows").get("unit") != "success":
+              failed.append(("windows", "missing unit success", "product PR requires Windows tests"))
           # A job absent from the payload yields a None result here and is
           # rejected by the same allowlist check, so a missing result cannot pass
           # by omission.

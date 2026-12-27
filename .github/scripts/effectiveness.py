@@ -220,6 +220,9 @@ def _run_exclusion_reason(scope, run, jobs, total_count):
         active_build = any(
             _platform_from_job(job.get("name", "")) and job.get("conclusion") not in ("cancelled", "skipped")
             for job in jobs
+            if not (scope == "PR" and _platform_from_job(job.get("name", "")) == "win-x64"
+                    and _steps_map(job).get("Unit tests (non-Linux)", {}).get("conclusion") == "skipped"
+                    and _is_verified_pr_fast_path(jobs))
         )
         if not active_build:
             return _classify_non_build_run(scope, jobs)

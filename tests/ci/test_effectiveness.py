@@ -241,6 +241,13 @@ class EffectivenessAggregationTests(unittest.TestCase):
         groups, _, _ = effectiveness.aggregate([("PR", _run(506, "abc"), [build, candidate], 2)])
         self.assertEqual(groups[("PR", "abc", "linux-x64", "golden", step)][(506, 1)][0], "success")
 
+    def test_windows_scope_probe_is_not_a_completed_product_build(self):
+        jobs = [{"name": "docs-only", "conclusion": "success", "steps": [_step("Run DocsDriftTests")]},
+                _build_job("win-x64", [_step("Unit tests (non-Linux)", "skipped")])]
+        expected = effectiveness._run_exclusion_reason("PR", {}, jobs[:1], 1)
+        self.assertIsNotNone(expected)
+        self.assertEqual(expected, effectiveness._run_exclusion_reason("PR", {}, jobs, 2))
+
     def test_workflow_step_names_match_ci_workflows(self):
         ci_steps = _workflow_step_names("ci.yml")
         pr_steps = _workflow_step_names("pr.yml")
@@ -251,7 +258,7 @@ class EffectivenessAggregationTests(unittest.TestCase):
                 for _, step_name, _ in effectiveness.suites(scope, platform):
                     self.assertIn(
                         step_name,
-                        ci_steps,
+                        pr_steps | ci_steps if scope == "PR" else ci_steps,
                         f"Step '{step_name}' ({scope}/{platform}) missing from .github/workflows/ci.yml",
                     )
 

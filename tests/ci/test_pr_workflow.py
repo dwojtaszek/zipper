@@ -368,9 +368,26 @@ class CiGateContractTests(unittest.TestCase):
     def _needs(results, *, only_docs=None):
         """A `toJSON(needs)`-shaped payload: each result nested under its job."""
         payload = {name: {"result": result, "outputs": {}} for name, result in results.items()}
+        payload["windows"] = {"result": "success", "outputs": {"unit": "success"}}
         if only_docs is not None:
             payload["docs-only"]["outputs"]["only_docs"] = only_docs
         return payload
+
+    def test_windows_starts_independently_and_cannot_skip_product_tests(self):
+        job = self.workflow_text.split("\n  windows:\n")[1].split("\n  ci:\n")[0]
+        self.assertNotIn("    needs:", job)
+        self.assertIn("fetch-depth: 2", job)
+        self.assertIn("steps.unit.outcome", job)
+        self.assertIn("Run Windows CLI batch smoke (PR)", job)
+        payload = self._needs({"docs-only": "success", "ci": "success"})
+        for result in ("skipped", "abandoned", "failure", "cancelled"):
+            payload["windows"]["result"] = result
+            self._assert_blocks(payload, names=("windows",))
+        payload["windows"] = {"result": "success", "outputs": {"unit": "skipped"}}
+        self._assert_blocks(payload, names=("windows",))
+        for key in ("only_docs", "only_runner", "only_ci_scripts"):
+            payload["docs-only"]["outputs"] = {key: "true"}
+            self._assert_passes(payload)
 
     def test_runner_only_still_requires_ci(self):
         payload = self._needs({"docs-only": "success", "ci": "success"}, only_docs="false")
@@ -463,7 +480,7 @@ class CiGateContractTests(unittest.TestCase):
 
     def test_bare_string_results_should_be_understood(self):
         """`needs.*.result` can arrive without the nesting; both shapes must work."""
-        self._assert_passes({"docs-only": "success", "ci": "success"})
+        self._assert_passes({"docs-only": "success", "ci": "success", "windows": {"result": "success", "outputs": {"unit": "success"}}})
         self._assert_blocks({"docs-only": "success", "ci": "abandoned"},
                             names=("ci",))
 
@@ -532,7 +549,7 @@ class CiGateContractTests(unittest.TestCase):
         needs_line = re.search(r"needs:\s*\[([^\]]*)\]", ci_gate)
         self.assertIsNotNone(needs_line, "ci-gate must declare its needs")
         declared = {part.strip() for part in needs_line.group(1).split(",") if part.strip()}
-        self.assertEqual({"docs-only", "ci"}, declared)
+        self.assertEqual({"docs-only", "ci", "windows"}, declared)
         for job in declared:
             self.assertIn(f'"{job}":', self._gate_step(),
                           f"{job} is in `needs` but the gate has no rule for it")
