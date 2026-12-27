@@ -20,7 +20,9 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -357,6 +359,78 @@ class TempDirTest(unittest.TestCase):
             if existing["operation"] != operation
         ]
         case["expectations"].append(expectation)
+
+
+class BatchSchemaValidationTests(TempDirTest):
+    def test_deep_json_falls_back_to_individual_verification(self):
+        path = os.path.join(self.dir, "nested.json")
+        archive = os.path.join(self.dir, "nested.zip")
+        with open(path, "w") as handle:
+            handle.write("[" * 2000 + "]" * 2000)
+        with open(archive, "wb") as handle:
+            handle.write(b"zip")
+        validator = vf.AjvValidator(SCHEMA, DEFAULT_AJV)
+        self.assertEqual((None, 0), validator.validate_many([(path, archive)]))
+
+
+    def test_batch_rejects_invalid_first_json_before_valid_last_json(self):
+        case, _ = self.publish_valid()
+        invalid_path = os.path.join(self.dir, "invalid.json")
+        valid_path = os.path.join(self.dir, "valid.json")
+        archive_path = os.path.join(self.dir, case["fixtureId"] + ".zip")
+        with open(invalid_path, "w", encoding="utf-8") as handle:
+            json.dump(dict(case, unexpectedProperty=True), handle)
+        with open(valid_path, "w", encoding="utf-8") as handle:
+            json.dump(case, handle)
+
+        schema_hashes, subprocess_count = vf.AjvValidator(SCHEMA, DEFAULT_AJV).validate_many(
+            [(invalid_path, archive_path), (valid_path, archive_path)])
+
+        self.assertIsNone(schema_hashes)
+        self.assertEqual(1, subprocess_count)
+
+    def test_failed_batch_and_per_file_fallback_are_counted(self):
+        case, zip_bytes = self.publish_valid()
+        case["unexpectedProperty"] = True
+        write_pair(self.dir, case, zip_bytes)
+        valid_case = case_for("valid-synthetic-second", "valid", zip_bytes,
+                              [entry_record(0, "a.txt", b"hello archive test")], [],
+                              VALID_EXPECTATIONS)
+        write_pair(self.dir, valid_case, zip_bytes)
+
+        report, exit_code = verify(self.dir)
+
+        self.assertEqual(1, exit_code)
+        self.assertEqual(3, report["summary"]["subprocessCount"])
+        self.assertEqual(1, report["summary"]["failed"])
+
+    def test_batch_validation_time_counts_against_fixture_deadline(self):
+        case, zip_bytes = self.publish_valid()
+        case["limits"]["deadlineSeconds"] = 1
+        path = os.path.join(self.dir, case["fixtureId"] + ".json")
+        write_pair(self.dir, case, zip_bytes)
+        with open(path, "rb") as handle:
+            schema_hashes = {path: hashlib.sha256(handle.read()).hexdigest()}
+
+        def delayed_batch(_ajv, _pairs):
+            time.sleep(1.05)
+            return schema_hashes, 1
+
+        with mock.patch.object(vf.AjvValidator, "validate_many", delayed_batch):
+            report, exit_code = verify(self.dir)
+
+        self.assertEqual(1, exit_code)
+        self.assertEqual("deadline", report["fixtures"][0]["failure"]["check"])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files are Unix-only")
+    def test_non_regular_expectation_file_is_rejected_without_opening(self):
+        os.mkfifo(os.path.join(self.dir, "atc-" + "0" * 64 + ".json"))
+
+        report, exit_code = verify(self.dir)
+
+        self.assertEqual(1, exit_code)
+        self.assertTrue(any("non-regular file" in problem
+                            for problem in report["directoryProblems"]))
 
 
 class EocdAmbiguityTests(TempDirTest):
