@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Zipper.Config;
@@ -138,6 +139,11 @@ internal static class EsiProtocolValidator
         bool hasFileExten = headerIndex.ContainsKey("FILE_EXTEN");
         headerIndex.TryGetValue(contract.Rules.AllCustodians.FieldName, out int allCustodiansIdx);
         bool hasAllCustodians = headerIndex.ContainsKey(contract.Rules.AllCustodians.FieldName);
+        headerIndex.TryGetValue("SHA256", out int sha256Idx);
+        bool hasSha256 = headerIndex.ContainsKey("SHA256");
+        headerIndex.TryGetValue("LINK", out int linkIdx);
+        bool hasLink = headerIndex.ContainsKey("LINK");
+        string productionRoot = Path.GetFullPath(root);
 
         for (int lineNum = 2; reader.ReadLine() is string line; lineNum++)
         {
@@ -204,6 +210,38 @@ internal static class EsiProtocolValidator
                     report,
                     "ESI_MISSING_ALLCUSTODIANS",
                     $"Row {lineNum} field '{contract.Rules.AllCustodians.FieldName}' must not be empty.");
+            }
+
+            if (hasSha256)
+            {
+                string sha256 = sha256Idx < values.Count ? values[sha256Idx].Trim() : string.Empty;
+                if (string.IsNullOrEmpty(sha256))
+                {
+                    violated = true;
+                    AddError(report, "ESI_SHA256_MISMATCH", $"Row {lineNum} field 'SHA256' must be the SHA-256 hash of the Native File.");
+                }
+                else if (hasLink && linkIdx < values.Count)
+                {
+                    string link = values[linkIdx].Trim();
+                    string normalizedLink = link.Replace('\\', '/');
+                    if (normalizedLink.StartsWith("NATIVES/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string nativePath = Path.GetFullPath(Path.Combine(root, link.Replace('\\', Path.DirectorySeparatorChar)));
+                        string rootPrefix = productionRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                        if (nativePath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) && File.Exists(nativePath))
+                        {
+                            string actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(nativePath)));
+                            if (!string.Equals(sha256, actual, StringComparison.OrdinalIgnoreCase))
+                            {
+                                violated = true;
+                                AddError(
+                                    report,
+                                    "ESI_SHA256_MISMATCH",
+                                    $"Row {lineNum} field 'SHA256' value '{sha256}' does not match Native File '{link}'.");
+                            }
+                        }
+                    }
+                }
             }
 
             if (imageFilesLower is not null && hasFirstBates && hasFileExten

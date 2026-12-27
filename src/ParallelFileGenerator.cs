@@ -1080,6 +1080,8 @@ internal record FileData
 
     public IReadOnlyDictionary<Config.HashAlgorithm, string>? Hashes { get; set; }
 
+    public string? NativeSha256 { get; init; }
+
     public string? RedactedImageRelPath { get; init; }
 
     public string? RedactedTextRelPath { get; init; }
@@ -1099,7 +1101,8 @@ internal readonly record struct FileAttachmentMetadata(
     string FileName,
     int Length,
     IReadOnlyDictionary<Config.HashAlgorithm, string>? Hashes = null,
-    string? VolumeName = null)
+    string? VolumeName = null,
+    string? NativeSha256 = null)
 {
     public static FileAttachmentMetadata[] FromPayloads(
         IReadOnlyList<(string filename, byte[] content)> attachmentPayloads,
@@ -1113,6 +1116,7 @@ internal readonly record struct FileAttachmentMetadata(
 
         bool calculateHashes = request.Metadata.WithFamilies
             && (request.Hash.IsEnabled || request.LoadFile.Formats.Contains(LoadFileFormat.EdrmXml));
+        bool requireNativeSha256 = request.Production.EsiProtocolProfile?.FieldContract is not null;
         var metadata = new FileAttachmentMetadata[attachmentPayloads.Count];
         for (int attachmentIndex = 0; attachmentIndex < attachmentPayloads.Count; attachmentIndex++)
         {
@@ -1120,7 +1124,11 @@ internal readonly record struct FileAttachmentMetadata(
             IReadOnlyDictionary<Config.HashAlgorithm, string>? hashes = calculateHashes
                 ? CreateHashes(payload.content, request, workItem, attachmentIndex)
                 : null;
-            metadata[attachmentIndex] = new FileAttachmentMetadata(payload.filename, payload.content.Length, hashes);
+            string? nativeSha256 = requireNativeSha256
+                ? Config.HashUtility.ComputeHashHex(payload.content, Config.HashAlgorithm.SHA256)
+                : null;
+            metadata[attachmentIndex] = new FileAttachmentMetadata(
+                payload.filename, payload.content.Length, hashes, NativeSha256: nativeSha256);
         }
 
         return metadata;

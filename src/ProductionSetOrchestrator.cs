@@ -1060,6 +1060,9 @@ internal static class ProductionSetOrchestrator
             cancellationToken).ConfigureAwait(false);
 
         var (fileDataHash, fileDataHashes) = ComputeFileDataHashes(nativeContent, workItem, request, hashComputer);
+        string? nativeSha256 = request.Production.EsiProtocolProfile?.FieldContract is not null
+            ? Config.HashUtility.ComputeHashHex(nativeContent, Config.HashAlgorithm.SHA256)
+            : null;
 
         var fileData = new FileData
         {
@@ -1074,6 +1077,7 @@ internal static class ProductionSetOrchestrator
             Email = generated.Email,
             Hash = fileDataHash,
             Hashes = fileDataHashes,
+            NativeSha256 = nativeSha256,
             RedactedImageRelPath = plan.RedactedImageRelPath,
             RedactedTextRelPath = plan.RedactedTextRelPath,
 

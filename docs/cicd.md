@@ -163,7 +163,7 @@ Reproduce each CI gate locally **before** pushing — CI minutes are slow feedba
 
 | CI gate | Local equivalent |
 |---------|------------------|
-| lint (format) | `dotnet format --verify-no-changes zipper.sln` |
+| dotnet-format | `dotnet format --verify-no-changes zipper.sln` covers both workers (CA5403 and CA5390 together, remaining diagnostics separately) |
 | requirement traceability | `bash tests/validate-req-traceability.sh --strict` |
 | build | `dotnet build zipper.sln -c Release` |
 | property-based tests | `dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter "Category=Property"` |

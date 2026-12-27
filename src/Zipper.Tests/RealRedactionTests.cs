@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using Zipper.Redaction;
 
 namespace Zipper.Tests;
 
@@ -157,6 +158,39 @@ public sealed class RealRedactionTests : IDisposable
                 Assert.DoesNotContain(secret, raw, StringComparison.Ordinal);
             }
         }
+    }
+
+    [Fact]
+    public async Task RedactionSidecar_CancelledPublication_PreservesPriorKeyAndAllowsRetry()
+    {
+        string path = Path.Combine(this.tempDir, "redaction.json");
+        await File.WriteAllTextAsync(path, "previous");
+        var key = new RedactionAnswerKey(1, 42, [], []);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            RealRedactionService.WriteAnswerKeySidecarAsync(path, key, cancellation.Token));
+        Assert.Equal("previous", await File.ReadAllTextAsync(path));
+        Assert.Single(Directory.GetFiles(this.tempDir));
+        await RealRedactionService.WriteAnswerKeySidecarAsync(path, key, CancellationToken.None);
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        Assert.Equal(1, doc.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.Single(Directory.GetFiles(this.tempDir));
+    }
+
+    [Fact]
+    public async Task RedactionSidecar_FailedRename_RemovesStagingFileAndAllowsRetry()
+    {
+        string path = Path.Combine(this.tempDir, "blocked.json");
+        Directory.CreateDirectory(path);
+        var key = new RedactionAnswerKey(1, 7, [], []);
+        var expected = OperatingSystem.IsWindows() ? typeof(UnauthorizedAccessException) : typeof(IOException);
+        await Assert.ThrowsAsync(expected, () =>
+            RealRedactionService.WriteAnswerKeySidecarAsync(path, key, CancellationToken.None));
+        Assert.Empty(Directory.GetFiles(this.tempDir));
+        Directory.Delete(path);
+        await RealRedactionService.WriteAnswerKeySidecarAsync(path, key, CancellationToken.None);
+        Assert.True(File.Exists(path));
     }
 
     [Fact]

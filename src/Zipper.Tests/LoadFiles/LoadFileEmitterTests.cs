@@ -71,6 +71,25 @@ public class LoadFileEmitterTests
         Assert.True(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmitAsync_DoesNotWriteBomWhenStreamAlreadyHasBytes(bool useChaos)
+    {
+        using var ms = new MemoryStream();
+        ms.WriteByte(0x41);
+        var withBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        ChaosEngine? chaos = useChaos
+            ? new ChaosEngine(2, "0", null, LoadFileFormat.Dat, "|", "\"", "\n", seed: 1)
+            : null;
+
+        await LoadFileEmitter.EmitAsync(ms, new FakeSerializer(), Array.Empty<string>(), new[] { Rec("1", ("A", "x")) }, withBom, "\n", chaos);
+
+        var bytes = ms.ToArray();
+        Assert.Equal(0x41, bytes[0]);
+        Assert.False(bytes.Length >= 4 && bytes[1] == 0xEF && bytes[2] == 0xBB && bytes[3] == 0xBF);
+    }
+
     [Fact]
     public async Task EmitRenderedLinesAsync_ConfiguredEol_WritesPreambleAndRows()
     {

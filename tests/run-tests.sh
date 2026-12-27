@@ -26,7 +26,7 @@ if [[ -z "${RUN_TESTS_JOBS:-}" ]]; then
     fi
 fi
 
-archive_separate=false
+scope=all
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --sh-archive)
@@ -34,8 +34,8 @@ while [[ $# -gt 0 ]]; do
             record_pass tests/test-archive-test-suites
             exit 0
             ;;
-        --sh-core)
-            archive_separate=true
+        --sh-core|--sh-roundtrip)
+            scope="${1#--}"
             shift
             ;;
         --serial)
@@ -152,6 +152,13 @@ run_standalone_suite() {
     local script_arg="${2:-$1}"
     local script_name="${script_arg#./tests/}"
     local identity="${script_arg#./}"
+    # Assign the longest standalone CLI suites to a separate Linux worker.
+    case "$script_name" in
+        test-round-trip.sh|test-answer-key.sh|test-chaos-anomaly-coverage.sh)
+            if [[ "$scope" == sh-core ]]; then return 0; fi ;;
+        *)
+            if [[ "$scope" == sh-roundtrip ]]; then return 0; fi ;;
+    esac
     local force_serial=0
     case "$script_name" in
         test-artifact-handling.sh|test-run-tests-guard-parity.sh|test-ci-build-props.sh|./.github/actions/coverage-gate/test-coverage-gate.sh)
@@ -595,6 +602,7 @@ function run_test_case() {
     print_info "END: $test_name at $(date)"
 }
 
+if [[ "$scope" != sh-roundtrip ]]; then
 # Test Case 1: Basic PDF generation
 run_test_case "Test Case 1: Basic PDF generation" --type pdf --count 10 --output-path "$TEST_OUTPUT_DIR/pdf_basic"
 verify_output "$TEST_OUTPUT_DIR/pdf_basic" 10 "Control Number,File Path" "pdf" "false" "UTF-8"
@@ -751,6 +759,8 @@ print_info "Cleaning up test output..."
 rm -rf "$TEST_OUTPUT_DIR"
 mkdir -p "$TEST_OUTPUT_DIR"
 
+fi
+
 # --- Standalone Feature Test Suites ---
 # Run all standalone test scripts to ensure comprehensive coverage
 
@@ -760,7 +770,7 @@ print_info "Running standalone feature test suites (jobs=$RUN_TESTS_JOBS)..."
 run_standalone_suite "artifact handling tests" bash ./tests/test-artifact-handling.sh
 
 # Test 11b: Archive Test workflow CLI tests
-if [[ "$archive_separate" == false ]]; then
+if [[ "$scope" == all ]]; then
     run_standalone_suite "Archive Test suite CLI tests" bash ./tests/test-archive-test-suites.sh
 fi
 
@@ -836,6 +846,7 @@ run_standalone_suite "CI per-file coverage gate action tests" bash ./.github/act
 # Wait for all parallel suites before running test-perf-measure.sh (which counts /tmp/tmp.* directories)
 flush_parallel_suites
 
+if [[ "$scope" != sh-roundtrip ]]; then
 print_info "Running performance measurement regression tests..."
 bash ./tests/test-perf-measure.sh && record_pass tests/test-perf-measure || print_error "test-perf-measure.sh failed."
 python3 -m unittest discover -s tests/perf -p 'test_perf_compare.py' || print_error "test_perf_compare.py failed."
@@ -872,6 +883,7 @@ if grep -q 'get => this\.[A-Z][a-z]*\.' src/FileGenerationRequest.cs; then
   print_error "FileGenerationRequest must not have flat pass-through properties (see issue #213)."
 fi
 print_success "FGR flat-property guard passed."
+fi
 
 if [[ "$TOTAL_FAILURES" -ne 0 ]] || [[ "$AGGREGATE_FAILURE" -ne 0 ]]; then
   print_error "Test suite failed with $TOTAL_FAILURES errors."

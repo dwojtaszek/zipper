@@ -18,6 +18,17 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
         self.pr_workflow_path = ROOT / ".github/workflows/pr.yml"
         self.workflow_text = self.pr_workflow_path.read_text(encoding="utf-8")
 
+    def test_pr_coverage_has_required_release_analysis_on_same_revision(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        analysis, tests = workflow.split("\n  solution-analysis:\n", 1)[1].split("\n  build-and-test:\n", 1)
+        self.assertIn("inputs.publish_mode == 'goldens' && !inputs.runner_only && !inputs.scripts_only", analysis)
+        self.assertIn("ANALYZED_SEPARATELY: ${{ inputs.publish_mode == 'goldens' }}", tests)
+        self.assertNotIn("RunAnalyzers=false", analysis)
+        self.assertNotIn("continue-on-error", analysis)
+        for job in (analysis, tests):
+            self.assertIn("ref: ${{ inputs.source_sha || github.sha }}", job)
+            self.assertIn("dotnet build zipper.sln -c Release --no-restore", job)
+
     @unittest.skipIf(shutil.which('bash') is None, 'requires Bash')
     def test_unified_matrix_check_uses_job_boundaries_instead_of_line_count(self):
         for missing_matrix in (False, True):
@@ -491,6 +502,15 @@ class CiGateContractTests(unittest.TestCase):
         for job in declared:
             self.assertIn(f'"{job}":', self._gate_step(),
                           f"{job} is in `needs` but the gate has no rule for it")
+
+
+class FormatTests(unittest.TestCase):
+    def test_format_workers_check_complementary_rules(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        job = workflow.split("\n  dotnet-format:\n", 1)[1].split("\n  runner-tests:", 1)[0]
+        self.assertIn("filter: [--diagnostics, --exclude-diagnostics]", job)
+        self.assertIn("FILTER: ${{ matrix.filter }}", job)
+        self.assertIn('dotnet format --verify-no-changes --no-restore "$FILTER" CA5403 CA5390', job)
 
 
 if __name__ == "__main__":
