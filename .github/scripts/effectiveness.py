@@ -181,6 +181,8 @@ def _record_attempt(bucket, attempt_key, outcome, excluded):
 
 
 def _platform_from_job(name):
+    if name.endswith("linux-candidate"):
+        return "linux-x64"
     match = PLATFORM_RE.search(name)
     return match.group(2).strip() if match else None
 
@@ -315,6 +317,7 @@ def aggregate(records):
         inline_goldens = scope == "main" or (
             scope == "PR" and not any(job.get("name") == "goldens" for job in jobs)
         )
+        owner = "linux-candidate" if scope == "PR" and any(j.get("name", "").endswith("linux-candidate") for j in jobs) else "build-and-test ("
         if run_id not in seen_runs:
             seen_runs.add(run_id)
             evidence_runs.append((scope, run))
@@ -324,7 +327,7 @@ def aggregate(records):
         for job in jobs:
             attempt = _coerce_int(job.get("run_attempt"), default=1)
             attempt_key = (run_id, attempt if attempt and attempt > 0 else 1)
-            if inline_goldens and "build-and-test (" in job.get("name", "") and (
+            if inline_goldens and owner in job.get("name", "") and (
                 _platform_from_job(job["name"]) == "linux-x64" and job.get("conclusion") not in {"cancelled", "skipped"}
             ):
                 key = (scope, sha, "linux-x64", "golden", GOLDEN_BUILD_STEP)

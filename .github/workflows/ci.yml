@@ -1,5 +1,5 @@
 # Shared CI job graph: `lint`, `runner-tests`, `version-metadata`, and the
-# three-OS `build-and-test` matrix, which runs golden scenarios against the
+# three-OS `build-and-test` matrix. Golden scenarios run against the
 # accepted Linux candidate. Both `pr.yml` and `build-and-test.yml` call
 # this file, so a gate added once applies to PRs and main together — the
 # git-identity divergence that reddened main CI for 15 hours (#1173) came from
@@ -489,10 +489,9 @@ jobs:
           if errorlevel 1 exit /b 1
           call tests\test-argument-interactions.bat
 
-      # Publish self-contained per platform for releases (`self-contained`), or
-      # Linux only when staging the PR `goldens` candidate.
+      # Release candidates stay on the native matrix until upload.
       - name: Publish self-contained binaries
-        if: inputs.publish_mode == 'self-contained' || (inputs.publish_mode == 'goldens' && matrix.coverage == true)
+        if: inputs.publish_mode == 'self-contained'
         shell: bash
         run: |
           set -euo pipefail
@@ -522,11 +521,11 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
 
       - name: Build independent artifact metadata reader
-        if: inputs.publish_mode == 'self-contained' || (inputs.publish_mode == 'goldens' && matrix.coverage == true)
+        if: inputs.publish_mode == 'self-contained'
         run: dotnet build tools/artifact-metadata -c Release
 
       - name: Accept exact self-contained executable (Unix)
-        if: (inputs.publish_mode == 'self-contained' || (inputs.publish_mode == 'goldens' && matrix.coverage == true)) && runner.os != 'Windows'
+        if: inputs.publish_mode == 'self-contained' && runner.os != 'Windows'
         shell: bash
         env:
           EXPECTED_VERSION: ${{ inputs.release_version || inputs.version || '2.0.0' }}
@@ -546,9 +545,9 @@ jobs:
           call tests\test-published-artifact.bat
 
       - name: Golden parity against shipped Linux candidate
-        if: (inputs.publish_mode == 'self-contained' || inputs.publish_mode == 'goldens') && matrix.coverage == true
+        if: inputs.publish_mode == 'self-contained' && matrix.coverage == true
         shell: bash
-        run: ZIPPER_CLI="$PWD/publish/linux-x64/zipper-linux-x64" bash tests/goldens/run-goldens.sh
+        run: &linux-goldens ZIPPER_CLI="$PWD/publish/linux-x64/zipper-linux-x64" bash tests/goldens/run-goldens.sh
 
       - name: Upload self-contained binaries
         id: upload_release_artifact
@@ -590,6 +589,39 @@ jobs:
             results
           if-no-files-found: ignore
           retention-days: 30
+
+  # PR publication uses a separate checkout so coverage cannot race RID outputs.
+  linux-candidate:
+    if: ${{ !inputs.runner_only && !inputs.scripts_only && inputs.publish_mode == 'goldens' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED_VERSION: ${{ inputs.release_version || inputs.version || '2.0.0' }}
+      EXPECTED_SHA: ${{ inputs.source_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.source_sha || github.sha }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Restore (locked)
+        run: dotnet restore zipper.sln --locked-mode
+      - name: Publish self-contained binaries
+        shell: bash
+        run: |
+          dotnet publish src/Zipper.csproj -c Release -r linux-x64 --self-contained true \
+            -o publish/linux-x64 --no-restore "-p:Version=$EXPECTED_VERSION" "-p:SourceRevisionId=$EXPECTED_SHA"
+          mv publish/linux-x64/Zipper publish/linux-x64/zipper-linux-x64
+      - name: Build independent artifact metadata reader
+        run: dotnet build tools/artifact-metadata -c Release --no-restore
+      - name: Accept exact self-contained executable (Unix)
+        run: ZIPPER_EXECUTABLE="$PWD/publish/linux-x64/zipper-linux-x64" bash tests/test-published-artifact.sh
+      - name: Golden parity against shipped Linux candidate
+        run: *linux-goldens
 
   # Run Linux E2E + conformance in parallel with `build-and-test` so PR
   # wall-clock does not serialize ~5 minutes of E2E/conformance behind unit

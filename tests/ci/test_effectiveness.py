@@ -234,6 +234,13 @@ class EffectivenessAggregationTests(unittest.TestCase):
                 attempts = groups[(scope, "abc", "linux-x64", "golden", step)]
                 self.assertEqual(attempts[(505, 1)][0], "success")
 
+    def test_candidate_owns_golden_parity_when_linux_build_skips_it(self):
+        step = effectiveness.GOLDEN_BUILD_STEP
+        build = _build_job("linux-x64", [_step(step, "skipped")])
+        candidate = dict(build, name="ci / linux-candidate", steps=[_step(step)])
+        groups, _, _ = effectiveness.aggregate([("PR", _run(506, "abc"), [build, candidate], 2)])
+        self.assertEqual(groups[("PR", "abc", "linux-x64", "golden", step)][(506, 1)][0], "success")
+
     def test_workflow_step_names_match_ci_workflows(self):
         ci_steps = _workflow_step_names("ci.yml")
         pr_steps = _workflow_step_names("pr.yml")

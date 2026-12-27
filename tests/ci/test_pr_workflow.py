@@ -174,12 +174,15 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
         self.assertIn('ZIPPER_CLI="$PWD/publish/linux-x64/zipper-linux-x64" bash tests/goldens/run-goldens.sh', ci_text)
         self.assertLess(ci_text.index("Accept exact self-contained executable (Unix)"),
                         ci_text.index("tests/goldens/run-goldens.sh"))
+        candidate = ci_text.split("  linux-candidate:\n")[1].split("  e2e-unix:")[0]
+        self.assertIn("!inputs.runner_only && !inputs.scripts_only && inputs.publish_mode == 'goldens'", candidate)
+        self.assertLess(candidate.index("Accept exact self-contained executable (Unix)"), candidate.index("run: *linux-goldens"))
         for mode in (pr_mode, "self-contained", "none"):
             for linux in (True, False):
                 with self.subTest(mode=mode, linux=linux):
                     condition = embedded.replace("inputs.publish_mode", repr(mode)).replace("matrix.coverage", repr(linux))
                     condition = condition.replace("&&", " and ").replace("||", " or ").replace("true", "True")
-                    self.assertEqual(eval(condition, {"__builtins__": {}}), linux and mode != "none")
+                    self.assertEqual(eval(condition, {"__builtins__": {}}), linux and mode == "self-contained")
 
     @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "POSIX bash execution boundary")
     def test_traceability_script_detects_stale_tsv_row_on_deleted_req(self):
