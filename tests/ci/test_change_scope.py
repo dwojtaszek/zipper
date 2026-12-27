@@ -544,13 +544,17 @@ class RunnerWorkflowGraphTests(unittest.TestCase):
             self.assertNotRegex(job(name), r'(?m)^    if:', name)
         for name in ('version-metadata', 'build-and-test', 'dotnet-format'):
             self.assertIn('if: ${{ !inputs.runner_only && !inputs.scripts_only }}', job(name))
-        for name, command in [('lint', 'actionlint-action@'),
-                              ('runner-tests', 'bash .zipper-runner/run-tests.sh 2>&1'),
-                              ('runner-tests', 'bash .zipper-runner/run-tests.sh tests/ci')]:
+        self.assertIn("""suite: ${{ fromJSON(inputs.include_macos && '["both"]' || '["runner","ci"]') }}""",
+                      job('runner-tests'))
+        for name, command, suite in [('lint', 'actionlint-action@', None),
+                                     ('runner-tests', 'bash .zipper-runner/run-tests.sh 2>&1', 'runner'),
+                                     ('runner-tests', 'bash .zipper-runner/run-tests.sh tests/ci', 'ci')]:
             steps = re.split(r'(?m)(?=^      - )', job(name))
             selected = [step for step in steps if command in step]
             self.assertEqual(len(selected), 1)
-            self.assertNotRegex(selected[0], r'(?m)^(?:      - |        )if:')
+            conditions = re.findall(r'(?m)^(?:      - |        )if: (.*)$', selected[0])
+            expected = [f"matrix.suite == 'both' || matrix.suite == '{suite}'"] if suite else []
+            self.assertEqual(conditions, expected)
         for option_name in ('runner_only', 'scripts_only'):
             option = re.search(rf'(?ms)^      {option_name}:\n(.*?)(?=^      [a-z_]+:)', text)
             self.assertIsNotNone(option, option_name)

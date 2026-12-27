@@ -128,19 +128,15 @@ jobs:
   # E2E suite) keeps a runner-env failure from looking like a product failure,
   # and gives it its own checkout without the .NET build in the way.
   #
-  # The job also runs `tests/ci`, and macOS is ~3x slower than Ubuntu for both.
-  # Measured macOS totals span 123-250s, and one run did 303s of work before being
-  # cancelled at a 300s wall with every step green: a slow shared runner then fails
-  # a required check and blocks the PR for a reason no diff explains. A later run
-  # spent 468s in the runner suite alone and was cancelled at a 600s wall mid-way
-  # through `tests/ci`, so the budget is 15 minutes: ~1.5x the worst observed total,
-  # and still catches a genuinely hung suite.
+  # Separate PR workers overlap both Python suites. Keep one checkout per OS
+  # on main and releases where macOS workers are scarce (#1516).
   runner-tests:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
+        suite: ${{ fromJSON(inputs.include_macos && '["both"]' || '["runner","ci"]') }}
         # POSIX runners only. These suites install fake executables with a
         # `#!/usr/bin/env python3` shebang and chmod +x (test_droid_plugin.py,
         # test_runner_friction.py's `_create_fake_cr`); Windows has no shebang
@@ -178,10 +174,12 @@ jobs:
       # swallow the traceback that explains it. GitHub's default `shell: bash`
       # already runs with -e -o pipefail, so a failing child fails the step.
       - name: Run zipper-runner unit tests
+        if: matrix.suite == 'both' || matrix.suite == 'runner'
         shell: bash
         run: bash .zipper-runner/run-tests.sh 2>&1 | tee zipper-runner-tests.log
 
       - name: Run release recovery and executable override regressions
+        if: matrix.suite == 'both' || matrix.suite == 'ci'
         shell: bash
         run: bash .zipper-runner/run-tests.sh tests/ci
 
