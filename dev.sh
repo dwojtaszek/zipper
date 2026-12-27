@@ -393,7 +393,7 @@ run_check() {
     fi
 
     if [[ "$need_ci_tests" -eq 1 ]]; then
-        run_step "Run CI workflow contract tests" python3 -m unittest discover -s tests/ci -p "test_*.py"
+        run_step "Run CI workflow contract tests" bash .zipper-runner/run-tests.sh tests/ci
         run_step "Run workflow artifact handling check" bash tests/test-artifact-handling.sh
         run_step "Run coverage gate action tests" bash .github/actions/coverage-gate/test-coverage-gate.sh
     fi
@@ -608,7 +608,7 @@ PY
         else
             run_step "Check immutable requirement IDs" python3 tools/typesafe-audit/checks/requirements/prechecks.py main
         fi
-        run_step "Run CI workflow contract tests" python3 -m unittest discover -s tests/ci -p "test_*.py"
+        run_step "Run CI workflow contract tests" bash .zipper-runner/run-tests.sh tests/ci
         run_step "Run golden helper and runner tests" python3 -m unittest discover -s tests/goldens/lib/_test -p 'test_*.py'
         run_step "Run zipper-runner tests" bash .zipper-runner/run-tests.sh
         run_step "Run workflow artifact handling check" bash tests/test-artifact-handling.sh
