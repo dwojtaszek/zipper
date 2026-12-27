@@ -294,34 +294,6 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.source_sha || github.sha }}
 
-      - name: Initialize missing Git identity for macOS CI fixtures
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          if ! git config user.name >/dev/null; then
-            git config --global user.name 'github-actions[bot]'
-          fi
-          if ! git config user.email >/dev/null; then
-            git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          fi
-
-      - name: Run zipper-runner unit tests (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: bash .zipper-runner/run-tests.sh 2>&1 | tee zipper-runner-tests.log
-
-      - name: Run release recovery and executable override regressions (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: bash .zipper-runner/run-tests.sh tests/ci
-
-      - name: Validate candidate Git hooks in an independent clone (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          python3 .github/scripts/validate-hooks.py
-          python3 -m unittest discover -s tests/ci -p test_hook_installation.py
-
       - name: Initialize missing Git identity for CI fixtures
         if: runner.os == 'Linux'
         shell: bash
@@ -638,6 +610,34 @@ jobs:
           path: artifact-identity-${{ matrix.platform }}.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Initialize missing Git identity for macOS CI fixtures
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if ! git config user.name >/dev/null; then
+            git config --global user.name 'github-actions[bot]'
+          fi
+          if ! git config user.email >/dev/null; then
+            git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+          fi
+
+      - name: Run zipper-runner unit tests (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash .zipper-runner/run-tests.sh 2>&1 | tee "$RUNNER_TEMP/zipper-runner-tests.log"
+
+      - name: Run release recovery and executable override regressions (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash .zipper-runner/run-tests.sh tests/ci
+
+      - name: Validate candidate Git hooks in an independent clone (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python3 .github/scripts/validate-hooks.py
+          python3 -m unittest discover -s tests/ci -p test_hook_installation.py
 
       - name: Upload failure diagnostics (TestResults and E2E)
         if: failure()

@@ -153,8 +153,12 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
 
         macos_job = job("build-and-test")
         self.assertIn('"os":"macos-latest","platform":"osx-arm64"', macos_job)
+        self.assertLess(
+            macos_job.index("Upload immutable artifact receipt"),
+            macos_job.index("Run zipper-runner unit tests (macOS)"),
+        )
         for command in (
-            "bash .zipper-runner/run-tests.sh 2>&1 | tee zipper-runner-tests.log",
+            'bash .zipper-runner/run-tests.sh 2>&1 | tee "$RUNNER_TEMP/zipper-runner-tests.log"',
             "bash .zipper-runner/run-tests.sh tests/ci",
             "python3 .github/scripts/validate-hooks.py",
         ):
@@ -163,7 +167,7 @@ class PrWorkflowTraceabilityTests(unittest.TestCase):
             r"(?ms)^      - name: .*?\n(?=^      - |\Z)", macos_job
         )
         for command in (
-            "bash .zipper-runner/run-tests.sh 2>&1 | tee zipper-runner-tests.log",
+            'bash .zipper-runner/run-tests.sh 2>&1 | tee "$RUNNER_TEMP/zipper-runner-tests.log"',
             "bash .zipper-runner/run-tests.sh tests/ci",
             "python3 .github/scripts/validate-hooks.py",
         ):
