@@ -875,7 +875,7 @@ internal static class LoadFileEmitter
         try
         {
             var preamble = encoding.GetPreamble();
-            if (preamble.Length > 0)
+            if (preamble.Length > 0 && (!stream.CanSeek || stream.Position == 0))
             {
                 await WriteBytesAsync(preamble).ConfigureAwait(false);
             }
