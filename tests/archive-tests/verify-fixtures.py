@@ -40,6 +40,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -389,15 +390,68 @@ class AjvValidator:
                                     % (os.path.basename(json_path), detail), stage="schema")
         return True
 
+    def validate_many(self, pairs):
+        snapshots = {}
+        try:
+            with tempfile.TemporaryDirectory(prefix="zipper-ajv-") as temp_dir:
+                if any(char in temp_dir for char in "*?[]{}()!+@"):
+                    return None, 0
+                data_paths = []
+                total_snapshot_bytes = 0
+                for index, (json_path, zip_path) in enumerate(pairs):
+                    json_info = os.lstat(json_path)
+                    zip_info = os.lstat(zip_path)
+                    if (not stat.S_ISREG(json_info.st_mode)
+                            or not stat.S_ISREG(zip_info.st_mode)
+                            or json_info.st_size > MAX_JSON_BYTES
+                            or zip_info.st_size > MAX_ARCHIVE_PHYSICAL_BYTES):
+                        return None, 0
+                    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
+                        | getattr(os, "O_NOFOLLOW", 0)
+                    with os.fdopen(os.open(json_path, flags), "rb") as handle:
+                        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                            return None, 0
+                        raw_json = handle.read(MAX_JSON_BYTES + 1)
+                    if len(raw_json) > MAX_JSON_BYTES:
+                        return None, 0
+                    total_snapshot_bytes += len(raw_json)
+                    if total_snapshot_bytes > MAX_FOLDER_TOTAL_BYTES:
+                        return None, 0
+                    try:
+                        case = parse_json_strict(raw_json.decode("utf-8"))
+                        if not isinstance(case, dict):
+                            return None, 0
+                        FixtureVerifier._validate_case_budgets(case)
+                    except (UnicodeDecodeError, ValueError, VerificationError):
+                        return None, 0
+                    snapshot_path = os.path.join(temp_dir, "%d.json" % index)
+                    with open(snapshot_path, "wb") as handle:
+                        handle.write(raw_json)
+                    data_paths.append(snapshot_path)
+                    snapshots[json_path] = hashlib.sha256(raw_json).hexdigest()
+
+                argv = self.resolved + ["test", "-s", self.schema_path]
+                for data_path in data_paths:
+                    argv.extend(["-d", data_path])
+                argv.extend(["--valid", "--spec=draft7"])
+                code, _, _, _ = run_checked(argv, AJV_TIMEOUT_SECONDS)
+                return (snapshots if code == 0 else None), 1
+        except OSError:
+            return None, 0
+
 
 class FixtureVerifier:
     """Verifies one published Archive Test Fixture pair against its Expectation File."""
 
-    def __init__(self, json_path, zip_path, ajv, platforms):
+    def __init__(self, json_path, zip_path, ajv, platforms, schema_hashes=None,
+                 schema_validation_elapsed=0):
         self.json_path = json_path
         self.zip_path = zip_path
         self.ajv = ajv
         self.platforms = platforms
+        self.schema_hashes = schema_hashes
+        self.schema_validation_elapsed = schema_validation_elapsed
+        self.schema_snapshot_matches = False
         self.bytes_read = 0
         self.subprocess_count = 0
         self.started = None
@@ -439,7 +493,8 @@ class FixtureVerifier:
             return zipfile.ZipFile(io.BytesIO(zip_bytes), metadata_encoding="cp932")
         return zipfile.ZipFile(io.BytesIO(zip_bytes))
 
-    def _validate_case_budgets(self, case):
+    @staticmethod
+    def _validate_case_budgets(case):
         """Validates REQ-213 fixed metadata budgets before reading fixture bytes."""
         archive = case.get("archive")
         if isinstance(archive, dict):
@@ -511,8 +566,9 @@ class FixtureVerifier:
         checks.append({"check": "expanded-bytes-budget", "status": "pass"})
 
         # Ajv authoritative schema validation (subprocess, deadline-bounded).
-        self.subprocess_count += 1
-        self.ajv.validate(self.json_path)
+        if not self.schema_snapshot_matches:
+            self.subprocess_count += 1
+            self.ajv.validate(self.json_path)
         checks.append({"check": "schema", "status": "pass"})
         validate_adapter_checks(case)
         checks.append({"check": "adapter-checks", "status": "pass"})
@@ -940,7 +996,7 @@ class FixtureVerifier:
     # ---- driver ----
 
     def verify(self):
-        self.started = time.monotonic()
+        self.started = time.monotonic() - self.schema_validation_elapsed
         result = {
             "fixtureId": None,
             "caseKey": None,
@@ -976,6 +1032,8 @@ class FixtureVerifier:
                 raise VerificationError(
                     "json-bytes-budget",
                     "Expectation File exceeds the 1 MiB budget")
+            self.schema_snapshot_matches = (
+                (self.schema_hashes or {}).get(self.json_path) == sha256_hex(raw_json))
             result["expectationFileSha256"] = sha256_hex(raw_json)
 
             case = parse_json_strict(raw_json.decode("utf-8"))
@@ -3553,13 +3611,19 @@ def enumerate_pairs(directory):
     total_folder_bytes = 0
     for name in entries:
         path = os.path.join(directory, name)
-        if os.path.isdir(path):
+        try:
+            info = os.lstat(path)
+        except OSError:
+            problems.append("cannot inspect fixture file '%s'" % name)
+            continue
+        mode = info.st_mode
+        if stat.S_ISDIR(mode):
             problems.append("unexpected subdirectory '%s' in the fixture folder" % name)
             continue
-        try:
-            total_folder_bytes += os.path.getsize(path)
-        except OSError:
-            pass
+        if not stat.S_ISREG(mode):
+            problems.append("unexpected non-regular file '%s' in the fixture folder" % name)
+            continue
+        total_folder_bytes += info.st_size
         if not PAIR_NAME_RE.match(name):
             problems.append("unsafe or unexpected file name '%s'" % name)
             continue
@@ -3618,12 +3682,20 @@ def verify_directory(fixture_dir, schema_path, ajv_command, platforms):
     if any("over the 256 MiB budget" in p for p in problems):
         return report, 1
 
+    validation_started = time.monotonic()
+    schema_hashes, batch_subprocess_count = ajv.validate_many(pairs) if pairs else (None, 0)
+    schema_validation_elapsed = ((time.monotonic() - validation_started) / len(pairs)
+                                 if pairs else 0)
+
     total_read = 0
     total_subprocesses = 0
     failures = list(problems)
     for json_path, zip_path in pairs:
-        verifier = FixtureVerifier(json_path, zip_path, ajv, platforms)
+        verifier = FixtureVerifier(json_path, zip_path, ajv, platforms, schema_hashes,
+                                   schema_validation_elapsed)
         result = verifier.verify()
+        if batch_subprocess_count and not report["fixtures"]:
+            result["subprocessCount"] += batch_subprocess_count
         report["fixtures"].append(result)
         total_read += result.get("bytesRead", 0)
         total_subprocesses += result.get("subprocessCount", 0)
