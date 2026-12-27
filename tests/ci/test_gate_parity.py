@@ -38,6 +38,7 @@ GATES = {
     # golden-tests job
     "Run golden helper and runner tests": ("local", "tests/goldens/lib/_test"),
     "Build Unix E2E harness": ("ci_only", "independent runner needs the CLI and reference reader"),
+    "Analyze Release solution": ("local", "dotnet build zipper.sln"),
     # build-and-test job
     "Build solution (Release, includes tests)": ("local", "dotnet build zipper.sln"),
     "Unit tests + coverage (Linux)": ("local", "src/Zipper.Tests/Zipper.Tests.csproj"),
