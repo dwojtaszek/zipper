@@ -34,7 +34,9 @@ GATES = {
     "Check repo hygiene (oversized files, swallowed output)": ("local", "tests/check-repo-hygiene.sh"),
     # runner-tests job
     "Run zipper-runner unit tests": ("local", ".zipper-runner/run-tests.sh"),
+    "Run zipper-runner unit tests (macOS)": ("local", ".zipper-runner/run-tests.sh"),
     "Run release recovery and executable override regressions": ("local", ".zipper-runner/run-tests.sh tests/ci"),
+    "Run release recovery and executable override regressions (macOS)": ("local", ".zipper-runner/run-tests.sh tests/ci"),
     # golden-tests job
     "Run golden helper and runner tests": ("local", "tests/goldens/lib/_test"),
     "Build Unix E2E harness": ("ci_only", "independent runner needs the CLI and reference reader"),
@@ -43,6 +45,7 @@ GATES = {
     "Build solution (Release, includes tests)": ("local", "dotnet build zipper.sln"),
     "Unit tests + coverage (Linux)": ("local", "src/Zipper.Tests/Zipper.Tests.csproj"),
     "Validate candidate Git hooks in an independent clone": ("local", "validate-hooks.py"),
+    "Validate candidate Git hooks in an independent clone (macOS)": ("local", "validate-hooks.py"),
     "Run full E2E suite (Unix)": ("local", "tests/run-tests.sh"),
     "Run full E2E suite (macOS)": ("local", "tests/run-tests.sh"),
     # pr.yml gates
@@ -53,6 +56,10 @@ GATES = {
     # Gates that cannot run locally, with the reason.
     "Restore (locked)": ("ci_only", "runner setup; dev.sh's shared Release build covers restore"),
     "Initialize missing Git identity for CI fixtures": (
+        "ci_only",
+        "CI runners ship without a Git identity; local clones have one",
+    ),
+    "Initialize missing Git identity for macOS CI fixtures": (
         "ci_only",
         "CI runners ship without a Git identity; local clones have one",
     ),
