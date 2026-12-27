@@ -69,9 +69,11 @@ def bash_executable():
 def inventory(scope):
     if scope == 'conformance':
         return list(conformance_catalog())
-    if scope in ('sh-core', 'sh-archive'):
+    if scope in ('sh-core', 'sh-roundtrip', 'sh-archive'):
         archive = {'tests/test-archive-test-suites', 'reader/7zip'}
-        return [name for name in inventory('sh') if (name in archive) == (scope == 'sh-archive')]
+        roundtrip = {'tests/test-round-trip', 'tests/test-answer-key', 'tests/test-chaos-anomaly-coverage'}
+        groups = dict.fromkeys(archive, 'sh-archive') | dict.fromkeys(roundtrip, 'sh-roundtrip')
+        return [name for name in inventory('sh') if groups.get(name, 'sh-core') == scope]
     if scope not in ('sh', 'bat'):
         raise SystemExit(f'Unknown execution scope: {scope}')
     return ['reader/7zip'] + subprocess.check_output(

@@ -389,15 +389,42 @@ class AjvValidator:
                                     % (os.path.basename(json_path), detail), stage="schema")
         return True
 
+    def validate_many(self, json_paths):
+        snapshots = {}
+        try:
+            with tempfile.TemporaryDirectory(prefix="zipper-ajv-") as temp_dir:
+                data_paths = []
+                for index, json_path in enumerate(json_paths):
+                    with open(json_path, "rb") as handle:
+                        raw_json = handle.read(MAX_JSON_BYTES + 1)
+                    if len(raw_json) > MAX_JSON_BYTES:
+                        return None
+                    snapshot_path = os.path.join(temp_dir, "%d.json" % index)
+                    with open(snapshot_path, "wb") as handle:
+                        handle.write(raw_json)
+                    data_paths.append(snapshot_path)
+                    snapshots[json_path] = hashlib.sha256(raw_json).hexdigest()
+
+                argv = self.resolved + ["test", "-s", self.schema_path]
+                for data_path in data_paths:
+                    argv.extend(["-d", data_path])
+                argv.extend(["--valid", "--spec=draft7"])
+                code, _, _, _ = run_checked(argv, AJV_TIMEOUT_SECONDS)
+                return snapshots if code == 0 else None
+        except OSError:
+            return None
+
 
 class FixtureVerifier:
     """Verifies one published Archive Test Fixture pair against its Expectation File."""
 
-    def __init__(self, json_path, zip_path, ajv, platforms):
+    def __init__(self, json_path, zip_path, ajv, platforms, schema_hashes=None):
         self.json_path = json_path
         self.zip_path = zip_path
         self.ajv = ajv
         self.platforms = platforms
+        self.schema_hashes = schema_hashes
+        self.schema_snapshot_matches = False
         self.bytes_read = 0
         self.subprocess_count = 0
         self.started = None
@@ -511,8 +538,9 @@ class FixtureVerifier:
         checks.append({"check": "expanded-bytes-budget", "status": "pass"})
 
         # Ajv authoritative schema validation (subprocess, deadline-bounded).
-        self.subprocess_count += 1
-        self.ajv.validate(self.json_path)
+        if not self.schema_snapshot_matches:
+            self.subprocess_count += 1
+            self.ajv.validate(self.json_path)
         checks.append({"check": "schema", "status": "pass"})
         validate_adapter_checks(case)
         checks.append({"check": "adapter-checks", "status": "pass"})
@@ -976,6 +1004,8 @@ class FixtureVerifier:
                 raise VerificationError(
                     "json-bytes-budget",
                     "Expectation File exceeds the 1 MiB budget")
+            self.schema_snapshot_matches = (
+                (self.schema_hashes or {}).get(self.json_path) == sha256_hex(raw_json))
             result["expectationFileSha256"] = sha256_hex(raw_json)
 
             case = parse_json_strict(raw_json.decode("utf-8"))
@@ -3618,12 +3648,16 @@ def verify_directory(fixture_dir, schema_path, ajv_command, platforms):
     if any("over the 256 MiB budget" in p for p in problems):
         return report, 1
 
+    schema_hashes = ajv.validate_many([json_path for json_path, _ in pairs]) if pairs else None
+
     total_read = 0
     total_subprocesses = 0
     failures = list(problems)
     for json_path, zip_path in pairs:
-        verifier = FixtureVerifier(json_path, zip_path, ajv, platforms)
+        verifier = FixtureVerifier(json_path, zip_path, ajv, platforms, schema_hashes)
         result = verifier.verify()
+        if schema_hashes is not None and not report["fixtures"]:
+            result["subprocessCount"] += 1
         report["fixtures"].append(result)
         total_read += result.get("bytesRead", 0)
         total_subprocesses += result.get("subprocessCount", 0)

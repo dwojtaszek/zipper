@@ -77,35 +77,20 @@ PASSED=$((PASSED + 1))
 print_success "Golden fixture schema validation — PASSED"
 
 # ---------------------------------------------------------------------------
-# Generate no-chaos baselines (for diff assertions)
-# ---------------------------------------------------------------------------
-print_info "Generating no-chaos DAT baseline (seed 42, count 500)..."
-zipper --loadfile-only --count 500 --output-path "$TEST_OUTPUT_DIR/baseline_dat" --seed 42
-BASELINE_DAT=$(find "$TEST_OUTPUT_DIR/baseline_dat" -name "*.dat" -print -quit)
+# Generate all no-chaos baselines in one pass (for diff assertions).
+print_info "Generating no-chaos load file baselines (seed 42, count 500)..."
+BASELINE_DIR="$TEST_OUTPUT_DIR/baseline"
+zipper --loadfile-only --load-file-formats dat,opt,csv,concordance,edrm-xml \
+    --count 500 --output-path "$BASELINE_DIR" --seed 42
+BASELINE_DAT=$(find "$BASELINE_DIR" -name "*.dat" ! -name "*.concordance.dat" -print -quit)
+BASELINE_OPT=$(find "$BASELINE_DIR" -name "*.opt" -print -quit)
+BASELINE_CSV=$(find "$BASELINE_DIR" -name "*.csv" -print -quit)
+BASELINE_CONCORDANCE=$(find "$BASELINE_DIR" -name "*.concordance.dat" -print -quit)
+BASELINE_XML=$(find "$BASELINE_DIR" -name "*.xml" -print -quit)
 [[ -z "$BASELINE_DAT" ]] && print_error "No baseline DAT file generated"
-
-print_info "Generating no-chaos OPT baseline (seed 42, count 500)..."
-zipper --loadfile-only --loadfile-format opt --count 500 \
-    --output-path "$TEST_OUTPUT_DIR/baseline_opt" --seed 42
-BASELINE_OPT=$(find "$TEST_OUTPUT_DIR/baseline_opt" -name "*.opt" -print -quit)
 [[ -z "$BASELINE_OPT" ]] && print_error "No baseline OPT file generated"
-
-print_info "Generating no-chaos CSV baseline (seed 42, count 500)..."
-zipper --loadfile-only --loadfile-format csv --count 500 \
-    --output-path "$TEST_OUTPUT_DIR/baseline_csv" --seed 42
-BASELINE_CSV=$(find "$TEST_OUTPUT_DIR/baseline_csv" -name "*.csv" -print -quit)
 [[ -z "$BASELINE_CSV" ]] && print_error "No baseline CSV file generated"
-
-print_info "Generating no-chaos Concordance baseline (seed 42, count 500)..."
-zipper --loadfile-only --loadfile-format concordance --count 500 \
-    --output-path "$TEST_OUTPUT_DIR/baseline_concordance" --seed 42
-BASELINE_CONCORDANCE=$(find "$TEST_OUTPUT_DIR/baseline_concordance" -name "*.concordance.dat" -print -quit)
 [[ -z "$BASELINE_CONCORDANCE" ]] && print_error "No baseline Concordance file generated"
-
-print_info "Generating no-chaos EDRM-XML baseline (seed 42, count 500)..."
-zipper --loadfile-only --loadfile-format edrm-xml --count 500 \
-    --output-path "$TEST_OUTPUT_DIR/baseline_xml" --seed 42
-BASELINE_XML=$(find "$TEST_OUTPUT_DIR/baseline_xml" -name "*.xml" -print -quit)
 [[ -z "$BASELINE_XML" ]] && print_error "No baseline EDRM-XML file generated"
 
 # ---------------------------------------------------------------------------

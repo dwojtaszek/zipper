@@ -28,10 +28,15 @@ def require_zbarimg() -> str | None:
     return None
 
 
-def decode_pages(delivery: Path, zbarimg: str) -> None:
+def decode_pages(delivery: Path, zbarimg: str, verified: set[bytes] | None = None) -> None:
     images = sorted((delivery / "IMAGES").rglob("*.tif")) if (delivery / "IMAGES").is_dir() else []
     unread = 0
     for image in images:
+        # Only the small seeded matrix shares verified bytes across its copies.
+        if verified is not None:
+            data = image.read_bytes()
+            if data in verified:
+                continue
         result = subprocess.run(
             [zbarimg, "--raw", "-q", str(image)],
             check=False,
@@ -42,6 +47,8 @@ def decode_pages(delivery: Path, zbarimg: str) -> None:
         if result.returncode != 0 or not payload.startswith("ZPR1/"):
             unread += 1
             print(f"unread QR: {image}")
+        elif verified is not None:
+            verified.add(data)
     if unread:
         raise SystemExit(f"{unread} page image(s) had no readable ZPR1 payload")
 
@@ -79,26 +86,29 @@ def main() -> int:
         print(f"delivery is not a directory: {delivery}", file=sys.stderr)
         return 1
 
-    if not args.skip_zbar:
-        zbarimg = require_zbarimg()
-        if zbarimg and args.expected_class not in {"page-image-swapped", "native-deleted"}:
-            decode_pages(delivery, zbarimg)
-
     report_path = args.report or (delivery / "check-export-report.json")
+    return verify_report(delivery, report_path, args.expected_class,
+                         None if args.skip_zbar else require_zbarimg())
+
+
+def verify_report(delivery: Path, report_path: Path, expected_class: str | None,
+                  zbarimg: str | None, verified: set[bytes] | None = None) -> int:
+    if zbarimg and expected_class not in {"page-image-swapped", "native-deleted"}:
+        decode_pages(delivery, zbarimg, verified)
     report = run_check(delivery, report_path)
     findings = report.get("findings") or []
     classes = [item.get("class") for item in findings]
     errors = [item for item in findings if item.get("severity") == "error"]
     unverified = [item for item in findings if item.get("severity") == "unverified"]
 
-    if args.expected_class:
-        if args.expected_class not in classes:
-            print(f"expected class {args.expected_class}, findings={classes}", file=sys.stderr)
+    if expected_class:
+        if expected_class not in classes:
+            print(f"expected class {expected_class}, findings={classes}", file=sys.stderr)
             return 1
         if report.get("status") == "passed":
             print("damaged delivery reported passed", file=sys.stderr)
             return 1
-        print(f"✓ {args.expected_class} named in {report_path}")
+        print(f"✓ {expected_class} named in {report_path}")
         return 0
 
     if errors or unverified or report.get("status") != "passed":
