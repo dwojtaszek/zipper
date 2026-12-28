@@ -1,5 +1,5 @@
 {
-  "_captured_on": "ubuntu-latest (5-run median, 2026-12-21)",
+  "_captured_on": "ubuntu-latest (5-run median, 2026-12-28)",
   "_methodology": "Run measure.sh 5x with --seed 42, take median(wall_s) and median(rss_kb) per scenario.",
   "_context": {
     "runner_os": "Linux",
@@ -10,56 +10,56 @@
   "_variability": {
     "pdf_50k": {
       "wall_s": {
-        "median": 0.51,
-        "min": 0.48,
-        "max": 0.64,
-        "spread": 0.16,
-        "spread_pct": 31.4
+        "median": 0.53,
+        "min": 0.5,
+        "max": 0.54,
+        "spread": 0.04,
+        "spread_pct": 7.5
       },
       "rss_kb": {
-        "median": 89680,
-        "min": 89220,
-        "max": 90656,
-        "spread": 1436,
+        "median": 139516,
+        "min": 138692,
+        "max": 140860,
+        "spread": 2168,
         "spread_pct": 1.6
       }
     },
     "eml_20k": {
       "wall_s": {
-        "median": 0.7,
-        "min": 0.7,
-        "max": 0.76,
+        "median": 0.73,
+        "min": 0.69,
+        "max": 0.75,
         "spread": 0.06,
-        "spread_pct": 8.6
+        "spread_pct": 8.2
       },
       "rss_kb": {
-        "median": 80724,
-        "min": 80604,
-        "max": 83912,
-        "spread": 3308,
-        "spread_pct": 4.1
+        "median": 144072,
+        "min": 139024,
+        "max": 148416,
+        "spread": 9392,
+        "spread_pct": 6.5
       }
     },
     "loadfile_200k": {
       "wall_s": {
-        "median": 1.15,
-        "min": 1.11,
-        "max": 1.23,
-        "spread": 0.12,
-        "spread_pct": 10.4
+        "median": 0.93,
+        "min": 0.92,
+        "max": 0.97,
+        "spread": 0.05,
+        "spread_pct": 5.4
       },
       "rss_kb": {
-        "median": 106320,
-        "min": 106272,
-        "max": 106448,
-        "spread": 176,
-        "spread_pct": 0.2
+        "median": 172144,
+        "min": 171948,
+        "max": 172388,
+        "spread": 440,
+        "spread_pct": 0.3
       }
     }
   },
   "pdf_50k": {
-    "wall_s": 0.51,
-    "rss_kb": 89680,
+    "wall_s": 0.53,
+    "rss_kb": 139516,
     "workload": {
       "version": 1,
       "type": "pdf",
@@ -71,8 +71,8 @@
     }
   },
   "eml_20k": {
-    "wall_s": 0.7,
-    "rss_kb": 80724,
+    "wall_s": 0.73,
+    "rss_kb": 144072,
     "workload": {
       "version": 1,
       "type": "eml",
@@ -83,8 +83,8 @@
     }
   },
   "loadfile_200k": {
-    "wall_s": 1.15,
-    "rss_kb": 106320,
+    "wall_s": 0.93,
+    "rss_kb": 172144,
     "workload": {
       "version": 1,
       "count": 200000,
