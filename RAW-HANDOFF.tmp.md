@@ -9,4 +9,5 @@ Every implementing agent must read this file before edits. Work only in `.worktr
 ## Checkpoints
 
 - Base 0179a958. The existing architecture principle is a proposal pending approval. The separate dispatch decision has explicit approval in #1848. Prior research results are in the tickets. Reproduce them before treating them as passing release evidence.
-- Next, record ADR-0011 and build repeatable M0 checks. Track remaining desktop, native platform and independent reader checks explicitly.
+- 11d0ffdf established the handoff. DocsDriftTests passed 23/23. ADR-0011 now records the approved #1848 boundary. Keep the module count unchanged until #1835 lands.
+- Next, reproduce paired PST readback in tests/raw-pst. Continue with the remaining #1848 checks before integration.
