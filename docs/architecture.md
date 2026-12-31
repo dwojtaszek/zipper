@@ -35,6 +35,12 @@ The diagrams in this file are a **contract**, not just documentation:
 
 Source-Driven Generation has exactly one semantic seam: `SourceRecordIntake` (in `src/SourceInput/`). The two adapters — `SourceCsvReader` and `DirectoryTemplateReader` — are thin I/O shells that parse/walk their input and feed raw rows into the intake, which owns all Source Record invariants: path normalization and sanitization (`SourcePathSanitizer`), File Type validation, identity rules (character validity + uniqueness), Source Metadata column mapping, and count rules (cap REQ-207, empty input). The CSV adapter keeps its own raw-row parse bound (it materializes rows before the intake validates them); the intake re-enforces the same cap on accepted records, so both parse-time memory and validated record count are bounded. Adapters hand already-validated, normalized `SourceRecord`s to `Pipeline.Build`/`SourceInputModule`, which only assemble the request and apply cross-config gates (Bates/Production Set interactions). A new Source Record invariant needs exactly one edit.
 
+## Raw Collection
+
+*Proposed for future implementation, pending maintainer approval.*
+
+Raw Collections must preserve the evidence relationships and processing boundaries of unprocessed source material. Information that an eDiscovery processor is expected to discover must remain discoverable from the delivered evidence. Independent verification data must remain outside the collection.
+
 ## Chaos Engine and Cross-Format Anomalies
 
 `ChaosEngine` uses Floyd's algorithm for O(k) exact random sampling of lines to corrupt. Per-format anomaly catalogs live in `ChaosAnomalyTypes.cs` (DAT, OPT, CSV, Concordance, EDRM-XML), and single-format anomalies run in Loadfile-Only Mode through `LoadFileEmitter`. EDRM-XML applies document-scoped anomalies inside the `XmlLoadFileWriter` carve-out. Email anomalies (`ChaosAnomalyTypes.Email`) sample the `.eml` work items with the same sampler, and `EmailAnomalyApplier` applies one deterministic anomaly to each sampled Email. Each mutation depends only on the run seed and the work item index, so concurrent producers produce the same output and audit. TIFF anomalies (`ChaosAnomalyTypes.Tiff`) follow the same pattern: `TiffAnomalyApplier` applies one deterministic header or IFD anomaly to the first IFD of each sampled TIFF. `TiffPreflightValidator` (in `src/Validation/`) checks TIFF bytes for each type; generation does not run it.
