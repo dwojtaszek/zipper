@@ -20,7 +20,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_folder(folder, owner, draft_hash, indices):
+def read_folder(folder, owner, draft_hash, indices, receipts):
     parents = {1: None, 2: 1, 3: 2, 4: 1}
     ids = {i: f"<m{i}@example.test>" for i in parents}
     for message in folder.sub_messages:
@@ -30,6 +30,14 @@ def read_folder(folder, owner, draft_hash, indices):
             return values.get(tag, b"").decode("utf-16le").rstrip("\0")
 
         mid = text(0x1035)
+        if mid in receipts:
+            number = receipts.pop(mid)
+            sender = "A" if number % 2 == 0 else "B"
+            check(mid, message.sender_name, sender)
+            check(mid, message.subject, f"Delivery receipt {number}")
+            check(mid, folder.name, "Sent Items" if sender == owner else "Inbox")
+            check(mid, message.number_of_attachments, 0)
+            continue
         i = next((k for k, v in ids.items() if v == mid), None)
         if i is None or i in indices:
             raise ValueError(f"{owner}: unknown or repeated message {mid}")
@@ -64,15 +72,19 @@ def read_folder(folder, owner, draft_hash, indices):
                 draft_hash,
             )
     for child in folder.sub_folders:
-        read_folder(child, owner, draft_hash, indices)
+        read_folder(child, owner, draft_hash, indices, receipts)
 
 
-def verify(path, owner, draft_hash):
+def verify(path, owner, draft_hash, routine_count=0):
     store = pypff.file()
     store.open(str(path))
     try:
         indices = {}
-        read_folder(store.root_folder, owner, draft_hash, indices)
+        receipts = {
+            f"<receipt{i}@example.test>": i for i in range(1, routine_count + 1)
+        }
+        read_folder(store.root_folder, owner, draft_hash, indices, receipts)
+        check(owner + " missing receipts", len(receipts), 0)
         check(owner + " messages", set(indices), {1, 2, 3, 4})
         check(owner + " root length", len(indices[1]), 22)
         for child, parent in [(2, 1), (3, 2), (4, 1)]:
@@ -95,6 +107,10 @@ def run(executable, directory):
     subprocess.run([executable], cwd=directory, check=True, timeout=60)
     first = verify(directory / "A.pst", "A", expected)
     check("shared index", verify(directory / "B.pst", "B", expected), first)
+    for owner in ("A", "B"):
+        path = directory / f"full-{owner}.pst"
+        check(path.name, verify(path, owner, expected, routine_count=496), first)
+        print(path.name, "500 messages", path.stat().st_size, "bytes")
     for name, reason in [
         ("wrong-parent", "A/M3 parent"),
         ("wrong-attachment", "A/M1 attachment"),

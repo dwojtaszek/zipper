@@ -15,3 +15,9 @@ A sends M1 with a zipped renewal draft. B replies M2. A replies M3 to M2 and M4 
 Inspect copies of A.pst and B.pst in a desktop client. Record the client version, repair prompts, Inbox/Sent Items counts (1/3 and 3/1), reply tree, Unicode, times and reminder state. Extract both attachments and compare their SHA-256 values with draft.zip. Keep the originals unchanged.
 
 The empty-map diagnostic omits PidLidReminderSet. libpff 20261030 rejects that store with missing name-to-ID class identifiers. The verifier reports that specific failure separately and permits a reader that recovers all fields. Neither outcome certifies desktop compatibility. The wrong-parent and wrong-attachment stores are negative controls only.
+
+## Capacity control
+
+The separate full-A.pst and full-B.pst stores each contain the four known messages plus 496 distinct short delivery receipts, divided equally between inbound and outbound traffic. The verifier consumes each expected receipt ID exactly once and compares the embedded thread to the small pair. Expect Inbox/Sent counts of 249/251 for A and 251/249 for B.
+
+Using SDK 11.0.101 on Linux x64 and the locked writer, each 500-message store occupied 779,264 bytes in both runs. The fixture has one small attachment per store. Re-measure with the actual attachment mix and authored content before setting capacity limits.

@@ -12,12 +12,14 @@ internal static class Program
         byte[] draft = File.ReadAllBytes("draft.zip");
         WriteStore("A", "A", draft);
         WriteStore("B", "B", draft);
+        WriteStore("full-A", "A", draft, routineCount: 496);
+        WriteStore("full-B", "B", draft, routineCount: 496);
         WriteStore("empty-map", "A", draft);
         WriteStore("wrong-parent", "A", draft);
         WriteStore("wrong-attachment", "A", [.. draft, 0]);
     }
 
-    private static void WriteStore(string name, string owner, byte[] draft)
+    private static void WriteStore(string name, string owner, byte[] draft, int routineCount = 0)
     {
         using var output = File.Open(name + ".pst", FileMode.CreateNew);
         using var writer = PstWriter.Create(output, new PstWriterOptions
@@ -76,6 +78,28 @@ internal static class Program
                 message.Properties.Set(reminder, MapiPropertyType.Boolean, false);
             }
 
+            (from == owner ? sent : inbox).AddItem(message);
+        }
+
+        for (int i = 1; i <= routineCount; i++)
+        {
+            var date = Start.AddMinutes(-i);
+            string from = i % 2 == 0 ? "A" : "B";
+            string to = from == "A" ? "B" : "A";
+            var message = new MapiMessageBuilder
+            {
+                Subject = FormattableString.Invariant($"Delivery receipt {i}"),
+                Body = FormattableString.Invariant($"Received shipment {i} at the north warehouse. Please file the signed receipt."),
+                SenderName = from,
+                SenderEmailAddress = from + "@example.test",
+                SenderAddressType = "SMTP",
+                ClientSubmitTime = date,
+                MessageDeliveryTime = date.AddSeconds(5),
+                CreationTime = date,
+                LastModificationTime = date,
+                InternetMessageId = FormattableString.Invariant($"<receipt{i}@example.test>"),
+            };
+            message.Recipients.Add(new MapiRecipientBuilder(to, to + "@example.test"));
             (from == owner ? sent : inbox).AddItem(message);
         }
 
