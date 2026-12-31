@@ -10,4 +10,6 @@ Every implementing agent must read this file before edits. Work only in `.worktr
 
 - Base 0179a958. The existing architecture principle is a proposal pending approval. The separate dispatch decision has explicit approval in #1848. Prior research results are in the tickets. Reproduce them before treating them as passing release evidence.
 - 11d0ffdf established the handoff. DocsDriftTests passed 23/23. ADR-0011 now records the approved #1848 boundary. Keep the module count unchanged until #1835 lands.
-- Next, reproduce paired PST readback in tests/raw-pst. Continue with the remaining #1848 checks before integration.
+- 901022b4 recorded ADR-0011. DocsDriftTests 23/23 passed again.
+- #1848 PST spike in [tests/raw-pst](tests/raw-pst/README.md). Locked restore and NuGet vulnerability check clean. Cross-published linux-x64, win-x64 and osx-arm64. On Linux, libpff 20261030 verified A/B, both negative controls and repeat bytes. Empty-map readback still fails. No desktop or native Windows/macOS result.
+- Next checkpoint: size the separate 500-message production-shaped PST and 50-event RSMF. Keep the four-message pair intact. Remaining M0 work includes native checks, reminder semantics, other writer evaluation, legacy conversion, PDF shaping and fonts, NFC, timezone vectors, parser separation, #1832 contract and #1843 harness. Consult #1848 for complete acceptance. Do not mark the gate passed.
