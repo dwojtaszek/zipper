@@ -1,0 +1,22 @@
+# Raw Collection text shaping experiment (#1848)
+
+From the repository root with the pinned SDK, Python, Poppler and the four Noto Sans Regular TrueType files:
+
+```sh
+dotnet restore tests/raw-pdf --locked-mode
+dotnet publish tests/raw-pdf -c Release -r linux-x64 --self-contained --no-restore
+uv run --no-project --with fonttools==4.69.1 --with uharfbuzz==0.57.0 --with pymupdf==2.3 python tests/raw-pdf/verify.py tests/raw-pdf/bin/Release/net10.0/linux-x64/publish/RawPdf /usr/share/fonts/noto
+```
+
+Linux reference environment: Arch noto-fonts 1:2026.12.01-1 (OFL), Poppler 26.12.0. No fonts are redistributed here. The verifier prints the original file hashes and subset sizes. SixLabors.Fonts 1.0.0 (already transitive through ClosedXML) and PdfPig 0.1.15 are Apache-2.0. HarfBuzz and fontTools are external verification and preparation tools.
+
+| File under the font directory | SHA-256 | Sample subset bytes |
+|---|---|---:|
+| NotoSansThai-Regular.ttf | 61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44 | 7,432 |
+| NotoSansDevanagari-Regular.ttf | 4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313 | 13,964 |
+| NotoSansBengali-Regular.ttf | b55c62ee531e3214da6c0701daecea89a52ba42db7d8206b92e6b51f397a3193 | 7,008 |
+| NotoSansTamil-Regular.ttf | 3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9 | 8,520 |
+
+The managed trace compares glyph IDs and ink positions relative to a common baseline, rounded to one unit per 1,000 em units. All four samples matched HarfBuzz with retained glyph IDs. Renumbering shifted the second Devanagari glyph from x=259 to x=600. Compare the original and subset before comparing the managed engine.
+
+The direct PdfPig path is a **negative control**. Give it original fonts because double subsetting failed in TrueTypeGlyphTableSubsetter. Poppler and MuPDF recovered the text, but Hindi used six glyphs instead of five and Tamil five instead of four. Only trailer IDs differed on replay. The verifier checks this difference diagnostically. These tiny subsets do not establish production font size or complete language coverage.
