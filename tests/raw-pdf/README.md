@@ -20,3 +20,9 @@ Linux reference environment: Arch noto-fonts 1:2026.12.01-1 (OFL), Poppler 26.12
 The managed trace compares glyph IDs and ink positions relative to a common baseline, rounded to one unit per 1,000 em units. All four samples matched HarfBuzz with retained glyph IDs. Renumbering shifted the second Devanagari glyph from x=259 to x=600. Compare the original and subset before comparing the managed engine.
 
 The direct PdfPig path is a **negative control**. Give it original fonts because double subsetting failed in TrueTypeGlyphTableSubsetter. Poppler and MuPDF recovered the text, but Hindi used six glyphs instead of five and Tamil five instead of four. Only trailer IDs differed on replay. The verifier checks this difference diagnostically. These tiny subsets do not establish production font size or complete language coverage.
+
+## Positioned Type 0 control
+
+The same run creates a second PDF using the managed positions and prepared TrueType metrics. Both runs must match byte for byte, including metadata. The test checks MuPDF glyph IDs and relative positions against HarfBuzz, renders each line to detect blanks, and requires exact logical text in both Poppler and MuPDF. It also checks the +05:30 creation timestamp.
+
+The Linux run produced 43,430 bytes for four words. The fixture uses explicit logical mappings for the Hindi and Tamil clusters, embedded CIDFontType2 subsets, ToUnicode and ActualText. It demonstrates a rendering path for these reviewed spans only. It cannot map arbitrary user text. General cluster mapping, native-language visual review, wrapping, full CJK sets, overflow, the production font budget and native host runs remain open.

@@ -38,6 +38,23 @@ def prepare(path, text):
     return buffer.getvalue()
 
 
+def write_metrics(path, data):
+    font = TTFont(io.BytesIO(data))
+    head = font["head"]
+    if head.unitsPerEm != 1000:
+        raise ValueError("This fixture expects 1000 units per em")
+    name = font["name"].getDebugName(6)
+    if not re.fullmatch(r"[a-zA-Z0-9-]+", name):
+        raise ValueError("Unexpected font name")
+    rows = [f"ABCDEF+{name} {head.xMin} {head.yMin} {head.xMax} {head.yMax}"]
+    for gid, glyph in enumerate(font.getGlyphOrder()):
+        box = font["glyf"][glyph]
+        if box.numberOfContours:
+            width = font["hmtx"][glyph][0]
+            rows.append(f"{gid} {box.xMin} {box.yMax} {width}")
+    path.write_text("\n".join(rows), encoding="ascii")
+
+
 def reference(data, text):
     buf = hb.Buffer()
     buf.add_str(text)
@@ -82,6 +99,7 @@ def run(binary, fonts, root):
         data = prepare(path, text)
         name = path.name
         (root / name).write_bytes(data)
+        write_metrics(root / (name + ".metrics"), data)
         (root / ("original-" + name)).write_bytes(path.read_bytes())
         print(script, hashlib.sha256(path.read_bytes()).hexdigest(), len(data))
         lines.append(f"{name}|{text}")
@@ -116,14 +134,54 @@ def run(binary, fonts, root):
             for ref, span in zip(references, spans, strict=True)
         ):
             raise ValueError("Reassess the unshaped PDF control")
-    return path.read_bytes()
+    shaped = root / "shaped.pdf"
+    plain = subprocess.check_output(["pdftotext", shaped, "-"]).decode()
+    with pymupdf.open(shaped) as doc:
+        page = doc[0]
+        wanted = list(SAMPLES.values())
+        if (
+            page.get_text().strip().splitlines() != wanted
+            or plain.strip().splitlines() != wanted
+        ):
+            raise ValueError("Logical text lost from shaped output")
+        if doc.metadata["creationDate"] != "D:20240308143000+05'30'":
+            raise ValueError("Lost creation time or offset")
+        for index, (span, ref, script) in enumerate(
+            zip(page.get_texttrace(), references, SAMPLES, strict=True)
+        ):
+            data = (root / f"NotoSans{script}-Regular.ttf").read_bytes()
+            font = hb.Font(hb.Face(data))
+            trace = []
+            for _, gid, (x, y), _ in span["chars"]:
+                # MuPDF uses -1 for additional code points in a multi-character mapping.
+                if gid == -1:
+                    continue
+                ext = font.get_glyph_extents(gid)
+                trace.append(
+                    (gid, (x - 25) / 0.016 + ext.x_bearing, y / 0.016 - ext.y_bearing)
+                )
+            if relative(trace) != relative(ref):
+                raise ValueError(f"{script} PDF glyph placement changed")
+            line = page.get_pixmap(
+                clip=(20, 52 * (index + 1) - 25, 300, 52 * (index + 1) + 15)
+            )
+            if min(line.samples) == 255:
+                raise ValueError(f"{script} rendered blank")
+    return path.read_bytes(), shaped.read_bytes()
 
 
 if __name__ == "__main__":
     exe, font_dir = map(Path, sys.argv[1:])
     with tempfile.TemporaryDirectory() as work:
-        first = run(exe.resolve(), font_dir, Path(work) / "first")
-        second = run(exe.resolve(), font_dir, Path(work) / "second")
+        first, shaped = run(exe.resolve(), font_dir, Path(work) / "first")
+        second, replay = run(exe.resolve(), font_dir, Path(work) / "second")
+        if shaped != replay:
+            raise ValueError("Shaped PDF changed on replay")
+        print(
+            "Shaped PDF: extraction, placement, rendering, date and byte replay passed.",
+            len(shaped),
+            "bytes",
+        )
         trailer = rb"/ID\s*\[\s*<[A-Fa-f0-9]+>\s*<[A-Fa-f0-9]+>\s*\]"
         if re.sub(trailer, b"", first) != re.sub(trailer, b"", second):
             raise ValueError("Unexplained PdfPig replay difference")

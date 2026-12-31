@@ -12,6 +12,7 @@ internal static class Program
         using var pdf = new PdfDocumentBuilder();
         var page = pdf.AddPage(595, 842);
         int y = 790;
+        var shaped = new ShapedPage();
         foreach (string line in File.ReadLines("samples.txt"))
         {
             var fields = line.Split('|');
@@ -20,7 +21,8 @@ internal static class Program
             var font = new FontCollection().Add(path, System.Globalization.CultureInfo.InvariantCulture).CreateFont(1000);
             var sink = new GlyphTrace();
             TextRenderer.RenderTextTo(sink, text, new TextOptions(font));
-            Console.WriteLine(string.Join(',', sink.Glyphs));
+            Console.WriteLine(string.Join(',', sink.Glyphs.Select(g => FormattableString.Invariant($"{g.Id}:{g.X}:{g.Y}"))));
+            shaped.Add(path, text, sink.Glyphs, y);
             var embedded = pdf.AddTrueTypeFont(File.ReadAllBytes("original-" + path));
             page.AddText(text, 16, new PdfPoint(25, y), embedded);
             y -= 52;
@@ -28,17 +30,18 @@ internal static class Program
 
         using var output = File.Open("sample.pdf", FileMode.CreateNew);
         output.Write(pdf.Build());
+        shaped.Write();
     }
 }
 
 // Capture the original font's glyph identifiers before any PDF subsetting.
 internal sealed class GlyphTrace : IGlyphRenderer
 {
-    internal List<string> Glyphs { get; } = [];
+    internal List<(ushort Id, float X, float Y)> Glyphs { get; } = [];
 
     public bool BeginGlyph(in FontRectangle bounds, in GlyphRendererParameters parameters)
     {
-        Glyphs.Add(FormattableString.Invariant($"{parameters.GlyphId}:{bounds.X}:{bounds.Y}"));
+        Glyphs.Add((parameters.GlyphId, bounds.X, bounds.Y));
         return false;
     }
 
