@@ -357,7 +357,7 @@ internal static partial class RawOfficeWriter
     // The only fractions among the generator's figures are rates.
     private static bool IsRate(decimal number) => number is > 0 and < 1;
 
-    private static string Display(RawCell cell) => cell.Number is not { } number ? cell.Text!
+    internal static string Display(RawCell cell) => cell.Number is not { } number ? cell.Text!
         : IsRate(number) ? (number * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%"
         : number.ToString("#,##0.00", CultureInfo.InvariantCulture);
 

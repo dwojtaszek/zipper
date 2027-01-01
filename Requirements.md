@@ -1218,3 +1218,8 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 
 - **REQ-317**: Write each copy as UTF-8 EML with the sender's numeric offset, every attachment in order with exact bytes, RFC 2047 names and subjects and RFC 2231 file names. An inbound copy starts with a Received trace in the recipient's offset.
 - **REQ-318**: Reject control characters in mail headers. Standard EML output stays unchanged.
+
+### FR-55: Raw Collection PDF
+
+- **REQ-319**: Write a searchable PDF with an embedded Noto Sans subset (OFL 1.1), a ToUnicode map, language and event-time metadata with offsets, wrapping and page breaks. Identical content replays byte for byte.
+- **REQ-320**: Fail when the font has no glyph for a character.

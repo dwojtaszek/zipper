@@ -1270,3 +1270,7 @@ REQ-316	unit	RawOfficeWriterTests.DocumentWithATable_EndsInAParagraph	DOCX endin
 REQ-317	unit	RawEmlWriterTests.InboundCopy_KeepsEveryAttachmentNameAndByte_WithBothOffsets	Headers and attachments
 REQ-317	unit	RawEmlWriterTests.SenderCopy_HasNoDeliveryTrace_AndThreadingIsOptional	Sender copy and threading
 REQ-318	unit	RawEmlWriterTests.HeaderInjection_IsRejected	Header injection
+REQ-319	unit	RawPdfWriterTests.Document_ReplaysByteForByte_WithEventDatesAndLanguage	Replay and metadata
+REQ-319	unit	RawPdfWriterTests.LongText_BreaksIntoPagesWithoutClipping	Page breaks
+REQ-319	unit	RawPdfWriterTests.Subset_KeepsCompositeComponents_AndIsSmall	Font subset
+REQ-320	unit	RawPdfWriterTests.MissingGlyph_Fails	Missing glyph

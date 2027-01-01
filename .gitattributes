@@ -8,6 +8,7 @@
 
 # Treat PNG files as binary
 *.png binary
+*.ttf binary
 
 # Golden fixtures must be byte-exact — disable all line-ending normalisation.
 # Load files use CRLF (eDiscovery convention); SHA-based comparison requires
