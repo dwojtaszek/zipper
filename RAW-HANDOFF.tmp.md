@@ -135,3 +135,4 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 - Audit left open (test gaps): fault injection variants, report publish before ZIP staged (intentional), #1842 verifier depth (PST walk, limits, host-timezone compare, March per owner-day), SharpZipLib local records.
 - Next: build + raw tests, AI rehearsal of trial, M1-M3 case IDs, then large content work, then #1847.
 - 1M at --attachment-rate 100, 1,000 owners: 315 s, 611 MB, 4.47 GB, all unique (~/.cache/raw-scale/result-attach.log).
+- M1-M3 test IDs added to the required list (91 cases).

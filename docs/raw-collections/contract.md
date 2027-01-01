@@ -74,7 +74,9 @@ dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --no-build \
 python3 .github/scripts/execution_evidence.py raw-unit TestResults/unit.trx
 ```
 
-This selection covers file planning, quota arithmetic, option inventory and architecture isolation.
+This selection covers file planning, quota arithmetic, option inventory and architecture isolation (M0),
+plus archive readback, knowledge paths, the corporate fixtures and the March calendar (M1 to M3). The
+56-file readback is left out because it skips without LibreOffice.
 Compiled CLI smoke, external readers and release certification need separate evidence.
 
 ## Activities and causal rules
