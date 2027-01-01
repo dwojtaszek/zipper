@@ -126,3 +126,4 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 5. Content: per-format routine text, more variants, repetition checks, pack how-to, expected offsets in keys.
 6. #1845 kit, then #1847.
 #1841 and #1842 acceptance lists are not audited yet.
+- Done (work order 1): raw EML written by EmailSerializer (EmailSerializer.Raw.cs); 8 output hashes identical before/after (~/.cache/raw-eml/hash.py).

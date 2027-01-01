@@ -8,7 +8,7 @@ namespace Zipper.Emails;
 /// <summary>
 /// Serializes an <see cref="Email"/> and optional attachment(s) to EML bytes.
 /// </summary>
-internal static class EmailSerializer
+internal static partial class EmailSerializer
 {
     private static readonly UTF8Encoding Utf8NoBom = new(false);
     private static readonly ConditionalWeakTable<byte[], string> Base64Cache = new();
