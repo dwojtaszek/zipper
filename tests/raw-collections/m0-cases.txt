@@ -1,0 +1,34 @@
+Zipper.Tests.ArchitectureTests.RawCollections_ShouldRemainIndependentOfLoadFilesAndGenerationRequests
+Zipper.Tests.CliModuleSetTests.RawCollectionContract_CoversEachRegisteredOptionExactlyOnce
+Zipper.Tests.Properties.RawFilePlanPropertyTests.Defaults_AllValidSizes_ShouldConserveLooseFilesAndRespectMailboxCap
+Zipper.Tests.RawFilePlanTests.CoreOnly_OmitsPstAndBreaksTiesInDeclaredOrder
+Zipper.Tests.RawFilePlanTests.Defaults_ReserveMailboxesAtHalfThousandsAndKeepEmptyRoots(count: 1, owners: 1000, pst: 0, empty: 999)
+Zipper.Tests.RawFilePlanTests.Defaults_ReserveMailboxesAtHalfThousandsAndKeepEmptyRoots(count: 1499, owners: 2, pst: 1, empty: 0)
+Zipper.Tests.RawFilePlanTests.Defaults_ReserveMailboxesAtHalfThousandsAndKeepEmptyRoots(count: 1500, owners: 1, pst: 1, empty: 0)
+Zipper.Tests.RawFilePlanTests.Defaults_ReserveMailboxesAtHalfThousandsAndKeepEmptyRoots(count: 1500, owners: 2, pst: 2, empty: 0)
+Zipper.Tests.RawFilePlanTests.Defaults_ReserveMailboxesAtHalfThousandsAndKeepEmptyRoots(count: 499, owners: 2, pst: 0, empty: 0)
+Zipper.Tests.RawFilePlanTests.Defaults_ReserveMailboxesAtHalfThousandsAndKeepEmptyRoots(count: 500, owners: 2, pst: 1, empty: 0)
+Zipper.Tests.RawFilePlanTests.ExplicitMix_UsesOnlyRequestedTypesAndCanExceedOwnerCount
+Zipper.Tests.RawFilePlanTests.InvalidBounds_ReturnDiagnosticBeforePlanning(count: 0, owners: null, folders: null, expected: "--count")
+Zipper.Tests.RawFilePlanTests.InvalidBounds_ReturnDiagnosticBeforePlanning(count: 1, owners: 0, folders: null, expected: "--custodian-count")
+Zipper.Tests.RawFilePlanTests.InvalidBounds_ReturnDiagnosticBeforePlanning(count: 1, owners: 1001, folders: null, expected: "--custodian-count")
+Zipper.Tests.RawFilePlanTests.InvalidBounds_ReturnDiagnosticBeforePlanning(count: 1, owners: 2, folders: 3, expected: "must agree")
+Zipper.Tests.RawFilePlanTests.InvalidBounds_ReturnDiagnosticBeforePlanning(count: 1, owners: null, folders: 0, expected: "--folders")
+Zipper.Tests.RawFilePlanTests.InvalidBounds_ReturnDiagnosticBeforePlanning(count: 1, owners: null, folders: 101, expected: "--folders")
+Zipper.Tests.RawFilePlanTests.InvalidBounds_ReturnDiagnosticBeforePlanning(count: 1000001, owners: null, folders: null, expected: "--count")
+Zipper.Tests.RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults(type: "pdf", types: "pdf:1")
+Zipper.Tests.RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults(type: "pdf:1", types: null)
+Zipper.Tests.RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults(type: null, types: "")
+Zipper.Tests.RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults(type: null, types: "odt:1000001")
+Zipper.Tests.RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults(type: null, types: "pst:1,PST:2")
+Zipper.Tests.RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults(type: null, types: "rsmf:0")
+Zipper.Tests.RawFilePlanTests.LegacyExample_PreservesLooseAndExpandedTotals
+Zipper.Tests.RawFilePlanTests.MillionFiles_HaveExactDefaultAndExpansionCounts(owners: 1, pst: 1, factor: 1001, messages: 500, events: 6456450)
+Zipper.Tests.RawFilePlanTests.MillionFiles_HaveExactDefaultAndExpansionCounts(owners: 1000, pst: 1000, factor: 1000, messages: 500000, events: 6450000)
+Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "doc")
+Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "jpg")
+Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "ppt")
+Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "pst")
+Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "tiff")
+Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "unknown")
+Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "xls")

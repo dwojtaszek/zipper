@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import unittest
+import xml.etree.ElementTree as ET
 
 
 def reconcile(label, expected, passed, skipped=(), failed=(), optional=()):
@@ -114,9 +115,34 @@ def reconcile_conformance_keys(keys_dir):
         reconcile(f'{suite} Case Keys', expected, report.read_text(encoding='utf-8-sig').splitlines())
 
 
+def raw_unit_cases():
+    return Path('tests/raw-collections/m0-cases.txt').read_text(encoding='utf-8').splitlines()
+
+
+def reconcile_raw_unit(report):
+    expected = raw_unit_cases()
+    if len(set(expected)) != len(expected):
+        raise SystemExit('raw-unit: duplicate case in M0 selection')
+    passed, skipped, failed = [], [], []
+    for case in ET.parse(report).iterfind('.//{*}UnitTestResult'):
+        name = case.get('testName')
+        if name in expected:
+            outcome = case.get('outcome')
+            if outcome == 'Passed':
+                passed.append(name)
+            elif outcome == 'NotExecuted':
+                skipped.append(name)
+            else:
+                failed.append(name)
+    label = f"Raw Collections M0 {os.environ.get('RUNNER_OS', sys.platform)} {os.environ.get('GITHUB_JOB', 'local')}"
+    reconcile(label, expected, passed, skipped, failed)
+
+
 if __name__ == '__main__':
     group = sys.argv[1]
-    if group == 'verifiers':
+    if group == 'raw-unit':
+        reconcile_raw_unit(Path(sys.argv[2]))
+    elif group == 'verifiers':
         verifier_tests()
     else:
         report = Path(sys.argv[2])

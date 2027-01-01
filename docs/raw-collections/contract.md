@@ -56,3 +56,22 @@ Each case below applies to every option in its row, including aliases. The final
 For 56 files with PST, ODT, ODS, ODP, DOC, DOCX, PDF, PPT, PPTX, XLS and XLSX each weighted one and RSMF weighted three, each share is four files. Four PSTs hold 2,000 messages and 12 bundles hold 600 events. Embedded records do not consume additional slots. With German 25%, Japanese 15% and Simplified Chinese 10%, the primary counts are 14, 8 and 6 plus 28 English. A 25% mixed rate gives 14 if all are eligible. With four files, one fixed and another language at 80%, reject 4.2 before rounding.
 
 At one million files with PST enabled, 1,000 owners reserve 1,000 mailboxes. The other 999,000 slots give exactly 1,000 times each REQ-295 weight. One owner reserves one mailbox and gives 1,001 times each weight. The counts describe planned inputs. Processor expansion, deduplication and indexing require independent observation.
+
+## M0 unit execution evidence
+
+The product unit jobs in ci.yml and pr.yml compare the TRX report against
+[the required cases](../../tests/raw-collections/m0-cases.txt). Maintain one
+exact xUnit display name per line, including each theory row. Review additions
+and renames alongside the tests. Generating this list from the current run
+would hide missing cases. Each job reports its OS and job name.
+
+Run from the repository root with a Release build available.
+
+```sh
+dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --no-build \
+  --logger "trx;LogFileName=unit.trx" --results-directory ./TestResults
+python3 .github/scripts/execution_evidence.py raw-unit TestResults/unit.trx
+```
+
+This selection covers file planning, option inventory and architecture isolation.
+Compiled CLI smoke, external readers and release certification need separate evidence.

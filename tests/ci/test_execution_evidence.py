@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / '.github/scripts/execution_evidence.py'
@@ -26,6 +27,24 @@ class ExecutionEvidenceTests(unittest.TestCase):
         self.assertEqual(result.returncode, int(error is not None), result.stdout + result.stderr)
         if error:
             self.assertIn(error, result.stderr)
+
+    def test_raw_unit_requires_each_theory_row_and_rejects_skips(self):
+        names = MODULE['raw_unit_cases']()
+        self.assertIn('Zipper.Tests.RawFilePlanTests.LegacyExample_PreservesLooseAndExpandedTotals', names)
+        doc = ET.Element('TestRun', xmlns='http://microsoft.com/schemas/VisualStudio/TeamTest/2010')
+        results = ET.SubElement(doc, 'Results')
+        for name in names:
+            ET.SubElement(results, 'UnitTestResult', testName=name, outcome='Passed')
+        ET.ElementTree(doc).write(self.report)
+        self.check('raw-unit')
+        for outcome, reason in [('NotExecuted', 'required skip'), ('Failed', 'failed')]:
+            results[-1].set('outcome', outcome)
+            ET.ElementTree(doc).write(self.report)
+            self.check('raw-unit', reason)
+        results[-1].set('outcome', 'Passed')
+        results[-1].set('testName', 'Unrelated.PassingCase')
+        ET.ElementTree(doc).write(self.report)
+        self.check('raw-unit', 'missing:')
 
     def test_equal_totals_do_not_mask_missing_suite(self):
         suites = MODULE['inventory']('conformance')
