@@ -125,6 +125,36 @@ public class RawCollectionCliTests
         Assert.Contains("Mixed-language files: 0", output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(100, 60)]
+    public void AttachmentRate_AppliesToRoutineMail(int rate, int atLeast)
+    {
+        string target = $"raw-cli-{Guid.NewGuid():N}";
+        try
+        {
+            var (exit, output) = Run($"--raw-matter corporate-discovery --count 60 --types eml:1 --custodian-count 2 --attachment-rate {rate} --seed 5 --output-path {target}");
+
+            Assert.True(exit == 0, output);
+            using var archive = System.IO.Compression.ZipFile.OpenRead(Path.Combine(target, "raw_corporate-discovery_5.zip"));
+            int attached = archive.Entries.Where(entry => entry.Name.EndsWith(".eml", StringComparison.Ordinal)).Count(entry =>
+            {
+                using var reader = new StreamReader(entry.Open());
+                return reader.ReadToEnd().Contains("Content-Disposition: attachment", StringComparison.Ordinal);
+            });
+
+            // Evidence mail without an enclosure is the only mail that stays plain at 100 percent.
+            Assert.InRange(attached, atLeast - 10, atLeast);
+        }
+        finally
+        {
+            if (Directory.Exists(target))
+            {
+                Directory.Delete(target, recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public void Generation_WritesExactLooseFilesUnderCustodianRoots_AndReplays()
     {

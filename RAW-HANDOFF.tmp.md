@@ -130,3 +130,4 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 - Done (work order 2, part): explain plans languages; PST-only --mime-realism warning; PST received-by; period PST names.
 - Done: typed money/date cells, slide tables, secondary language marks (REQ-348/349), font builder fix.
 - Done: A07 correction attaches unchanged draft; A09 is a quoting forward; demotion counts first transmittal only. Legacy revisions already converted once (cache).
+- Done: routine mail honours --attachment-rate (REQ-350). 1M re-measure with rate 100 next.

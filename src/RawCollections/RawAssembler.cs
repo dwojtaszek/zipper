@@ -186,12 +186,28 @@ internal sealed class RawAssembler
     {
         if (!_placed.TryGetValue(slot, out var placement))
         {
-            return ((RawMessage)Routine(slot), []);
+            return RoutineMail(slot);
         }
 
         var message = _renderer.Message(placement.Item, Attached(placement.Item), _languages.Of(slot).Primary, _languages.Of(slot).Secondary);
         var activity = _request.Matter.Activities.Single(a => a.Id == placement.Item);
         return (message, message.Attachment is null ? [] : [Revision(activity.Attaches!, _languages.Of(slot))]);
+    }
+
+    // Filler mail honours the attachment rate too. Its enclosure is the note the mail is about.
+    private (RawMessage Message, IReadOnlyList<(string FileName, byte[] Content)> Attachments) RoutineMail(RawSlot slot)
+    {
+        var message = (RawMessage)Routine(slot);
+        if (RawKey.Of(FormattableString.Invariant($"raw-attach|{_request.Seed}|{message.Id}")) % 100 >= (ulong)_request.AttachmentRate)
+        {
+            return (message, []);
+        }
+
+        var note = new RawDocument(
+            "note", message.Subject, message.Body.ReplaceLineEndings("\n").Split("\n\n"), [],
+            message.From.Name, message.From.Name, message.Sent, message.Sent, message.Language)
+        { Secondary = _languages.Of(slot).Secondary };
+        return (message with { Attachment = note }, [($"{Name(note.Title)}.docx", RawOfficeWriter.Write(note, "docx"))]);
     }
 
     private RawZipItem Mail(RawPerson owner, RawSlot slot)

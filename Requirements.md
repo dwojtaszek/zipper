@@ -1285,3 +1285,7 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 
 - **REQ-348**: Spreadsheet money and dates are typed cells with a currency or date format, and figures on a slide are a table.
 - **REQ-349**: In a mixed-language document, the secondary paragraph carries its own language mark in DOCX, ODT, ODS, PPTX, ODP and PDF.
+
+### FR-67: Raw Collection filler enclosures
+
+- **REQ-350**: Routine filler mail honors the attachment rate, decided once per message.
