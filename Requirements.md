@@ -1234,3 +1234,8 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 
 - **REQ-324**: Write a Unicode PST with `Inbox` and `Sent Items`, SMTP senders and recipients, UTC submit and delivery times, the sender's offset in the transport headers, Message-ID and attachment bytes. Identical input replays byte for byte.
 - **REQ-325**: With threading, write In-Reply-To, References and an MS-OXOMSG conversation index whose child blocks extend the parent's.
+
+### FR-58: Raw Collection RSMF
+
+- **REQ-326**: Write an RSMF 2.0.0 Bundle: an RFC 5322 envelope whose `X-RSMF-*` count and date range match the manifest, with `rsmf.zip`, explicit UTC offsets, threads, edits, reactions, media and `direction` for mobile sources. Seven consecutive slots cover seven vendor-neutral sources.
+- **REQ-327**: Fail on a reply before its parent, events out of order or repeated, or an edit that precedes its message or disagrees with its body.

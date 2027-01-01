@@ -1279,3 +1279,6 @@ REQ-322	unit	RawLegacyConverterTests.Convert_HungConverter_IsKilledAndCleanedUp	
 REQ-323	unit	RawLegacyConverterTests.Preflight_MissingConverter_NamesTheType	Missing converter
 REQ-324	unit	RawPstWriterTests.Store_ReplaysByteForByte_AndReopensWithBothFolders	PST replay and folders
 REQ-325	unit	RawPstWriterTests.ConversationIndex_ChildExtendsParentWithTheElapsedTime	Conversation index
+REQ-326	unit	RawRsmfWriterTests.Bundle_HeadersMatchManifest_AndReplays	RSMF envelope and manifest
+REQ-326	unit	RawRsmfWriterTests.Platform_SevenSlotsCoverSevenSources	Source rotation
+REQ-327	unit	RawRsmfWriterTests.BrokenEvents_Fail	Broken events

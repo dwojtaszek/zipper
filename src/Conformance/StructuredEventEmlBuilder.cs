@@ -13,7 +13,7 @@ internal static class StructuredEventEmlBuilder
     private static readonly DateTime FixedUtc = new(2024, 1, 1, 12, 0, 0, DateTimeKind.Utc);
     private static readonly DateTimeOffset FixedZipTime = new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    internal static byte[] BuildZip(IReadOnlyList<(string Name, byte[] Bytes)> entries)
+    internal static byte[] BuildZip(IReadOnlyList<(string Name, byte[] Bytes)> entries, DateTimeOffset? time = null)
     {
         using var buffer = new MemoryStream();
         using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
@@ -21,7 +21,7 @@ internal static class StructuredEventEmlBuilder
             foreach (var (name, bytes) in entries)
             {
                 var entry = archive.CreateEntry(name, CompressionLevel.NoCompression);
-                entry.LastWriteTime = FixedZipTime;
+                entry.LastWriteTime = time ?? FixedZipTime;
                 entry.ExternalAttributes = 0;
                 using var stream = entry.Open();
                 stream.Write(bytes);
