@@ -30,7 +30,7 @@ internal static class RawZipPackager
         CancellationToken cancellationToken)
     {
         // One set of used names per root keeps collision checks small and roots independent.
-        var folders = new Dictionary<string, (string Name, HashSet<string> Used)>(StringComparer.Ordinal);
+        var folders = new Dictionary<string, (string Name, HashSet<string> Used, Dictionary<string, int> Next)>(StringComparer.Ordinal);
         var rootNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string root in roots)
         {
@@ -40,7 +40,7 @@ internal static class RawZipPackager
                 throw new InvalidOperationException($"Two Custodians would share the root '{name}'.");
             }
 
-            folders.Add(root, (name, new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
+            folders.Add(root, (name, new HashSet<string>(StringComparer.OrdinalIgnoreCase), new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)));
         }
 
         if (File.Exists(destination))
@@ -58,13 +58,13 @@ internal static class RawZipPackager
                 foreach (var item in items)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var (root, used) = folders[item.Root];
-                    string path = Unique(used, [.. item.Path.Split('/', '\\').Select(Segment)]);
+                    var (root, used, next) = folders[item.Root];
+                    string path = Unique(used, next, [.. item.Path.Split('/', '\\').Select(Segment)]);
                     Add(zip, $"{root}/{path}", item.Content.Span, item.Modified, compression, attributes: 0);
                     count++;
                 }
 
-                foreach (var (root, used) in roots.Select(root => folders[root]))
+                foreach (var (root, used, _) in roots.Select(root => folders[root]))
                 {
                     if (used.Count == 0)
                     {
@@ -125,7 +125,7 @@ internal static class RawZipPackager
     }
 
     // A name is taken by a file or by a folder, whatever its letter case.
-    private static string Unique(HashSet<string> used, string[] segments)
+    private static string Unique(HashSet<string> used, Dictionary<string, int> next, string[] segments)
     {
         for (int i = 1; i < segments.Length; i++)
         {
@@ -133,12 +133,16 @@ internal static class RawZipPackager
         }
 
         string folder = string.Join('/', segments[..^1].Append(string.Empty));
-        string path = folder + segments[^1];
-        for (int number = 2; used.Contains(path + "/") || !used.Add(path); number++)
+        string wanted = folder + segments[^1];
+        string path = wanted;
+        // Continuing from the last number keeps a million equal names linear.
+        int number = next.GetValueOrDefault(wanted, 2);
+        while (used.Contains(path + "/") || !used.Add(path))
         {
-            path = folder + Shorten(segments[^1], FormattableString.Invariant($" ({number})"));
+            path = folder + Shorten(segments[^1], FormattableString.Invariant($" ({number++})"));
         }
 
+        next[wanted] = number;
         return path;
     }
 

@@ -89,3 +89,4 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 - #1857: fixed a real defect (approver replied to a draft mail never sent to her; now copied on A02, 90 packs reworded, library rule added). RawKnowledgePathTests checks delivered EML/XLSX against sealed keys with five mutations (REQ-343). Open in #1857: chat/phone knowledge routes, per-claim sealed chronology, RSMF/PDF/PST records.
 - #1840 archetype content (REQ-344, Packs/chat.<lang>.json, 31 AI-drafted) and #1837 MIME realism (REQ-345) done. Open: X-RSMF-Contains* headers, viewer check.
 - #1844 1,000,000 files, 1,000 owners (corporate, default types, before chat change): 348 s, 598 MB peak, 3.8 GB, all unique. 1-owner run: /home/dom/.cache/raw-scale/result.log.
+- #1844 found quadratic duplicate-name numbering with one owner (80k files 42 s, 1M did not finish); fixed (80k 17 s). Rerun of 1M/1 owner writes /home/dom/.cache/raw-scale/result-one.log.
