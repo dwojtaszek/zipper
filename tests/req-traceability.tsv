@@ -1282,3 +1282,6 @@ REQ-325	unit	RawPstWriterTests.ConversationIndex_ChildExtendsParentWithTheElapse
 REQ-326	unit	RawRsmfWriterTests.Bundle_HeadersMatchManifest_AndReplays	RSMF envelope and manifest
 REQ-326	unit	RawRsmfWriterTests.Platform_SevenSlotsCoverSevenSources	Source rotation
 REQ-327	unit	RawRsmfWriterTests.BrokenEvents_Fail	Broken events
+REQ-328	unit	RawZipPackagerTests.Archive_HoldsRootsEventTimesAndEmptyDirectory	Roots and times
+REQ-329	unit	RawZipPackagerTests.HostileAndCollidingNames_StayDistinctInsideTheRoot	Safe names
+REQ-330	unit	RawZipPackagerTests.FailureOrExistingFile_LeavesNothingBehind	Atomic publication

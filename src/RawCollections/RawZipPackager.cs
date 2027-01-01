@@ -1,0 +1,162 @@
+using System.IO.Compression;
+using System.Text;
+
+namespace Zipper.RawCollections;
+
+/// <summary>One Loose File. <paramref name="Path"/> is relative to its Custodian Root, with '/' separators.</summary>
+internal sealed record RawZipItem(string Root, string Path, DateTimeOffset Modified, ReadOnlyMemory<byte> Content);
+
+/// <summary>
+/// The Raw Collection ZIP (#1841): Custodian Roots only, safe names, event times, and no file at the
+/// destination until the whole archive is written.
+/// </summary>
+internal static class RawZipPackager
+{
+    private const int MaxSegment = 120;
+    private const uint DirectoryAttributes = 0x41ED0010;
+
+    private static readonly DateTimeOffset Earliest = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Latest = new(2038, 1, 19, 3, 14, 8, TimeSpan.Zero);
+
+    /// <param name="roots">Every Custodian Root, including those that stay empty.</param>
+    /// <param name="items">Enumerated once and in order, so only one payload is held at a time.</param>
+    /// <returns>The number of Loose Files. Directory entries are not counted.</returns>
+    internal static long Write(
+        string destination,
+        IReadOnlyList<string> roots,
+        DateTimeOffset rootTime,
+        IEnumerable<RawZipItem> items,
+        ZipEntryCompression compression,
+        CancellationToken cancellationToken)
+    {
+        // One set of used names per root keeps collision checks small and roots independent.
+        var folders = new Dictionary<string, (string Name, HashSet<string> Used)>(StringComparer.Ordinal);
+        var rootNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string root in roots)
+        {
+            string name = Segment(root);
+            if (!rootNames.Add(name))
+            {
+                throw new InvalidOperationException($"Two Custodians would share the root '{name}'.");
+            }
+
+            folders.Add(root, (name, new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
+        }
+
+        if (File.Exists(destination))
+        {
+            throw new IOException($"'{destination}' already exists.");
+        }
+
+        string staging = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        long count = 0;
+        try
+        {
+            using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var zip = new FastZipWriter(stream, leaveOpen: true))
+            {
+                foreach (var item in items)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var (root, used) = folders[item.Root];
+                    string path = Unique(used, [.. item.Path.Split('/', '\\').Select(Segment)]);
+                    Add(zip, $"{root}/{path}", item.Content.Span, item.Modified, compression, attributes: 0);
+                    count++;
+                }
+
+                foreach (var (root, used) in roots.Select(root => folders[root]))
+                {
+                    if (used.Count == 0)
+                    {
+                        Add(zip, root + "/", [], rootTime, CompressionLevel.NoCompression, DirectoryAttributes);
+                    }
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(staging, destination, overwrite: false);
+            return count;
+        }
+        finally
+        {
+            File.Delete(staging);
+        }
+    }
+
+    /// <summary>One portable path segment. Names arrive in NFC: this build cannot normalize at run time.</summary>
+    internal static string Segment(string value)
+    {
+        var safe = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            bool unsafeRune = Rune.IsControl(rune) || (rune.IsBmp && "/\\:*?\"<>|".Contains((char)rune.Value, StringComparison.Ordinal));
+            safe.Append(unsafeRune ? "_" : rune.ToString());
+        }
+
+        string name = safe.ToString().TrimEnd('.', ' ');
+        if (name.Length == 0)
+        {
+            return "_";
+        }
+
+        string stem = name.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
+        if (stem is "CON" or "PRN" or "AUX" or "NUL"
+            || (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && stem[3] is (>= '1' and <= '9') or '¹' or '²' or '³'))
+        {
+            name = "_" + name;
+        }
+
+        return Shorten(name, string.Empty);
+    }
+
+    // The suffix goes before the extension, which stays readable.
+    private static string Shorten(string name, string suffix)
+    {
+        string extension = System.IO.Path.GetExtension(name);
+        extension = extension.Length is > 1 and <= 16 ? extension : string.Empty;
+        string stem = name[..^extension.Length];
+        int keep = Math.Min(stem.Length, MaxSegment - extension.Length - suffix.Length);
+        if (keep < stem.Length && char.IsHighSurrogate(stem[keep - 1]))
+        {
+            keep--;
+        }
+
+        return stem[..keep].TrimEnd('.', ' ') + suffix + extension;
+    }
+
+    // A name is taken by a file or by a folder, whatever its letter case.
+    private static string Unique(HashSet<string> used, string[] segments)
+    {
+        for (int i = 1; i < segments.Length; i++)
+        {
+            used.Add(string.Join('/', segments[..i]) + "/");
+        }
+
+        string folder = string.Join('/', segments[..^1].Append(string.Empty));
+        string path = folder + segments[^1];
+        for (int number = 2; used.Contains(path + "/") || !used.Add(path); number++)
+        {
+            path = folder + Shorten(segments[^1], FormattableString.Invariant($" ({number})"));
+        }
+
+        return path;
+    }
+
+    private static void Add(FastZipWriter zip, string name, ReadOnlySpan<byte> content, DateTimeOffset modified, ZipEntryCompression compression, uint attributes)
+    {
+        if (modified < Earliest || modified >= Latest)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant($"'{name}' has a time that a ZIP cannot hold: {modified:O}."));
+        }
+
+        var payload = PrecompressedZipPayload.Compress(content, compression);
+        try
+        {
+            zip.WritePrecompressedEntry(name, in payload, modified.UtcDateTime, new ZipEntryMetadata(attributes, (int)modified.ToUnixTimeSeconds()));
+        }
+        finally
+        {
+            payload.Owner?.Dispose();
+        }
+    }
+}

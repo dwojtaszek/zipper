@@ -1239,3 +1239,9 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 
 - **REQ-326**: Write an RSMF 2.0.0 Bundle: an RFC 5322 envelope whose `X-RSMF-*` count and date range match the manifest, with `rsmf.zip`, explicit UTC offsets, threads, edits, reactions, media and `direction` for mobile sources. Seven consecutive slots cover seven vendor-neutral sources.
 - **REQ-327**: Fail on a reply before its parent, events out of order or repeated, or an edit that precedes its message or disagrees with its body.
+
+### FR-59: Raw Collection ZIP
+
+- **REQ-328**: Write only Custodian Roots and their Loose Files, with a directory entry for each empty root, DOS times and a `0x5455` extended timestamp from the event time. Reject times outside 1980-01-01 to 2038-01-19T03:14:07Z.
+- **REQ-329**: Make each path segment portable and give names that differ only in letter case distinct numbered names. Never escape the root or overwrite an item.
+- **REQ-330**: Publish the archive only when complete, never over an existing file. Failure or cancellation leaves no new file.

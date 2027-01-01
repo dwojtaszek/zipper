@@ -315,6 +315,12 @@ internal readonly record struct PrecompressedZipPayload(
     }
 }
 
+/// <summary>Optional per-entry fields. The default adds nothing to the entry.</summary>
+/// <param name="ExternalAttributes">DOS attributes in the low word, Unix mode in the high word.</param>
+/// <param name="UnixModified">UTC modification time for the <c>0x5455</c> extended timestamp field.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct ZipEntryMetadata(uint ExternalAttributes, int? UnixModified);
+
 /// <summary>
 /// Minimal, spec-compliant streaming ZIP32/ZIP64 writer supporting pre-compressed entries
 /// and buffered sequential I/O.
@@ -327,6 +333,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
     private const uint Zip64EocdLocatorSignature = 0x07064B50;
     private const uint EocdSignature = 0x06054B50;
     private const ushort Zip64ExtraTag = 0x0001;
+    private const ushort ExtendedTimestampTag = 0x5455;
+    private const int ExtendedTimestampLength = 9;
     private static readonly byte[] EmptyDeflateBlock = [0x03, 0x00];
     private const ushort Utf8Flag = 0x0800;
     private const ushort DataDescriptorFlag = 0x0008;
@@ -363,7 +371,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
             _ => 20,
         };
 
-    public void WritePrecompressedEntry(string entryName, in PrecompressedZipPayload payload, DateTime? lastWriteTime = null)
+    public void WritePrecompressedEntry(string entryName, in PrecompressedZipPayload payload, DateTime? lastWriteTime = null, ZipEntryMetadata metadata = default)
     {
         ObjectDisposedException.ThrowIf(this.disposed, this);
         if (this.hasOpenEntryStream)
@@ -437,13 +445,20 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                 BinaryPrimitives.WriteUInt64LittleEndian(lfh[42..50], (ulong)compressedSize);
             }
 
-            BinaryPrimitives.WriteUInt16LittleEndian(lfh[28..30], (ushort)extraLen);
+            BinaryPrimitives.WriteUInt16LittleEndian(lfh[28..30], (ushort)(extraLen + (metadata.UnixModified.HasValue ? ExtendedTimestampLength : 0)));
 
             this.WriteBuffered(lfh[..30]);
             this.WriteBuffered(nameBytes);
             if (extraLen > 0)
             {
                 this.WriteBuffered(lfh.Slice(30, extraLen));
+            }
+
+            if (metadata.UnixModified is { } modified)
+            {
+                Span<byte> extended = stackalloc byte[ExtendedTimestampLength];
+                WriteExtendedTimestamp(extended, modified);
+                this.WriteBuffered(extended);
             }
 
             if (compressedSize > 0)
@@ -459,7 +474,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                 compressedSize,
                 uncompressedSize,
                 localHeaderOffset,
-                timestamp: timestamp);
+                timestamp: timestamp,
+                metadata: metadata);
             this.entryCount++;
         }
         finally
@@ -641,7 +657,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         long uncompressedSize,
         long localHeaderOffset,
         bool forceZip64Sizes = false,
-        (ushort Time, ushort Date)? timestamp = null)
+        (ushort Time, ushort Date)? timestamp = null,
+        ZipEntryMetadata metadata = default)
     {
         bool z64Uncomp = forceZip64Sizes || uncompressedSize >= uint.MaxValue;
         bool z64Comp = forceZip64Sizes || compressedSize >= uint.MaxValue;
@@ -649,7 +666,8 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         bool needsZip64 = z64Uncomp || z64Comp || z64Offset;
 
         int extraDataLen = (z64Uncomp ? 8 : 0) + (z64Comp ? 8 : 0) + (z64Offset ? 8 : 0);
-        int extraTotalLen = needsZip64 ? 4 + extraDataLen : 0;
+        int zip64Len = needsZip64 ? 4 + extraDataLen : 0;
+        int extraTotalLen = zip64Len + (metadata.UnixModified.HasValue ? ExtendedTimestampLength : 0);
         ushort versionNeeded = VersionNeeded(method, needsZip64);
         var entryTimestamp = timestamp ?? this.CurrentTimestamp;
 
@@ -669,7 +687,7 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(cd[32..34], 0);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[34..36], 0);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[36..38], 0);
-        BinaryPrimitives.WriteUInt32LittleEndian(cd[38..42], 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(cd[38..42], metadata.ExternalAttributes);
         BinaryPrimitives.WriteUInt32LittleEndian(cd[42..46], z64Offset ? uint.MaxValue : (uint)localHeaderOffset);
 
         this.centralDirectory.Write(cd[..46]);
@@ -700,8 +718,23 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
                 pos += 8;
             }
 
-            this.centralDirectory.Write(cd.Slice(46, extraTotalLen));
+            this.centralDirectory.Write(cd.Slice(46, zip64Len));
         }
+
+        if (metadata.UnixModified is { } modified)
+        {
+            Span<byte> extended = stackalloc byte[ExtendedTimestampLength];
+            WriteExtendedTimestamp(extended, modified);
+            this.centralDirectory.Write(extended);
+        }
+    }
+
+    private static void WriteExtendedTimestamp(Span<byte> field, int modified)
+    {
+        BinaryPrimitives.WriteUInt16LittleEndian(field, ExtendedTimestampTag);
+        BinaryPrimitives.WriteUInt16LittleEndian(field[2..], ExtendedTimestampLength - 4);
+        field[4] = 1; // Only the modification time follows.
+        BinaryPrimitives.WriteInt32LittleEndian(field[5..], modified);
     }
 
     private void WriteBuffered(ReadOnlySpan<byte> data)
