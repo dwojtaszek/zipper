@@ -96,3 +96,4 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 - Done: #1846 advanced-guide examples, contract.md, stale --explain-request writer line. UBIQUITOUS_LANGUAGE, ADR-0011 already present.
 - NEXT: gaps in #1857, #1850, #1840, #1841.
 - Done: #1840 RSMF Participants/AttachmentCount/EventCollectionID headers (REQ-347; spec 2.0 has no Contains*).
+- #1841 ZIP64 offsets: 1M files, --compression store, 1,000 owners: 8.9 GB, 510,188 entries past 4 GiB, testzip and unzip -t OK, 207 s, 619 MB (script ~/.cache/raw-zip64/run.py).
