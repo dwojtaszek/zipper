@@ -14,14 +14,14 @@ internal sealed record RawPstItem(RawMessage Message, bool Sent, IReadOnlyList<(
 internal static class RawPstWriter
 {
     /// <param name="now">The store's own timestamp. It is not an activity record.</param>
-    internal static void Write(Stream output, string owner, Guid storeId, DateTime now, IEnumerable<RawPstItem> items, bool threading)
+    internal static void Write(Stream output, RawPerson owner, Guid storeId, DateTime now, IEnumerable<RawPstItem> items, bool threading)
     {
-        using var writer = PstWriter.Create(output, new PstWriterOptions { DisplayName = owner, StoreId = storeId, Now = now }, leaveOpen: true);
+        using var writer = PstWriter.Create(output, new PstWriterOptions { DisplayName = owner.Name, StoreId = storeId, Now = now }, leaveOpen: true);
         var inbox = writer.RootFolder.CreateFolder("Inbox", "IPF.Note");
         var sent = writer.RootFolder.CreateFolder("Sent Items", "IPF.Note");
         foreach (var item in items)
         {
-            (item.Sent ? sent : inbox).AddItem(Build(item, threading));
+            (item.Sent ? sent : inbox).AddItem(Build(item, owner, threading));
         }
 
         writer.Complete();
@@ -49,7 +49,7 @@ internal static class RawPstWriter
         return index;
     }
 
-    private static MapiMessageBuilder Build(RawPstItem item, bool threading)
+    private static MapiMessageBuilder Build(RawPstItem item, RawPerson owner, bool threading)
     {
         var message = item.Message;
         var sent = message.Sent.UtcDateTime;
@@ -87,6 +87,14 @@ internal static class RawPstWriter
             built.InReplyToId = $"<{message.Quoted!.Id}>";
             built.InternetReferences = RawEmlWriter.References(message);
             headers.Append("In-Reply-To: ").Append(built.InReplyToId).Append("\r\nReferences: ").Append(built.InternetReferences).Append("\r\n");
+        }
+
+        if (!item.Sent)
+        {
+            // PidTagReceivedBy name, address type and address: whose mailbox took delivery.
+            built.Properties.Set(new MapiPropertyTag(0x0040, MapiPropertyType.Unicode), owner.Name);
+            built.Properties.Set(new MapiPropertyTag(0x0075, MapiPropertyType.Unicode), "SMTP");
+            built.Properties.Set(new MapiPropertyTag(0x0076, MapiPropertyType.Unicode), owner.Address);
         }
 
         built.TransportMessageHeaders = headers.ToString();

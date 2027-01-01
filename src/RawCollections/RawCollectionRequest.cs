@@ -145,6 +145,11 @@ internal sealed record RawCollectionRequest
             return false;
         }
 
+        if (mail && modules.Metadata.MimeRealism is not null && files.Types.GetTypeCount("eml") == 0)
+        {
+            Console.Error.WriteLine("Warning: --mime-realism shapes EML only, and this request has no EML.");
+        }
+
         if (!mail && (modules.Metadata.WithThreading || modules.Metadata.MimeRealism is not null || attachmentRate > 0))
         {
             Console.Error.WriteLine("Warning: threading, MIME realism and attachment options have no effect without mail types.");

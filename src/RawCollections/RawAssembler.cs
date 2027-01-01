@@ -220,8 +220,10 @@ internal sealed class RawAssembler
         ulong high = RawKey.Of(FormattableString.Invariant($"raw-store|{_request.Seed}|{slot.Owner}|{slot.File}"));
         var id = new Guid((int)(high >> 32), (short)(high >> 16), (short)high, BitConverter.GetBytes(high));
         using var store = new MemoryStream();
-        RawPstWriter.Write(store, owner.Name, id, newest.UtcDateTime, items.OrderBy(item => item.Message.Sent), _threading);
-        string name = slot.File == 0 ? "Archive" : FormattableString.Invariant($"Archive-{slot.File + 1}");
+        RawPstWriter.Write(store, owner, id, newest.UtcDateTime, items.OrderBy(item => item.Message.Sent), _threading);
+        // Several stores of one mailbox are told apart by the period they cover.
+        string name = _request.Owners[slot.Owner - 1]["pst"] == 1 ? "Archive"
+            : FormattableString.Invariant($"Archive {items.Min(item => item.Message.Delivered):yyyy-MM-dd} to {newest:yyyy-MM-dd}");
         return new RawZipItem(owner.Address, $"Mail/{name}.pst", newest, store.ToArray());
     }
 

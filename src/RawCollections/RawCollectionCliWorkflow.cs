@@ -39,18 +39,19 @@ internal static class RawCollectionCliWorkflow
             Console.Error.WriteLine($"Warning: sparse without a gap: {string.Join(", ", calendar.Sparse)}.");
         }
 
+        // Explanation plans the languages too, so that it never accepts a request that generation rejects.
         var languages = calendar?.Languages;
-        if (modules.Output.ExplainRequest)
-        {
-            Explain(request);
-            return 0;
-        }
-
         if (languages is null && !RawLanguagePlan.TryCreate(
             request, RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0), out languages, out error))
         {
             Console.Error.WriteLine($"Error: {error}");
             return 1;
+        }
+
+        if (modules.Output.ExplainRequest)
+        {
+            Explain(request, languages.Story);
+            return 0;
         }
 
         return Generate(request, calendar, languages, modules.Metadata.WithThreading);
@@ -144,7 +145,7 @@ internal static class RawCollectionCliWorkflow
         }
     }
 
-    private static void Explain(RawCollectionRequest request)
+    private static void Explain(RawCollectionRequest request, RawStory story)
     {
         static void Line(FormattableString text) => Console.WriteLine(FormattableString.Invariant(text));
 
@@ -159,7 +160,11 @@ internal static class RawCollectionCliWorkflow
         Line($"File Types: {string.Join(", ", types)}");
         Line($"Custodians: {files.Custodians - files.EmptyRoots} active, {files.EmptyRoots} empty ({request.Distribution.ToString().ToLowerInvariant()} distribution)");
         Line($"Languages: {string.Join(", ", request.Languages.Select(share => FormattableString.Invariant($"{share.Key}:{share.Value}")))}");
-        Line($"Mixed-language target: {request.MixedFiles} files, assuming every file is eligible");
+        Line($"Mixed-language files: {request.MixedFiles}");
+        if (story.Omitted.Count > 0)
+        {
+            Line($"Evidence without a slot: {string.Join(", ", story.Omitted)}");
+        }
         Line($"Reporting zone: {request.ReportingZone}");
         Line($"Custodian zones: {string.Join(", ", Runs(request.OwnerZones))}");
         Line($"Container limits: 500 messages per PST, 50 events per RSMF Bundle; planned {files.MailboxMessages} mailbox messages, {files.ChatEvents} chat events");

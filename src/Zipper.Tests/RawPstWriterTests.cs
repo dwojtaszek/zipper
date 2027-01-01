@@ -16,7 +16,7 @@ public class RawPstWriterTests
         using var output = new MemoryStream();
         RawPstWriter.Write(
             output,
-            "Owner",
+            new RawPerson("o", "Owner", "owner@halvard.example", "UTC"),
             new Guid(1, 0, 0, new byte[8]),
             new DateTime(2024, 4, 1, 0, 0, 0, DateTimeKind.Utc),
             [new RawPstItem(first, Sent: true, [("draft.bin", new byte[] { 1, 2, 3 })]), new RawPstItem(reply, Sent: false, [])],
@@ -34,6 +34,9 @@ public class RawPstWriterTests
         var folders = file.Store.IpmSubtree!.Folders.ToDictionary(folder => folder.DisplayName!, folder => folder.EnumerateItems().Count());
         Assert.Equal(1, folders["Inbox"]);
         Assert.Equal(1, folders["Sent Items"]);
+        var address = new Meziantou.Framework.Email.Mapi.MapiPropertyTag(0x0076, Meziantou.Framework.Email.Mapi.MapiPropertyType.Unicode);
+        var delivered = file.Store.IpmSubtree!.Folders.Single(folder => folder.DisplayName == "Inbox").EnumerateItems().Single();
+        Assert.Equal("owner@halvard.example", delivered.Properties.GetValueOrDefault<string>(address.Id));
     }
 
     [Fact]

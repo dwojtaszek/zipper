@@ -116,6 +116,16 @@ public class RawCollectionCliTests
     }
 
     [Fact]
+    public void Explanation_PlansEvidenceAndWarnsAboutRealismWithoutEml()
+    {
+        var (exit, output) = Run("--raw-matter corporate-discovery --count 2 --types pst:1 --seed 5 --mime-realism standard --output-path raw-unused --explain-request");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("shapes EML only", output, StringComparison.Ordinal);
+        Assert.Contains("Mixed-language files: 0", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Generation_WritesExactLooseFilesUnderCustodianRoots_AndReplays()
     {
         string target = $"raw-cli-{Guid.NewGuid():N}";
