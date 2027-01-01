@@ -1291,3 +1291,6 @@ REQ-333	unit	RawCorporateFixtureTests.TwoCustodians_HoldTheDraftChainAndTheEdite
 REQ-334	unit	RawCalendarTests.MarchCase_MissesExactlyTheRequestedOwnerDays	Dates and gaps in delivered mail
 REQ-335	unit	RawCalendarTests.OverlappingRules_NeedEveryRemainingDayCovered	Gap coverage feasibility
 REQ-336	unit	RawCalendarTests.MarchCase_MissesExactlyTheRequestedOwnerDays	Expected gap report
+REQ-337	unit	RawLanguageTests.LooseFiles_MeetExactLanguageAndMixedCounts	Exact primary language quotas
+REQ-338	unit	RawLanguageTests.LooseFiles_MeetExactLanguageAndMixedCounts	Mixed language count
+REQ-339	unit	RawCollectionCliTests.Generation_OfUnsupportedContent_FailsClosed	PDF script support

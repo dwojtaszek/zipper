@@ -115,7 +115,8 @@ public class RawCollectionCliTests
     }
 
     [Theory]
-    [InlineData("--languages de:1", "English")]
+    [InlineData("--languages fr:1", "no content for fr")]
+    [InlineData("--languages ja:1 --types pdf:3", "PDF cannot render ja")]
     public void Generation_OfUnsupportedContent_FailsClosed(string extra, string expected)
     {
         string target = $"raw-cli-{Guid.NewGuid():N}";

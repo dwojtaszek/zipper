@@ -1,0 +1,81 @@
+{
+  "language": "zh-Hans",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Brackenmoor续约第3号修订协议",
+    "forecast": "Brackenmoor续约预测",
+    "deck": "商务评审：续约事项"
+  },
+  "revisions": {
+    "renewal-r1": "Halvard Freight与Brackenmoor Logistics货运服务协议的第3号修订。除本次变更外，第1号和第2号修订继续有效。年度基本费用为USD 100,000。适用12%的续约折扣，年度净费用为USD 88,000。任何一方可提前90天书面通知终止续约期。内部审阅草稿。",
+    "renewal-r2": "Halvard Freight与Brackenmoor Logistics货运服务协议的第3号修订。除本次变更外，第1号和第2号修订继续有效。年度基本费用为USD 100,000。适用12%的续约折扣，年度净费用为USD 88,000。任何一方可提前60天书面通知终止续约期。内部审阅草稿。",
+    "forecast-r1": "Brackenmoor续约。基数USD 100,000。折扣12%（草稿）。净额USD 88,000。状态：未批准。",
+    "forecast-r2": "Brackenmoor续约。基数USD 100,000。折扣8%（3月12日批准）。净额USD 92,000。取代草稿中的12%数字。",
+    "deck-r1": "Brackenmoor在8%折扣后以年度净费用USD 92,000续约。通知期仍为90天。"
+  },
+  "activities": {
+    "A02": {
+      "subject": "Brackenmoor续约草稿",
+      "body": "Omar，附件草稿按12%填写，便于我们看清下行风险。它尚未获批。在我提交给Priya之前，能否用你的模型核对一下净额？",
+      "bodyWithoutAttachment": "Omar，我的Brackenmoor续约草稿按12%计算，便于看清下行风险，净额为USD 88,000。它尚未获批。在我提交给Priya之前，能否用你的模型核对一下？"
+    },
+    "A11": {
+      "subject": "Brackenmoor预测草稿",
+      "body": "Maya，附件预测采用了你草稿中的12%，所以净额显示为USD 88,000。在Priya决定之前，请把它当作暂定数字。",
+      "bodyWithoutAttachment": "Maya，我的预测采用了你草稿中的12%，所以净额为USD 88,000。在Priya决定之前，请把它当作暂定数字。"
+    },
+    "A05": {
+      "body": "预测里的88k只是占位数字。超过8%的续约需要书面理由，而Brackenmoor的理由我还没有看到。"
+    },
+    "A06": {
+      "body": "同意，这事还没定。12只是我最初的草稿，并不是给对方的报价。"
+    },
+    "A07": {
+      "subject": "回复：Brackenmoor续约草稿",
+      "body": "按8%批准，不是12%。以100,000为基数，即每年USD 92,000。保留90天通知期，请更新预测。"
+    },
+    "A09": {
+      "subject": "预测已更新",
+      "body": "附件中的预测现在是92k。旧版本仍保留在我的文件夹里，便于追溯这次改动。",
+      "bodyWithoutAttachment": "预测现在是92k。旧版本仍保留在我的文件夹里，便于追溯这次改动。"
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "{weekday}的装卸安排",
+      "body": "{weekday}两点以后的装货时段已满。较晚的预订请发给{colleague}。"
+    },
+    "R02": {
+      "subject": "报销单据",
+      "body": "{colleague}，我还缺上周的一张收据。有空时能帮我看一下吗？"
+    },
+    "R03": {
+      "body": "{weekday}的站会我会晚到十分钟。"
+    },
+    "R04": {
+      "body": "{weekday}带屏幕的会议室有空吗？"
+    },
+    "R05": {
+      "subject": "Kestrel Foods续约",
+      "body": "Kestrel已按12%签约，书面理由已归档，无需再跟进。这与Brackenmoor无关。"
+    },
+    "R06": {
+      "subject": "休假代班",
+      "body": "我{weekday}不在。承运商联系方式在{colleague}那里。"
+    }
+  },
+  "weekdays": [
+    "星期一",
+    "星期二",
+    "星期三",
+    "星期四",
+    "星期五"
+  ],
+  "labels": [
+    "项目",
+    "基数",
+    "折扣",
+    "净额"
+  ],
+  "appendix": "归档说明：本材料中的金额、费率和日期以原文为准。"
+}

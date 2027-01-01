@@ -1,0 +1,81 @@
+{
+  "language": "de",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Verlängerung Brackenmoor, Nachtrag Nr. 3",
+    "forecast": "Prognose zur Brackenmoor-Verlängerung",
+    "deck": "Kaufmännische Prüfung: Verlängerungen"
+  },
+  "revisions": {
+    "renewal-r1": "Nachtrag Nr. 3 zum Frachtdienstleistungsvertrag zwischen Halvard Freight und Brackenmoor Logistics. Die Nachträge Nr. 1 und Nr. 2 bleiben in Kraft, soweit sie hier nicht geändert werden. Das jährliche Grundentgelt beträgt USD 100,000. Es gilt ein Verlängerungsrabatt von 12%, woraus sich ein jährliches Nettoentgelt von USD 88,000 ergibt. Jede Partei kann die Verlängerungslaufzeit mit einer Frist von 90 Tagen schriftlich kündigen. ENTWURF zur internen Prüfung.",
+    "renewal-r2": "Nachtrag Nr. 3 zum Frachtdienstleistungsvertrag zwischen Halvard Freight und Brackenmoor Logistics. Die Nachträge Nr. 1 und Nr. 2 bleiben in Kraft, soweit sie hier nicht geändert werden. Das jährliche Grundentgelt beträgt USD 100,000. Es gilt ein Verlängerungsrabatt von 12%, woraus sich ein jährliches Nettoentgelt von USD 88,000 ergibt. Jede Partei kann die Verlängerungslaufzeit mit einer Frist von 60 Tagen schriftlich kündigen. ENTWURF zur internen Prüfung.",
+    "forecast-r1": "Verlängerung Brackenmoor. Basis USD 100,000. Rabatt 12% (Entwurf). Netto USD 88,000. Status: nicht genehmigt.",
+    "forecast-r2": "Verlängerung Brackenmoor. Basis USD 100,000. Rabatt 8% (genehmigt am 12. März). Netto USD 92,000. Ersetzt den Entwurfswert von 12%.",
+    "deck-r1": "Brackenmoor verlängert nach einem Rabatt von 8% zu einem jährlichen Nettoentgelt von USD 92,000. Die Kündigungsfrist bleibt bei 90 Tagen."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Entwurf zur Verlängerung Brackenmoor",
+      "body": "Omar, der angehängte Entwurf enthält 12%, damit wir das Risiko sehen. Er ist nicht genehmigt. Kannst du den Nettobetrag mit deinem Modell prüfen, bevor ich ihn Priya vorlege?",
+      "bodyWithoutAttachment": "Omar, mein Entwurf der Brackenmoor-Verlängerung sieht 12% vor, damit wir das Risiko sehen, also netto USD 88,000. Er ist nicht genehmigt. Kannst du das mit deinem Modell prüfen, bevor ich es Priya vorlege?"
+    },
+    "A11": {
+      "subject": "Prognoseentwurf Brackenmoor",
+      "body": "Maya, die angehängte Prognose verwendet deinen Entwurfswert von 12%, daher steht netto USD 88,000. Das ist nur eine Arbeitszahl, bis Priya entscheidet.",
+      "bodyWithoutAttachment": "Maya, meine Prognose verwendet deinen Entwurfswert von 12%, daher steht netto USD 88,000. Das ist nur eine Arbeitszahl, bis Priya entscheidet."
+    },
+    "A05": {
+      "body": "Die 88k stehen nur als Platzhalter in der Prognose. Verlängerungen über 8% brauchen eine schriftliche Begründung, und für Brackenmoor habe ich keine gesehen."
+    },
+    "A06": {
+      "body": "Einverstanden, das ist offen. 12 war mein erster Entwurf, kein Angebot an sie."
+    },
+    "A07": {
+      "subject": "AW: Entwurf zur Verlängerung Brackenmoor",
+      "body": "Genehmigt mit 8%, nicht 12%. Das sind USD 92,000 pro Jahr auf der Basis von 100,000. Behaltet die Kündigungsfrist von 90 Tagen bei und aktualisiert bitte die Prognose."
+    },
+    "A09": {
+      "subject": "Prognose aktualisiert",
+      "body": "Die angehängte Prognose zeigt jetzt 92k. Die alte Fassung liegt noch in meinem Ordner, damit die Änderung nachvollziehbar ist.",
+      "bodyWithoutAttachment": "Die Prognose zeigt jetzt 92k. Die alte Fassung liegt noch in meinem Ordner, damit die Änderung nachvollziehbar ist."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Rampenplan für {weekday}",
+      "body": "Am {weekday} sind die Ladefenster nach zwei Uhr belegt. Späte Buchungen bitte an {colleague}."
+    },
+    "R02": {
+      "subject": "Spesenbelege",
+      "body": "{colleague}, mir fehlt ein Beleg von letzter Woche. Kannst du bei Gelegenheit nachsehen?"
+    },
+    "R03": {
+      "body": "Ich komme zehn Minuten zu spät zum Stand-up am {weekday}."
+    },
+    "R04": {
+      "body": "Ist der Besprechungsraum mit dem Bildschirm am {weekday} frei?"
+    },
+    "R05": {
+      "subject": "Verlängerung Kestrel Foods",
+      "body": "Kestrel hat mit 12% unterschrieben, die schriftliche Begründung liegt vor, da ist nichts nachzuhalten. Das hat nichts mit Brackenmoor zu tun."
+    },
+    "R06": {
+      "subject": "Urlaubsvertretung",
+      "body": "Ich bin am {weekday} nicht da. {colleague} hat meine Frachtführerkontakte."
+    }
+  },
+  "weekdays": [
+    "Montag",
+    "Dienstag",
+    "Mittwoch",
+    "Donnerstag",
+    "Freitag"
+  ],
+  "labels": [
+    "Posten",
+    "Basis",
+    "Rabatt",
+    "Netto"
+  ],
+  "appendix": "Hinweis zur Akte: Beträge, Sätze und Daten in diesem Dokument bleiben wie angegeben."
+}

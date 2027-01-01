@@ -99,6 +99,35 @@ def validate(matter):
         raise ValueError("revision never created")
 
 
+def facts(text):
+    """Amounts, rates and placeholders, which no translation may change."""
+    return sorted(re.findall(r"\d+,\d{3}|\d+%|\{\w+\}", text))
+
+
+def validate_pack(matter, pack):
+    for text in strings(pack):
+        if "\ufffd" in text or not safe_fragment(text):
+            raise ValueError(f"unsafe text {text!r}")
+    pairs = [
+        (r["id"], r["text"], pack["revisions"][r["id"]]) for r in matter["revisions"]
+    ]
+    for item in matter["activities"] + matter["routine"]:
+        words = pack["activities"] if "actor" in item else pack["routine"]
+        for key in ("subject", "body", "bodyWithoutAttachment"):
+            if key in item:
+                pairs.append((f"{item['id']} {key}", item[key], words[item["id"]][key]))
+    for label, source, translated in pairs:
+        if facts(source) != facts(translated):
+            raise ValueError(f"{label} changes a fact")
+        if source == translated:
+            raise ValueError(f"{label} is not translated")
+    if set(pack["documents"]) != {d["id"] for d in matter["documents"]}:
+        raise ValueError("missing document title")
+    for key in ("weekdays", "labels"):
+        if len(pack[key]) != len(matter[key]):
+            raise ValueError(f"missing {key}")
+
+
 class RawMatterTests(unittest.TestCase):
     def setUp(self):
         path = ROOT / "src/RawCollections/Matters/corporate-discovery.json"
@@ -111,6 +140,22 @@ class RawMatterTests(unittest.TestCase):
                 matter = json.loads(path.read_text(encoding="utf-8"))
                 validate(matter)
                 self.assertEqual(path.stem, matter["matterId"])
+
+    def test_every_pack_keeps_the_facts(self):
+        packs = sorted((ROOT / "src/RawCollections/Packs").glob("*.json"))
+        self.assertTrue(packs)
+        for path in packs:
+            with self.subTest(pack=path.stem):
+                pack = json.loads(path.read_text(encoding="utf-8"))
+                validate_pack(self.matter, pack)
+                self.assertEqual(path.stem, f"corporate-discovery.{pack['language']}")
+
+        changed = json.loads(packs[0].read_text(encoding="utf-8"))
+        changed["revisions"]["deck-r1"] = changed["revisions"]["deck-r1"].replace(
+            "8%", "9%"
+        )
+        with self.assertRaisesRegex(ValueError, "changes a fact"):
+            validate_pack(self.matter, changed)
 
     def test_sealed_key_agrees_with_the_library(self):
         path = ROOT / "tests/raw-collections/corporate-discovery.expected.json"

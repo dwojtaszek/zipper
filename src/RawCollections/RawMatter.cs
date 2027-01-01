@@ -34,7 +34,10 @@ internal sealed record RawMatter(
     IReadOnlyDictionary<string, RawRevision> Revisions,
     IReadOnlyList<RawActivity> Activities,
     IReadOnlyList<RawRoutineTemplate> Routine,
-    IReadOnlyList<string> Placement)
+    IReadOnlyList<string> Placement,
+    IReadOnlyList<string> Weekdays,
+    IReadOnlyList<string> Labels,
+    string Appendix)
 {
     private static readonly string[] FirstNames =
     [
@@ -115,6 +118,57 @@ internal sealed record RawMatter(
                 Optional(item, "bodyWithoutAttachment")))],
             [.. root.GetProperty("routine").EnumerateArray().Select(item => new RawRoutineTemplate(
                 Text(item, "id"), Text(item, "channel"), Optional(item, "subject"), Text(item, "body")))],
-            Strings(root.GetProperty("placement")));
+            Strings(root.GetProperty("placement")),
+            Strings(root.GetProperty("weekdays")),
+            Strings(root.GetProperty("labels")),
+            Text(root, "appendix"));
+    }
+
+    internal static bool HasLanguage(string matterId, string language)
+        => string.Equals(language, "en", StringComparison.Ordinal)
+            || typeof(RawMatter).Assembly.GetManifestResourceInfo($"raw-packs/{matterId}.{language}.json") is not null;
+
+    /// <summary>The same facts in the words of a localization pack. Ids, people and times do not change.</summary>
+    internal RawMatter In(string language)
+    {
+        if (string.Equals(language, Language, StringComparison.Ordinal))
+        {
+            return this;
+        }
+
+        using var stream = typeof(RawMatter).Assembly.GetManifestResourceStream($"raw-packs/{Id}.{language}.json")
+            ?? throw new InvalidOperationException($"Raw Matter '{Id}' has no '{language}' text.");
+        using var document = JsonDocument.Parse(stream);
+        var root = document.RootElement;
+        static string Text(JsonElement element, string name) => element.GetProperty(name).GetString()!;
+        static IReadOnlyList<string> Strings(JsonElement element)
+            => [.. element.EnumerateArray().Select(item => item.GetString()!)];
+        var titles = root.GetProperty("documents");
+        var texts = root.GetProperty("revisions");
+        var activities = root.GetProperty("activities");
+        var routine = root.GetProperty("routine");
+
+        return this with
+        {
+            Language = language,
+            Revisions = Revisions.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value with { Title = Text(titles, pair.Key[..pair.Key.LastIndexOf('-')]), Text = Text(texts, pair.Key) },
+                StringComparer.Ordinal),
+            Activities = [.. Activities.Select(a => a.Body is null ? a : a with
+            {
+                Subject = a.Subject is null ? null : Text(activities.GetProperty(a.Id), "subject"),
+                Body = Text(activities.GetProperty(a.Id), "body"),
+                BodyWithoutAttachment = a.BodyWithoutAttachment is null ? null : Text(activities.GetProperty(a.Id), "bodyWithoutAttachment"),
+            })],
+            Routine = [.. Routine.Select(t => t with
+            {
+                Subject = t.Subject is null ? null : Text(routine.GetProperty(t.Id), "subject"),
+                Body = Text(routine.GetProperty(t.Id), "body"),
+            })],
+            Weekdays = Strings(root.GetProperty("weekdays")),
+            Labels = Strings(root.GetProperty("labels")),
+            Appendix = Text(root, "appendix"),
+        };
     }
 }

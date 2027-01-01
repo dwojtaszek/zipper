@@ -40,6 +40,7 @@ internal sealed class RawRenderer
     private readonly RawMatter _matter;
     private readonly long _seed;
     private readonly IReadOnlyList<string> _ownerZones;
+    private readonly Dictionary<string, RawMatter> _localized = new(StringComparer.Ordinal);
 
     /// <param name="ownerZones">Display zone per Custodian Root, in owner order.</param>
     internal RawRenderer(RawMatter matter, long seed, IReadOnlyList<string> ownerZones)
@@ -50,10 +51,10 @@ internal sealed class RawRenderer
     }
 
     /// <summary>The same revision renders the same content for a loose copy and for an attachment.</summary>
-    internal RawDocument Document(string revisionId, string language)
+    internal RawDocument Document(string revisionId, string language, string? secondary = null)
     {
-        Require(revisionId, language);
-        var revision = _matter.Revisions[revisionId];
+        var matter = In(language, revisionId);
+        var revision = matter.Revisions[revisionId];
         var last = Maker(revisionId);
         var first = last;
         while (first.Uses is { } earlier)
@@ -64,8 +65,8 @@ internal sealed class RawRenderer
         return new RawDocument(
             revision.Kind,
             revision.Title,
-            [revision.Text],
-            revision.Figures is { } figures ? Forecast(figures) : [],
+            With([revision.Text], secondary),
+            revision.Figures is { } figures ? Forecast(figures, matter.Labels) : [],
             Person(first.Actor).Name,
             Person(last.Actor).Name,
             At(first.At, first.Actor),
@@ -73,10 +74,9 @@ internal sealed class RawRenderer
             language);
     }
 
-    internal RawMessage Message(string activityId, bool attachments, string language)
+    internal RawMessage Message(string activityId, bool attachments, string language, string? secondary = null)
     {
-        Require(activityId, language);
-        var activity = _matter.Activities.Single(a => a.Id == activityId);
+        var activity = In(language, activityId).Activities.Single(a => a.Id == activityId);
         bool attached = attachments && activity.Attaches is not null;
         var sent = At(activity.At, activity.Actor);
 
@@ -87,29 +87,30 @@ internal sealed class RawRenderer
             Person(activity.Actor),
             [.. activity.To.Select(Person)],
             activity.Subject!,
-            attached ? activity.Body! : activity.BodyWithoutAttachment ?? activity.Body!,
+            Appended(attached ? activity.Body! : activity.BodyWithoutAttachment ?? activity.Body!, secondary),
             quoted,
             sent,
             sent.AddSeconds(1 + (long)(Key($"delivery|{activity.Id}") % 59)),
-            attached ? Document(activity.Attaches!, language) : null,
+            attached ? Document(activity.Attaches!, language, secondary) : null,
             language);
     }
 
-    internal RawTurn Turn(string activityId, string language)
+    internal RawTurn Turn(string activityId, string language, string? secondary = null)
     {
-        Require(activityId, language);
-        var activity = _matter.Activities.Single(a => a.Id == activityId);
+        var activity = In(language, activityId).Activities.Single(a => a.Id == activityId);
         return new RawTurn(
-            MessageId(activity.Id), Person(activity.Actor), [.. activity.To.Select(Person)], activity.Body!, At(activity.At, activity.Actor), language);
+            MessageId(activity.Id), Person(activity.Actor), [.. activity.To.Select(Person)],
+            Appended(activity.Body!, secondary), At(activity.At, activity.Actor), language);
     }
 
     /// <summary>Background content for a slot without evidence. Resolved on demand, with nothing kept.</summary>
     /// <param name="day">When this custodian collects the record, if a period was requested.</param>
-    internal RawContent Routine(RawSlot slot, string language, RawRoutineDay? day = null)
+    internal RawContent Routine(RawSlot slot, string language, RawRoutineDay? day = null, string? secondary = null)
     {
-        Require("routine", language);
+        var matter = In(language, "routine");
         var routine = RawStory.Routine(_matter, _seed, _ownerZones.Count, slot);
-        var template = _matter.Routine.Single(t => t.Id == routine.Template);
+        var template = matter.Routine.Single(t => t.Id == routine.Template);
+        string weekday = matter.Weekdays[_matter.Weekdays.TakeWhile(name => name != routine.Weekday).Count()];
         var owner = _matter.Person(slot.Owner);
         int forced = day?.Colleague ?? routine.Colleague;
         var colleague = forced > 0
@@ -123,10 +124,10 @@ internal sealed class RawRenderer
         }
 
         string Fill(string text) => text
-            .Replace("{weekday}", routine.Weekday, StringComparison.Ordinal)
+            .Replace("{weekday}", weekday, StringComparison.Ordinal)
             .Replace("{colleague}", colleague.Name, StringComparison.Ordinal);
 
-        string body = Fill(template.Body);
+        string body = Appended(Fill(template.Body), secondary);
         var at = At(day?.At ?? routine.At, _ownerZones[slot.Owner - 1]);
         string id = MessageId(FormattableString.Invariant($"{slot.Owner}.{slot.Type}.{slot.File}.{slot.Record}"));
         long delay = 1 + (long)(Key($"delivery|{id}") % 59);
@@ -140,21 +141,21 @@ internal sealed class RawRenderer
                 id, owner, [colleague], Fill(template.Subject!), body, null,
                 sent, sent.AddSeconds(delay), null, language),
             _ => new RawDocument(
-                "note", Fill(template.Subject!), [body], [], owner.Name, owner.Name, at, at, language),
+                "note", Fill(template.Subject!), With([Fill(template.Body)], secondary), [], owner.Name, owner.Name, at, at, language),
         };
     }
 
-    private static IReadOnlyList<IReadOnlyList<RawCell>> Forecast(RawFigures figures)
+    private static IReadOnlyList<IReadOnlyList<RawCell>> Forecast(RawFigures figures, IReadOnlyList<string> labels)
     {
         static RawCell Text(string text) => new(text, null, null);
         static RawCell Number(decimal number) => new(null, number, null);
         decimal rate = figures.DiscountPercent / 100;
         return
         [
-            [Text("Item"), Text(figures.Currency)],
-            [Text("Base"), Number(figures.Base)],
-            [Text("Discount"), Number(rate)],
-            [Text("Net"), new RawCell(null, figures.Base * (1 - rate), "B2*(1-B3)")],
+            [Text(labels[0]), Text(figures.Currency)],
+            [Text(labels[1]), Number(figures.Base)],
+            [Text(labels[2]), Number(rate)],
+            [Text(labels[3]), new RawCell(null, figures.Base * (1 - rate), "B2*(1-B3)")],
         ];
     }
 
@@ -176,11 +177,15 @@ internal sealed class RawRenderer
 
     private ulong Key(string purpose) => RawKey.Of(FormattableString.Invariant($"raw-render|{_seed}|{_matter.Id}|{purpose}"));
 
-    private void Require(string item, string language)
-    {
-        if (!string.Equals(language, _matter.Language, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"Raw Matter '{_matter.Id}' has no '{language}' text for '{item}'.");
-        }
-    }
+    private RawMatter In(string language, string item)
+        => _localized.TryGetValue(language, out var matter) ? matter
+            : RawMatter.HasLanguage(_matter.Id, language) ? _localized[language] = _matter.In(language)
+            : throw new InvalidOperationException($"Raw Matter '{_matter.Id}' has no '{language}' text for '{item}'.");
+
+    // The secondary passage comes from the other language's pack, so it never changes a fact.
+    private string Appended(string body, string? secondary)
+        => secondary is null ? body : $"{body}\n\n{In(secondary, "appendix").Appendix}";
+
+    private IReadOnlyList<string> With(IReadOnlyList<string> paragraphs, string? secondary)
+        => secondary is null ? paragraphs : [.. paragraphs, In(secondary, "appendix").Appendix];
 }

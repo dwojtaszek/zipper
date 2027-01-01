@@ -39,24 +39,25 @@ internal static class RawCollectionCliWorkflow
             Console.Error.WriteLine($"Warning: sparse without a gap: {string.Join(", ", calendar.Sparse)}.");
         }
 
+        var languages = calendar?.Languages;
         if (modules.Output.ExplainRequest)
         {
             Explain(request);
             return 0;
         }
 
-        return Generate(request, calendar, modules.Metadata.WithThreading);
-    }
-
-    private static int Generate(RawCollectionRequest request, RawCalendar? calendar, bool threading)
-    {
-        // Fail closed rather than deliver an archive that ignores part of the request.
-        if (request.MixedFiles > 0 || request.Languages.Any(share => share.Value > 0 && share.Key != "en"))
+        if (languages is null && !RawLanguagePlan.TryCreate(
+            request, RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0), out languages, out error))
         {
-            Console.Error.WriteLine("Error: only English content exists yet. Use --explain-request to see the language plan.");
+            Console.Error.WriteLine($"Error: {error}");
             return 1;
         }
 
+        return Generate(request, calendar, languages, modules.Metadata.WithThreading);
+    }
+
+    private static int Generate(RawCollectionRequest request, RawCalendar? calendar, RawLanguagePlan languages, bool threading)
+    {
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) =>
         {
@@ -68,7 +69,7 @@ internal static class RawCollectionCliWorkflow
         {
             Directory.CreateDirectory(request.OutputPath);
             string zip = Path.Combine(request.OutputPath, FormattableString.Invariant($"raw_{request.Matter.Id}_{request.Seed}.zip"));
-            var assembler = new RawAssembler(request, calendar, threading, RawLegacyConverter.Find(), cancellation.Token);
+            var assembler = new RawAssembler(request, calendar, languages, threading, RawLegacyConverter.Find(), cancellation.Token);
             if (assembler.Omitted.Count > 0)
             {
                 Console.Error.WriteLine($"Warning: this request has no slot for evidence {string.Join(", ", assembler.Omitted)}.");
@@ -145,7 +146,7 @@ internal static class RawCollectionCliWorkflow
         Line($"Container limits: 500 messages per PST, 50 events per RSMF Bundle; planned {files.MailboxMessages} mailbox messages, {files.ChatEvents} chat events");
         Line($"Attachment rate: {request.AttachmentRate}% of eligible logical messages; physical copies {(request.AttachmentRate == 0 ? "0" : "unavailable until mail is rendered")}");
         Line($"ZIP and staging bytes: unavailable, no writer is calibrated");
-        Line($"Writers: English content only");
+        Line($"Writers: languages with a localization pack; PDF excludes CJK, Thai and Indic scripts");
         Line($"Excluded outputs: Load File, Audit File, Bates numbers, hashes, extracted text, Answer Key");
         if (request.Gaps is { } gaps)
         {

@@ -30,6 +30,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Emails\email-templates.json" />
     <EmbeddedResource Include="RawCollections\Matters\*.json" LogicalName="raw-matters/%(Filename).json" />
+    <EmbeddedResource Include="RawCollections\Packs\*.json" LogicalName="raw-packs/%(Filename).json" WithCulture="false" />
     <EmbeddedResource Include="RawCollections\Fonts\NotoSans-LGC.ttf" LogicalName="raw-fonts/NotoSans-LGC.ttf" />
     <EmbeddedResource Include="Profiles\BuiltIns\*.json" />
     <EmbeddedResource Include="Protocols\sec-2026-field-contract.json" />

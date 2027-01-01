@@ -34,7 +34,9 @@ internal sealed class RawCalendar
         _renderer = new RawRenderer(request.Matter, request.Seed, request.OwnerZones);
     }
 
-    internal RawStory Story { get; private set; } = null!;
+    internal RawStory Story => Languages.Story;
+
+    internal RawLanguagePlan Languages { get; private set; } = null!;
 
     /// <summary>Custodians without a gap whose files are too few to cover every day.</summary>
     internal IReadOnlyList<string> Sparse => _sparse;
@@ -55,7 +57,14 @@ internal sealed class RawCalendar
         [NotNullWhen(false)] out string? error)
     {
         var candidate = new RawCalendar(request, request.Gaps!);
-        candidate.Story = RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0, candidate.Collects);
+        var story = RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0, candidate.Collects);
+        if (!RawLanguagePlan.TryCreate(request, story, out var languages, out error))
+        {
+            calendar = null;
+            return false;
+        }
+
+        candidate.Languages = languages;
         for (int owner = 1; owner <= request.Owners.Count; owner++)
         {
             if (!candidate.TryCover(owner, out error))

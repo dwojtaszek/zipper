@@ -14,6 +14,7 @@ internal sealed class RawAssembler
     private readonly bool _threading;
     private readonly RawRenderer _renderer;
     private readonly RawCalendar? _calendar;
+    private readonly RawLanguagePlan _languages;
     private readonly Dictionary<RawSlot, RawPlacement> _placed;
     private readonly Dictionary<string, (string FileName, byte[] Content)> _revisions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _revisionTypes;
@@ -21,7 +22,7 @@ internal sealed class RawAssembler
     private readonly CancellationToken _cancellationToken;
 
     internal RawAssembler(
-        RawCollectionRequest request, RawCalendar? calendar, bool threading, string? soffice, CancellationToken cancellationToken)
+        RawCollectionRequest request, RawCalendar? calendar, RawLanguagePlan languages, bool threading, string? soffice, CancellationToken cancellationToken)
     {
         _calendar = calendar;
         _request = request;
@@ -29,7 +30,8 @@ internal sealed class RawAssembler
         _soffice = soffice;
         _cancellationToken = cancellationToken;
         _renderer = new RawRenderer(request.Matter, request.Seed, request.OwnerZones);
-        var story = calendar?.Story ?? RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0);
+        _languages = languages;
+        var story = languages.Story;
         Omitted = story.Omitted;
         _placed = story.Placements.ToDictionary(p => p.Slot);
 
@@ -101,7 +103,11 @@ internal sealed class RawAssembler
         }
     }
 
-    private RawContent Routine(RawSlot slot) => _renderer.Routine(slot, "en", _calendar?.Next(slot));
+    private RawContent Routine(RawSlot slot)
+    {
+        var tongue = _languages.Of(slot);
+        return _renderer.Routine(slot, tongue.Primary, _calendar?.Next(slot), tongue.Secondary);
+    }
 
     private static string Name(string title) => title.Replace('/', '-').Replace('\\', '-');
 
@@ -125,7 +131,7 @@ internal sealed class RawAssembler
     private RawDocument Loose(RawSlot slot)
     {
         var document = _placed.TryGetValue(slot, out var placement)
-            ? _renderer.Document(placement.Item, "en")
+            ? _renderer.Document(placement.Item, _languages.Of(slot).Primary, _languages.Of(slot).Secondary)
             : (RawDocument)Routine(slot);
         return Sheet(document, slot.Type);
     }
@@ -146,7 +152,7 @@ internal sealed class RawAssembler
         };
 
     /// <summary>One render per revision, so that every copy of it has the same bytes.</summary>
-    private (string FileName, byte[] Content) Revision(string revisionId)
+    private (string FileName, byte[] Content) Revision(string revisionId, RawTongue tongue)
     {
         if (!_revisions.TryGetValue(revisionId, out var file))
         {
@@ -156,7 +162,7 @@ internal sealed class RawAssembler
                 "presentation" => "pptx",
                 _ => "docx",
             };
-            var document = Sheet(_renderer.Document(revisionId, "en"), type);
+            var document = Sheet(_renderer.Document(revisionId, tongue.Primary, tongue.Secondary), type);
             _revisions[revisionId] = file = ($"{Name(document.Title)}.{type}", Render(document, type));
         }
 
@@ -179,9 +185,9 @@ internal sealed class RawAssembler
             return ((RawMessage)Routine(slot), []);
         }
 
-        var message = _renderer.Message(placement.Item, Attached(placement.Item), "en");
+        var message = _renderer.Message(placement.Item, Attached(placement.Item), _languages.Of(slot).Primary, _languages.Of(slot).Secondary);
         var activity = _request.Matter.Activities.Single(a => a.Id == placement.Item);
-        return (message, message.Attachment is null ? [] : [Revision(activity.Attaches!)]);
+        return (message, message.Attachment is null ? [] : [Revision(activity.Attaches!, _languages.Of(slot))]);
     }
 
     private RawZipItem Mail(RawPerson owner, RawSlot slot)
@@ -222,7 +228,7 @@ internal sealed class RawAssembler
         {
             var at = slot with { Record = record };
             turns.Add(_placed.TryGetValue(at, out var placement)
-                ? _renderer.Turn(placement.Item, "en")
+                ? _renderer.Turn(placement.Item, _languages.Of(at).Primary, _languages.Of(at).Secondary)
                 : (RawTurn)Routine(at));
         }
 

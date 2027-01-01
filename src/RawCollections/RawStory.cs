@@ -34,6 +34,12 @@ internal sealed class RawStory
     /// <summary>Evidence the request has no eligible slot for. It is never added as an extra file.</summary>
     internal IReadOnlyList<string> Omitted { get; }
 
+    internal RawStory Without(IReadOnlySet<string> items)
+        => items.Count == 0 ? this : new RawStory(
+            [.. Placements.Where(p => !items.Contains(p.Item))
+                .Select(p => p.ReplyTo is { } parent && items.Contains(parent) ? p with { ReplyTo = null } : p)],
+            [.. Omitted, .. items.Order(StringComparer.Ordinal)]);
+
     /// <param name="owners">Loose Files per type for each owner. Owner n is the nth person of the matter.</param>
     /// <param name="collects">Whether an owner can have collected an item in a file of a type, by date.</param>
     internal static RawStory Plan(

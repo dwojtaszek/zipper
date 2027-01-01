@@ -256,14 +256,7 @@ internal sealed class RawCollectionRequest
         }
 
         // Which slot gets which primary language depends on the Seed and counts only, never on zones.
-        var slots = languages.SelectMany(share => Enumerable.Repeat(share.Key, share.Value)).ToArray();
-        var keys = new ulong[slots.Length];
-        for (int i = 0; i < keys.Length; i++)
-        {
-            keys[i] = RawKey.Of(FormattableString.Invariant($"raw-language|{seed}|{i}"));
-        }
-
-        Array.Sort(keys, slots);
+        var slots = RawLanguagePlan.Slots(languages, seed);
 
         var zones = new string[owners.Count];
         int next = 0;
