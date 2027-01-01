@@ -71,10 +71,23 @@ internal static class RawPdfWriter
 
         void Paragraph(string text, int size)
         {
-            foreach (var line in Wrap(text, document.Language, size, TextWidth))
+            string language = document.LanguageOf(text);
+            bool other = !string.Equals(language, document.Language, StringComparison.Ordinal);
+            foreach (var line in Wrap(text, language, size, TextWidth))
             {
                 Room(size * 1.5);
+
+                // The catalog names the primary language, so only the other one needs a mark, per page.
+                if (other)
+                {
+                    pages[^1].Append(CultureInfo.InvariantCulture, $"/Span << /Lang ({language}) >> BDC\n");
+                }
+
                 Draw(pages[^1], fonts, line, Margin, y, size);
+                if (other)
+                {
+                    pages[^1].Append("EMC\n");
+                }
             }
 
             y -= size * 0.8;

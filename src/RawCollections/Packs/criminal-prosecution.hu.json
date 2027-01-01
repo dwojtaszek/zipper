@@ -65,6 +65,6 @@
     }
   },
   "weekdays": ["hétfő", "kedd", "szerda", "csütörtök", "péntek"],
-  "labels": ["Tétel", "Számlázva", "Nem alátámasztott", "Alátámasztott"],
+  "labels": ["Tétel", "Számlázva", "Nem alátámasztott", "Alátámasztott", "Készült"],
   "appendix": "Irattári megjegyzés: az ebben az anyagban szereplő összegek, mértékek és dátumok a leírtak szerint érvényesek."
 }

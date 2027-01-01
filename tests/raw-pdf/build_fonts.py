@@ -49,9 +49,11 @@ def strings(node):
 
 def runs(packs, latin):
     """The words, or parts of words, that the Latin font cannot draw."""
+    # Chat lines take their weekday from the matter packs of the same language.
+    weekdays = [weekday for pack in packs for weekday in pack.get("weekdays", [])]
     for pack in packs:
         for text in strings(pack):
-            for weekday in pack["weekdays"]:
+            for weekday in weekdays:
                 for word in text.replace("{weekday}", weekday).split():
                     for is_latin, part in groupby(word, lambda c: ord(c) in latin):
                         if not is_latin:

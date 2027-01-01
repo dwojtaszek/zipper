@@ -75,7 +75,7 @@
     "Partida",
     "Presupuesto",
     "Aplazado",
-    "Liberado"
+    "Liberado", "Fecha de preparación"
   ],
   "appendix": "Nota para el expediente: los importes, porcentajes y fechas de este elemento se mantienen tal como están escritos."
 }

@@ -128,3 +128,4 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 #1841 and #1842 acceptance lists are not audited yet.
 - Done (work order 1): raw EML written by EmailSerializer (EmailSerializer.Raw.cs); 8 output hashes identical before/after (~/.cache/raw-eml/hash.py).
 - Done (work order 2, part): explain plans languages; PST-only --mime-realism warning; PST received-by; period PST names.
+- Done: typed money/date cells, slide tables, secondary language marks (REQ-348/349), font builder fix.

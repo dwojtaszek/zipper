@@ -13,7 +13,7 @@
     "Item",
     "Invoiced",
     "Unsupported",
-    "Supported"
+    "Supported", "Prepared on"
   ],
   "appendix": "Note for the file: amounts, rates and dates in this item stay as written.",
   "review": "draft: AI-assisted, no human review yet",

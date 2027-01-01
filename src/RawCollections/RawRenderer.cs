@@ -5,7 +5,13 @@ namespace Zipper.RawCollections;
 internal abstract record RawContent(string Language);
 
 /// <summary>A typed cell. Only the generator sets <see cref="Formula"/>, so writers must store <see cref="Text"/> literally.</summary>
-internal sealed record RawCell(string? Text, decimal? Number, string? Formula);
+internal sealed record RawCell(string? Text, decimal? Number, string? Formula)
+{
+    /// <summary>ISO 4217 code of <see cref="Number"/> when it is money.</summary>
+    internal string? Currency { get; init; }
+
+    internal DateOnly? Date { get; init; }
+}
 
 internal sealed record RawDocument(
     string Kind,
@@ -16,7 +22,14 @@ internal sealed record RawDocument(
     string LastModifiedBy,
     DateTimeOffset Created,
     DateTimeOffset Modified,
-    string Language) : RawContent(Language);
+    string Language) : RawContent(Language)
+{
+    /// <summary>Language of the appended last paragraph, if this is a mixed-language document.</summary>
+    internal string? Secondary { get; init; }
+
+    internal string LanguageOf(string text)
+        => Secondary is { } other && Paragraphs.Count > 0 && string.Equals(text, Paragraphs[^1], StringComparison.Ordinal) ? other : Language;
+}
 
 /// <param name="Id">One logical message: every copy shares it, the times and the attachment.</param>
 internal sealed record RawMessage(
@@ -67,12 +80,13 @@ internal sealed class RawRenderer
             revision.Kind,
             revision.Title,
             With([revision.Text], secondary),
-            revision.Figures is { } figures ? Forecast(figures, matter.Labels) : [],
+            revision.Figures is { } figures ? Forecast(figures, matter.Labels, DateOnly.FromDateTime(At(last.At, last.Actor).DateTime)) : [],
             Person(first.Actor).Name,
             Person(last.Actor).Name,
             At(first.At, first.Actor),
             At(last.At, last.Actor),
-            language);
+            language)
+        { Secondary = secondary };
     }
 
     internal RawMessage Message(string activityId, bool attachments, string language, string? secondary = null)
@@ -142,21 +156,24 @@ internal sealed class RawRenderer
                 id, owner, [colleague], Fill(template.Subject!), body, null,
                 sent, sent.AddSeconds(delay), null, language),
             _ => new RawDocument(
-                "note", Fill(template.Subject!), With([Fill(template.Body)], secondary), [], owner.Name, owner.Name, at, at, language),
+                "note", Fill(template.Subject!), With([Fill(template.Body)], secondary), [], owner.Name, owner.Name, at, at, language)
+            { Secondary = secondary },
         };
     }
 
-    private static IReadOnlyList<IReadOnlyList<RawCell>> Forecast(RawFigures figures, IReadOnlyList<string> labels)
+    private static IReadOnlyList<IReadOnlyList<RawCell>> Forecast(RawFigures figures, IReadOnlyList<string> labels, DateOnly prepared)
     {
         static RawCell Text(string text) => new(text, null, null);
         static RawCell Number(decimal number) => new(null, number, null);
+        RawCell Money(decimal number, string? formula = null) => new(null, number, formula) { Currency = figures.Currency };
         decimal rate = figures.DiscountPercent / 100;
         return
         [
             [Text(labels[0]), Text(figures.Currency)],
-            [Text(labels[1]), Number(figures.Base)],
+            [Text(labels[1]), Money(figures.Base)],
             [Text(labels[2]), Number(rate)],
-            [Text(labels[3]), new RawCell(null, figures.Base * (1 - rate), "B2*(1-B3)")],
+            [Text(labels[3]), Money(figures.Base * (1 - rate), "B2*(1-B3)")],
+            [Text(labels[4]), new RawCell(null, null, null) { Date = prepared }],
         ];
     }
 

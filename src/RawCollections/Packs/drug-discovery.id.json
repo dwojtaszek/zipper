@@ -65,6 +65,6 @@
     }
   },
   "weekdays": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"],
-  "labels": ["Pos", "Anggaran", "Ditangguhkan", "Dicairkan"],
+  "labels": ["Pos", "Anggaran", "Ditangguhkan", "Dicairkan", "Disusun pada"],
   "appendix": "Catatan berkas: jumlah, persentase, dan tanggal dalam materi ini tetap sesuai yang tertulis."
 }

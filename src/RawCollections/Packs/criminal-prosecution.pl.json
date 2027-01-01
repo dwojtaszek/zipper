@@ -75,7 +75,7 @@
     "Pozycja",
     "Zafakturowano",
     "Niepotwierdzone",
-    "Potwierdzone"
+    "Potwierdzone", "Sporządzono"
   ],
   "appendix": "Notatka do akt: kwoty, stawki i daty w tym dokumencie pozostają takie, jak zapisano."
 }

@@ -1302,3 +1302,5 @@ REQ-344	unit	RawReadbackTests.SevenBundles_ShowWhatSetsEachSourceApart	Chat sour
 REQ-345	unit	RawEmlWriterTests.StandardRealism_OffersPlainAndHtml_WithQuotedPrintableText	Raw MIME realism
 REQ-346	unit	RawOfficeWriterTests.Presentations_PutFiguresOnASecondSlideWithSpeakerNotes	Figures slide and speaker notes
 REQ-347	unit	RawRsmfWriterTests.Bundle_HeadersMatchManifest_AndReplays	Optional RSMF 2.0 headers
+REQ-348	unit	RawOfficeWriterTests.Figures_AreTypedAsMoneyAndDate_AndSlidesHoldRealTables	Typed values and slide tables
+REQ-349	unit	RawOfficeWriterTests.MixedLanguageDocuments_TagTheSecondaryParagraph	Secondary language marks

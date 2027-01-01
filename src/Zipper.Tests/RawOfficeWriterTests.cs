@@ -118,4 +118,41 @@ public class RawOfficeWriterTests
         Assert.Contains("92,000.00", pages[1].Value, StringComparison.Ordinal);
         Assert.Equal("Narrative", pages[1].Element(presentation + "notes")!.Value);
     }
+
+    [Fact]
+    public void Figures_AreTypedAsMoneyAndDate_AndSlidesHoldRealTables()
+    {
+        XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        var book = Renderer.Document("forecast-r2", "en");
+
+        var xlsx = Parts(RawOfficeWriter.Write(book, "xlsx"));
+        var codes = xlsx["xl/styles.xml"].Descendants(s + "numFmt").Select(f => (string)f.Attribute("formatCode")!).ToList();
+        Assert.Equal(["yyyy-mm-dd", "\"USD \"#,##0.00"], codes);
+        var ods = Parts(RawOfficeWriter.Write(book, "ods"))["content.xml"].Descendants(table + "table-cell").ToList();
+        Assert.Contains(ods, c => (string?)c.Attribute(office + "value-type") == "currency" && (string?)c.Attribute(office + "currency") == "USD");
+        Assert.Contains(ods, c => (string?)c.Attribute(office + "value-type") == "date" && c.Value == (string?)c.Attribute(office + "date-value"));
+
+        var deck = Renderer.Document("deck-r1", "en");
+        Assert.Single(Parts(RawOfficeWriter.Write(deck, "pptx"))["ppt/slides/slide2.xml"].Descendants(a + "tbl"));
+        Assert.Single(Parts(RawOfficeWriter.Write(deck, "odp"))["content.xml"].Descendants(table + "table"));
+    }
+
+    [Fact]
+    public void MixedLanguageDocuments_TagTheSecondaryParagraph()
+    {
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        var document = Renderer.Document("renewal-r2", "en", "de");
+
+        var runs = Parts(RawOfficeWriter.Write(document, "docx"))["word/document.xml"].Descendants(w + "lang").Select(l => (string)l.Attribute(w + "val")!).ToList();
+        Assert.Equal("de", runs[^1]);
+        Assert.All(runs[..^1], language => Assert.Equal("en", language));
+        var styles = Parts(RawOfficeWriter.Write(document, "odt"))["content.xml"].Descendants(style + "text-properties").Select(p => (string?)p.Attribute(fo + "language"));
+        Assert.Equal(["en", "de"], styles);
+        Assert.Equal("de", document.LanguageOf(document.Paragraphs[^1]));
+    }
 }

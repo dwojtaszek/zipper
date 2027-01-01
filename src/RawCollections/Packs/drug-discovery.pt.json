@@ -75,7 +75,7 @@
     "Item",
     "Orçamento",
     "Diferido",
-    "Libertado"
+    "Libertado", "Preparado em"
   ],
   "appendix": "Nota para o processo: os montantes, taxas e datas deste elemento mantêm-se como estão escritos."
 }

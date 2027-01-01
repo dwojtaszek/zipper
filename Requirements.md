@@ -1280,3 +1280,8 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 ### FR-65: Raw Collection chat headers
 
 - **REQ-347**: An RSMF envelope names its participants, attachment count and event collection, and they match the manifest.
+
+### FR-66: Raw Collection typed values and language marks
+
+- **REQ-348**: Spreadsheet money and dates are typed cells with a currency or date format, and figures on a slide are a table.
+- **REQ-349**: In a mixed-language document, the secondary paragraph carries its own language mark in DOCX, ODT, ODS, PPTX, ODP and PDF.

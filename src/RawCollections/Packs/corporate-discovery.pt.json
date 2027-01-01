@@ -75,7 +75,7 @@
     "Item",
     "Base",
     "Desconto",
-    "Líquido"
+    "Líquido", "Preparado em"
   ],
   "appendix": "Nota para o processo: os montantes, taxas e datas deste elemento mantêm-se como estão escritos."
 }

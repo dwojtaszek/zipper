@@ -39,13 +39,17 @@ internal static partial class RawOfficeWriter
 
     private static byte[] Docx(RawDocument document)
     {
-        XElement Paragraph(string text, string? style = null) => new(W + "p",
+        XElement Paragraph(string text, string? style = null)
+        {
+            string language = document.LanguageOf(text);
+            return new(W + "p",
             style is null ? null : new XElement(W + "pPr", new XElement(W + "pStyle", new XAttribute(W + "val", style))),
             new XElement(W + "r",
-                new XElement(W + "rPr", new XElement(W + "lang", new XAttribute(W + "val", document.Language),
-                    EastAsianRegion(document.Language) is null ? null : new XAttribute(W + "eastAsia", document.Language),
-                    IsComplex(document.Language) ? new XAttribute(W + "bidi", document.Language) : null)),
+                new XElement(W + "rPr", new XElement(W + "lang", new XAttribute(W + "val", language),
+                    EastAsianRegion(language) is null ? null : new XAttribute(W + "eastAsia", language),
+                    IsComplex(language) ? new XAttribute(W + "bidi", language) : null)),
                 new XElement(W + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), text)));
+        }
 
         var body = new XElement(W + "body", Paragraph(document.Title, "Heading1"), document.Paragraphs.Select(text => Paragraph(text)));
         if (document.Rows.Count > 0)
@@ -78,6 +82,12 @@ internal static partial class RawOfficeWriter
         static XElement Cell(int row, int column, RawCell cell)
         {
             var reference = new XAttribute("r", FormattableString.Invariant($"{(char)('A' + column)}{row}"));
+            if (cell.Date is { } date)
+            {
+                return new XElement(S + "c", reference, new XAttribute("s", 3),
+                    new XElement(S + "v", date.DayNumber - new DateOnly(1899, 12, 30).DayNumber));
+            }
+
             if (cell.Number is not { } number)
             {
                 // Inline text is never evaluated, so a leading "=" stays text.
@@ -85,7 +95,7 @@ internal static partial class RawOfficeWriter
                     new XElement(S + "is", new XElement(S + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), cell.Text)));
             }
 
-            return new XElement(S + "c", reference, new XAttribute("s", IsRate(number) ? 1 : 2),
+            return new XElement(S + "c", reference, new XAttribute("s", IsRate(number) ? 1 : cell.Currency is null ? 2 : 4),
                 cell.Formula is null ? null : new XElement(S + "f", cell.Formula),
                 new XElement(S + "v", number.ToString(CultureInfo.InvariantCulture)));
         }
@@ -102,13 +112,16 @@ internal static partial class RawOfficeWriter
 
         XElement Format(int numberFormat) => new(S + "xf", new XAttribute("numFmtId", numberFormat), new XAttribute("fontId", 0),
             new XAttribute("fillId", 0), new XAttribute("borderId", 0), new XAttribute("applyNumberFormat", numberFormat == 0 ? 0 : 1));
+        string currency = document.Rows.SelectMany(row => row).Select(cell => cell.Currency).FirstOrDefault(code => code is not null) ?? "USD";
+        XElement NumberFormat(int id, string code) => new(S + "numFmt", new XAttribute("numFmtId", id), new XAttribute("formatCode", code));
         var styles = new XElement(S + "styleSheet",
+            new XElement(S + "numFmts", NumberFormat(164, "yyyy-mm-dd"), NumberFormat(165, $"\"{currency} \"#,##0.00")),
             new XElement(S + "fonts", new XElement(S + "font", new XElement(S + "sz", new XAttribute("val", 11)), new XElement(S + "name", new XAttribute("val", "Calibri")))),
             new XElement(S + "fills", new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "none"))),
                 new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "gray125")))),
             new XElement(S + "borders", new XElement(S + "border")),
             new XElement(S + "cellStyleXfs", new XElement(S + "xf")),
-            new XElement(S + "cellXfs", Format(0), Format(10), Format(4)));
+            new XElement(S + "cellXfs", Format(0), Format(10), Format(4), Format(164), Format(165)));
 
         const string main = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
         return Package(document, "xl/workbook.xml", main + "sheet.main+xml",
@@ -136,14 +149,31 @@ internal static partial class RawOfficeWriter
                     new XElement(A + "ext", new XAttribute("cx", 8229600), new XAttribute("cy", height))),
                 new XElement(A + "prstGeom", new XAttribute("prst", "rect"), new XElement(A + "avLst"))),
             new XElement(P + "txBody", new XElement(A + "bodyPr", new XAttribute("wrap", "square")), new XElement(A + "lstStyle"),
-                lines.Select(line => new XElement(A + "p", new XElement(A + "r",
-                    new XElement(A + "rPr", new XAttribute("lang", document.Language), new XAttribute("sz", size)),
-                    new XElement(A + "t", line))))));
+                lines.Select(line => Line(line, size))));
+
+        XElement Line(string text, int size) => new(A + "p", new XElement(A + "r",
+            new XElement(A + "rPr", new XAttribute("lang", document.LanguageOf(text)), new XAttribute("sz", size)),
+            new XElement(A + "t", text)));
+
+        XElement SlideTable() => new(P + "graphicFrame",
+            new XElement(P + "nvGraphicFramePr", new XElement(P + "cNvPr", new XAttribute("id", 3), new XAttribute("name", "Table")),
+                new XElement(P + "cNvGraphicFramePr"), new XElement(P + "nvPr")),
+            new XElement(P + "xfrm", new XElement(A + "off", new XAttribute("x", 457200), new XAttribute("y", 1828800)),
+                new XElement(A + "ext", new XAttribute("cx", 8229600), new XAttribute("cy", 370840 * document.Rows.Count))),
+            new XElement(A + "graphic", new XElement(A + "graphicData", new XAttribute("uri", "http://schemas.openxmlformats.org/drawingml/2006/table"),
+                new XElement(A + "tbl", new XElement(A + "tblPr"),
+                    new XElement(A + "tblGrid", document.Rows[0].Select(_ => new XElement(A + "gridCol", new XAttribute("w", 8229600 / document.Rows[0].Count)))),
+                    document.Rows.Select(row => new XElement(A + "tr", new XAttribute("h", 370840), row.Select(cell => new XElement(A + "tc",
+                        new XElement(A + "txBody", new XElement(A + "bodyPr"), new XElement(A + "lstStyle"), Line(Display(cell), 1800)),
+                        new XElement(A + "tcPr")))))))));
 
         var namespaces = new object[] { new XAttribute(XNamespace.Xmlns + "a", A), new XAttribute(XNamespace.Xmlns + "r", R) };
-        var slides = Slides(document).Select(lines => new XElement(P + "sld", namespaces, Tree(
-            Box(2, "Title", 457200, 1143000, 3200, [document.Title]),
-            Box(3, "Body", 1828800, 4114800, 1800, lines)))).ToList();
+        XElement Slide(XElement content) => new(P + "sld", namespaces, Tree(Box(2, "Title", 457200, 1143000, 3200, [document.Title]), content));
+        List<XElement> slides = [Slide(Box(3, "Body", 1828800, 4114800, 1800, document.Paragraphs))];
+        if (document.Rows.Count > 0)
+        {
+            slides.Add(Slide(SlideTable()));
+        }
         var notes = new XElement(P + "notes", namespaces, Tree(Box(2, "Notes", 4343400, 4114800, 1200, document.Paragraphs, notes: true)));
         var layout = new XElement(P + "sldLayout", namespaces, new XAttribute("type", "blank"), Tree());
         XElement ColorMap() => new(P + "clrMap", "bg1 lt1 tx1 dk1 bg2 lt2 tx2 dk2 accent1 accent1 accent2 accent2 accent3 accent3 accent4 accent4 accent5 accent5 accent6 accent6 hlink hlink folHlink folHlink"
@@ -193,18 +223,6 @@ internal static partial class RawOfficeWriter
         return Package(document, "ppt/presentation.xml", main + "presentation.main+xml", parts);
     }
 
-    // The narrative, then the figures on their own slide. The last slide carries the narrative as speaker notes.
-    private static List<IEnumerable<string>> Slides(RawDocument document)
-    {
-        List<IEnumerable<string>> slides = [document.Paragraphs];
-        if (document.Rows.Count > 0)
-        {
-            slides.Add(document.Rows.Select(row => string.Join("    ", row.Select(Display))));
-        }
-
-        return slides;
-    }
-
     // The smallest theme the schema allows: PowerPoint refuses a presentation without one.
     private static XElement Theme()
     {
@@ -230,23 +248,33 @@ internal static partial class RawOfficeWriter
 
     private static byte[] Odf(RawDocument document, string type)
     {
-        XElement Paragraph(string text) => new(Text + "p", new XAttribute(Text + "style-name", "P"), text);
+        string Styled(string text) => string.Equals(document.LanguageOf(text), document.Language, StringComparison.Ordinal) ? "P" : "P2";
+        XElement Paragraph(string text) => new(Text + "p", new XAttribute(Text + "style-name", Styled(text)), text);
 
         XElement Cell(RawCell cell)
         {
-            var element = new XElement(Table + "table-cell");
+            string valueType = cell.Date is not null ? "date"
+                : cell.Number is not { } value ? "string"
+                : cell.Currency is not null ? "currency"
+                : IsRate(value) ? "percentage" : "float";
+            var element = new XElement(Table + "table-cell", new XAttribute(Office + "value-type", valueType));
+            if (cell.Date is not null)
+            {
+                element.Add(new XAttribute(Office + "date-value", Display(cell)), new XAttribute(Table + "style-name", "D"));
+            }
+
             if (cell.Number is { } number)
             {
-                element.Add(new XAttribute(Office + "value-type", IsRate(number) ? "percentage" : "float"),
-                    new XAttribute(Office + "value", number.ToString(CultureInfo.InvariantCulture)));
+                element.Add(new XAttribute(Office + "value", number.ToString(CultureInfo.InvariantCulture)));
+                if (cell.Currency is { } code)
+                {
+                    element.Add(new XAttribute(Office + "currency", code), new XAttribute(Table + "style-name", "M"));
+                }
+
                 if (cell.Formula is { } formula)
                 {
                     element.Add(new XAttribute(Table + "formula", "of:=" + CellReference.Replace(formula, "[.$0]")));
                 }
-            }
-            else
-            {
-                element.Add(new XAttribute(Office + "value-type", "string"));
             }
 
             element.Add(Paragraph(Display(cell)));
@@ -263,13 +291,22 @@ internal static partial class RawOfficeWriter
             new XAttribute(Svg + "width", "24cm"), new XAttribute(Svg + "height", FormattableString.Invariant($"{height}cm")),
             new XElement(Draw + "text-box", lines.Select(Paragraph)));
 
-        XElement Page(IEnumerable<string> lines, int number, bool last) => new(Draw + "page",
+        XElement TableFrame() => new(Draw + "frame",
+            new XAttribute(Svg + "x", "2cm"), new XAttribute(Svg + "y", "5cm"), new XAttribute(Svg + "width", "24cm"), new XAttribute(Svg + "height", "12cm"),
+            Grid(document.Rows));
+
+        XElement Page(XElement content, int number, bool last) => new(Draw + "page",
             new XAttribute(Draw + "name", FormattableString.Invariant($"Slide {number}")), new XAttribute(Draw + "master-page-name", "Default"),
             Frame(1, 3, [document.Title]),
-            Frame(5, 12, lines),
+            content,
             last ? new XElement(Presentation + "notes", Frame(14, 6, document.Paragraphs, "notes")) : null);
 
-        var slides = Slides(document);
+        List<XElement> slides = [Frame(5, 12, document.Paragraphs)];
+        if (type == "odp" && document.Rows.Count > 0)
+        {
+            slides.Add(TableFrame());
+        }
+
         var (kind, body) = type switch
         {
             "odt" => ("text", new XElement(Office + "text",
@@ -279,14 +316,28 @@ internal static partial class RawOfficeWriter
             "ods" => ("spreadsheet", new XElement(Office + "spreadsheet", Grid(document.Rows.Concat(
                 document.Paragraphs.Prepend(document.Title).Select(text => (IReadOnlyList<RawCell>)[new RawCell(text, null, null)]))))),
             _ => ("presentation", new XElement(Office + "presentation",
-                slides.Select((lines, i) => Page(lines, i + 1, i == slides.Count - 1)))),
+                slides.Select((slide, i) => Page(slide, i + 1, i == slides.Count - 1)))),
         };
 
+        XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+        XElement TextStyle(string name, string language) => new(Style + "style", new XAttribute(Style + "name", name), new XAttribute(Style + "family", "paragraph"),
+            new XElement(Style + "text-properties", OdfLanguage(language)));
+        XElement CellStyle(string name, string data) => new(Style + "style", new XAttribute(Style + "name", name), new XAttribute(Style + "family", "table-cell"),
+            new XAttribute(Style + "data-style-name", data));
+        XElement Part(string name, string length) => new(number + name, new XAttribute(number + "style", length));
+        string symbol = document.Rows.SelectMany(row => row).Select(cell => cell.Currency).FirstOrDefault(code => code is not null) ?? "USD";
         var content = new XElement(Office + "document-content", new XAttribute(Office + "version", "1.3"),
             new XAttribute(XNamespace.Xmlns + "of", "urn:oasis:names:tc:opendocument:xmlns:of:1.2"),
             new XElement(Office + "automatic-styles",
-                new XElement(Style + "style", new XAttribute(Style + "name", "P"), new XAttribute(Style + "family", "paragraph"),
-                    new XElement(Style + "text-properties", OdfLanguage(document.Language)))),
+                TextStyle("P", document.Language),
+                document.Secondary is null ? null : TextStyle("P2", document.Secondary),
+                new XElement(number + "date-style", new XAttribute(Style + "name", "ISO"),
+                    Part("year", "long"), new XElement(number + "text", "-"), Part("month", "long"), new XElement(number + "text", "-"), Part("day", "long")),
+                new XElement(number + "currency-style", new XAttribute(Style + "name", "Money"),
+                    new XElement(number + "currency-symbol", symbol), new XElement(number + "text", " "),
+                    new XElement(number + "number", new XAttribute(number + "decimal-places", 2), new XAttribute(number + "min-integer-digits", 1), new XAttribute(number + "grouping", "true"))),
+                CellStyle("D", "ISO"),
+                CellStyle("M", "Money")),
             new XElement(Office + "body", body));
         var meta = new XElement(Office + "document-meta", new XAttribute(Office + "version", "1.3"),
             new XElement(Office + "meta",
@@ -424,7 +475,9 @@ internal static partial class RawOfficeWriter
     // The only fractions among the generator's figures are rates.
     private static bool IsRate(decimal number) => number is > 0 and < 1;
 
-    internal static string Display(RawCell cell) => cell.Number is not { } number ? cell.Text!
+    internal static string Display(RawCell cell) => cell.Date is { } date ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        : cell.Number is not { } number ? cell.Text!
+        : cell.Currency is { } code ? code + " " + number.ToString("#,##0.00", CultureInfo.InvariantCulture)
         : IsRate(number) ? (number * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%"
         : number.ToString("#,##0.00", CultureInfo.InvariantCulture);
 

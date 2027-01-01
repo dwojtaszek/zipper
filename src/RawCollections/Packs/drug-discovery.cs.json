@@ -75,7 +75,7 @@
     "Položka",
     "Rozpočet",
     "Odloženo",
-    "Uvolněno"
+    "Uvolněno", "Vyhotoveno dne"
   ],
   "appendix": "Poznámka do spisu: částky, sazby a data v tomto dokumentu zůstávají tak, jak jsou uvedeny."
 }

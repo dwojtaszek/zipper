@@ -65,6 +65,6 @@
     }
   },
   "weekdays": ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì"],
-  "labels": ["Voce", "Fatturato", "Non documentato", "Documentato"],
+  "labels": ["Voce", "Fatturato", "Non documentato", "Documentato", "Redatto il"],
   "appendix": "Nota per il fascicolo: importi, percentuali e date di questo elemento restano come scritti."
 }
