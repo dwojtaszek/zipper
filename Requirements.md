@@ -1276,3 +1276,7 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 ### FR-64: Raw Collection presentations
 
 - **REQ-346**: A PPTX or ODP with figures has a narrative slide and a figures slide. The last slide carries the narrative as speaker notes.
+
+### FR-65: Raw Collection chat headers
+
+- **REQ-347**: An RSMF envelope names its participants, attachment count and event collection, and they match the manifest.

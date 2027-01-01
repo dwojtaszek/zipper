@@ -95,3 +95,4 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 - Done: PPTX/ODP figures slide and speaker notes (REQ-346); python-pptx and LibreOffice read the notes. PowerPoint not checked.
 - Done: #1846 advanced-guide examples, contract.md, stale --explain-request writer line. UBIQUITOUS_LANGUAGE, ADR-0011 already present.
 - NEXT: gaps in #1857, #1850, #1840, #1841.
+- Done: #1840 RSMF Participants/AttachmentCount/EventCollectionID headers (REQ-347; spec 2.0 has no Contains*).

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using Zipper.Conformance;
+using Zipper.Emails;
 
 namespace Zipper.RawCollections;
 
@@ -142,8 +143,9 @@ internal static class RawRsmfWriter
             id, custodian, [.. people.Where(person => person.Id != custodian.Id).DefaultIfEmpty(custodian)],
             $"{platform}: {conversationId}", FormattableString.Invariant($"{events.Count} events from {platform}."),
             null, end, end, null, events[0].Turn.Language);
+        string names = string.Join(", ", people.Select(person => person.Name));
         var headers = FormattableString.Invariant(
-            $"X-RSMF-Version: 2.0.0\r\nX-RSMF-Generator: Zipper\r\nX-RSMF-EventCount: {events.Count}\r\nX-RSMF-BeginDate: {Stamp(begin)}\r\nX-RSMF-EndDate: {Stamp(end)}\r\nX-RSMF-Application: {platform}\r\nX-RSMF-Custodian: {custodian.Address}\r\n");
+            $"X-RSMF-Version: 2.0.0\r\nX-RSMF-Generator: Zipper\r\nX-RSMF-EventCount: {events.Count}\r\nX-RSMF-BeginDate: {Stamp(begin)}\r\nX-RSMF-EndDate: {Stamp(end)}\r\nX-RSMF-Application: {platform}\r\nX-RSMF-Custodian: {custodian.Address}\r\nX-RSMF-Participants: {Rfc2047Helper.EncodeSubject(names)}\r\nX-RSMF-AttachmentCount: {media.Count}\r\nX-RSMF-EventCollectionID: {conversationId}\r\n");
         return [.. Encoding.ASCII.GetBytes(headers), .. RawEmlWriter.Write(envelope, null, TimeSpan.Zero, threading: false, [("rsmf.zip", zip)])];
     }
 

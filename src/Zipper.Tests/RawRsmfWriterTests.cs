@@ -45,6 +45,11 @@ public class RawRsmfWriterTests
         Assert.Contains("X-RSMF-EventCount: 2\r\n", envelope, StringComparison.Ordinal);
         Assert.Contains("X-RSMF-BeginDate: 2024-03-10T01:59:00-05:00\r\n", envelope, StringComparison.Ordinal);
         Assert.Contains("X-RSMF-EndDate: 2024-03-10T12:45:00+05:30\r\n", envelope, StringComparison.Ordinal);
+        var people = manifest.RootElement.GetProperty("participants").EnumerateArray().Select(p => p.GetProperty("display").GetString());
+        var encoded = System.Text.RegularExpressions.Regex.Match(envelope, "X-RSMF-Participants: =\\?utf-8\\?B\\?([^?]+)\\?=\r\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+        Assert.Equal(string.Join(", ", people), System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded.Groups[1].Value)));
+        Assert.Contains($"X-RSMF-AttachmentCount: {entries.Count() - 1}\r\n", envelope, StringComparison.Ordinal);
+        Assert.Contains("X-RSMF-EventCollectionID: C1\r\n", envelope, StringComparison.Ordinal);
         var events = manifest.RootElement.GetProperty("events");
         Assert.Equal("outgoing", events[0].GetProperty("direction").GetString());
         Assert.Equal("incoming", events[1].GetProperty("direction").GetString());
