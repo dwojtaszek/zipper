@@ -164,7 +164,7 @@ internal static class HelpTextGenerator
                                        expected-end-states.json (requires --seed and a new --output-path).
                                        Closed flag set: only --overlay-sequence, --seed, --output-path.
 
-            Raw Collection Options (explanation only, writers are not available yet):
+            Raw Collection Options (native-file intake ZIP, see docs/raw-collections/guide.md):
               --raw-matter <id>         Plan one matter: corporate-discovery, criminal-prosecution or drug-discovery
               --explain-request         Print the Raw Collection plan without writing files
               --languages <spec>        Primary language quotas, e.g. de:25%,ja:10

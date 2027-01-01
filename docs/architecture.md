@@ -37,7 +37,7 @@ Source-Driven Generation has exactly one semantic seam: `SourceRecordIntake` (in
 
 ## Raw Collection
 
-[ADR-0011](adr/ADR-0011-raw-collection-dispatch.md) records the approved standalone dispatch boundary. `RawFilePlan` uses `FileTypePlan` for exact allocation without creating a generation request or opening an output. CLI integration remains pending. The [request contract](raw-collections/contract.md) maps registered options and planned checks.
+[ADR-0011](adr/ADR-0011-raw-collection-dispatch.md) records the approved standalone dispatch boundary. `RawFilePlan` uses `FileTypePlan` for exact allocation without creating a generation request or opening an output. The [request contract](raw-collections/contract.md) maps registered options and planned checks.
 
 *Proposed evidence principle, pending maintainer approval.*
 
@@ -219,7 +219,7 @@ graph LR
 
 *Shape Capture dispatch (REQ-287/REQ-288): `ShapeCaptureModule` parses `--capture-shape` / `--shape-output` / `--regenerate-from-shape` / `--shape-reviewed`; when requested, `Program` short-circuits to `ShapeCaptureCliWorkflow` after Overlay Sequence, before comparison and before `Pipeline.Build`. Capture reads a failing delivery and writes a Shape File (columns, encodings, delimiters, lengths, counts, error classes — never values) and prints a Shape Review reminder. Regeneration writes a synthetic delivery from a reviewed Shape File as a pure function of Seed and record number. It is not a generation mode, is not a fourth `IGenerationMode`, and never constructs a `FileGenerationRequest`. Default generation is unchanged when these flags are off.*
 
-*Raw Collection dispatch (ADR-0011): `RawCollectionModule` holds the raw-only flags and is not in the strict module list, so comparison keeps precedence (REQ-179). With `--raw-matter`, `Program` dispatches to `RawCollectionCliWorkflow` after comparison and before `Pipeline.Build`, which rejects raw arguments. `RawCollectionRequest` is the one validated input of explanation and generation. Writers are not available yet, so generation fails closed.*
+*Raw Collection dispatch (ADR-0011): `RawCollectionModule` holds the raw-only flags and is not in the strict module list, so comparison keeps precedence (REQ-179). With `--raw-matter`, `Program` dispatches to `RawCollectionCliWorkflow` after comparison and before `Pipeline.Build`, which rejects raw arguments. `RawCollectionRequest` is the one validated input of explanation and generation. `RawAssembler` turns the story plan and the native writers into Loose Files, and `RawZipPackager` stages and publishes the ZIP.*
 
 ## Post-Generation Validation
 

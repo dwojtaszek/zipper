@@ -91,6 +91,14 @@ zipper --type pdf --count 1000 --output-path ./stored_archive --compression stor
 ```
 `--compression` defaults to `deflate` (see [REQ_E-014](Requirements.md#fr_e-003-archive-creation)). `store` writes uncompressed entries (ratio 1.0 with `--target-zip-size`); `bzip2` uses ZIP method 12 and requires a compatible reader such as 7-Zip; `deflate64` is recognized but rejected. See [Archive Compression](docs/advanced-guide.md#archive-compression).
 
+## Raw Collections
+
+A synthetic, unprocessed intake ZIP with native files in one folder per Custodian, for testing a Processing pipeline. See the [Raw Collection Guide](docs/raw-collections/guide.md).
+
+```bash
+zipper --raw-matter corporate-discovery --count 4 --custodian-count 2 --types eml:1,xlsx:1 --attachment-rate 100 --seed 42 --output-path intake
+```
+
 ## Features & Supported Formats
 
 - **Native File Types:** PDF, JPG, TIFF, EML, DOCX, XLSX.
@@ -273,6 +281,7 @@ See the [Contributing Guide](docs/contributing.md) for environment setup, unit/a
 - [Property-Based Testing](docs/property-based-testing.md) — FsCheck properties, generators, and behavioral coverage
 - [Runner Operations](docs/runner-operations.md) — Preflight checks, controlled trials, and runner diagnostics
 - [Advanced CLI & Reference Guide](docs/advanced-guide.md) — Complete flag reference, Chaos Engine, delimiter tuning, and schemas
+- [Raw Collection Guide](docs/raw-collections/guide.md) — Synthetic native-file intake ZIPs (`--raw-matter`)
 - [Archive Test Suites](docs/archive-test-suites.md) — Extractor-test fixture pairs with paired unique IDs (`--archive-test-suite`, ADR-0008)
 - [Architecture Specifications](docs/architecture.md) — Core system design, seams, and pipeline architecture
 - [Software and quality knowledge graph](docs/knowledge.md) — Find related components, tests, requirements and CI checks

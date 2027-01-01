@@ -90,3 +90,4 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 - #1840 archetype content (REQ-344, Packs/chat.<lang>.json, 31 AI-drafted) and #1837 MIME realism (REQ-345) done. Open: X-RSMF-Contains* headers, viewer check.
 - #1844 1,000,000 files, 1,000 owners (corporate, default types, before chat change): 348 s, 598 MB peak, 3.8 GB, all unique. 1-owner run: /home/dom/.cache/raw-scale/result.log.
 - #1844 found quadratic duplicate-name numbering with one owner (80k files 42 s, 1M did not finish); fixed (80k 17 s). Rerun of 1M/1 owner writes /home/dom/.cache/raw-scale/result-one.log.
+- #1844: 1M/1 owner passes after fix (238 s, 528 MB, 3.3 GB). #1846: docs/raw-collections/guide.md, README, help, architecture note; the three guide commands ran.
