@@ -1190,3 +1190,9 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 ### FR-49: Raw Collection automatic display zones
 
 - **REQ-305**: Choose an owner's zone from the most frequent primary language, ties by ordinal tag, from a non-empty ordered list per supported language. Select among several zones by Seed, library revision and owner. Use the reporting zone for an owner without files. Resolving offsets has a separate delivery gate.
+
+### FR-50: Raw Collection evidence placement
+
+- **REQ-306**: Place matter evidence only into planned slots, in the matter's priority order, holding 500 records per PST and 50 per RSMF Bundle. Report evidence without an eligible slot and never add a file or format.
+- **REQ-307**: Give a loose revision or mail copy only to a custodian who took part in it. An attachment carries the named revision, is absent when attachments are off, and a reply names a parent only when that parent is placed.
+- **REQ-308**: Derive each routine record from Seed, matter revision and slot alone, independent of worker order, and never name the owner as the colleague.

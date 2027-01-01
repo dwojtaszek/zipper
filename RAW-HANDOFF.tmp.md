@@ -23,7 +23,7 @@ Tickets #1831 to #1850, #1857 and #1858 are all open. No product command exists.
 | #1850 dates/gaps | Civil-day gap planning (FR-47) | Zone boundaries, evidence capacity, flags, report |
 | #1858 dependencies | Publication inventory | Matched builds, notices, CI gate |
 
-#1834 has custodian and type allocation only; events, identities and chronology are pending.
+#1834 has allocation, evidence placement (FR-50) and keyed routine slots. Pending: language and mixed slots per file, custodian zones and local times, date range and gap preflight, intermediate attachment rates, other matters.
 
 Not started: #1836, #1841, #1844, #1845, #1846, #1847, #1857.
 
@@ -64,3 +64,4 @@ Not started: #1836, #1841, #1844, #1845, #1846, #1847, #1857.
 - 46953867 saved gap planning. Added RawFilePlan.PerCustodian (FR-48) and RawZones.Auto (FR-49) with RawKey as the shared keyed hash. Zone names checked once against host tzdata, not the pinned NodaTime set. Next candidates: #1833 matter content (needs review of public sources), RSMF generator after #1836, ZIP and report readers for #1842.
 - f7e0bf55 saved allocation and zones. #1832 contract now has activities, boundary results, planned case map and platform risks. Working tickets in order: #1833 next, then #1834. #1835 waits for the M0 gate.
 - 4ac56257 saved the #1832 contract. #1833 M1: src/RawCollections/Matters/corporate-discovery.json, key in tests/raw-collections, validator tests/conformance/test_raw_matter.py. Content is AI-assisted and unreviewed, so the ticket stays open. Source bytes not hashed (SEC needs a contact address). Not yet an embedded resource. Next #1834 planning over this matter.
+- 402da59d saved the matter. #1834: RawMatter loads the embedded JSON, RawStory places evidence and derives routine records (FR-50). No document-channel routine filler yet. #1835 is next in ticket order and waits for the M0 gate; #1836 content rendering follows it.

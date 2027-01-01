@@ -1246,3 +1246,8 @@ REQ-304	unit	RawAllocationTests.EveryDistribution_KeepsExactTotalsAndActiveOwner
 REQ-305	unit	RawZonesTests.MajorityWins_TiesUseOrdinalTag_AndEmptyOwnersUseReportingZone	Majority, tie and empty owner
 REQ-305	unit	RawZonesTests.EnglishChoice_IsPinnedBySeedAndOwner	Keyed replay pinned independently
 REQ-305	unit	RawZonesTests.EveryRegistryLanguage_HasAZone	All supported tags
+REQ-306	unit	RawStoryTests.SingleTypeAndSingleOwner_GiveAnExcerptWithoutExtraFilesOrPhantoms	Excerpts report omitted evidence
+REQ-306	unit	RawStoryTests.Containers_HoldManyRecordsInOneLooseFile	Container capacity
+REQ-307	unit	RawStoryTests.AmpleRequest_PlacesEveryItem_AndTheDraftTravelsUnchanged	Holders, attachment and reply parent
+REQ-307	unit	RawStoryTests.WithoutAttachments_NoCopyCarriesOne	Zero attachment runs
+REQ-308	unit	RawStoryTests.Routine_ReplaysByKey_AndNeverNamesTheOwnerAsColleague	Keyed replay

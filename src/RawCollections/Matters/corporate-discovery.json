@@ -3,6 +3,7 @@
   "revision": 1,
   "language": "en",
   "review": "draft: AI-assisted, no human review yet",
+  "placement": ["A07", "renewal-r1", "A02", "renewal-r2", "forecast-r2", "forecast-r1", "A05", "A06", "A09", "deck-r1"],
   "sources": [
     {
       "id": "edgar-msa-renewal",
@@ -83,7 +84,7 @@
       "body": "Agreed it is open. 12 was my opening draft, not an offer to them."
     },
     {
-      "id": "A07", "action": "approve", "actor": "priya", "at": "2024-03-12T15:30:00+00:00", "to": ["maya", "omar"], "channel": "mail",
+      "id": "A07", "action": "approve", "replyTo": "A02", "actor": "priya", "at": "2024-03-12T15:30:00+00:00", "to": ["maya", "omar"], "channel": "mail",
       "subject": "Re: Brackenmoor renewal draft",
       "body": "Approved at 8%, not 12%. That is USD 92,000 a year on the 100,000 base. Keep the 90 day notice period and please update the forecast."
     },
