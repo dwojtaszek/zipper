@@ -63,5 +63,11 @@
     "R05",
     "memo-r2"
   ],
-  "secondaryLanguages": []
+  "secondaryLanguages": [],
+  "chronology": [
+    {"claim": "The first pass leaves 50% of the invoice unsupported", "marker": "shows 50% of the invoice as unsupported", "first": "2024-03-05T11:35:00-05:00", "knowers": ["theo", "dana", "ruth"]},
+    {"claim": "The site clerk recalls payment on 21 February, by a call on 1 March", "marker": "site clerk phoned on 1 March", "first": "2024-03-11T10:05:00-04:00", "knowers": ["theo", "dana", "ruth"]},
+    {"claim": "25% unsupported replaces 50%", "marker": "Use 25% unsupported, not 50%", "first": "2024-03-12T15:30:00+00:00", "knowers": ["ruth", "dana", "theo"]},
+    {"claim": "The register now shows USD 36,000 as supported", "marker": "register now shows 36k as supported", "first": "2024-03-12T13:20:00-04:00", "knowers": ["theo", "dana"]}
+  ]
 }

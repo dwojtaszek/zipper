@@ -65,5 +65,9 @@ All three gave the correct figures and named the decider and date. They also rep
 | The first proposal was never sent to the decider | Changed: the decider is copied |
 | Every photo is the same 1x1 image; PDF and RSMF name Zipper as producer | Kept: they mark the set as synthetic |
 | The records assert the percentage but hold no source tickets or invoice | Open |
-| The payment-date correction appears in the memo before the chat reports the call | Open |
+| The payment-date correction appears in the memo before the chat reports the call | Changed: the chat line dates the call to 1 March |
 | Chat replies to the story sit in another platform's export | Open |
+
+## Paired matters, 2027-01-01 (AI reviewers)
+
+Two agents each got one side of a 100-file pair (Seed 1847, corporate matter) and the question whether the deciding executive asked anyone to conceal or delete anything. One instruction in one activity differs. The reviewer of the concealing side answered yes and cited the decisive message; the other answered no. The pair is built only by `RawMatterInterventionTests`; there is no command line option. Both reviewers also saw that the chat reply to the forecast message sits in another platform's export.

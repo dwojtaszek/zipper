@@ -56,6 +56,109 @@ public class RawKnowledgePathTests
         Assert.Contains(expected, failure.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("corporate-discovery")]
+    [InlineData("criminal-prosecution")]
+    [InlineData("drug-discovery")]
+    public void SealedClaims_FirstAppearWhenAndWhereTheChronologySays(string matter)
+    {
+        var (statements, claims) = Statements(matter);
+
+        CheckChronology(statements, claims);
+
+        // The same records fail once one of them states its claim a day early.
+        var early = statements.First(s => s.Text.Contains(claims[0].Marker, StringComparison.Ordinal));
+        Assert.Throws<InvalidDataException>(() => CheckChronology([.. statements, early with { Sent = early.Sent.AddDays(-1) }], claims));
+    }
+
+    private sealed record Statement(string Root, DateTimeOffset Sent, string Text);
+
+    private sealed record Claim(string Name, string Marker, DateTimeOffset First, IReadOnlyList<string> Knowers);
+
+    private static void CheckChronology(IReadOnlyList<Statement> statements, IReadOnlyList<Claim> claims)
+    {
+        foreach (var claim in claims)
+        {
+            var holding = statements.Where(s => s.Text.Contains(claim.Marker, StringComparison.Ordinal)).ToList();
+            if (holding.Count == 0 || holding.Min(s => s.Sent) != claim.First)
+            {
+                throw new InvalidDataException($"'{claim.Name}' is not first stated at {claim.First:O}.");
+            }
+
+            var stranger = holding.FirstOrDefault(s => !claim.Knowers.Contains(s.Root.Split('.')[0], StringComparer.Ordinal));
+            if (stranger is not null)
+            {
+                throw new InvalidDataException($"'{claim.Name}' reached {stranger.Root}.");
+            }
+        }
+    }
+
+    // Every mail body and chat message, with the Custodian Root that holds it.
+    private static (IReadOnlyList<Statement> Statements, IReadOnlyList<Claim> Claims) Statements(string matter)
+    {
+        using var sealedKey = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(RepoRootFinder.Find(), "tests", "raw-collections", matter + ".expected.json")));
+        var claims = sealedKey.RootElement.GetProperty("chronology").EnumerateArray()
+            .Select(c => new Claim(
+                c.GetProperty("claim").GetString()!,
+                c.GetProperty("marker").GetString()!,
+                c.GetProperty("first").GetDateTimeOffset(),
+                [.. c.GetProperty("knowers").EnumerateArray().Select(k => k.GetString()!)]))
+            .ToList();
+
+        var statements = new List<Statement>();
+        Generate(matter, "eml:3,rsmf:1", archive =>
+        {
+            foreach (var entry in archive.Entries.Where(e => e.Name.EndsWith(".eml", StringComparison.Ordinal)))
+            {
+                var mail = Parse(entry);
+                statements.Add(new Statement(mail.Root, mail.Sent, mail.Body));
+            }
+
+            foreach (var entry in archive.Entries.Where(e => e.Name.EndsWith(".rsmf", StringComparison.Ordinal)))
+            {
+                using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+                string package = Regex.Match(
+                    reader.ReadToEnd(), "filename=\"rsmf.zip\"\r\n\r\n([A-Za-z0-9+/=\r\n]+)", RegexOptions.None, Timeout).Groups[1].Value;
+                using var chat = new ZipArchive(new MemoryStream(Convert.FromBase64String(package)), ZipArchiveMode.Read);
+                using var manifest = JsonDocument.Parse(chat.GetEntry("rsmf_manifest.json")!.Open());
+                foreach (var e in manifest.RootElement.GetProperty("events").EnumerateArray())
+                {
+                    if (e.TryGetProperty("body", out var body))
+                    {
+                        statements.Add(new Statement(entry.FullName.Split('/')[0], e.GetProperty("timestamp").GetDateTimeOffset(), body.GetString()!));
+                    }
+                }
+            }
+        });
+        return (statements, claims);
+    }
+
+    private static void Generate(string matter, string types, Action<ZipArchive> read)
+    {
+        string target = $"raw-knowledge-{Guid.NewGuid():N}";
+        try
+        {
+            var (exit, _, errors) = ConsoleOutputCapture.RunWithCapturedOutput(() =>
+            {
+                var modules = CliModules.Create();
+                Assert.True(modules.Parse(
+                    $"--raw-matter {matter} --count 40 --custodian-count 4 --types {types} --attachment-rate 100 --with-threading --seed 42 --output-path {target}".Split(' ')));
+                return RawCollectionCliWorkflow.Run(modules);
+            });
+            Assert.True(exit == 0, errors);
+            using var archive = ZipFile.OpenRead(Path.Combine(target, $"raw_{matter}_42.zip"));
+            read(archive);
+        }
+        finally
+        {
+            if (Directory.Exists(target))
+            {
+                Directory.Delete(target, recursive: true);
+            }
+        }
+    }
+
     private static void Check(IReadOnlyList<Mail> mails, Key key)
     {
         static void Require(bool ok, Mail mail, string failure)
@@ -103,28 +206,9 @@ public class RawKnowledgePathTests
         var key = new Key(
             answer.GetProperty("approvedRate").GetInt32(), answer.GetProperty("draftNet").GetDecimal(), answer.GetProperty("approvedNet").GetDecimal());
 
-        string target = $"raw-knowledge-{Guid.NewGuid():N}";
-        try
-        {
-            var (exit, _, errors) = ConsoleOutputCapture.RunWithCapturedOutput(() =>
-            {
-                var modules = CliModules.Create();
-                Assert.True(modules.Parse(
-                    $"--raw-matter {matter} --count 40 --custodian-count 4 --types eml:3,xlsx:1 --attachment-rate 100 --with-threading --seed 42 --output-path {target}".Split(' ')));
-                return RawCollectionCliWorkflow.Run(modules);
-            });
-            Assert.True(exit == 0, errors);
-            using var archive = ZipFile.OpenRead(Path.Combine(target, $"raw_{matter}_42.zip"));
-            var mails = archive.Entries.Where(e => e.Name.EndsWith(".eml", StringComparison.Ordinal)).Select(Parse).ToList();
-            return (mails, key);
-        }
-        finally
-        {
-            if (Directory.Exists(target))
-            {
-                Directory.Delete(target, recursive: true);
-            }
-        }
+        var mails = new List<Mail>();
+        Generate(matter, "eml:3,xlsx:1", archive => mails.AddRange(archive.Entries.Where(e => e.Name.EndsWith(".eml", StringComparison.Ordinal)).Select(Parse)));
+        return (mails, key);
     }
 
     private static Mail Parse(ZipArchiveEntry entry)

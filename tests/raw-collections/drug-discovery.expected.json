@@ -63,5 +63,11 @@
     "R05",
     "minutes-r2"
   ],
-  "secondaryLanguages": []
+  "secondaryLanguages": [],
+  "chronology": [
+    {"claim": "The proposal defers 40%", "marker": "budget defers 40% until the safety review is in", "first": "2024-03-05T11:35:00-05:00", "knowers": ["ivan", "nora", "helen"]},
+    {"claim": "The review is late because the contract lab rescheduled", "marker": "contract lab rescheduled", "first": "2024-03-11T10:05:00-04:00", "knowers": ["ivan", "nora", "helen"]},
+    {"claim": "20% is deferred, not 40%", "marker": "Defer 20%, not 40%", "first": "2024-03-12T15:30:00+00:00", "knowers": ["helen", "nora", "ivan"]},
+    {"claim": "The budget now releases USD 200,000", "marker": "budget now releases 200k", "first": "2024-03-12T13:20:00-04:00", "knowers": ["ivan", "nora"]}
+  ]
 }

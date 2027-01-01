@@ -15,5 +15,12 @@
   "nearDuplicateChange": ["90 days", "60 days"],
   "nearDuplicateDifference": "Notice period 90 days in r1 and 60 days in r2.",
   "distractors": ["R05", "renewal-r2"],
-  "secondaryLanguages": []
+  "secondaryLanguages": [],
+  "chronology": [
+    {"claim": "The first draft carries a 12% discount that is not approved", "marker": "carries 12% so that we can see the downside", "first": "2024-03-04T09:25:00-05:00", "knowers": ["maya", "omar", "priya"]},
+    {"claim": "The forecast at 12% nets USD 88,000", "marker": "uses your 12% draft figure", "first": "2024-03-05T11:35:00-05:00", "knowers": ["omar", "maya", "priya"]},
+    {"claim": "Renewals above 8% need a written reason", "marker": "Renewals above 8% need a written reason", "first": "2024-03-11T10:05:00-04:00", "knowers": ["omar", "maya", "priya"]},
+    {"claim": "8% is approved, not 12%", "marker": "Approved at 8%, not 12%", "first": "2024-03-12T15:30:00+00:00", "knowers": ["priya", "maya", "omar"]},
+    {"claim": "The forecast now nets USD 92,000", "marker": "forecast now shows 92k", "first": "2024-03-12T13:20:00-04:00", "knowers": ["omar", "maya"]}
+  ]
 }
