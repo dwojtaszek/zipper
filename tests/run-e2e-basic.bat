@@ -39,7 +39,7 @@ for %%S in (metamorphic paradox containers rsmf cloud genai) do (
 )
 
 set TESTS_PASSED=0
-set TESTS_TOTAL=8
+set TESTS_TOTAL=9
 
 REM ─────────────────────────────────────────────
 REM Test 1: Basic PDF generation (core happy path)
@@ -48,7 +48,16 @@ echo [ INFO ] Test 1: Basic PDF generation
 %BINARY% --type pdf --count 10 --output-path "%TEST_OUTPUT_DIR%\pdf_basic"
 if errorlevel 1 (
     echo [ ERROR ] Test 1 failed: PDF generation
-    goto :cleanup
+    goto echo [ INFO ] Test 9: Raw Collection
+%BINARY% --raw-matter corporate-discovery --count 4 --custodian-count 2 --types eml:1,xlsx:1 --attachment-rate 100 --seed 42 --output-path "%TEST_OUTPUT_DIR%\raw"
+if errorlevel 1 goto :cleanup
+set "raw_zip=%TEST_OUTPUT_DIR%\raw\raw_corporate-discovery_42.zip"
+powershell -NoProfile -Command "Add-Type -Assembly System.IO.Compression.FileSystem; $zip = [System.IO.Compression.ZipFile]::OpenRead($env:raw_zip); try { $names = @($zip.Entries | ForEach-Object { $_.FullName }); if ($names.Count -ne 4 -or @($names -match '^[^/]+@[^/]+/.+\.(eml|xlsx)$').Count -ne 4) { exit 1 } } finally { $zip.Dispose() }"
+if errorlevel 1 goto :cleanup
+echo [ SUCCESS ] Test 9: Raw Collection
+set /a TESTS_PASSED+=1
+
+:cleanup
 )
 
 REM Verify zip and dat exist

@@ -242,9 +242,17 @@ for col in MD5HASH SHA1HASH SHA256HASH; do
 done
 print_success "Test 8: DAT hash columns — PASSED"
 
+# 9. Raw Collection: custodian folders only, exact loose-file count, no Load File
+run_test "Raw Collection" --raw-matter corporate-discovery --count 4 --custodian-count 2 --types eml:1,xlsx:1 --attachment-rate 100 --seed 42 --output-path "$TEST_OUTPUT_DIR/raw"
+raw_zip="$TEST_OUTPUT_DIR/raw/raw_corporate-discovery_42.zip"
+unzip -tq "$raw_zip"
+[[ "$(unzip -Z1 "$raw_zip" | grep -Ec '^[^/]+@[^/]+/.+\.(eml|xlsx)$')" -eq 4 ]] || print_error "Raw Collection: expected 4 files under Custodian folders"
+[[ "$(unzip -Z1 "$raw_zip" | wc -l | tr -d ' ')" -eq 4 ]] || print_error "Raw Collection: unexpected extra entries"
+print_success "Test 9: Raw Collection — PASSED"
+
 # --- Cleanup ---
 
 print_info "Cleaning up..."
 rm -rf "$TEST_OUTPUT_DIR"
 
-print_success "All basic E2E smoke tests passed! (7/7)"
+print_success "All basic E2E smoke tests passed! (9/9)"
