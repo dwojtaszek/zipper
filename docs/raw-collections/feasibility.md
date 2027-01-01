@@ -13,7 +13,7 @@ and reader prerequisites.
 | [Unicode PST](../../tests/raw-pst/README.md) | libpff 20261030 read paired threads, attachment digests and disabled reminders. Three batches of 100 stores passed. | Published only | Published only |
 | [Calendar and paths](../../tests/raw-calendar/README.md) | TZDB 2026f passed under two host settings. Runtime NFC failed. Precomposed titles extracted separately. | Published only | Published only |
 | [PDF](../../tests/raw-pdf/README.md) | Four positioned words matched HarfBuzz and both extraction engines. Direct PDF output failed replay and two glyph counts. | Published only | Published only |
-| [Tier 2 Office](../../tests/raw-office/README.md) | Two concurrent LibreOffice 26.8.3.1 jobs reopened DOC, XLS and PPT with fixed metadata. Peak child RSS reached 393,348 KiB. | Untested | Untested |
+| [Tier 2 Office](../../tests/raw-office/README.md) | Two concurrent LibreOffice 26.8.3.1 jobs reopened DOC, XLS and PPT with fixed metadata. Isolated interruption cleanup passed. Peak child RSS reached 393,348 KiB. | Untested | Untested |
 
 ### Remaining decisions
 

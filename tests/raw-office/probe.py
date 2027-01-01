@@ -2,6 +2,7 @@
 
 import os
 import resource
+import select
 from datetime import datetime
 import shutil
 import signal
@@ -29,6 +30,25 @@ def worker(root):
     from com.sun.star.document.UpdateDocMode import NO_UPDATE
     from com.sun.star.awt import Point, Size
     from com.sun.star.util import DateTime
+
+    import unohelper
+    from com.sun.star.io import XOutputStream
+
+    class BlockedStream(unohelper.Base, XOutputStream):
+        def __init__(self, path):
+            self.path = path
+
+        def writeBytes(self, data):
+            if data.value:
+                self.path.write_bytes(data.value)
+                print("export started", flush=True)
+                signal.pause()
+
+        def flush(self):
+            pass
+
+        def closeOutput(self):
+            pass
 
     pipe = "pipe,name=zipper-" + root.parent.name + ";urp;"
     office = subprocess.Popen(
@@ -100,6 +120,16 @@ def worker(root):
             )
             # A dirty document replaces the evidence modification date with export time.
             doc.setModified(False)
+            if sys.argv[1:] == ["--blocked-worker"]:
+                # Block inside the first real export while XLS and PPT remain queued.
+                doc.storeToURL(
+                    "private:stream",
+                    (
+                        PropertyValue(Name="FilterName", Value=export),
+                        PropertyValue(Name="OutputStream", Value=BlockedStream(path)),
+                    ),
+                )
+                raise RuntimeError("export did not block")
             doc.storeToURL(
                 path.as_uri(), (PropertyValue(Name="FilterName", Value=export),)
             )
@@ -142,7 +172,48 @@ def worker(root):
     )
 
 
-def run():
+def group_members(group):
+    members = []
+    for path in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            _, _, pgid, *_ = path.read_bytes().rsplit(b")", 1)[1].split()
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        if int(pgid) == group:
+            members.append(int(path.parent.name))
+    return sorted(members)
+
+
+def interrupt(proc, job, fault):
+    if (
+        not select.select([proc.stdout], [], [], 30)[0]
+        or proc.stdout.readline() != b"export started\n"
+    ):
+        raise RuntimeError("worker failed before first export")
+    members = group_members(proc.pid)
+    profile = job / "profile"
+    outputs = list(job.glob("renewal.*"))
+    if (
+        len(members) < 2
+        or not profile.is_dir()
+        or outputs != [job / "renewal.doc"]
+        or not outputs[0].stat().st_size
+    ):
+        raise RuntimeError("expected one active conversion with pending work")
+    print(fault, "active", members, profile, outputs)
+    if fault == "kill":
+        proc.kill()
+        if proc.wait(timeout=10) != -signal.SIGKILL:
+            raise RuntimeError("worker did not die by signal")
+    elif fault == "cancel":
+        signal.raise_signal(signal.SIGINT)
+        raise RuntimeError("SIGINT was ignored")
+    else:
+        proc.wait(timeout=0.1)
+        raise RuntimeError("expected a timeout")
+
+
+def run(fault=None):
     if not shutil.which("soffice"):
         raise SystemExit(
             "DOC/XLS/PPT require LibreOffice with Writer, Calc and Impress"
@@ -151,9 +222,14 @@ def run():
         root = Path(tmp)
         job = root / "job"
         proc = subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), "--worker"],
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--blocked-worker" if fault else "--worker",
+            ],
             cwd=root,
             start_new_session=True,
+            stdout=subprocess.PIPE if fault else None,
             env=dict(
                 os.environ,
                 TMPDIR=tmp,
@@ -163,6 +239,16 @@ def run():
             ),
         )
         try:
+            if fault:
+                try:
+                    interrupt(proc, job, fault)
+                except KeyboardInterrupt:
+                    if fault != "cancel":
+                        raise
+                except subprocess.TimeoutExpired:
+                    if fault != "timeout":
+                        raise
+                return root, proc.pid
             if proc.wait(timeout=60):
                 raise RuntimeError("Office worker failed")
         finally:
@@ -171,6 +257,8 @@ def run():
             except ProcessLookupError:
                 pass
             proc.wait()
+            if proc.stdout:
+                proc.stdout.close()
         for ext, (_, _, stream) in FORMATS.items():
             path = job / ("renewal." + ext)
             with olefile.OleFileIO(str(path)) as ole:
@@ -198,7 +286,16 @@ def run():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--worker"]:
+    if sys.argv[1:] == ["--interruptions"]:
+        for fault in ("kill", "cancel", "timeout"):
+            root, group = run(fault)
+            deadline = time.monotonic() + 5
+            while group_members(group) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            if group_members(group) or root.exists():
+                raise RuntimeError(f"{fault} left running workers or temporary files")
+            print(fault, "no live processes, temporary directory removed")
+    elif sys.argv[1:] in (["--worker"], ["--blocked-worker"]):
         job = Path.cwd() / "job"
         job.mkdir()
         worker(job)

@@ -23,4 +23,19 @@ With LibreOffice 26.8.3.1 and Python 3.14, two simultaneous jobs passed. Peak ch
 
 The initial dirty-document export overwrote the specified modification date with conversion time in all three formats. Clearing the modified flag after setting metadata preserved 2024-03-08 09:00 UTC creation and 2024-03-15 10:00 UTC last save. Remove that one call to reproduce the failure on this version.
 
-Native Windows and macOS execution, a second Office client, POI or Tika extraction, speaker notes, worker interruption, resource peaks during batches, and other LibreOffice versions still require evidence. This probe does not select production pool limits.
+Native Windows and macOS execution, a second Office client, POI or Tika extraction, speaker notes, production cancellation, resource peaks during batches, and other LibreOffice versions still require evidence. This probe does not select production pool limits.
+
+## Interruption controls on Linux
+
+Run `/tmp/zipper-uno/bin/python tests/raw-office/probe.py --interruptions`
+under the same conditions as the normal probe. The worker pauses in the
+UNO output stream after writing the first nonempty DOC chunk. The XLS
+and PPT jobs are still pending. The supervisor checks the private profile,
+process group and partial output before each fault.
+
+With LibreOffice 26.8.3.1 the worker kill, supervisor SIGINT and timed wait
+each started with three processes and one partial DOC. All three groups
+disappeared from /proc, including unreaped children, and each temporary
+directory was removed. A subsequent normal run reopened all three formats.
+This covers the isolated Linux supervisor. Production queue cancellation,
+publication rollback and native Windows and macOS cleanup remain open.
