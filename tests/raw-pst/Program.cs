@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Meziantou.Framework.Email.Mapi;
 using Meziantou.Framework.Email.Storage;
 
@@ -7,9 +8,24 @@ internal static class Program
 {
     private static readonly DateTime Start = new(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc);
 
-    private static void Main()
+    private static void Main(string[] args)
     {
         byte[] draft = File.ReadAllBytes("draft.zip");
+        if (args is ["--batch"])
+        {
+            var timer = Stopwatch.StartNew();
+            for (int i = 0; i < 100; i++)
+            {
+                WriteStore(FormattableString.Invariant($"batch-{i}"), i % 2 == 0 ? "A" : "B", draft, routineCount: 496);
+            }
+
+            timer.Stop();
+            using var process = Process.GetCurrentProcess();
+            Console.WriteLine(FormattableString.Invariant($"100 stores: {timer.ElapsedMilliseconds} ms, peak {process.PeakWorkingSet64} bytes"));
+            return;
+        }
+
+        WriteStore("wrong-reminder", "A", draft);
         WriteStore("A", "A", draft);
         WriteStore("B", "B", draft);
         WriteStore("full-A", "A", draft, routineCount: 496);
@@ -75,7 +91,7 @@ internal static class Program
             if (name != "empty-map")
             {
                 var reminder = new MapiNamedProperty(new Guid("00062008-0000-0000-c000-000000000046"), 0x8503);
-                message.Properties.Set(reminder, MapiPropertyType.Boolean, false);
+                message.Properties.Set(reminder, MapiPropertyType.Boolean, name == "wrong-reminder" && i == 2);
             }
 
             (from == owner ? sent : inbox).AddItem(message);

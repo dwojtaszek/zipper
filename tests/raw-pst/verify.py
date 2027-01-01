@@ -2,7 +2,9 @@
 
 import argparse
 import hashlib
+import struct
 import subprocess
+import uuid
 import tempfile
 import zipfile
 from datetime import datetime, timedelta
@@ -20,7 +22,30 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_folder(folder, owner, draft_hash, indices, receipts):
+def reminder_tag(store):
+    # MS-PST NID_NAME_TO_ID_MAP. Numeric names encode the GUID index above bit 0.
+    mapping = next(
+        item for item in store.root_item.sub_items if item.identifier == 0x61
+    )
+    props = {
+        p.entry_type: p.data
+        for p in mapping.record_sets[0].entries
+        if p.entry_type in (2, 3)
+    }
+    common = uuid.UUID("00062008-0000-0000-c000-000000000046").bytes_le
+    for lid, flags, index in struct.iter_unpack("<IHH", props[3]):
+        start = ((flags >> 1) - 3) * 16
+        if (
+            lid == 0x8503
+            and not flags & 1
+            and start >= 0
+            and props[2][start : start + 16] == common
+        ):
+            return 0x8000 + index
+    raise ValueError("missing PidLidReminderSet mapping")
+
+
+def read_folder(folder, owner, draft_hash, indices, receipts, reminder):
     parents = {1: None, 2: 1, 3: 2, 4: 1}
     ids = {i: f"<m{i}@example.test>" for i in parents}
     for message in folder.sub_messages:
@@ -42,6 +67,12 @@ def read_folder(folder, owner, draft_hash, indices, receipts):
         if i is None or i in indices:
             raise ValueError(f"{owner}: unknown or repeated message {mid}")
         label = f"{owner}/M{i}"
+        if reminder is not None:
+            prop = next(
+                p for p in message.record_sets[0].entries if p.entry_type == reminder
+            )
+            check(label + " reminder type", prop.value_type, 0x000B)
+            check(label + " reminder", prop.data_as_boolean, False)
         sender = "B" if i == 2 else "A"
         check(label + " sender", message.sender_name, sender)
         check(
@@ -72,18 +103,19 @@ def read_folder(folder, owner, draft_hash, indices, receipts):
                 draft_hash,
             )
     for child in folder.sub_folders:
-        read_folder(child, owner, draft_hash, indices, receipts)
+        read_folder(child, owner, draft_hash, indices, receipts, reminder)
 
 
 def verify(path, owner, draft_hash, routine_count=0):
     store = pypff.file()
     store.open(str(path))
     try:
+        reminder = None if path.name == "empty-map.pst" else reminder_tag(store)
         indices = {}
         receipts = {
             f"<receipt{i}@example.test>": i for i in range(1, routine_count + 1)
         }
-        read_folder(store.root_folder, owner, draft_hash, indices, receipts)
+        read_folder(store.root_folder, owner, draft_hash, indices, receipts, reminder)
         check(owner + " missing receipts", len(receipts), 0)
         check(owner + " messages", set(indices), {1, 2, 3, 4})
         check(owner + " root length", len(indices[1]), 22)
@@ -95,7 +127,7 @@ def verify(path, owner, draft_hash, routine_count=0):
         store.close()
 
 
-def run(executable, directory):
+def prepare(directory):
     directory.mkdir()
     draft = directory / "draft.zip"
     with zipfile.ZipFile(draft, "x") as archive:
@@ -103,7 +135,23 @@ def run(executable, directory):
             zipfile.ZipInfo("renewal.csv"),
             b"id,base,discount,net\nR17,100000,12%,88000\n",
         )
-    expected = digest(draft.read_bytes())
+    return digest(draft.read_bytes())
+
+
+def batch(executable, directory):
+    expected = prepare(directory)
+    subprocess.run([executable, "--batch"], cwd=directory, check=True, timeout=300)
+    check("batch count", len(list(directory.glob("*.pst"))), 100)
+    total = 0
+    for i in range(100):
+        path = directory / f"batch-{i}.pst"
+        verify(path, "AB"[i % 2], expected, routine_count=496)
+        total += path.stat().st_size
+    print("Verified 50,000 messages in 100 stores,", total, "bytes")
+
+
+def run(executable, directory):
+    expected = prepare(directory)
     subprocess.run([executable], cwd=directory, check=True, timeout=60)
     first = verify(directory / "A.pst", "A", expected)
     check("shared index", verify(directory / "B.pst", "B", expected), first)
@@ -113,6 +161,7 @@ def run(executable, directory):
         print(path.name, "500 messages", path.stat().st_size, "bytes")
     for name, reason in [
         ("wrong-parent", "A/M3 parent"),
+        ("wrong-reminder", "A/M2 reminder"),
         ("wrong-attachment", "A/M1 attachment"),
     ]:
         try:
@@ -138,8 +187,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "output", type=Path, help="New directory for desktop inspection"
     )
+    parser.add_argument("--batch", action="store_true")
     args = parser.parse_args()
     binary = args.executable.resolve(strict=True)
+    if args.batch:
+        batch(binary, args.output)
+        raise SystemExit(0)
     results = run(binary, args.output)
     with tempfile.TemporaryDirectory() as tmp:
         check("replay", run(binary, Path(tmp) / "repeat"), results)
