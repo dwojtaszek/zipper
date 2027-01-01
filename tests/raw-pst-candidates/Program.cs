@@ -21,41 +21,55 @@ internal static class Program
 
         foreach (string owner in new[] { "A", "B" })
         {
-            using var one = Builder.Create("one-" + owner + ".pst", new PstBuilderOptions
+            Write(owner, draft, "", 4);
+            Write(owner, draft, "full-", 500);
+        }
+
+        Write("A", draft, "empty-", 4);
+    }
+
+    private static void Write(string owner, byte[] draft, string prefix, int count)
+    {
+        using var one = Builder.Create(prefix + "one-" + owner + ".pst", new PstBuilderOptions
+        {
+            DisplayName = owner,
+            StoreId = new Guid(owner == "A" ? "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" : "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            Timestamp = new DateTimeOffset(Start),
+        });
+        var inbox = one.IpmSubtree.CreateFolder("Inbox", "IPF.Note");
+        var sent = one.IpmSubtree.CreateFolder("Sent Items", "IPF.Note");
+        using var session = PstExportSession.Create(prefix + "builder-" + owner + ".pst", owner);
+        for (int i = 1; i <= count; i++)
+        {
+            var item = Message(i, draft);
+            if (prefix == "empty-")
             {
-                DisplayName = owner,
-                StoreId = new Guid(owner == "A" ? "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" : "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
-                Timestamp = new DateTimeOffset(Start),
-            });
-            var inbox = one.IpmSubtree.CreateFolder("Inbox", "IPF.Note");
-            var sent = one.IpmSubtree.CreateFolder("Sent Items", "IPF.Note");
-            using var session = PstExportSession.Create("builder-" + owner + ".pst", owner);
-            for (int i = 1; i <= 4; i++)
-            {
-                var item = Message(i, draft);
-                bool outbound = item.SenderName == owner;
-                var copy = CopyToOneMail(item);
-                session.AddMessage(outbound ? "Sent Items" : "Inbox", item);
-                (outbound ? sent : inbox).AddMessage(copy);
+                item.NamedProperties.Clear();
             }
 
-            one.Complete();
-            session.Complete();
-            foreach (var defect in one.Defects)
+            bool outbound = item.SenderName == owner;
+            var copy = CopyToOneMail(item);
+            session.AddMessage(outbound ? "Sent Items" : "Inbox", item);
+            (outbound ? sent : inbox).AddMessage(copy);
+        }
+
+        one.Complete();
+        session.Complete();
+        foreach (var defect in one.Defects)
+        {
+            if (defect.Kind != PstWriteDefectKind.PropertyAdded)
             {
-                if (defect.Kind != PstWriteDefectKind.PropertyAdded)
-                {
-                    throw new InvalidDataException(defect.ToString());
-                }
+                throw new InvalidDataException(defect.ToString());
             }
         }
     }
 
     private static MessageItem Message(int i, byte[] draft)
     {
-        string sender = i == 2 ? "B" : "A";
+        int receipt = i - 4;
+        string sender = i == 2 || (receipt > 0 && receipt % 2 == 1) ? "B" : "A";
         string to = sender == "A" ? "B" : "A";
-        var date = Start.AddMinutes(i);
+        var date = Start.AddMinutes(receipt > 0 ? -receipt : i);
         var item = new MessageItem
         {
             Subject = "R17 東京 Αθήνα",
@@ -69,6 +83,14 @@ internal static class Program
             LastModificationTimeUtc = date,
         };
         item.Recipients.Add(new RecipientItem { DisplayName = to, AddressType = "SMTP", EmailAddress = to + "@example.test", RecipientType = 1 });
+        if (receipt > 0)
+        {
+            item.Subject = FormattableString.Invariant($"Delivery receipt {receipt}");
+            item.Body = FormattableString.Invariant($"Received shipment {receipt} at the north warehouse. Please file the signed receipt.");
+            item.Properties.Add(Property.Unicode(0x1035, FormattableString.Invariant($"<receipt{receipt}@example.test>")));
+            return item;
+        }
+
         item.NamedProperties.Add(NamedProperty.Bool(Common, 0x8503, false));
         item.Properties.Add(Property.Unicode(0x1035, Id(i)));
         item.Properties.Add(Property.Unicode(0x007d, FormattableString.Invariant($"Date: Thu, 01 Jan 2026 14:3{i}:00 +0530\r\nMessage-ID: {Id(i)}\r\n")));
@@ -114,8 +136,12 @@ internal static class Program
         Add(message, Property.Time(0x0e06, item.DeliveryTimeUtc));
         Add(message, Property.Time(0x3007, item.CreationTimeUtc));
         Add(message, Property.Time(0x3008, item.LastModificationTimeUtc));
-        // OneMail expects a single byte for the named Boolean.
-        message.Properties.Set(MapiProperty.Create(new MapiTag(0x8000, 11), [0], new MapiNamedProperty(Common, 0x8503)));
+        if (item.NamedProperties.Count > 0)
+        {
+            // OneMail expects a single byte for the named Boolean.
+            message.Properties.Set(MapiProperty.Create(new MapiTag(0x8000, 11), [0], new MapiNamedProperty(Common, 0x8503)));
+        }
+
         var recipient = new MapiRecipient(message);
         Add(recipient, Property.Unicode(0x3001, item.DisplayTo));
         Add(recipient, Property.Unicode(0x3003, item.Recipients[0].EmailAddress));

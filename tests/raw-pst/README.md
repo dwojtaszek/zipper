@@ -59,17 +59,27 @@ dotnet publish tests/raw-pst-candidates -c Release -r linux-x64 --self-contained
 uv run --no-project --with libpff-python==20261030 python tests/raw-pst/verify.py tests/raw-pst-candidates/bin/Release/net10.0/linux-x64/publish/RawPstCandidates ./pst-candidates --candidates
 ```
 
-On Linux x64 both candidates produced 271,360 bytes per mailbox. Both
-passed the same libpff folder, index, reply, body, date, reminder and
-attachment checks in two runs. OneMail reproduced exact bytes with fixed
-store IDs and timestamps. Its numeric PidLidReminderSet needed a one-byte
-Boolean in this adapter. A two-byte value produced a mapping without the
-property on the read-back messages. The probe allows OneMail to add
-required properties and rejects other writer defects.
+Each candidate writes the four-message pair and a 500-message pair with
+the same receipts as the capacity control. On Linux x64 the stores occupied
+271,360 and 779,264 bytes. Both candidates passed the same libpff folder,
+index, reply, body, date, reminder and attachment checks in two runs. All
+496 receipts were recovered once per store.
 
-PstBuilder's session API produced different bytes for the same inputs.
-The verifier reports this separately and requires semantic readback in
-both runs. Investigate the changed fields before accepting any replay
-exception. Neither alternative has completed the 500-message, 100-store,
-empty-map or desktop checks. No production writer selection follows from
+OneMail reproduced exact bytes with fixed store IDs and timestamps. Its
+numeric PidLidReminderSet needed a one-byte Boolean in this adapter. A
+two-byte value produced a mapping without the property on the read-back
+messages. The probe allows OneMail to add required properties and rejects
+other writer defects.
+
+PstBuilder's session API produced different bytes for the same inputs. The
+verifier compares message properties of the two 500-message stores across
+runs. It allows differences only in PR_SEARCH_KEY (0x300B), the only one
+observed. It does not compare folder, recipient, attachment or container
+bytes, so this does not explain every byte difference or approve a replay
+exception.
+
+With no reminder property on any message, libpff read the OneMail store.
+OneMail still registers the property name. libpff rejected the PstBuilder
+store with missing name-to-ID map entries. Neither alternative has completed
+the 100-store or desktop checks. No production writer selection follows from
 this comparison.

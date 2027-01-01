@@ -20,8 +20,8 @@ and reader prerequisites.
 * Keep the managed PST candidate experimental until a desktop client opens
   both mailboxes without repair and confirms reminder state and threading.
   libpff rejected the empty named-property map. The [alternative pair](../../tests/raw-pst/README.md#alternative-writer-comparison)
-  passed Linux readback. PstBuilder varied across replays. Test larger
-  attachments before selecting limits.
+  passed Linux readback with 500-message stores. PstBuilder varied across
+  replays. Test larger attachments before selecting limits.
 * Keep legacy binary Office conversion separate from managed Tier 1.
   Confirm editable content in another client and exercise worker failure,
   cancellation and cleanup before selecting concurrency.

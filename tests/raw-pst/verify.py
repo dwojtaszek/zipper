@@ -45,7 +45,7 @@ def reminder_tag(store):
     raise ValueError("missing PidLidReminderSet mapping")
 
 
-def read_folder(folder, owner, draft_hash, indices, receipts, reminder):
+def read_folder(folder, owner, draft_hash, indices, receipts, reminder, records):
     parents = {1: None, 2: 1, 3: 2, 4: 1}
     ids = {i: f"<m{i}@example.test>" for i in parents}
     for message in folder.sub_messages:
@@ -55,6 +55,8 @@ def read_folder(folder, owner, draft_hash, indices, receipts, reminder):
             return values.get(tag, b"").decode("utf-16le").rstrip("\0")
 
         mid = text(0x1035)
+        if records is not None:
+            records[owner, mid] = props
         if mid in receipts:
             number = receipts.pop(mid)
             sender = "A" if number % 2 == 0 else "B"
@@ -68,6 +70,7 @@ def read_folder(folder, owner, draft_hash, indices, receipts, reminder):
             raise ValueError(f"{owner}: unknown or repeated message {mid}")
         label = f"{owner}/M{i}"
         if reminder is not None:
+            check(label + " reminder present", reminder in props, True)
             prop = next(
                 p for p in message.record_sets[0].entries if p.entry_type == reminder
             )
@@ -103,19 +106,26 @@ def read_folder(folder, owner, draft_hash, indices, receipts, reminder):
                 draft_hash,
             )
     for child in folder.sub_folders:
-        read_folder(child, owner, draft_hash, indices, receipts, reminder)
+        read_folder(child, owner, draft_hash, indices, receipts, reminder, records)
 
 
-def verify(path, owner, draft_hash, routine_count=0):
+def verify(path, owner, draft_hash, routine_count=0, *, records=None, named=True):
     store = pypff.file()
     store.open(str(path))
     try:
-        reminder = None if path.name == "empty-map.pst" else reminder_tag(store)
+        reminder = reminder_tag(store) if named else None
         indices = {}
         receipts = {
             f"<receipt{i}@example.test>": i for i in range(1, routine_count + 1)
         }
-        read_folder(store.root_folder, owner, draft_hash, indices, receipts, reminder)
+        read_folder(
+            store.root_folder, owner, draft_hash, indices, receipts, reminder, records
+        )
+        if not named and path.name == "empty-one-A.pst":
+            # OneMail registers the name even when messages have no reminder value.
+            tag = reminder_tag(store)
+            for identity, props in records.items():
+                check(f"{identity} unexpected reminder", tag in props, False)
         check(owner + " missing receipts", len(receipts), 0)
         check(owner + " messages", set(indices), {1, 2, 3, 4})
         check(owner + " root length", len(indices[1]), 22)
@@ -138,20 +148,59 @@ def prepare(directory):
     return digest(draft.read_bytes())
 
 
+def without_reminder(path, expected):
+    try:
+        verify(path, "A", expected, named=False, records={})
+    except OSError as exc:
+        failure = {
+            "empty-map.pst": "missing name to id map class identifiers data",
+            "empty-builder-A.pst": "missing name to id map entries data",
+        }.get(path.name)
+        if not failure or failure not in str(exc):
+            raise
+        print(
+            path.name,
+            "No explicit reminder: diagnostic reproduced. Desktop compatibility remains open.",
+        )
+    else:
+        print(path.name, "No explicit reminder: store readable with this reader.")
+
+
 def candidates(executable, directory):
     expected = prepare(directory)
     subprocess.run([executable], cwd=directory, check=True, timeout=60)
     results = {}
+    records = {}
     for writer in ("one", "builder"):
-        paths = [directory / f"{writer}-{owner}.pst" for owner in "AB"]
-        indices = [
-            verify(path, owner, expected)
-            for path, owner in zip(paths, "AB", strict=True)
-        ]
-        check(writer + " shared index", indices[1], indices[0])
+        without_reminder(directory / f"empty-{writer}-A.pst", expected)
+        paths = []
+        first = None
+        for owner in "AB":
+            path = directory / f"{writer}-{owner}.pst"
+            full = directory / f"full-{writer}-{owner}.pst"
+            paths.extend([path, full])
+            indices = verify(path, owner, expected)
+            if first is None:
+                first = indices
+            check(writer + " shared index", indices, first)
+            fields = records if writer == "builder" else None
+            check(full.name, verify(full, owner, expected, 496, records=fields), first)
         results[writer] = [digest(path.read_bytes()) for path in paths]
         print(writer, "store bytes", [path.stat().st_size for path in paths])
-    return results
+    return results, records
+
+
+def compare_properties(before, after):
+    check("PstBuilder replay IDs", before.keys(), after.keys())
+    changed = set()
+    for key, fields in before.items():
+        other = after[key]
+        check(f"{key} tags", fields.keys(), other.keys())
+        changed.update(tag for tag in fields if fields[tag] != other[tag])
+    print("PstBuilder changed message properties", sorted(map(hex, changed)))
+    check("PstBuilder full replay records", len(before), 1000)
+    if changed - {0x300B}:
+        raise ValueError("Unexpected replay differences beyond PR_SEARCH_KEY")
 
 
 def batch(executable, directory):
@@ -186,14 +235,7 @@ def run(executable, directory):
             check(name, str(exc).split(":")[0], reason)
         else:
             raise ValueError(f"missed {name}")
-    try:
-        verify(directory / "empty-map.pst", "A", expected)
-    except OSError as exc:
-        if "missing name to id map class identifiers data" not in str(exc):
-            raise
-        print("Empty-map diagnostic reproduced. Desktop compatibility remains open.")
-    else:
-        print("Empty-map store readable with this reader.")
+    without_reminder(directory / "empty-map.pst", expected)
     return {p.name: digest(p.read_bytes()) for p in directory.glob("*.pst")}
 
 
@@ -209,9 +251,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     binary = args.executable.resolve(strict=True)
     if args.candidates:
-        first = candidates(binary, args.output)
+        first, before = candidates(binary, args.output)
         with tempfile.TemporaryDirectory() as tmp:
-            second = candidates(binary, Path(tmp) / "repeat")
+            second, after = candidates(binary, Path(tmp) / "repeat")
+        compare_properties(before, after)
         check("OneMail replay", second["one"], first["one"])
         print("PstBuilder byte replay:", first["builder"] == second["builder"])
         raise SystemExit(0)
