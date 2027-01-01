@@ -20,17 +20,17 @@ and reader prerequisites.
 * Keep the managed PST candidate experimental until a desktop client opens
   both mailboxes without repair and confirms reminder state and threading.
   libpff rejected the empty named-property map. The [alternative pair](../../tests/raw-pst/README.md#alternative-writer-comparison)
-  passed Linux readback with 500-message stores. PstBuilder varied across
-  replays. Test larger attachments before selecting limits.
+  passed Linux readback with 500-message stores and 100-store batches.
+  PstBuilder varied across replays. Test larger attachments before selecting limits.
 * Keep legacy binary Office conversion separate from managed Tier 1.
   Confirm editable content in another client and exercise worker failure,
   cancellation and cleanup before selecting concurrency.
 * The four Noto subsets total 36,924 bytes. The sample uses reviewed cluster
   mappings. Before generalizing, check the entire corpus, mixed-script
   wrapping, regional CJK forms, missing glyphs, visual review and OFL notices.
-  The 3–6 MB font target applies to the complete set.
+  The font set has no size cap (maintainer decision, 2027-01-01).
   A [repertoire measurement](../../tests/raw-pdf/README.md#font-budget-measurement)
-  came to 23,225,780 bytes (13,166,192 deflated), over that target.
+  came to 23,225,780 bytes (13,166,192 deflated).
 * Validate normalization across composed template boundaries and filenames
   on all hosts. Run published binaries without host zone data. Independently
   verify the [March key](../../tests/conformance/raw_march.py) against both

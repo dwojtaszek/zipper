@@ -203,9 +203,10 @@ def compare_properties(before, after):
         raise ValueError("Unexpected replay differences beyond PR_SEARCH_KEY")
 
 
-def batch(executable, directory):
+def batch(executable, directory, writer=None):
     expected = prepare(directory)
-    subprocess.run([executable, "--batch"], cwd=directory, check=True, timeout=300)
+    command = [executable, "--batch"] + ([writer] if writer else [])
+    subprocess.run(command, cwd=directory, check=True, timeout=300)
     check("batch count", len(list(directory.glob("*.pst"))), 100)
     total = 0
     for i in range(100):
@@ -248,6 +249,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--batch", action="store_true")
     mode.add_argument("--candidates", action="store_true")
+    parser.add_argument("--writer", choices=["one", "builder"])
     args = parser.parse_args()
     binary = args.executable.resolve(strict=True)
     if args.candidates:
@@ -259,7 +261,7 @@ if __name__ == "__main__":
         print("PstBuilder byte replay:", first["builder"] == second["builder"])
         raise SystemExit(0)
     if args.batch:
-        batch(binary, args.output)
+        batch(binary, args.output, args.writer)
         raise SystemExit(0)
     results = run(binary, args.output)
     with tempfile.TemporaryDirectory() as tmp:

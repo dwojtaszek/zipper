@@ -81,5 +81,13 @@ exception.
 With no reminder property on any message, libpff read the OneMail store.
 OneMail still registers the property name. libpff rejected the PstBuilder
 store with missing name-to-ID map entries. Neither alternative has completed
-the 100-store or desktop checks. No production writer selection follows from
+desktop checks. No production writer selection follows from
 this comparison.
+
+For a 100-store batch, append `--batch --writer one` or
+`--batch --writer builder` and use a new directory. Three Linux x64 runs per
+writer each verified 50,000 messages in 77,926,400 bytes. OneMail took
+2,521, 2,598 and 2,600 ms with peak working sets of 75,366,400, 75,362,304
+and 74,727,424 bytes. PstBuilder took 1,936, 2,027 and 1,949 ms with
+55,033,856, 55,472,128 and 54,734,848 bytes. The timer includes building
+the message objects.

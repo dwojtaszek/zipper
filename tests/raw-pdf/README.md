@@ -66,9 +66,8 @@ have CFF outlines, so the script converts each subset to TrueType.
 | CJK KR | 3,999,424 | 2,256,378 |
 | **Total** | **23,225,780** | **13,166,192** |
 
-This exceeds the 3–6 MB target. #1849 requires recording the variance
-without dropping glyph coverage. Subsetting to the authored corpus, or
-sharing glyphs across the CJK faces, could reduce it and is not measured.
+There is no size cap and binary growth is accepted (maintainer decision,
+2027-01-01). Glyph coverage must not be dropped to save size.
 The coverage gate checks a few stress characters per face and rejects a
 Thai subset with one glyph removed. Converted CJK outlines have not been
 rendered or reviewed.

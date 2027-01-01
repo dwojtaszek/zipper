@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using PstBuilder.Ltp;
 using PstBuilder.Messaging;
 using RecursiveAI.OneMail.Mapi;
@@ -11,7 +12,7 @@ internal static class Program
     private static readonly Guid Common = new("00062008-0000-0000-c000-000000000046");
     private static readonly DateTime Start = new(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc);
 
-    private static void Main()
+    private static void Main(string[] args)
     {
         byte[] draft = File.ReadAllBytes("draft.zip");
         if (Directory.EnumerateFiles(".", "*.pst").Any())
@@ -19,26 +20,44 @@ internal static class Program
             throw new IOException("Use a new fixture directory.");
         }
 
-        foreach (string owner in new[] { "A", "B" })
+        if (args is ["--batch", "one" or "builder"])
         {
-            Write(owner, draft, "", 4);
-            Write(owner, draft, "full-", 500);
+            var timer = Stopwatch.StartNew();
+            for (int i = 0; i < 100; i++)
+            {
+                string name = FormattableString.Invariant($"batch-{i}.pst");
+                Write(i % 2 == 0 ? "A" : "B", draft, "full-", 500, args[1] == "one" ? name : null, args[1] == "builder" ? name : null);
+            }
+
+            timer.Stop();
+            using var process = Process.GetCurrentProcess();
+            Console.WriteLine(FormattableString.Invariant($"100 stores: {timer.ElapsedMilliseconds} ms, peak {process.PeakWorkingSet64} bytes"));
+            return;
         }
 
-        Write("A", draft, "empty-", 4);
+        foreach (string owner in new[] { "A", "B" })
+        {
+            WritePair(owner, draft, "", 4);
+            WritePair(owner, draft, "full-", 500);
+        }
+
+        WritePair("A", draft, "empty-", 4);
     }
 
-    private static void Write(string owner, byte[] draft, string prefix, int count)
+    private static void WritePair(string owner, byte[] draft, string prefix, int count)
+        => Write(owner, draft, prefix, count, prefix + "one-" + owner + ".pst", prefix + "builder-" + owner + ".pst");
+
+    private static void Write(string owner, byte[] draft, string prefix, int count, string? onePath, string? builderPath)
     {
-        using var one = Builder.Create(prefix + "one-" + owner + ".pst", new PstBuilderOptions
+        using var one = onePath is null ? null : Builder.Create(onePath, new PstBuilderOptions
         {
             DisplayName = owner,
             StoreId = new Guid(owner == "A" ? "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" : "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
             Timestamp = new DateTimeOffset(Start),
         });
-        var inbox = one.IpmSubtree.CreateFolder("Inbox", "IPF.Note");
-        var sent = one.IpmSubtree.CreateFolder("Sent Items", "IPF.Note");
-        using var session = PstExportSession.Create(prefix + "builder-" + owner + ".pst", owner);
+        var inbox = one?.IpmSubtree.CreateFolder("Inbox", "IPF.Note");
+        var sent = one?.IpmSubtree.CreateFolder("Sent Items", "IPF.Note");
+        using var session = builderPath is null ? null : PstExportSession.Create(builderPath, owner);
         for (int i = 1; i <= count; i++)
         {
             var item = Message(i, draft);
@@ -48,14 +67,14 @@ internal static class Program
             }
 
             bool outbound = item.SenderName == owner;
-            var copy = CopyToOneMail(item);
-            session.AddMessage(outbound ? "Sent Items" : "Inbox", item);
-            (outbound ? sent : inbox).AddMessage(copy);
+            var copy = one is null ? null : CopyToOneMail(item);
+            session?.AddMessage(outbound ? "Sent Items" : "Inbox", item);
+            (outbound ? sent : inbox)?.AddMessage(copy!);
         }
 
-        one.Complete();
-        session.Complete();
-        foreach (var defect in one.Defects)
+        one?.Complete();
+        session?.Complete();
+        foreach (var defect in one?.Defects ?? [])
         {
             if (defect.Kind != PstWriteDefectKind.PropertyAdded)
             {

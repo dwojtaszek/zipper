@@ -1,4 +1,4 @@
-"""Measure the candidate font set against the 3-6 MB target (#1848, #1849)."""
+"""Measure the candidate font set and check its glyph coverage (#1848, #1849)."""
 
 import hashlib
 import io
