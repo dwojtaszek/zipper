@@ -101,23 +101,26 @@ Counts assume the selector and defaults unless stated. All are exact Loose Files
 | `--type pdf --types eml:1` | Error naming both flags. Nothing is written. |
 | `--raw-matter` with `--production-set` | Error. Nothing is written. |
 
-## Planned checks
+## Focused checks
 
-These cases are **planned**. A case counts as coverage only after its named test runs in the named job. Requirement IDs are assigned in `Requirements.md` when the behavior lands. FR-46 to FR-49 already map to unit tests in `tests/req-traceability.tsv`.
+A case counts as coverage only after its named test runs. `tests/req-traceability.tsv` maps each requirement to its test. Run one case with:
 
-| Case | Observable result | Issue | Milestone | Job |
-|---|---|---|---|---|
-| RAW-DISPATCH | Flag routing and comparison precedence in both orders | #1835 | M1 | unit, CLI end-to-end |
-| RAW-EXPLAIN | Planned counts equal readback and explanation writes nothing | #1835 | M1 | CLI end-to-end |
-| RAW-MATTER | Broken references, missing provenance and non-NFC text fail | #1833 | M1, M2 | unit |
-| RAW-PLAN | Same Seed gives one plan, and a wrong total fails | #1834 | M1 | unit |
-| RAW-RENDER | Facts in each format match the plan | #1836, #1837 | M1 | unit |
-| RAW-PACKAGE | Member count equals Loose Files plus explicit empty directories | #1841 | M1 | CLI end-to-end |
-| RAW-VERIFY | An independent reader detects altered bytes, parents and dates | #1842 | M1 | conformance |
-| RAW-PST | 500 messages per store read back without repair | #1839 | M2 | conformance, desktop |
-| RAW-RSMF | 50 events per Bundle validate | #1840 | M1 | conformance |
-| RAW-LEGACY | Missing converter fails before output | #1838 | M3 | unit, native hosts |
-| RAW-SCALE | One million files within recorded limits | #1844 | M4 | release workload |
+```sh
+dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter 'FullyQualifiedName~<filter>'
+```
+
+| Case | Observable result | Issue | Filter or command |
+|---|---|---|---|
+| RAW-DISPATCH, RAW-EXPLAIN | Flag routing, explanation writes nothing, replay | #1835 | `RawCollectionCliTests`, `tests/test-cli-coverage-gaps.sh` |
+| RAW-MATTER | Broken references, missing provenance and non-NFC text fail | #1833 | `python3 -m unittest test_raw_matter` in `tests/conformance` |
+| RAW-PLAN | Same Seed gives one plan, and a wrong total fails | #1834 | `RawFilePlan`, `RawQuotas`, `RawAllocation`, `RawStory` |
+| RAW-RENDER | Facts in each format match the plan | #1836, #1837 | `RawRendererTests`, `RawOfficeWriterTests`, `RawPdfWriterTests`, `RawEmlWriterTests` |
+| RAW-PACKAGE | Member count equals Loose Files plus explicit empty directories | #1841 | `RawZipPackagerTests` |
+| RAW-VERIFY | A separate reader detects altered bytes, parents and dates | #1842 | `RawReadbackTests`, `RawKnowledgePathTests` |
+| RAW-PST | 500 messages per store read back | #1839 | `RawPstWriterTests`, `tests/raw-pst/README.md`. Desktop Outlook is unchecked. |
+| RAW-RSMF | 50 events per Bundle | #1840 | `RawRsmfWriterTests` |
+| RAW-LEGACY | Missing converter fails before output | #1838 | `RawLegacyConverterTests` |
+| RAW-SCALE | One million files within recorded limits | #1844 | Manual run, recorded in the guide |
 
 Processing counts such as messages, attachments and events are never ZIP member counts.
 

@@ -282,6 +282,7 @@ See the [Contributing Guide](docs/contributing.md) for environment setup, unit/a
 - [Runner Operations](docs/runner-operations.md) — Preflight checks, controlled trials, and runner diagnostics
 - [Advanced CLI & Reference Guide](docs/advanced-guide.md) — Complete flag reference, Chaos Engine, delimiter tuning, and schemas
 - [Raw Collection Guide](docs/raw-collections/guide.md) — Synthetic native-file intake ZIPs (`--raw-matter`)
+- [Raw Intake Compatibility](docs/raw-intake-compatibility.md) — What has and has not opened a Raw Collection
 - [Archive Test Suites](docs/archive-test-suites.md) — Extractor-test fixture pairs with paired unique IDs (`--archive-test-suite`, ADR-0008)
 - [Architecture Specifications](docs/architecture.md) — Core system design, seams, and pipeline architecture
 - [Software and quality knowledge graph](docs/knowledge.md) — Find related components, tests, requirements and CI checks

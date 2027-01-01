@@ -71,7 +71,7 @@ Options that belong to processed deliveries are rejected, for example `--target-
 
 ## Large runs
 
-One million files for 1,000 Custodians took 348 seconds, used 598 MB of memory and gave a 3.8 GB archive on a 12-core Linux host (default types, English). The same for one Custodian took 238 seconds, 528 MB and 3.3 GB. Allow free disk space for the whole archive.
+One million files for 1,000 Custodians took 348 seconds, used 598 MB of memory and gave a 3.8 GB archive on a 12-core Linux host (default types, English). The same for one Custodian took 238 seconds, 528 MB and 3.3 GB. With `--attachment-rate 100` and 1,000 Custodians it took 315 seconds, 611 MB and 4.5 GB. Allow free disk space for the whole archive.
 
 ## Not verified
 

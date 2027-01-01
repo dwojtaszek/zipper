@@ -1208,7 +1208,7 @@ class WorkflowWiringTests(unittest.TestCase):
     def test_workflow_wires_quality_backlog_issue_sync_job(self):
         self.assertIn("quality-backlog-issue:", self.wf)
         self.assertIn("sync_backlog_issue.py", self.wf)
-        self.assertIn("--expected-shards 2", self.wf)
+        self.assertIn("--expected-shards 3", self.wf)
         backlog_section = self.wf.split("  quality-backlog-issue:", 1)[1]
         self.assertIn("needs.quality-audit.result == 'success'", backlog_section)
         self.assertIn("issues: write", backlog_section)

@@ -673,7 +673,9 @@ internal sealed class FastZipWriter : IDisposable, IAsyncDisposable
 
         Span<byte> cd = stackalloc byte[46 + 28];
         BinaryPrimitives.WriteUInt32LittleEndian(cd[0..4], CentralDirHeaderSignature);
-        BinaryPrimitives.WriteUInt16LittleEndian(cd[4..6], versionNeeded);
+        // A Unix mode in the attributes is honored only when the entry says Unix made it.
+        int madeBy = (metadata.ExternalAttributes >> 16) != 0 ? versionNeeded | (3 << 8) : versionNeeded;
+        BinaryPrimitives.WriteUInt16LittleEndian(cd[4..6], (ushort)madeBy);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[6..8], versionNeeded);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[8..10], flags);
         BinaryPrimitives.WriteUInt16LittleEndian(cd[10..12], method);

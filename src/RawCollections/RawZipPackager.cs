@@ -13,6 +13,9 @@ internal sealed record RawZipItem(string Root, string Path, DateTimeOffset Modif
 internal static class RawZipPackager
 {
     private const int MaxSegment = 120;
+
+    // Linux file systems hold 255 bytes per name; the rest is room for a number.
+    private const int MaxSegmentBytes = 240;
     private const uint DirectoryAttributes = 0x41ED0010;
 
     private static readonly DateTimeOffset Earliest = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -116,6 +119,11 @@ internal static class RawZipPackager
         extension = extension.Length is > 1 and <= 16 ? extension : string.Empty;
         string stem = name[..^extension.Length];
         int keep = Math.Min(stem.Length, MaxSegment - extension.Length - suffix.Length);
+        while (keep > 1 && Encoding.UTF8.GetByteCount(stem.AsSpan(0, keep)) + Encoding.UTF8.GetByteCount(extension) + suffix.Length > MaxSegmentBytes)
+        {
+            keep--;
+        }
+
         if (keep < stem.Length && char.IsHighSurrogate(stem[keep - 1]))
         {
             keep--;
@@ -127,12 +135,20 @@ internal static class RawZipPackager
     // A name is taken by a file or by a folder, whatever its letter case.
     private static string Unique(HashSet<string> used, Dictionary<string, int> next, string[] segments)
     {
-        for (int i = 1; i < segments.Length; i++)
+        // A folder may not share its name with a file, or the archive cannot be extracted.
+        string folder = string.Empty;
+        foreach (string segment in segments[..^1])
         {
-            used.Add(string.Join('/', segments[..i]) + "/");
+            string name = segment;
+            for (int copy = 2; used.Contains(folder + name); copy++)
+            {
+                name = Shorten(segment, FormattableString.Invariant($" ({copy})"));
+            }
+
+            folder += name + "/";
+            used.Add(folder);
         }
 
-        string folder = string.Join('/', segments[..^1].Append(string.Empty));
         string wanted = folder + segments[^1];
         string path = wanted;
         // Continuing from the last number keeps a million equal names linear.

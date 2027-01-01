@@ -598,6 +598,52 @@ if !ERRORLEVEL! neq 0 (
     set /a FAILED+=1
 )
 
+REM --- Raw Collection ---
+
+set RAW=--raw-matter corporate-discovery --count 4 --custodian-count 2 --types eml:1,xlsx:1 --attachment-rate 100 --seed 42
+
+echo [ INFO ] Test: a Raw Collection replays from its Seed
+set RAW_OK=1
+%ZIPPER_CMD% %RAW% --output-path "%TEST_OUTPUT_DIR%\raw" >nul 2>&1
+if errorlevel 1 set RAW_OK=0
+%ZIPPER_CMD% %RAW% --output-path "%TEST_OUTPUT_DIR%\raw-replay" >nul 2>&1
+if errorlevel 1 set RAW_OK=0
+fc /b "%TEST_OUTPUT_DIR%\raw\raw_corporate-discovery_42.zip" "%TEST_OUTPUT_DIR%\raw-replay\raw_corporate-discovery_42.zip" >nul 2>&1
+if errorlevel 1 set RAW_OK=0
+if !RAW_OK! equ 1 (
+    echo [ INFO ] PASS: Raw Collection replay
+    set /a PASSED+=1
+) else (
+    echo [ ERROR ] FAIL: Raw Collection replay
+    set /a FAILED+=1
+)
+
+echo [ INFO ] Test: explaining a Raw Collection writes nothing
+set RAW_OK=1
+%ZIPPER_CMD% %RAW% --output-path "%TEST_OUTPUT_DIR%\raw-explain" --explain-request >nul 2>&1
+if errorlevel 1 set RAW_OK=0
+if exist "%TEST_OUTPUT_DIR%\raw-explain" set RAW_OK=0
+if !RAW_OK! equ 1 (
+    echo [ INFO ] PASS: Raw Collection explanation
+    set /a PASSED+=1
+) else (
+    echo [ ERROR ] FAIL: Raw Collection explanation
+    set /a FAILED+=1
+)
+
+echo [ INFO ] Test: a Raw Collection rejects a Load File option and writes nothing
+set RAW_OK=1
+%ZIPPER_CMD% %RAW% --bates-prefix X --output-path "%TEST_OUTPUT_DIR%\raw-invalid" >nul 2>&1
+if not errorlevel 1 set RAW_OK=0
+if exist "%TEST_OUTPUT_DIR%\raw-invalid" set RAW_OK=0
+if !RAW_OK! equ 1 (
+    echo [ INFO ] PASS: Raw Collection rejection
+    set /a PASSED+=1
+) else (
+    echo [ ERROR ] FAIL: Raw Collection rejection
+    set /a FAILED+=1
+)
+
 REM --- Cleanup ---
 if exist "%TEST_OUTPUT_DIR%" rmdir /s /q "%TEST_OUTPUT_DIR%"
 

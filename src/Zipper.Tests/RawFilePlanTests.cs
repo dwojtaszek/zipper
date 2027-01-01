@@ -13,6 +13,8 @@ public sealed class RawFilePlanTests
     [InlineData(1499, 2, 1, 0)]
     [InlineData(1500, 2, 2, 0)]
     [InlineData(1500, 1, 1, 0)]
+    [InlineData(999, 1000, 1, 1)]
+    [InlineData(1000, 1000, 1, 0)]
     public void Defaults_ReserveMailboxesAtHalfThousandsAndKeepEmptyRoots(int count, int owners, int pst, int empty)
     {
         Assert.True(RawFilePlan.TryCreate(count, owners, null, null, null, true, false, out var plan, out var error), error);

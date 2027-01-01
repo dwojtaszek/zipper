@@ -38,13 +38,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The mutant set no longer fits one shard timeout, so split it in two
-        # parallel shards instead of raising the budget again.
+        # The mutant set no longer fits one shard timeout, so split it into
+        # parallel shards instead of raising the budget again. The third covers the
+        # deterministic Raw Collection planners.
         include:
           - shard: 1
             scope: "LoadFiles/**,ChaosSampler.cs,DatAnomalyApplier.cs,OptAnomalyApplier.cs"
           - shard: 2
             scope: "PathValidator.cs,Validation/ProductionSetPostValidator.cs,ProductionSetOrchestrator.cs,ManifestComparison/ProductionManifestComparer.cs,ZipArchiveSink.cs,Emails/EmailFactory.cs"
+          - shard: 3
+            scope: "RawCollections/RawFilePlan.cs,RawCollections/RawQuotas.cs,RawCollections/RawCalendar.cs,RawCollections/RawGapPlan.cs,RawCollections/RawStory.cs,RawCollections/RawLanguagePlan.cs"
     name: quality-audit (shard ${{ matrix.shard }})
     steps:
       - name: Check secret availability (skips neutrally when absent)
@@ -315,7 +318,7 @@ jobs:
           fi
           python3 tools/typesafe-audit/quality/sync_backlog_issue.py \
             --reports-dir results/downloaded \
-            --expected-shards 2 \
+            --expected-shards 3 \
             --sha "$COMMIT_SHA" \
             --run-url "$RUN_URL" \
             --summary-out "$GITHUB_STEP_SUMMARY"

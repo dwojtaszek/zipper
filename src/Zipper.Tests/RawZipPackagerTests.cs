@@ -44,7 +44,7 @@ public sealed class RawZipPackagerTests : IDisposable
 
         using var zip = ZipFile.OpenRead(Path.Combine(_folder, "b.zip"));
         var names = zip.Entries.Select(e => e.FullName).Where(n => n.StartsWith("maya", StringComparison.Ordinal)).Select(n => n["maya@example.test/".Length..]).ToArray();
-        Assert.Equal(["_/_/etc/passwd", "C_/x", "_con.txt", "a", "Plan.txt", "PLAN (2).txt", "Plan.txt/child", new string('é', 116) + ".pdf"], names);
+        Assert.Equal(["_/_/etc/passwd", "C_/x", "_con.txt", "a", "Plan.txt", "PLAN (2).txt", "Plan (3).txt/child", new string('é', 116) + ".pdf"], names);
     }
 
     [Fact]
@@ -66,5 +66,47 @@ public sealed class RawZipPackagerTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => Write("e.zip", [Item("a") with { Modified = new DateTimeOffset(1979, 12, 31, 0, 0, 0, TimeSpan.Zero) }]));
         Assert.Equal(["kept.zip"], Directory.EnumerateFiles(_folder).Select(Path.GetFileName));
         Assert.Equal("sentinel", File.ReadAllText(Path.Combine(_folder, "kept.zip")));
+    }
+
+    [Fact]
+    public void LongNames_FitALinuxNameAndDirectoriesAreUnixDirectories()
+    {
+        Write("f.zip", [Item(new string('記', 200) + ".pdf")]);
+
+        using var zip = ZipFile.OpenRead(Path.Combine(_folder, "f.zip"));
+        var name = zip.Entries.Single(e => e.FullName.EndsWith(".pdf", StringComparison.Ordinal)).Name;
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(name), 200, 240);
+        var directory = zip.Entries.First(e => e.FullName.EndsWith('/'));
+        Assert.Equal(0x41ED0010, directory.ExternalAttributes);
+
+        // Byte 5 of a central directory header names the host that made the entry: 3 is Unix.
+        var bytes = File.ReadAllBytes(Path.Combine(_folder, "f.zip"));
+        var hosts = Enumerable.Range(0, bytes.Length - 46)
+            .Where(i => bytes.AsSpan(i, 4).SequenceEqual("PK\u0001\u0002"u8))
+            .Select(i => bytes[i + 5]);
+        Assert.Contains((byte)3, hosts);
+    }
+
+    [Theory]
+    [InlineData(CompressionLevel.NoCompression)]
+    [InlineData(CompressionLevel.Optimal)]
+    public void RangeEndsAreHeld_NamesAreUtf8_AndTheContentReadsBack(CompressionLevel compression)
+    {
+        var first = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var last = new DateTimeOffset(2038, 1, 19, 3, 14, 7, TimeSpan.Zero);
+        string path = Path.Combine(_folder, "g.zip");
+
+        RawZipPackager.Write(path, ["maya@example.test"], At, [Item("é.txt") with { Modified = first }, Item("b.txt") with { Modified = last }], compression, default);
+
+        using (var zip = ZipFile.OpenRead(path))
+        {
+            Assert.All(zip.Entries, e => Assert.Equal(1, e.Open().ReadByte() >= 0 ? 1 : 0));
+        }
+
+        var bytes = File.ReadAllBytes(path);
+        int central = bytes.AsSpan().IndexOf("PK\u0001\u0002"u8);
+        Assert.Equal(0x0800, BitConverter.ToUInt16(bytes, central + 8) & 0x0800);
+        var late = Item("a") with { Modified = last.AddSeconds(1) };
+        Assert.Throws<InvalidOperationException>(() => Write("h.zip", [late]));
     }
 }

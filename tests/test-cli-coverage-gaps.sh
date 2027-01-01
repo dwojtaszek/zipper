@@ -575,6 +575,33 @@ else
     pass "--chaos-scenario with TIFF chaos in Standard mode correctly failed validation"
 fi
 
+# --- Raw Collection ---
+
+raw=(--raw-matter corporate-discovery --count 4 --custodian-count 2 --types eml:1,xlsx:1 --attachment-rate 100 --seed 42)
+
+print_info "Test: a Raw Collection replays from its Seed"
+if zipper "${raw[@]}" --output-path "$TEST_OUTPUT_DIR/raw" > /dev/null 2>&1 \
+    && zipper "${raw[@]}" --output-path "$TEST_OUTPUT_DIR/raw-replay" > /dev/null 2>&1 \
+    && cmp -s "$TEST_OUTPUT_DIR/raw/raw_corporate-discovery_42.zip" "$TEST_OUTPUT_DIR/raw-replay/raw_corporate-discovery_42.zip"; then
+    pass "Raw Collection replay"
+else
+    fail "Raw Collection replay"
+fi
+
+print_info "Test: explaining a Raw Collection writes nothing"
+if zipper "${raw[@]}" --output-path "$TEST_OUTPUT_DIR/raw-explain" --explain-request > /dev/null 2>&1 && [[ ! -e "$TEST_OUTPUT_DIR/raw-explain" ]]; then
+    pass "Raw Collection explanation"
+else
+    fail "Raw Collection explanation"
+fi
+
+print_info "Test: a Raw Collection rejects a Load File option and writes nothing"
+if ! zipper "${raw[@]}" --bates-prefix X --output-path "$TEST_OUTPUT_DIR/raw-invalid" > /dev/null 2>&1 && [[ ! -e "$TEST_OUTPUT_DIR/raw-invalid" ]]; then
+    pass "Raw Collection rejection"
+else
+    fail "Raw Collection rejection"
+fi
+
 # --- Summary ---
 
 echo ""

@@ -76,6 +76,11 @@ public class RawCorporateFixtureTests
                 .Select(entry => System.Text.Encoding.ASCII.GetString(Bytes(entry))).ToList();
 
             Assert.Equal(["88000.00", "92000.00"], books.Keys.Order(StringComparer.Ordinal));
+            Assert.Equal([0.12, 0.08], new[] { books["88000.00"], books["92000.00"] }.Select(book =>
+            {
+                using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(book));
+                return workbook.Worksheets.First().Cell("B3").Value.GetNumber();
+            }));
             Assert.Equal(2, mails.Count);
             Assert.Single(mails.Select(mail => Header(mail, "Message-ID")).Distinct(StringComparer.Ordinal));
             Assert.Single(mails, mail => mail.Contains("\r\nReceived:", StringComparison.Ordinal) || mail.StartsWith("Received:", StringComparison.Ordinal));

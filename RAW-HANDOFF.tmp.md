@@ -131,3 +131,7 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 - Done: typed money/date cells, slide tables, secondary language marks (REQ-348/349), font builder fix.
 - Done: A07 correction attaches unchanged draft; A09 is a quoting forward; demotion counts first transmittal only. Legacy revisions already converted once (cache).
 - Done: routine mail honours --attachment-rate (REQ-350). 1M re-measure with rate 100 next.
+- #1841/#1842 audit done. Fixed (committed): Unix directory attributes, file/folder name clash, UTF-8 name length. Added ZIP range/compression tests, rate asserts, raw cases in test-cli-coverage-gaps, Stryker shard 3, contract "Focused checks", trial kit (docs/raw-collections/trial.md), docs/raw-intake-compatibility.md.
+- Audit left open (test gaps): fault injection variants, report publish before ZIP staged (intentional), #1842 verifier depth (PST walk, limits, host-timezone compare, March per owner-day), SharpZipLib local records.
+- Next: build + raw tests, AI rehearsal of trial, M1-M3 case IDs, then large content work, then #1847.
+- 1M at --attachment-rate 100, 1,000 owners: 315 s, 611 MB, 4.47 GB, all unique (~/.cache/raw-scale/result-attach.log).
