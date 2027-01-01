@@ -4,7 +4,7 @@ using Zipper.Cli.Modules;
 
 namespace Zipper.RawCollections;
 
-/// <summary>Raw Collection dispatch. It explains a request and, until the writers exist, refuses to generate.</summary>
+/// <summary>Raw Collection dispatch. It explains a request and generates it.</summary>
 internal static class RawCollectionCliWorkflow
 {
     internal static int Run(CliModuleSet modules)
@@ -27,27 +27,33 @@ internal static class RawCollectionCliWorkflow
             Console.Error.WriteLine(FormattableString.Invariant($"Warning: {request.Files.EmptyRoots} Custodian Roots stay empty."));
         }
 
+        RawCalendar? calendar = null;
+        if (request.Gaps is not null && !RawCalendar.TryCreate(request, out calendar, out error))
+        {
+            Console.Error.WriteLine($"Error: {error}");
+            return 1;
+        }
+
+        if (calendar?.Sparse.Count > 0)
+        {
+            Console.Error.WriteLine($"Warning: sparse without a gap: {string.Join(", ", calendar.Sparse)}.");
+        }
+
         if (modules.Output.ExplainRequest)
         {
             Explain(request);
             return 0;
         }
 
-        return Generate(request, modules.Metadata.WithThreading);
+        return Generate(request, calendar, modules.Metadata.WithThreading);
     }
 
-    private static int Generate(RawCollectionRequest request, bool threading)
+    private static int Generate(RawCollectionRequest request, RawCalendar? calendar, bool threading)
     {
         // Fail closed rather than deliver an archive that ignores part of the request.
         if (request.MixedFiles > 0 || request.Languages.Any(share => share.Value > 0 && share.Key != "en"))
         {
             Console.Error.WriteLine("Error: only English content exists yet. Use --explain-request to see the language plan.");
-            return 1;
-        }
-
-        if (request.Gaps is not null)
-        {
-            Console.Error.WriteLine("Error: date ranges and custodian gaps cannot be generated yet. Use --explain-request to see the plan.");
             return 1;
         }
 
@@ -62,13 +68,13 @@ internal static class RawCollectionCliWorkflow
         {
             Directory.CreateDirectory(request.OutputPath);
             string zip = Path.Combine(request.OutputPath, FormattableString.Invariant($"raw_{request.Matter.Id}_{request.Seed}.zip"));
-            var assembler = new RawAssembler(request, threading, RawLegacyConverter.Find(), cancellation.Token);
+            var assembler = new RawAssembler(request, calendar, threading, RawLegacyConverter.Find(), cancellation.Token);
             if (assembler.Omitted.Count > 0)
             {
                 Console.Error.WriteLine($"Warning: this request has no slot for evidence {string.Join(", ", assembler.Omitted)}.");
             }
 
-            long files = RawZipPackager.Write(zip, assembler.Roots, RawAssembler.RootTime, assembler.Items(), request.Compression, cancellation.Token);
+            long files = Publish(request, calendar, assembler, zip, cancellation.Token);
             Console.WriteLine(FormattableString.Invariant($"Raw Collection: {zip} ({files} Loose Files)"));
             return 0;
         }
@@ -85,6 +91,36 @@ internal static class RawCollectionCliWorkflow
         finally
         {
             Console.CancelKeyPress -= cancel;
+        }
+    }
+
+    // The report comes first, so that a delivered collection never lacks the prediction asked for.
+    private static long Publish(
+        RawCollectionRequest request, RawCalendar? calendar, RawAssembler assembler, string zip, CancellationToken cancellationToken)
+    {
+        bool reported = false;
+        bool delivered = false;
+        try
+        {
+            if (request.GapReportPath is { } report)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+                using var stream = new FileStream(report, FileMode.CreateNew, FileAccess.Write);
+                reported = true;
+                stream.Write(System.Text.Encoding.UTF8.GetBytes(calendar!.Report()));
+            }
+
+            long files = RawZipPackager.Write(
+                zip, assembler.Roots, assembler.RootTime, assembler.Items(), request.Compression, cancellationToken);
+            delivered = true;
+            return files;
+        }
+        finally
+        {
+            if (reported && !delivered)
+            {
+                File.Delete(request.GapReportPath!);
+            }
         }
     }
 
@@ -109,7 +145,7 @@ internal static class RawCollectionCliWorkflow
         Line($"Container limits: 500 messages per PST, 50 events per RSMF Bundle; planned {files.MailboxMessages} mailbox messages, {files.ChatEvents} chat events");
         Line($"Attachment rate: {request.AttachmentRate}% of eligible logical messages; physical copies {(request.AttachmentRate == 0 ? "0" : "unavailable until mail is rendered")}");
         Line($"ZIP and staging bytes: unavailable, no writer is calibrated");
-        Line($"Writers: English content; date ranges and custodian gaps cannot be generated yet");
+        Line($"Writers: English content only");
         Line($"Excluded outputs: Load File, Audit File, Bates numbers, hashes, extracted text, Answer Key");
         if (request.Gaps is { } gaps)
         {

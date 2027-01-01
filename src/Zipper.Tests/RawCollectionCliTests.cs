@@ -116,7 +116,6 @@ public class RawCollectionCliTests
 
     [Theory]
     [InlineData("--languages de:1", "English")]
-    [InlineData("--start-date 2024-03-01 --end-date 2024-03-31", "date ranges")]
     public void Generation_OfUnsupportedContent_FailsClosed(string extra, string expected)
     {
         string target = $"raw-cli-{Guid.NewGuid():N}";

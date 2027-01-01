@@ -1288,3 +1288,6 @@ REQ-330	unit	RawZipPackagerTests.FailureOrExistingFile_LeavesNothingBehind	Atomi
 REQ-331	unit	RawCollectionCliTests.Generation_WritesExactLooseFilesUnderCustodianRoots_AndReplays	End-to-end generation
 REQ-332	unit	RawCollectionCliTests.Generation_OfUnsupportedContent_FailsClosed	Unsupported content
 REQ-333	unit	RawCorporateFixtureTests.TwoCustodians_HoldTheDraftChainAndTheEditedWorkbook	Corporate attachment chain fixture
+REQ-334	unit	RawCalendarTests.MarchCase_MissesExactlyTheRequestedOwnerDays	Dates and gaps in delivered mail
+REQ-335	unit	RawCalendarTests.OverlappingRules_NeedEveryRemainingDayCovered	Gap coverage feasibility
+REQ-336	unit	RawCalendarTests.MarchCase_MissesExactlyTheRequestedOwnerDays	Expected gap report

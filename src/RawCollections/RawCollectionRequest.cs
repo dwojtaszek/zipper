@@ -298,12 +298,7 @@ internal sealed class RawCollectionRequest
         }
 
         var sources = owners.Where(types => types.Count > 0)
-            .Select(types => (IReadOnlySet<RawSource>)types.Keys.Select(type => type switch
-            {
-                "eml" or "pst" => RawSource.Mail,
-                "rsmf" => RawSource.Chat,
-                _ => RawSource.Documents,
-            }).ToHashSet())
+            .Select(types => (IReadOnlySet<RawSource>)types.Keys.Select(RawCalendar.SourceOf).ToHashSet())
             .ToList();
         return RawGapPlan.TryCreate(start, end, raw.Gaps, sources, seed, out gaps, out error);
     }

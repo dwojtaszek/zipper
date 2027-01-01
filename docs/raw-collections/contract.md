@@ -1,6 +1,6 @@
 # Raw Collection request contract
 
-This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Parsing, validation, explanation, dispatch and English generation are implemented (FR-46 to FR-60). Other languages, date ranges and custodian gaps are planned and explained but not yet generated. `doc`, `xls` and `ppt` need LibreOffice (FR-56).
+This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Parsing, validation, explanation, dispatch and English generation, including date ranges and custodian gaps, are implemented (FR-46 to FR-61). Other languages are planned and explained but not yet generated. `doc`, `xls` and `ppt` need LibreOffice (FR-56).
 
 ## Dispatch and diagnostics
 

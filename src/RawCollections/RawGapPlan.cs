@@ -26,13 +26,22 @@ internal sealed class RawGapPlan
 
     private readonly Dictionary<(int Owner, RawSource Source), IReadOnlyList<RawDays>> _missing;
 
-    private RawGapPlan(RawDays period, Dictionary<(int, RawSource), IReadOnlyList<RawDays>> missing)
+    private readonly HashSet<(int Owner, RawSource? Source)> _targets;
+
+    private RawGapPlan(
+        RawDays period, Dictionary<(int, RawSource), IReadOnlyList<RawDays>> missing, HashSet<(int, RawSource?)> targets)
     {
         Period = period;
         _missing = missing;
+        _targets = targets;
     }
 
     internal RawDays Period { get; }
+
+    internal bool HasGaps => _targets.Count > 0;
+
+    /// <summary>Whether a rule names this custodian's source, or with no source, the custodian as a whole.</summary>
+    internal bool Targets(int owner, RawSource? source) => _targets.Contains((owner, source));
 
     internal IReadOnlyList<RawDays> Missing(int owner, RawSource source)
         => _missing.GetValueOrDefault((owner, source)) ?? [];
@@ -82,6 +91,7 @@ internal sealed class RawGapPlan
             return false;
         }
 
+        var targets = new HashSet<(int, RawSource?)>();
         var reached = new Dictionary<(int Owner, RawSource Source), List<Rule>>();
         foreach (var text in gaps)
         {
@@ -107,6 +117,7 @@ internal sealed class RawGapPlan
                     return false;
                 }
 
+                targets.Add((owner, rule.Source));
                 IEnumerable<RawSource> targeted = rule.Source is { } only ? new[] { only } : represented.Order();
                 foreach (var source in targeted)
                 {
@@ -155,7 +166,7 @@ internal sealed class RawGapPlan
             missing.Add((owner, source), days);
         }
 
-        plan = new RawGapPlan(period, missing);
+        plan = new RawGapPlan(period, missing, targets);
         error = null;
         return true;
     }

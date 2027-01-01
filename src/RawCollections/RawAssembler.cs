@@ -13,20 +13,23 @@ internal sealed class RawAssembler
     private readonly RawCollectionRequest _request;
     private readonly bool _threading;
     private readonly RawRenderer _renderer;
+    private readonly RawCalendar? _calendar;
     private readonly Dictionary<RawSlot, RawPlacement> _placed;
     private readonly Dictionary<string, (string FileName, byte[] Content)> _revisions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _revisionTypes;
     private readonly string? _soffice;
     private readonly CancellationToken _cancellationToken;
 
-    internal RawAssembler(RawCollectionRequest request, bool threading, string? soffice, CancellationToken cancellationToken)
+    internal RawAssembler(
+        RawCollectionRequest request, RawCalendar? calendar, bool threading, string? soffice, CancellationToken cancellationToken)
     {
+        _calendar = calendar;
         _request = request;
         _threading = threading;
         _soffice = soffice;
         _cancellationToken = cancellationToken;
         _renderer = new RawRenderer(request.Matter, request.Seed, request.OwnerZones);
-        var story = RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0);
+        var story = calendar?.Story ?? RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0);
         Omitted = story.Omitted;
         _placed = story.Placements.ToDictionary(p => p.Slot);
 
@@ -42,7 +45,7 @@ internal sealed class RawAssembler
     internal IReadOnlyList<string> Roots
         => [.. Enumerable.Range(1, _request.Owners.Count).Select(owner => _request.Matter.Person(owner).Address)];
 
-    internal static DateTimeOffset RootTime => MatterStart;
+    internal DateTimeOffset RootTime => _calendar?.Start ?? MatterStart;
 
     internal IEnumerable<RawZipItem> Items()
     {
@@ -98,6 +101,8 @@ internal sealed class RawAssembler
         }
     }
 
+    private RawContent Routine(RawSlot slot) => _renderer.Routine(slot, "en", _calendar?.Next(slot));
+
     private static string Name(string title) => title.Replace('/', '-').Replace('\\', '-');
 
     private IEnumerable<RawZipItem> Flush(List<(RawDocument Document, string Type, string Root, string Path)> batch)
@@ -121,7 +126,7 @@ internal sealed class RawAssembler
     {
         var document = _placed.TryGetValue(slot, out var placement)
             ? _renderer.Document(placement.Item, "en")
-            : (RawDocument)_renderer.Routine(slot, "en");
+            : (RawDocument)Routine(slot);
         return Sheet(document, slot.Type);
     }
 
@@ -171,7 +176,7 @@ internal sealed class RawAssembler
     {
         if (!_placed.TryGetValue(slot, out var placement))
         {
-            return ((RawMessage)_renderer.Routine(slot, "en"), []);
+            return ((RawMessage)Routine(slot), []);
         }
 
         var message = _renderer.Message(placement.Item, Attached(placement.Item), "en");
@@ -218,7 +223,7 @@ internal sealed class RawAssembler
             var at = slot with { Record = record };
             turns.Add(_placed.TryGetValue(at, out var placement)
                 ? _renderer.Turn(placement.Item, "en")
-                : (RawTurn)_renderer.Routine(at, "en"));
+                : (RawTurn)Routine(at));
         }
 
         string platform = RawRsmfWriter.Platform(index);

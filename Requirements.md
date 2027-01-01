@@ -1249,5 +1249,11 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 ### FR-60: Raw Collection generation
 
 - **REQ-331**: Generate `raw_<matter>_<seed>.zip` with exactly the requested Loose Files under each Custodian Root, authored evidence in the slots the story plan chose and routine records elsewhere. The same request and Seed replay byte for byte. PST is planned by default (REQ-295).
-- **REQ-332**: Until such content exists, a request for a language other than English, mixed language, a date range or custodian gaps fails before any output.
+- **REQ-332**: Until such content exists, a request for a language other than English or for mixed language fails before any output.
 - **REQ-333**: Mail whose attachment can have no loose copy in the request yields its slot to evidence that stays whole. A loose revision goes to its creator, else to someone it was shared with, whatever the attachment rate. Two custodians with one EML and one XLSX each hold the draft workbook, its sent and received attachments with equal bytes, and the edited workbook.
+
+### FR-61: Raw Collection date ranges and gaps
+
+- **REQ-334**: With a period, every collected record (EML or PST message at send or delivery, chat event, standalone document at modification) falls on a day of the reporting calendar that its custodian source does not miss. Evidence that cannot keep its true time there is omitted and reported, never moved.
+- **REQ-335**: Routine records cover the least covered days first. Every day of a targeted source, and of a custodian targeted as a whole, needs a record, else the request fails before output. A custodian with a mail gap has a witness message in another mailbox on a missing day.
+- **REQ-336**: `--expected-gap-report` writes the predicted observed and missing days and witnesses before the ZIP, and is removed if the ZIP is not delivered.

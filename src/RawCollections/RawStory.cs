@@ -35,7 +35,12 @@ internal sealed class RawStory
     internal IReadOnlyList<string> Omitted { get; }
 
     /// <param name="owners">Loose Files per type for each owner. Owner n is the nth person of the matter.</param>
-    internal static RawStory Plan(RawMatter matter, IReadOnlyList<IReadOnlyDictionary<string, int>> owners, bool attachments)
+    /// <param name="collects">Whether an owner can have collected an item in a file of a type, by date.</param>
+    internal static RawStory Plan(
+        RawMatter matter,
+        IReadOnlyList<IReadOnlyDictionary<string, int>> owners,
+        bool attachments,
+        Func<string, int, string, bool>? collects = null)
     {
         var activities = matter.Activities.ToDictionary(activity => activity.Id, StringComparer.Ordinal);
         var used = new Dictionary<(int Owner, string Type), int>();
@@ -85,7 +90,7 @@ internal sealed class RawStory
             bool TryPlace(string person, string kind, string? attachment)
             {
                 int owner = Owner(person);
-                if (owner > owners.Count)
+                if (owner > owners.Count || collects?.Invoke(item, owner, TypesByKind[kind][0]) == false)
                 {
                     return false;
                 }

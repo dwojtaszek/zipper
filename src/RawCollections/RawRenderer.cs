@@ -104,17 +104,20 @@ internal sealed class RawRenderer
     }
 
     /// <summary>Background content for a slot without evidence. Resolved on demand, with nothing kept.</summary>
-    internal RawContent Routine(RawSlot slot, string language)
+    /// <param name="day">When this custodian collects the record, if a period was requested.</param>
+    internal RawContent Routine(RawSlot slot, string language, RawRoutineDay? day = null)
     {
         Require("routine", language);
         var routine = RawStory.Routine(_matter, _seed, _ownerZones.Count, slot);
         var template = _matter.Routine.Single(t => t.Id == routine.Template);
         var owner = _matter.Person(slot.Owner);
-        var colleague = routine.Colleague > 0
-            ? _matter.Person(routine.Colleague)
+        int forced = day?.Colleague ?? routine.Colleague;
+        var colleague = forced > 0
+            ? _matter.Person(forced)
             : _matter.People.First(person => person.Id != owner.Id);
         // Every other mailbox record is one the owner received.
-        if (slot.Type == "pst" && slot.Record % 2 == 1)
+        bool inbound = slot.Type == "pst" && slot.Record % 2 == 1;
+        if (inbound)
         {
             (owner, colleague) = (colleague, owner);
         }
@@ -124,14 +127,18 @@ internal sealed class RawRenderer
             .Replace("{colleague}", colleague.Name, StringComparison.Ordinal);
 
         string body = Fill(template.Body);
-        var at = At(routine.At, _ownerZones[slot.Owner - 1]);
+        var at = At(day?.At ?? routine.At, _ownerZones[slot.Owner - 1]);
         string id = MessageId(FormattableString.Invariant($"{slot.Owner}.{slot.Type}.{slot.File}.{slot.Record}"));
+        long delay = 1 + (long)(Key($"delivery|{id}") % 59);
+
+        // A received message counts on the day it arrives.
+        var sent = inbound && day is not null ? at.AddSeconds(-delay) : at;
         return slot.Type switch
         {
             "rsmf" => new RawTurn(id, owner, [colleague], body, at, language),
             "eml" or "pst" => new RawMessage(
                 id, owner, [colleague], Fill(template.Subject!), body, null,
-                at, at.AddSeconds(1 + (long)(Key($"delivery|{id}") % 59)), null, language),
+                sent, sent.AddSeconds(delay), null, language),
             _ => new RawDocument(
                 "note", Fill(template.Subject!), [body], [], owner.Name, owner.Name, at, at, language),
         };
