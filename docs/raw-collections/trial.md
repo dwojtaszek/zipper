@@ -66,7 +66,7 @@ All three gave the correct figures and named the decider and date. They also rep
 | Every photo is the same 1x1 image; PDF and RSMF name Zipper as producer | Kept: they mark the set as synthetic |
 | The records assert the percentage but hold no source tickets or invoice | Open |
 | The payment-date correction appears in the memo before the chat reports the call | Changed: the chat line dates the call to 1 March |
-| Chat replies to the story sit in another platform's export | Open |
+| Chat replies to the story sit in another platform's export | Kept: people answer in another app, and both exports are collected |
 
 ## Paired matters, 2027-01-01 (AI reviewers)
 
