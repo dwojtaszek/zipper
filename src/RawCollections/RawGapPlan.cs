@@ -1,9 +1,6 @@
-using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Zipper.RawCollections;
 
@@ -268,8 +265,7 @@ internal sealed class RawGapPlan
         internal List<RawDays> Draw(RawDays period, long seed, int owner)
         {
             string scope = Source?.ToString() ?? "all";
-            ulong Key(int value) => BinaryPrimitives.ReadUInt64BigEndian(SHA256.HashData(
-                Encoding.UTF8.GetBytes(FormattableString.Invariant($"raw-gap|{seed}|{owner}|{scope}|{value}"))));
+            ulong Key(int value) => RawKey.Of(FormattableString.Invariant($"raw-gap|{seed}|{owner}|{scope}|{value}"));
 
             if (BlockDays > 0)
             {

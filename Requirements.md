@@ -1181,3 +1181,12 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-300**: Require the start and end date together as inclusive YYYY-MM-DD values that run forward within 1980-01-01 through 2038-01-18. Accept gaps as OWNER[/SOURCE]:PATTERN with an active 1-based owner or all, and the optional mail, chat or documents source. Reject named intervals outside the period, missing targeted sources and any source left without a day.
 - **REQ-301**: For a percentage gap remove floor(days × percent / 100 + 0.5) days, requiring some and not all, as distinct days or one block. Draw once per owner and scope from the Seed so that replay ignores rule order. Reject a source reached by two automatic rules, or by an automatic and a named rule, before drawing.
 - **REQ-302**: Union named intervals per owner and source. Treat an owner day as missing only when every source the owner has is missing.
+
+### FR-48: Raw Collection custodian allocation
+
+- **REQ-303**: Give each of the first min(owners, files) custodians one Loose File and split the rest proportionally, Gaussian or exponentially by largest remainder with ties in owner order. Preserve exact totals and leave the remaining Custodian Roots empty.
+- **REQ-304**: Assign types by each owner's free slots, independently of the distribution skew. Give at most one PST to an owner while PSTs do not outnumber active owners.
+
+### FR-49: Raw Collection automatic display zones
+
+- **REQ-305**: Choose an owner's zone from the most frequent primary language, ties by ordinal tag, from a non-empty ordered list per supported language. Select among several zones by Seed, library revision and owner. Use the reporting zone for an owner without files. Resolving offsets has a separate delivery gate.

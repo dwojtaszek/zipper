@@ -1239,3 +1239,10 @@ REQ-301	unit	RawGapPlanTests.Percentages_SelectRoundedDayCounts_AndOneBlock	Half
 REQ-301	unit	RawGapPlanTests.Draws_ReplayForSeedAndOwner_RegardlessOfRuleOrder	Keyed replay independent of rule order
 REQ-301	unit	RawGapPlanTests.AutomaticOverlap_IsRejected	Overlap rejected in both orders
 REQ-302	unit	RawGapPlanTests.NamedRules_UnionPerSource_AndIntersectAcrossSources	Ticket three-source union fixture
+REQ-303	unit	RawAllocationTests.EveryDistribution_KeepsExactTotalsAndActiveOwners	Boundary sizes, exact totals and active owners
+REQ-303	unit	RawAllocationTests.Skew_ChangesOwnerTotals_WithoutPilingOneTypeOnOneOwner	Distribution shapes
+REQ-304	unit	RawAllocationTests.Skew_ChangesOwnerTotals_WithoutPilingOneTypeOnOneOwner	Every owner gets both types
+REQ-304	unit	RawAllocationTests.EveryDistribution_KeepsExactTotalsAndActiveOwners	At most one default PST per owner
+REQ-305	unit	RawZonesTests.MajorityWins_TiesUseOrdinalTag_AndEmptyOwnersUseReportingZone	Majority, tie and empty owner
+REQ-305	unit	RawZonesTests.EnglishChoice_IsPinnedBySeedAndOwner	Keyed replay pinned independently
+REQ-305	unit	RawZonesTests.EveryRegistryLanguage_HasAZone	All supported tags

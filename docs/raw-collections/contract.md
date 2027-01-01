@@ -1,6 +1,6 @@
 # Raw Collection request contract
 
-This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Only FR-46 file planning and FR-47 civil-day gap planning are implemented. The options below are acceptance inputs for future CLI tests.
+This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Only internal planning is implemented (FR-46 to FR-49). The options below are acceptance inputs for future CLI tests.
 
 ## Dispatch and diagnostics
 

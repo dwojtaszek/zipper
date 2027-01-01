@@ -13,16 +13,18 @@ Tickets #1831 to #1850, #1857 and #1858 are all open. No product command exists.
 | Ticket | Done | Pending |
 |---|---|---|
 | #1848 M0 | Linux probes, ADR-0011, feasibility report | Desktop PST, Windows/macOS, PDF script policy, gate approval |
-| #1832 contract | Contract doc, glossary terms, FR-46 | Remaining requirements and acceptance checks |
+| #1832 contract | Contract doc, glossary terms, FR-46, FR-48 | Remaining requirements and acceptance checks |
 | #1835 CLI | Parser separation | Flags, explain, routing (gated) |
 | #1837/#1838/#1839/#1840 writers | Probes only | All production writers |
 | #1842 verification | March gap scorer | ZIP and report readers |
 | #1843 tests | M0 case selection in CI | Never run in CI |
-| #1849 languages | Quotas, NFC rule, font coverage | Language packs, zone assignment, flags |
+| #1849 languages | Quotas, NFC rule, font coverage, auto zones (FR-49) | Language packs, regional affinity, offset resolution, flags |
 | #1850 dates/gaps | Civil-day gap planning (FR-47) | Zone boundaries, evidence capacity, flags, report |
 | #1858 dependencies | Publication inventory | Matched builds, notices, CI gate |
 
-Not started: #1833, #1834, #1836, #1841, #1844, #1845, #1846, #1847, #1857.
+#1834 has custodian and type allocation only; events, identities and chronology are pending.
+
+Not started: #1833, #1836, #1841, #1844, #1845, #1846, #1847, #1857.
 
 ## Checkpoints
 
@@ -58,3 +60,4 @@ Not started: #1833, #1834, #1836, #1841, #1844, #1845, #1846, #1847, #1857.
 - 17ef0199 saved the NFC rule. tests/raw-pdf/cjk_render.py compares converted CJK TrueType outlines with CFF originals in FreeType. Found and fixed stale side bearings (U+3033). All four faces pass with at most one edge pixel per glyph. Font total now 23,225,780 bytes, 13,166,174 deflated. CJK rendering inside a PDF and native-language review remain open. Next calendar probe without system zone data, then independent legacy Office extraction.
 - 6c1dc9ae saved the CJK render check. Calendar probe also passed with an empty /usr/share/zoneinfo via verify.py --without-zone-data. Legacy Office independent extraction needs Java with POI or Tika, not installed here. Remaining M0 items need desktop clients, native Windows/macOS hosts, reviewers or maintainer approval.
 - 4299210b saved the zone-data check. FR-47 (REQ-300 to REQ-302): src/RawCollections/RawGapPlan.cs plans civil-day gaps with #1850 fixtures in RawGapPlanTests. Internal only. Capacity preflight waits for #1834, zone boundaries for the TZDB gate. Keep the status table current.
+- 46953867 saved gap planning. Added RawFilePlan.PerCustodian (FR-48) and RawZones.Auto (FR-49) with RawKey as the shared keyed hash. Zone names checked once against host tzdata, not the pinned NodaTime set. Next candidates: #1833 matter content (needs review of public sources), RSMF generator after #1836, ZIP and report readers for #1842.
