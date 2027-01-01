@@ -1294,3 +1294,4 @@ REQ-336	unit	RawCalendarTests.MarchCase_MissesExactlyTheRequestedOwnerDays	Expec
 REQ-337	unit	RawLanguageTests.LooseFiles_MeetExactLanguageAndMixedCounts	Exact primary language quotas
 REQ-338	unit	RawLanguageTests.LooseFiles_MeetExactLanguageAndMixedCounts	Mixed language count
 REQ-339	unit	RawLanguageTests.EverySupportedLanguage_HasAPack_ThatPdfCanDraw	Shaped PDF text
+REQ-340	unit	RawOfficeWriterTests.Languages_GoInTheScriptSpecificSlot	Script-specific language attributes

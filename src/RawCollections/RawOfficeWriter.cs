@@ -41,7 +41,9 @@ internal static partial class RawOfficeWriter
         XElement Paragraph(string text, string? style = null) => new(W + "p",
             style is null ? null : new XElement(W + "pPr", new XElement(W + "pStyle", new XAttribute(W + "val", style))),
             new XElement(W + "r",
-                new XElement(W + "rPr", new XElement(W + "lang", new XAttribute(W + "val", document.Language))),
+                new XElement(W + "rPr", new XElement(W + "lang", new XAttribute(W + "val", document.Language),
+                    EastAsianRegion(document.Language) is null ? null : new XAttribute(W + "eastAsia", document.Language),
+                    IsComplex(document.Language) ? new XAttribute(W + "bidi", document.Language) : null)),
                 new XElement(W + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), text)));
 
         var body = new XElement(W + "body", Paragraph(document.Title, "Heading1"), document.Paragraphs.Select(text => Paragraph(text)));
@@ -237,12 +239,11 @@ internal static partial class RawOfficeWriter
                     Frame(5, 12, document.Paragraphs.Concat(document.Rows.Select(row => string.Join("    ", row.Select(Display)))))))),
         };
 
-        var tag = document.Language.Split('-');
         var content = new XElement(Office + "document-content", new XAttribute(Office + "version", "1.3"),
             new XAttribute(XNamespace.Xmlns + "of", "urn:oasis:names:tc:opendocument:xmlns:of:1.2"),
             new XElement(Office + "automatic-styles",
                 new XElement(Style + "style", new XAttribute(Style + "name", "P"), new XAttribute(Style + "family", "paragraph"),
-                    new XElement(Style + "text-properties", new XAttribute(Fo + "language", tag[0]), tag.Length > 1 ? new XAttribute(Fo + "script", tag[1]) : null))),
+                    new XElement(Style + "text-properties", OdfLanguage(document.Language)))),
             new XElement(Office + "body", body));
         var meta = new XElement(Office + "document-meta", new XAttribute(Office + "version", "1.3"),
             new XElement(Office + "meta",
@@ -275,6 +276,29 @@ internal static partial class RawOfficeWriter
             Add(archive, "styles.xml", document.Modified, styles);
             Add(archive, "meta.xml", document.Modified, meta);
         });
+    }
+
+    // OpenDocument and Office keep separate language slots for East Asian and complex scripts.
+    private static string? EastAsianRegion(string language) => language switch
+    {
+        "zh-Hans" => "CN",
+        "zh-Hant" => "TW",
+        "ja" => "JP",
+        "ko" => "KR",
+        _ => null,
+    };
+
+    private static bool IsComplex(string language) => language is "th" or "hi" or "bn" or "ta";
+
+    private static XAttribute[] OdfLanguage(string language)
+    {
+        string primary = language.Split('-')[0];
+        if (EastAsianRegion(language) is { } region)
+        {
+            return [new(Style + "language-asian", primary), new(Style + "country-asian", region)];
+        }
+
+        return [new(IsComplex(language) ? Style + "language-complex" : Fo + "language", primary)];
     }
 
     private static byte[] Package(RawDocument document, string mainPart, string mainType, IReadOnlyList<(string Path, XElement Xml, string? Type)> parts)

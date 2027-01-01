@@ -82,4 +82,21 @@ public class RawOfficeWriterTests
         Assert.Empty(sheet.Descendants(s + "f"));
         Assert.Contains(sheet.Descendants(s + "t"), t => t.Value == "=HYPERLINK(1) <&>");
     }
+
+    [Theory]
+    [InlineData("ja", "eastAsia", "language-asian", "ja")]
+    [InlineData("zh-Hant", "eastAsia", "language-asian", "zh")]
+    [InlineData("hi", "bidi", "language-complex", "hi")]
+    public void Languages_GoInTheScriptSpecificSlot(string tag, string ooxml, string odf, string value)
+    {
+        var document = Renderer.Document("renewal-r2", "en") with { Language = tag };
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+
+        var docx = Parts(RawOfficeWriter.Write(document, "docx"))["word/document.xml"];
+        var odt = Parts(RawOfficeWriter.Write(document, "odt"))["content.xml"];
+
+        Assert.All(docx.Descendants(w + "lang"), lang => Assert.Equal(tag, (string?)lang.Attribute(w + ooxml)));
+        Assert.Equal(value, (string?)odt.Descendants(style + "text-properties").Single().Attribute(style + odf));
+    }
 }

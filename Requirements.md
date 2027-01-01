@@ -1263,3 +1263,4 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-337**: Each Loose File has one primary language and the totals match the quotas exactly. Files that share evidence share a language. Linked evidence that no quota can hold is omitted and reported. Facts, ids and times do not change with language.
 - **REQ-338**: `--mixed-language-rate` adds a secondary-language passage to exactly the counted number of files, single files first, else the request fails. Copies of one item carry the same passage.
 - **REQ-339**: A PDF draws Chinese, Japanese, Korean, Thai and Indic text with glyphs shaped from the authored corpus, carries the logical text, and fails on text that was never shaped.
+- **REQ-340**: DOCX and OpenDocument files name Chinese, Japanese and Korean as East Asian languages and Thai and Indic languages as complex-script languages.
