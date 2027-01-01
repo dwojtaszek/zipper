@@ -60,14 +60,28 @@ have CFF outlines, so the script converts each subset to TrueType.
 | Devanagari | 195,392 | 74,920 |
 | Bengali | 123,588 | 61,874 |
 | Tamil | 59,120 | 28,779 |
-| CJK SC | 4,023,476 | 2,375,720 |
-| CJK TC | 9,810,808 | 5,537,667 |
-| CJK JP | 4,791,644 | 2,723,071 |
-| CJK KR | 3,999,424 | 2,256,378 |
-| **Total** | **23,225,780** | **13,166,192** |
+| CJK SC | 4,023,476 | 2,375,714 |
+| CJK TC | 9,810,808 | 5,537,663 |
+| CJK JP | 4,791,644 | 2,723,070 |
+| CJK KR | 3,999,424 | 2,256,371 |
+| **Total** | **23,225,780** | **13,166,174** |
 
 There is no size cap and binary growth is accepted (maintainer decision,
 2027-01-01). Glyph coverage must not be dropped to save size.
 The coverage gate checks a few stress characters per face and rejects a
-Thai subset with one glyph removed. Converted CJK outlines have not been
-rendered or reviewed.
+Thai subset with one glyph removed.
+
+## Converted CJK outlines
+
+```sh
+uv run --no-project --with fonttools==4.69.1 --with freetype-py==2.5.1 python tests/raw-pdf/cjk_render.py /usr/share/fonts/noto /usr/share/fonts/noto-cjk
+```
+
+FreeType renders every 25th repertoire character and the stress characters at
+96 px from the CFF subset and the TrueType conversion. Between 294 and 561
+glyphs per face matched within four pixels differing by more than 64 gray
+levels. The bound was set after observing at most one edge pixel per glyph. A
+wrong glyph differed in at least 356 pixels. The first run found U+3033
+shifted by 190 pixels because the conversion kept CFF side bearings. MuPDF
+drew the CID-keyed CFF subset blank, so it is not used as the reference. No
+native-language review or rendering inside a PDF has been done.

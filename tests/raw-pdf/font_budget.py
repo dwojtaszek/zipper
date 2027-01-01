@@ -99,6 +99,10 @@ def to_truetype(data):
         pen = TTGlyphPen(None)
         glyphs[name].draw(Cu2QuPen(pen, 1.0, reverse_direction=True))
         glyf.glyphs[name] = pen.glyph()
+    # TrueType rasterizers place outlines by the side bearing, so it must match xMin.
+    for name, glyph in glyf.glyphs.items():
+        glyph.recalcBounds(glyf)
+        font["hmtx"][name] = (font["hmtx"][name][0], getattr(glyph, "xMin", 0))
     font["glyf"] = glyf
     font["loca"] = newTable("loca")
     del font["CFF "]
