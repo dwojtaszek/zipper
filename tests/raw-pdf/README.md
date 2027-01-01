@@ -40,3 +40,35 @@ TrueType stream. Poppler and MuPDF still extracted the complete text and
 the pixels changed. The verifier rejected that specific empty outline.
 This check is scoped to the four words because whitespace can legitimately
 have no contours.
+
+## Font budget measurement
+
+```sh
+uv run --no-project --with fonttools==4.69.1 python tests/raw-pdf/font_budget.py /usr/share/fonts/noto /usr/share/fonts/noto-cjk
+```
+
+The corpus does not exist yet, so the script subsets fixed repertoires:
+Unicode blocks for the alphabetic and Indic fonts, and the GB2312, Big5,
+EUC-JP and EUC-KR double-byte repertoires for the four CJK faces. Linux
+reference input is Arch noto-fonts-cjk 20240730-1. The installed CJK faces
+have CFF outlines, so the script converts each subset to TrueType.
+
+| Face | Bytes | Deflated |
+|---|---:|---:|
+| Latin, Greek, Cyrillic | 189,172 | 90,678 |
+| Thai | 33,156 | 17,105 |
+| Devanagari | 195,392 | 74,920 |
+| Bengali | 123,588 | 61,874 |
+| Tamil | 59,120 | 28,779 |
+| CJK SC | 4,023,476 | 2,375,720 |
+| CJK TC | 9,810,808 | 5,537,667 |
+| CJK JP | 4,791,644 | 2,723,071 |
+| CJK KR | 3,999,424 | 2,256,378 |
+| **Total** | **23,225,780** | **13,166,192** |
+
+This exceeds the 3–6 MB target. #1849 requires recording the variance
+without dropping glyph coverage. Subsetting to the authored corpus, or
+sharing glyphs across the CJK faces, could reduce it and is not measured.
+The coverage gate checks a few stress characters per face and rejects a
+Thai subset with one glyph removed. Converted CJK outlines have not been
+rendered or reviewed.

@@ -29,6 +29,8 @@ and reader prerequisites.
   mappings. Before generalizing, check the entire corpus, mixed-script
   wrapping, regional CJK forms, missing glyphs, visual review and OFL notices.
   The 3–6 MB font target applies to the complete set.
+  A [repertoire measurement](../../tests/raw-pdf/README.md#font-budget-measurement)
+  came to 23,225,780 bytes (13,166,192 deflated), over that target.
 * Validate normalization across composed template boundaries and filenames
   on all hosts. Run published binaries without host zone data. Independently
   verify the [March key](../../tests/conformance/raw_march.py) against both
