@@ -32,6 +32,8 @@
     <EmbeddedResource Include="RawCollections\Matters\*.json" LogicalName="raw-matters/%(Filename).json" />
     <EmbeddedResource Include="RawCollections\Packs\*.json" LogicalName="raw-packs/%(Filename).json" WithCulture="false" />
     <EmbeddedResource Include="RawCollections\Fonts\*.ttf" LogicalName="raw-fonts/%(Filename).ttf" WithCulture="false" />
+    <!-- The licence travels with the embedded fonts: releases ship the executable alone. -->
+    <EmbeddedResource Include="RawCollections\Fonts\OFL.txt" LogicalName="raw-fonts/OFL.txt" />
     <EmbeddedResource Include="RawCollections\Fonts\shaped.json" LogicalName="raw-fonts/shaped.json" />
     <EmbeddedResource Include="Profiles\BuiltIns\*.json" />
     <EmbeddedResource Include="Protocols\sec-2026-field-contract.json" />

@@ -49,4 +49,16 @@ public class RawPdfWriterTests
         Assert.True(subset.Length > font.Subset([]).Length + 100);
         Assert.True(subset.Length < 40_000);
     }
+
+    [Fact]
+    public void EmbeddedFonts_CarryTheirLicence()
+    {
+        using var stream = typeof(Zipper.RawCollections.RawPdfWriter).Assembly.GetManifestResourceStream("raw-fonts/OFL.txt");
+        using var reader = new StreamReader(stream!);
+
+        var licence = reader.ReadToEnd();
+
+        Assert.Contains("SIL OPEN FONT LICENSE Version 1.1", licence, StringComparison.Ordinal);
+        Assert.Contains("Adobe", licence, StringComparison.Ordinal);
+    }
 }

@@ -21,7 +21,7 @@ Each publish has the executable and one more file. No size limit applies to font
 
 ## Fonts
 
-Subsets of Noto fonts under the SIL Open Font License, in `src/RawCollections/Fonts` with `OFL.txt` and the source hashes in `SOURCES.txt`. The licence text is not yet part of the published files; decide how to ship it before a release.
+Subsets of Noto fonts under the SIL Open Font License, in `src/RawCollections/Fonts` with `OFL.txt` and the source hashes in `SOURCES.txt`. The licence text is embedded in the executable as the resource `raw-fonts/OFL.txt`.
 
 ## Optional runtime
 
