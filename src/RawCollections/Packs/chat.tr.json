@@ -1,0 +1,23 @@
+{
+  "language": "tr",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Asistan",
+  "edited": "(Bir yazım hatasını düzeltmek için düzenlendi.)",
+  "file": "oda-listesi.txt",
+  "general": [
+    "Ekipten {weekday} günü müsait olup olmadıklarını teyit etmelerini isteyen kısa bir not taslağı hazırlar mısın?",
+    "İşte bir taslak: Katılıp katılamayacağınızı lütfen teyit edin. Son gün: {weekday}. Teşekkürler.",
+    "Notu daha kısa ve daha samimi yap.",
+    "Daha kısa hali: {weekday} günü müsait misiniz? Kısa bir evet ya da hayır yeterli.",
+    "Şimdi bunu yanıt vermeyenler için bir hatırlatmaya dönüştür.",
+    "Hatırlatma: {weekday} günüyle ilgili yanıtınızı hâlâ bekliyoruz. Tek kelime yeter."
+  ],
+  "document": [
+    "Bir alıntı yapıştıracağım: Haftalık rapor her hafta {weekday} günü teslim edilir. Teslim günü hangisi?",
+    "Alıntıya göre haftalık rapor her hafta {weekday} günü teslim ediliyor.",
+    "Alıntıda raporu kimin gönderdiği yazıyor mu?",
+    "Hayır. Alıntı teslim gününü veriyor ama bir gönderen belirtmiyor.",
+    "Bu konuda bana söylediklerini tek satırda özetle.",
+    "Teslim her hafta {weekday} günü; alıntı kimin gönderdiğini söylemiyor."
+  ]
+}

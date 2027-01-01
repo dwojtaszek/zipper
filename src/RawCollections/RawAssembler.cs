@@ -8,6 +8,10 @@ namespace Zipper.RawCollections;
 /// </summary>
 internal sealed class RawAssembler
 {
+    // A one-pixel grey PNG, the smallest real picture a mobile message can carry.
+    private static readonly byte[] Photo = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==");
+
     private static readonly DateTimeOffset MatterStart = new(2024, 3, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly RawCollectionRequest _request;
@@ -200,7 +204,7 @@ internal sealed class RawAssembler
             owner.Address,
             $"Mail/{Name(message.Subject)}.eml",
             sent ? message.Sent : message.Delivered.ToOffset(offset),
-            RawEmlWriter.Write(message, sent ? null : owner, offset, _threading, attachments));
+            RawEmlWriter.Write(message, sent ? null : owner, offset, _threading, attachments, _request.MimeRealism));
     }
 
     private RawZipItem Mailbox(RawPerson owner, RawSlot slot)
@@ -223,28 +227,84 @@ internal sealed class RawAssembler
 
     private RawZipItem Chat(RawPerson owner, RawSlot slot, long index)
     {
-        var turns = new List<RawTurn>(50);
+        var turns = new List<(RawTurn Turn, RawSlot Slot, bool Evidence)>(50);
         for (int record = 0; record < 50; record++)
         {
             var at = slot with { Record = record };
             turns.Add(_placed.TryGetValue(at, out var placement)
-                ? _renderer.Turn(placement.Item, _languages.Of(at).Primary, _languages.Of(at).Secondary)
-                : (RawTurn)Routine(at));
+                ? (_renderer.Turn(placement.Item, _languages.Of(at).Primary, _languages.Of(at).Secondary), at, true)
+                : ((RawTurn)Routine(at), at, false));
         }
 
+        // What colleagues said about the matter never becomes part of a conversation with an assistant.
         string platform = RawRsmfWriter.Platform(index);
-        bool threads = platform is "Enterprise Channels" or "Workspace Spaces" or "Team Messaging";
-        bool reactions = platform is "Team Messaging" or "Mobile Rich Messaging";
-        var ordered = turns.OrderBy(turn => turn.Sent).ThenBy(turn => turn.Id, StringComparer.Ordinal).ToList();
-        var events = ordered.Select((turn, i) => new RawChatEvent(
-            turn,
-            ParentId: threads && i % 10 == 1 ? ordered[i - 1].Id : null,
-            Reactions: reactions && i % 13 == 5 ? [new RawChatReaction("thumbsup", [turn.To[0]])] : null)).ToList();
+        if (platform.StartsWith("AI ", StringComparison.Ordinal) && turns.Any(turn => turn.Evidence))
+        {
+            platform = RawRsmfWriter.Platform(index % 5);
+        }
+
+        var events = Events(platform, owner, [.. turns.OrderBy(turn => turn.Turn.Sent).ThenBy(turn => turn.Turn.Id, StringComparer.Ordinal)]);
         string conversation = FormattableString.Invariant($"{_request.Matter.Id}.{slot.Owner}.{slot.File + 1}");
         return new RawZipItem(
             owner.Address,
             FormattableString.Invariant($"Chats/{Name(platform)} - {slot.File + 1}.rsmf"),
-            ordered[^1].Sent,
+            events[^1].Turn.Sent,
             RawRsmfWriter.Write(platform, conversation, owner, events));
+    }
+
+    // Each source shows the behaviour that sets it apart. Only routine events change, never evidence.
+    private List<RawChatEvent> Events(string platform, RawPerson owner, IReadOnlyList<(RawTurn Turn, RawSlot Slot, bool Evidence)> ordered)
+    {
+        var events = new List<RawChatEvent>(ordered.Count);
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var (turn, slot, evidence) = ordered[i];
+            var (primary, secondary) = _languages.Of(slot);
+            if (platform.StartsWith("AI ", StringComparison.Ordinal))
+            {
+                var (assistant, line) = _renderer.AssistantLine(
+                    platform.EndsWith("(Document Review)", StringComparison.Ordinal), i, primary, secondary);
+                events.Add(new RawChatEvent(i % 2 == 0
+                    ? turn with { From = owner, To = [assistant], Body = line }
+                    : turn with { From = assistant, To = [owner], Body = line }));
+                continue;
+            }
+
+            bool thread = platform is "Enterprise Channels" or "Workspace Spaces" or "Team Messaging"
+                && i % 10 == 1 && string.Equals(events[i - 1].Type, "message", StringComparison.Ordinal);
+            var item = new RawChatEvent(
+                turn,
+                ParentId: thread ? events[i - 1].Turn.Id : null,
+                Reactions: platform is "Team Messaging" or "Mobile Rich Messaging" && i % 13 == 5
+                    ? [new RawChatReaction("thumbsup", [turn.To[0]])]
+                    : null);
+            events.Add(evidence ? item : Furnish(item, platform, i, primary));
+        }
+
+        return events;
+    }
+
+    private RawChatEvent Furnish(RawChatEvent item, string platform, int i, string language)
+    {
+        var turn = item.Turn;
+        if (platform is "Workspace Spaces" && i is 4 or 45)
+        {
+            return item with { Type = i == 4 ? "join" : "leave", ParentId = null };
+        }
+
+        if (platform is "Enterprise Channels" or "Team Messaging" && i % 17 == 3)
+        {
+            string edited = $"{turn.Body} {_renderer.Chat(language).Edited}";
+            return item with { Turn = turn with { Body = edited }, Edits = [new RawChatEdit(turn.Sent.AddSeconds(40), turn.Body, edited)] };
+        }
+
+        if (platform.StartsWith("Mobile", StringComparison.Ordinal) && i % 19 == 7)
+        {
+            return item with { Attachments = [("photo.png", Photo)] };
+        }
+
+        return platform is "Team Messaging" && i % 23 == 11
+            ? item with { Attachments = [(_renderer.Chat(language).File, System.Text.Encoding.UTF8.GetBytes(turn.Body))] }
+            : item;
     }
 }

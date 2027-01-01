@@ -1,0 +1,23 @@
+{
+  "language": "vi",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Trợ lý",
+  "edited": "(Đã chỉnh sửa để sửa lỗi đánh máy.)",
+  "file": "danh-sach-phong.txt",
+  "general": [
+    "Bạn soạn giúp một lời nhắn ngắn đề nghị cả nhóm xác nhận có rảnh vào {weekday} không được chứ?",
+    "Đây là bản nháp: Vui lòng xác nhận trước {weekday} xem bạn có tham dự được không. Cảm ơn.",
+    "Viết lời nhắn đó ngắn hơn và thân thiện hơn.",
+    "Bản ngắn hơn: Bạn có rảnh vào {weekday} không? Chỉ cần trả lời có hoặc không.",
+    "Giờ chuyển nó thành lời nhắc cho những người chưa trả lời.",
+    "Nhắc lại: chúng tôi vẫn đang chờ bạn trả lời về {weekday}. Một từ là đủ."
+  ],
+  "document": [
+    "Tôi sẽ dán một đoạn trích: Báo cáo tuần phải nộp vào {weekday} hằng tuần. Hạn nộp là ngày nào?",
+    "Đoạn trích cho biết báo cáo tuần phải nộp vào {weekday} hằng tuần.",
+    "Đoạn trích có nêu ai gửi báo cáo không?",
+    "Không. Đoạn trích cho biết ngày nộp nhưng không nêu người gửi.",
+    "Tóm tắt trong một dòng những gì bạn đã nói với tôi về việc đó.",
+    "Nộp vào {weekday} hằng tuần; đoạn trích không cho biết ai gửi."
+  ]
+}

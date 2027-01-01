@@ -1270,3 +1270,5 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-341**: Offer the corporate discovery, criminal prosecution and drug discovery matters. Mail addresses and headers use the chosen matter's reserved domain.
 - **REQ-342**: The expected gap report is staged and published without replacing a file, before the ZIP. If the ZIP is not delivered, remove the report only when its content is still this run's.
 - **REQ-343**: In delivered mail, whoever replies holds the earlier message they answer, states the approved figures, and later workbooks carry them.
+- **REQ-344**: Each chat source shows its own behaviour on routine events: edits, threads, reactions, media, file shares or membership. Assistant sources hold prompt and response turns with a distinct assistant participant, and never hold colleague discussion.
+- **REQ-345**: `--mime-realism` shapes raw mail with multipart/alternative and quoted-printable text. Non-RFC and nested mail are rejected.

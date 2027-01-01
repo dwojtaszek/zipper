@@ -41,6 +41,7 @@ public class RawCollectionCliTests
     [InlineData("--attachment-rate 101", "--attachment-rate")]
     [InlineData("--thread-realism forks", "--with-threading")]
     [InlineData("--mime-realism non-rfc", "non-rfc")]
+    [InlineData("--mime-realism full", "non-rfc")]
     [InlineData("--compression deflate64", "deflate64")]
     [InlineData("--start-date 2024-03-01", "--end-date")]
     [InlineData("--custodian-gap 1:block=10%", "--start-date")]

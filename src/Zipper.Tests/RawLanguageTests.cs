@@ -165,6 +165,6 @@ public class RawLanguageTests
         using var zip = new ZipArchive(new MemoryStream(Part(bytes, "filename=\"rsmf")), ZipArchiveMode.Read);
         using var reader = new StreamReader(zip.GetEntry("rsmf_manifest.json")!.Open(), Encoding.UTF8);
         using var manifest = System.Text.Json.JsonDocument.Parse(reader.ReadToEnd());
-        return string.Join(' ', manifest.RootElement.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("body").GetString()));
+        return string.Join(' ', manifest.RootElement.GetProperty("events").EnumerateArray().Select(e => e.TryGetProperty("body", out var body) ? body.GetString() : string.Empty));
     }
 }

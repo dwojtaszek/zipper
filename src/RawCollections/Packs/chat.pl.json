@@ -1,0 +1,23 @@
+{
+  "language": "pl",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Asystent",
+  "edited": "(Edytowano, aby poprawić literówkę.)",
+  "file": "lista-sal.txt",
+  "general": [
+    "Czy możesz napisać krótką wiadomość z prośbą, aby zespół potwierdził dostępność w dniu: {weekday}?",
+    "Oto szkic: Proszę o potwierdzenie, czy możesz wziąć udział. Termin odpowiedzi: {weekday}. Dziękuję.",
+    "Skróć tę wiadomość i nadaj jej bardziej przyjazny ton.",
+    "Krótsza wersja: Masz czas w tym dniu: {weekday}? Wystarczy krótkie tak lub nie.",
+    "Teraz zrób z tego przypomnienie dla osób, które nie odpowiedziały.",
+    "Przypomnienie: nadal czekamy na Twoją odpowiedź w sprawie dnia: {weekday}. Wystarczy jedno słowo."
+  ],
+  "document": [
+    "Wkleję fragment: Raport tygodniowy należy oddawać co tydzień w dniu: {weekday}. Na który dzień przypada termin?",
+    "Z fragmentu wynika, że raport tygodniowy należy oddawać co tydzień w dniu: {weekday}.",
+    "Czy fragment wskazuje, kto go wysyła?",
+    "Nie. Fragment podaje dzień oddania, ale nie wymienia nadawcy.",
+    "Streść w jednym wierszu to, co mi o tym powiedziałeś.",
+    "Termin co tydzień: {weekday}; fragment nie mówi, kto wysyła raport."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "language": "it",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Assistente",
+  "edited": "(Modificato per correggere un refuso.)",
+  "file": "elenco-sale.txt",
+  "general": [
+    "Puoi preparare un breve messaggio che chieda al team di confermare la disponibilità per {weekday}?",
+    "Ecco una bozza: Per favore, conferma entro {weekday} se puoi partecipare. Grazie.",
+    "Rendi il messaggio più breve e cordiale.",
+    "Versione più breve: Sei libero {weekday}? Basta un sì o un no.",
+    "Ora trasformalo in un promemoria per chi non ha risposto.",
+    "Promemoria: aspettiamo ancora la tua risposta per {weekday}. Basta una parola."
+  ],
+  "document": [
+    "Incollo un estratto: Il rapporto settimanale va consegnato ogni {weekday}. In che giorno scade?",
+    "L'estratto dice che il rapporto settimanale va consegnato ogni {weekday}.",
+    "L'estratto indica chi lo invia?",
+    "No. L'estratto indica il giorno di consegna ma non nomina alcun mittente.",
+    "Riassumi in una riga quello che mi hai detto al riguardo.",
+    "Consegna ogni {weekday}; l'estratto non dice chi lo invia."
+  ]
+}

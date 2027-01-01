@@ -15,7 +15,8 @@ internal sealed record RawChatEvent(
     string? ParentId = null,
     IReadOnlyList<RawChatEdit>? Edits = null,
     IReadOnlyList<RawChatReaction>? Reactions = null,
-    IReadOnlyList<(string FileName, byte[] Content)>? Attachments = null);
+    IReadOnlyList<(string FileName, byte[] Content)>? Attachments = null,
+    string Type = "message");
 
 /// <summary>An RSMF 2.0.0 Bundle: an RFC 5322 envelope around <c>rsmf.zip</c> (#1840).</summary>
 internal static class RawRsmfWriter
@@ -49,12 +50,17 @@ internal static class RawRsmfWriter
             var item = new JsonObject
             {
                 ["id"] = e.Turn.Id,
-                ["type"] = "message",
+                ["type"] = e.Type,
                 ["conversation"] = conversationId,
                 ["participant"] = e.Turn.From.Id,
                 ["timestamp"] = Stamp(e.Turn.Sent),
-                ["body"] = e.Turn.Body,
             };
+            if (string.Equals(e.Type, "message", StringComparison.Ordinal))
+            {
+                item["body"] = e.Turn.Body;
+            }
+
+
             if (e.ParentId is not null)
             {
                 item["parent"] = e.ParentId;

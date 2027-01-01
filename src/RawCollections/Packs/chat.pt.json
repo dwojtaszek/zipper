@@ -1,0 +1,23 @@
+{
+  "language": "pt",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Assistente",
+  "edited": "(Editado para corrigir um erro de digitação.)",
+  "file": "lista-de-salas.txt",
+  "general": [
+    "Você pode redigir um bilhete curto pedindo à equipe que confirme a disponibilidade para o dia {weekday}?",
+    "Aqui está um rascunho: Confirme até o dia {weekday} se você poderá participar. Obrigado.",
+    "Deixe esse bilhete mais curto e mais amigável.",
+    "Versão mais curta: Você está livre no dia {weekday}? Um sim ou não já basta.",
+    "Agora transforme em um lembrete para quem não respondeu.",
+    "Lembrete: ainda aguardamos sua resposta sobre o dia {weekday}. Uma palavra basta."
+  ],
+  "document": [
+    "Vou colar um trecho: O relatório semanal deve ser entregue toda semana no dia {weekday}. Em que dia ele vence?",
+    "O trecho diz que o relatório semanal deve ser entregue toda semana no dia {weekday}.",
+    "O trecho informa quem o envia?",
+    "Não. O trecho dá o dia de entrega, mas não cita nenhum remetente.",
+    "Resuma em uma linha o que você me disse sobre ele.",
+    "Entrega semanal no dia {weekday}; o trecho não diz quem o envia."
+  ]
+}

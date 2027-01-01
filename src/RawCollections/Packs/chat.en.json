@@ -1,0 +1,23 @@
+{
+  "language": "en",
+  "review": "draft: AI-assisted, no human review yet",
+  "assistant": "Assistant",
+  "edited": "(Edited to fix a typo.)",
+  "file": "room-list.txt",
+  "general": [
+    "Can you draft a short note asking the team to confirm their {weekday} availability?",
+    "Here is a draft: Please confirm by {weekday} whether you can attend. Thank you.",
+    "Make that note shorter and friendlier.",
+    "Shorter version: Are you free on {weekday}? A quick yes or no is enough.",
+    "Now turn it into a reminder for people who have not replied.",
+    "Reminder: still waiting for your answer about {weekday}. One word will do."
+  ],
+  "document": [
+    "I will paste an excerpt: The weekly report is due every {weekday}. Which day is it due?",
+    "The excerpt says the weekly report is due every {weekday}.",
+    "Does that excerpt name who sends it?",
+    "No. The excerpt gives the due day but names no sender.",
+    "Summarise what you told me about it in one line.",
+    "Due every {weekday}; the excerpt does not say who sends it."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "language": "cs",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Asistent",
+  "edited": "(Upraveno kvůli opravě překlepu.)",
+  "file": "seznam-mistnosti.txt",
+  "general": [
+    "Můžeš připravit krátkou zprávu, ve které požádáme tým, aby potvrdil, zda má volno v den {weekday}?",
+    "Tady je návrh: Potvrďte prosím, zda se můžete zúčastnit. Termín pro odpověď: {weekday}. Děkuji.",
+    "Zkrať tu zprávu a udělej ji přátelštější.",
+    "Kratší verze: Máte volno v den {weekday}? Stačí krátké ano nebo ne.",
+    "Teď z toho udělej připomínku pro ty, kdo neodpověděli.",
+    "Připomínka: stále čekáme na vaši odpověď ohledně dne {weekday}. Stačí jedno slovo."
+  ],
+  "document": [
+    "Vložím úryvek: Týdenní zpráva se odevzdává každý týden v den {weekday}. Který den je termín?",
+    "V úryvku stojí, že týdenní zpráva se odevzdává každý týden v den {weekday}.",
+    "Uvádí úryvek, kdo ji posílá?",
+    "Ne. Úryvek uvádí den odevzdání, ale žádného odesílatele.",
+    "Shrň na jeden řádek, co jsi mi o tom řekl.",
+    "Termín každý týden: {weekday}; úryvek neuvádí, kdo zprávu posílá."
+  ]
+}

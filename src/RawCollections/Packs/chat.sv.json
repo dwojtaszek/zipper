@@ -1,0 +1,23 @@
+{
+  "language": "sv",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Assistent",
+  "edited": "(Redigerat för att rätta ett skrivfel.)",
+  "file": "rumslista.txt",
+  "general": [
+    "Kan du skriva ett kort meddelande som ber teamet bekräfta om de kan på {weekday}?",
+    "Här är ett utkast: Bekräfta senast {weekday} om du kan delta. Tack.",
+    "Gör meddelandet kortare och vänligare.",
+    "Kortare version: Är du ledig på {weekday}? Ett snabbt ja eller nej räcker.",
+    "Gör nu om det till en påminnelse till dem som inte har svarat.",
+    "Påminnelse: vi väntar fortfarande på ditt svar om {weekday}. Ett ord räcker."
+  ],
+  "document": [
+    "Jag klistrar in ett utdrag: Veckorapporten ska lämnas in varje {weekday}. Vilken dag är sista dag?",
+    "Utdraget säger att veckorapporten ska lämnas in varje {weekday}.",
+    "Anger utdraget vem som skickar den?",
+    "Nej. Utdraget anger inlämningsdagen men nämner ingen avsändare.",
+    "Sammanfatta på en rad vad du berättade för mig om det.",
+    "Lämnas in varje {weekday}; utdraget säger inte vem som skickar den."
+  ]
+}

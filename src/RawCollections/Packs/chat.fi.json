@@ -1,0 +1,23 @@
+{
+  "language": "fi",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Avustaja",
+  "edited": "(Muokattu kirjoitusvirheen korjaamiseksi.)",
+  "file": "huoneluettelo.txt",
+  "general": [
+    "Voitko luonnostella lyhyen viestin, jossa tiimiä pyydetään vahvistamaan, sopiiko päivä {weekday}?",
+    "Tässä luonnos: Vahvistathan, pääsetkö osallistumaan. Vastausten määräpäivä: {weekday}. Kiitos.",
+    "Tee viestistä lyhyempi ja ystävällisempi.",
+    "Lyhyempi versio: Sopiiko päivä {weekday}? Pelkkä kyllä tai ei riittää.",
+    "Tee siitä nyt muistutus niille, jotka eivät ole vastanneet.",
+    "Muistutus: odotamme yhä vastaustasi, päivä: {weekday}. Yksi sana riittää."
+  ],
+  "document": [
+    "Liitän otteen: Viikkoraportin määräpäivä on joka viikko {weekday}. Minä päivänä se pitää palauttaa?",
+    "Otteen mukaan viikkoraportin määräpäivä on joka viikko {weekday}.",
+    "Mainitaanko otteessa, kuka sen lähettää?",
+    "Ei. Otteessa kerrotaan palautuspäivä, mutta lähettäjää ei nimetä.",
+    "Tiivistä yhdelle riville, mitä kerroit minulle siitä.",
+    "Määräpäivä joka viikko: {weekday}; ote ei kerro, kuka raportin lähettää."
+  ]
+}

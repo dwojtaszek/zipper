@@ -1,0 +1,23 @@
+{
+  "language": "id",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Asisten",
+  "edited": "(Diedit untuk memperbaiki salah ketik.)",
+  "file": "daftar-ruangan.txt",
+  "general": [
+    "Bisakah Anda membuat catatan singkat yang meminta tim mengonfirmasi ketersediaan mereka pada hari {weekday}?",
+    "Ini drafnya: Mohon konfirmasi paling lambat hari {weekday} apakah Anda bisa hadir. Terima kasih.",
+    "Buat catatan itu lebih singkat dan lebih ramah.",
+    "Versi lebih singkat: Apakah Anda senggang hari {weekday}? Cukup jawab ya atau tidak.",
+    "Sekarang jadikan pengingat untuk orang yang belum membalas.",
+    "Pengingat: kami masih menunggu jawaban Anda soal hari {weekday}. Satu kata saja cukup."
+  ],
+  "document": [
+    "Saya akan menempelkan kutipan: Laporan mingguan harus diserahkan setiap hari {weekday}. Hari apa tenggatnya?",
+    "Kutipan itu menyatakan laporan mingguan harus diserahkan setiap hari {weekday}.",
+    "Apakah kutipan itu menyebut siapa yang mengirimnya?",
+    "Tidak. Kutipan itu mencantumkan hari penyerahan tetapi tidak menyebut pengirim.",
+    "Rangkum dalam satu baris apa yang Anda sampaikan tentang itu.",
+    "Diserahkan setiap hari {weekday}; kutipan tidak menyebut siapa pengirimnya."
+  ]
+}

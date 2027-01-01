@@ -40,6 +40,7 @@ internal sealed class RawRenderer
     private readonly RawMatter _matter;
     private readonly long _seed;
     private readonly IReadOnlyList<string> _ownerZones;
+    private readonly Dictionary<string, RawChatPack> _chat = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RawMatter> _localized = new(StringComparer.Ordinal);
 
     /// <param name="ownerZones">Display zone per Custodian Root, in owner order.</param>
@@ -181,6 +182,19 @@ internal sealed class RawRenderer
         => _localized.TryGetValue(language, out var matter) ? matter
             : RawMatter.HasLanguage(_matter.Id, language) ? _localized[language] = _matter.In(language)
             : throw new InvalidOperationException($"Raw Matter '{_matter.Id}' has no '{language}' text for '{item}'.");
+
+    /// <summary>One line of an assistant conversation. Even lines are prompts, odd lines answer them.</summary>
+    internal (RawPerson Assistant, string Body) AssistantLine(bool documentReview, int line, string language, string? secondary)
+    {
+        var pack = Chat(language);
+        var lines = documentReview ? pack.Document : pack.General;
+        var weekdays = In(language, "chat").Weekdays;
+        string body = lines[line % lines.Count].Replace("{weekday}", weekdays[line / lines.Count % weekdays.Count], StringComparison.Ordinal);
+        return (new RawPerson("assistant", pack.Assistant, $"assistant@{_matter.Domain}", "UTC"), Appended(body, secondary));
+    }
+
+    internal RawChatPack Chat(string language)
+        => _chat.TryGetValue(language, out var pack) ? pack : _chat[language] = RawChatPack.Load(language);
 
     // The secondary passage comes from the other language's pack, so it never changes a fact.
     private string Appended(string body, string? secondary)

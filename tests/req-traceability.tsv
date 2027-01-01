@@ -1298,3 +1298,5 @@ REQ-340	unit	RawOfficeWriterTests.Languages_GoInTheScriptSpecificSlot	Script-spe
 REQ-341	unit	RawCorporateFixtureTests.OtherMatters_HoldTheirOwnFiguresAndMailDomain	Every matter generates with its own figures and domain
 REQ-342	unit	RawCalendarTests.FailedDelivery_RemovesOnlyItsOwnReport	Report rollback keeps a competing file
 REQ-343	unit	RawKnowledgePathTests.DeliveredMail_ShowsHowTheApproverKnew	Delivered evidence shows the knowledge path
+REQ-344	unit	RawReadbackTests.SevenBundles_ShowWhatSetsEachSourceApart	Chat sources differ
+REQ-345	unit	RawEmlWriterTests.StandardRealism_OffersPlainAndHtml_WithQuotedPrintableText	Raw MIME realism

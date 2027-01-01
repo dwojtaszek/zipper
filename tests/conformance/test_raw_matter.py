@@ -150,7 +150,7 @@ class RawMatterTests(unittest.TestCase):
                 self.assertEqual(path.stem, matter["matterId"])
 
     def test_every_pack_keeps_the_facts(self):
-        packs = sorted((ROOT / "src/RawCollections/Packs").glob("*.json"))
+        packs = sorted((ROOT / "src/RawCollections/Packs").glob("*-*.*.json"))
         self.assertTrue(packs)
         for path in packs:
             with self.subTest(pack=path.stem):
@@ -187,6 +187,26 @@ class RawMatterTests(unittest.TestCase):
             self.assertIn(f"{answer['approvedNet']:,}", text)
         first, second = (revisions[n] for n in key["nearDuplicates"][0])
         self.assertEqual(first.replace(*key["nearDuplicateChange"]), second)
+
+    def test_chat_packs_keep_the_shape(self):
+        folder = ROOT / "src/RawCollections/Packs"
+        english = json.loads((folder / "chat.en.json").read_text(encoding="utf-8"))
+        packs = sorted(folder.glob("chat.*.json"))
+        languages = {
+            path.stem.rsplit(".", 1)[1] for path in folder.glob("*-*.*.json")
+        } | {"en"}
+        self.assertEqual(languages, {path.stem.split(".", 1)[1] for path in packs})
+        for path in packs:
+            with self.subTest(pack=path.stem):
+                pack = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(set(english), set(pack))
+                for text in strings(pack):
+                    self.assertTrue(safe_fragment(text) and "\ufffd" not in text)
+                for name in ("general", "document"):
+                    self.assertEqual(
+                        [facts(line) for line in english[name]],
+                        [facts(line) for line in pack[name]],
+                    )
 
     def test_defects_are_rejected(self):
         def broken(change):

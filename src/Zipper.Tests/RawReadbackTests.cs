@@ -52,6 +52,41 @@ public class RawReadbackTests
             platforms);
     }
 
+    [Fact]
+    public void SevenBundles_ShowWhatSetsEachSourceApart()
+    {
+        var marks = Read(Generate("--count 7 --custodian-count 4 --types rsmf:1"))
+            .Where(m => !m.Name.EndsWith('/'))
+            .Select(m => Encoding.UTF8.GetString(m.Content))
+            .ToDictionary(
+                envelope => Regex.Match(envelope, "X-RSMF-Application: (.*)\r", RegexOptions.None, Timeout).Groups[1].Value,
+                envelope => Part(BundleZip(envelope), "rsmf_manifest.json"),
+                StringComparer.Ordinal);
+
+        foreach (var (platform, expected) in new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Enterprise Channels"] = "edits,parent",
+            ["Workspace Spaces"] = "join,leave,parent",
+            ["Team Messaging"] = "attachments,edits,parent,reactions",
+            ["Mobile SMS/MMS"] = "attachments,direction",
+            ["Mobile Rich Messaging"] = "attachments,direction,reactions",
+            ["AI Assistant (General)"] = "assistant",
+            ["AI Assistant (Document Review)"] = "assistant",
+        })
+        {
+            using var manifest = JsonDocument.Parse(marks[platform]);
+            var events = manifest.RootElement.GetProperty("events").EnumerateArray().ToList();
+            var seen = events.SelectMany(e => e.EnumerateObject().Select(p => p.Name)
+                    .Append(e.GetProperty("type").GetString()!)
+                    .Append(string.Equals(e.GetProperty("participant").GetString(), "assistant", StringComparison.Ordinal) ? "assistant" : string.Empty))
+                .Where(name => name is "edits" or "parent" or "join" or "leave" or "attachments" or "reactions" or "direction" or "assistant")
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal);
+            Assert.Equal((platform, expected), (platform, string.Join(',', seen)));
+            Assert.Equal(50, events.Count);
+        }
+    }
+
     public static TheoryData<string, string> Mutations => new()
     {
         { "load file", "unexpected type .dat" },

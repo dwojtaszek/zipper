@@ -40,6 +40,8 @@ internal sealed record RawCollectionRequest
     /// <summary>Display zone per Custodian Root, in owner order.</summary>
     internal required IReadOnlyList<string> OwnerZones { get; init; }
 
+    internal required Emails.MimeRealismOptions MimeRealism { get; init; }
+
     internal required RawGapPlan? Gaps { get; init; }
     internal required string? GapReportPath { get; init; }
 
@@ -136,9 +138,10 @@ internal sealed record RawCollectionRequest
             return false;
         }
 
-        if (string.Equals(modules.Metadata.MimeRealism, "non-rfc", StringComparison.OrdinalIgnoreCase))
+        var realism = Emails.MimeRealismOptions.Parse(modules.Metadata.MimeRealism);
+        if (realism.DeliberatelyNonRfc || realism.NestedRfc822)
         {
-            error = "--mime-realism non-rfc is not available with --raw-matter: native mail must be well formed.";
+            error = $"--mime-realism {modules.Metadata.MimeRealism} is not available with --raw-matter: it adds non-rfc or nested mail, and native mail must be well formed.";
             return false;
         }
 
@@ -212,6 +215,7 @@ internal sealed record RawCollectionRequest
             MixedFiles = mixed,
             ReportingZone = reportingZone,
             OwnerZones = ownerZones,
+            MimeRealism = realism,
             Gaps = gaps,
             GapReportPath = report,
         };

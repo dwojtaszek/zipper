@@ -1,0 +1,23 @@
+{
+  "language": "de",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Assistent",
+  "edited": "(Bearbeitet, um einen Tippfehler zu korrigieren.)",
+  "file": "raumliste.txt",
+  "general": [
+    "Kannst du eine kurze Nachricht entwerfen, in der das Team seine Verfügbarkeit am {weekday} bestätigen soll?",
+    "Hier ein Entwurf: Bitte bestätigt bis {weekday}, ob ihr teilnehmen könnt. Danke.",
+    "Mach die Nachricht kürzer und freundlicher.",
+    "Kürzere Fassung: Habt ihr am {weekday} Zeit? Ein kurzes Ja oder Nein genügt.",
+    "Mach daraus jetzt eine Erinnerung für alle, die noch nicht geantwortet haben.",
+    "Erinnerung: Wir warten noch auf eure Antwort zum Termin am {weekday}. Ein Wort reicht."
+  ],
+  "document": [
+    "Ich füge einen Auszug ein: Der Wochenbericht ist jeden {weekday} fällig. An welchem Tag ist er fällig?",
+    "Laut dem Auszug ist der Wochenbericht jeden {weekday} fällig.",
+    "Nennt der Auszug, wer ihn verschickt?",
+    "Nein. Der Auszug nennt den Abgabetag, aber keinen Absender.",
+    "Fasse in einer Zeile zusammen, was du mir dazu gesagt hast.",
+    "Fällig jeden {weekday}; der Auszug sagt nicht, wer ihn verschickt."
+  ]
+}

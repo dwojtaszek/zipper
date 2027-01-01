@@ -19,8 +19,10 @@ internal static class RawEmlWriter
         RawPerson? recipient,
         TimeSpan receivingOffset,
         bool threading,
-        IReadOnlyList<(string FileName, byte[] Content)> attachments)
+        IReadOnlyList<(string FileName, byte[] Content)> attachments,
+        MimeRealismOptions? realism = null)
     {
+        realism ??= MimeRealismOptions.Disabled;
         var eml = new StringBuilder();
         if (recipient is not null)
         {
@@ -48,18 +50,17 @@ internal static class RawEmlWriter
                 + quoted.Body.ReplaceLineEndings("\r\n> ");
         }
 
-        byte[] text = Encoding.UTF8.GetBytes(body.ReplaceLineEndings("\r\n"));
+        body = body.ReplaceLineEndings("\r\n");
         if (attachments.Count == 0)
         {
-            Part(eml, "text/plain; charset=utf-8", null, text);
+            Body(eml, message.Id, body, realism);
             return Encoding.UTF8.GetBytes(eml.ToString());
         }
 
-        // Derived from the message, so that every replay and copy uses the same separator.
-        string boundary = "----=_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(message.Id)), 0, 16);
+        string boundary = Boundary(message.Id);
         Header(eml, "Content-Type", $"multipart/mixed; boundary=\"{boundary}\"");
         eml.Append("\r\n--").Append(boundary).Append("\r\n");
-        Part(eml, "text/plain; charset=utf-8", null, text);
+        Body(eml, message.Id, body, realism);
         foreach (var (name, content) in attachments)
         {
             eml.Append("--").Append(boundary).Append("\r\n");
@@ -76,6 +77,41 @@ internal static class RawEmlWriter
 
     internal static IEnumerable<RawMessage> Ancestors(RawMessage message)
         => message.Quoted is { } parent ? Ancestors(parent).Append(parent) : [];
+
+    // Derived from the message, so that every replay and copy uses the same separator.
+    private static string Boundary(string id)
+        => "----=_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)), 0, 16);
+
+    private static void Body(StringBuilder eml, string id, string body, MimeRealismOptions realism)
+    {
+        if (!realism.MultipartAlternative)
+        {
+            Text(eml, "text/plain; charset=utf-8", body, realism);
+            return;
+        }
+
+        string boundary = Boundary(id + "/alternative");
+        Header(eml, "Content-Type", $"multipart/alternative; boundary=\"{boundary}\"");
+        eml.Append("\r\n--").Append(boundary).Append("\r\n");
+        Text(eml, "text/plain; charset=utf-8", body, realism);
+        eml.Append("--").Append(boundary).Append("\r\n");
+        string html = System.Net.WebUtility.HtmlEncode(body).Replace("\r\n", "<br>\r\n", StringComparison.Ordinal);
+        Text(eml, "text/html; charset=utf-8", $"<html><body><p>{html}</p></body></html>", realism);
+        eml.Append("--").Append(boundary).Append("--\r\n");
+    }
+
+    private static void Text(StringBuilder eml, string type, string text, MimeRealismOptions realism)
+    {
+        if (!realism.QuotedPrintableBody)
+        {
+            Part(eml, type, null, Encoding.UTF8.GetBytes(text));
+            return;
+        }
+
+        Header(eml, "Content-Type", type);
+        Header(eml, "Content-Transfer-Encoding", "quoted-printable");
+        eml.Append("\r\n").Append(QuotedPrintableHelper.Encode(text)).Append("\r\n");
+    }
 
     private static void Part(StringBuilder eml, string type, string? fileName, byte[] content)
     {

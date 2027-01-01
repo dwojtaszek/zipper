@@ -1,0 +1,23 @@
+{
+  "language": "es",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Asistente",
+  "edited": "(Editado para corregir una errata.)",
+  "file": "lista-de-salas.txt",
+  "general": [
+    "¿Puedes redactar una nota breve para pedir al equipo que confirme su disponibilidad para el {weekday}?",
+    "Aquí tienes un borrador: Por favor, confirma antes del {weekday} si puedes asistir. Gracias.",
+    "Haz esa nota más corta y más cordial.",
+    "Versión más corta: ¿Estás libre el {weekday}? Basta un sí o un no.",
+    "Ahora conviértela en un recordatorio para quienes no han respondido.",
+    "Recordatorio: seguimos esperando tu respuesta sobre el {weekday}. Con una palabra basta."
+  ],
+  "document": [
+    "Voy a pegar un extracto: El informe semanal se entrega cada {weekday}. ¿Qué día hay que entregarlo?",
+    "El extracto dice que el informe semanal se entrega cada {weekday}.",
+    "¿El extracto indica quién lo envía?",
+    "No. El extracto da el día de entrega, pero no nombra ningún remitente.",
+    "Resume en una línea lo que me has dicho sobre él.",
+    "Se entrega cada {weekday}; el extracto no dice quién lo envía."
+  ]
+}

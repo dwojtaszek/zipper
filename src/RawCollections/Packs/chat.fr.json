@@ -1,0 +1,23 @@
+{
+  "language": "fr",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Assistant",
+  "edited": "(Modifié pour corriger une faute de frappe.)",
+  "file": "liste-des-salles.txt",
+  "general": [
+    "Peux-tu rédiger un court message demandant à l'équipe de confirmer sa disponibilité pour {weekday} ?",
+    "Voici un brouillon : Merci de confirmer d'ici {weekday} si vous pouvez être présent.",
+    "Rends ce message plus court et plus chaleureux.",
+    "Version plus courte : Êtes-vous libre {weekday} ? Un simple oui ou non suffit.",
+    "Transforme-le maintenant en rappel pour les personnes qui n'ont pas répondu.",
+    "Rappel : nous attendons toujours votre réponse pour {weekday}. Un mot suffit."
+  ],
+  "document": [
+    "Je colle un extrait : Le rapport hebdomadaire est à rendre chaque {weekday}. Quel jour faut-il le rendre ?",
+    "L'extrait indique que le rapport hebdomadaire est à rendre chaque {weekday}.",
+    "L'extrait précise-t-il qui l'envoie ?",
+    "Non. L'extrait donne le jour de remise, mais ne nomme aucun expéditeur.",
+    "Résume en une ligne ce que tu m'as dit à ce sujet.",
+    "À rendre chaque {weekday} ; l'extrait ne dit pas qui l'envoie."
+  ]
+}

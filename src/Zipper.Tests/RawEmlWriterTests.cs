@@ -46,6 +46,21 @@ public class RawEmlWriterTests
         Assert.Contains("wrote:\r\n> " + reply.Quoted.Body, body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void StandardRealism_OffersPlainAndHtml_WithQuotedPrintableText()
+    {
+        var message = Renderer.Message("A02", true, "en") with { Body = "Net < 92,000 für Zoë" };
+
+        var eml = Encoding.UTF8.GetString(RawEmlWriter.Write(
+            message, null, default, false, [("a.docx", First)], Zipper.Emails.MimeRealismOptions.Standard));
+
+        Assert.Contains("multipart/mixed", eml, StringComparison.Ordinal);
+        Assert.Contains("multipart/alternative", eml, StringComparison.Ordinal);
+        Assert.Contains("Content-Transfer-Encoding: quoted-printable\r\n\r\nNet < 92,000 f=C3=BCr Zo=C3=AB\r\n", eml, StringComparison.Ordinal);
+        Assert.Contains("<p>Net &lt; 92,000", eml, StringComparison.Ordinal);
+        Assert.Contains(Convert.ToBase64String(First), eml, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("subject")]
     [InlineData("name")]

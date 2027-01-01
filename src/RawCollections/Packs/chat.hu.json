@@ -1,0 +1,23 @@
+{
+  "language": "hu",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Asszisztens",
+  "edited": "(Szerkesztve egy elírás javítása miatt.)",
+  "file": "teremlista.txt",
+  "general": [
+    "Megfogalmaznál egy rövid üzenetet, amelyben megkérjük a csapatot, hogy jelezze, ráér-e a következő napon: {weekday}?",
+    "Itt egy vázlat: Kérlek, jelezd, hogy részt tudsz-e venni. Határidő: {weekday}. Köszönöm.",
+    "Legyen az üzenet rövidebb és barátságosabb.",
+    "Rövidebb változat: Ráérsz ezen a napon: {weekday}? Elég egy gyors igen vagy nem.",
+    "Most alakítsd át emlékeztetővé azoknak, akik még nem válaszoltak.",
+    "Emlékeztető: még várjuk a válaszodat erről a napról: {weekday}. Egyetlen szó is elég."
+  ],
+  "document": [
+    "Beillesztek egy részletet: A heti jelentés határideje minden héten {weekday}. Melyik napon kell leadni?",
+    "A részlet szerint a heti jelentés határideje minden héten {weekday}.",
+    "Megnevezi a részlet, hogy ki küldi?",
+    "Nem. A részlet megadja a leadás napját, de feladót nem nevez meg.",
+    "Foglald össze egy sorban, amit erről mondtál nekem.",
+    "Heti határidő: {weekday}; a részlet nem mondja meg, ki küldi."
+  ]
+}

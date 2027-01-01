@@ -1,0 +1,23 @@
+{
+  "language": "no",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Assistent",
+  "edited": "(Redigert for å rette en skrivefeil.)",
+  "file": "romliste.txt",
+  "general": [
+    "Kan du lage et kort notat som ber teamet bekrefte om de kan på {weekday}?",
+    "Her er et utkast: Vennligst bekreft innen {weekday} om du kan delta. Takk.",
+    "Gjør notatet kortere og vennligere.",
+    "Kortere versjon: Er du ledig på {weekday}? Et raskt ja eller nei holder.",
+    "Gjør det nå om til en påminnelse til dem som ikke har svart.",
+    "Påminnelse: vi venter fortsatt på svaret ditt om {weekday}. Ett ord er nok."
+  ],
+  "document": [
+    "Jeg limer inn et utdrag: Ukesrapporten skal leveres hver {weekday}. Hvilken dag er fristen?",
+    "Utdraget sier at ukesrapporten skal leveres hver {weekday}.",
+    "Står det i utdraget hvem som sender den?",
+    "Nei. Utdraget oppgir leveringsdagen, men nevner ingen avsender.",
+    "Oppsummer i én linje hva du fortalte meg om det.",
+    "Frist hver {weekday}; utdraget sier ikke hvem som sender den."
+  ]
+}

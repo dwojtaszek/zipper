@@ -1,0 +1,23 @@
+{
+  "language": "nl",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Assistent",
+  "edited": "(Bewerkt om een typfout te herstellen.)",
+  "file": "zalenlijst.txt",
+  "general": [
+    "Kun je een kort berichtje opstellen waarin het team wordt gevraagd te bevestigen of ze op {weekday} kunnen?",
+    "Hier is een concept: Bevestig uiterlijk {weekday} of je aanwezig kunt zijn. Dank je.",
+    "Maak dat berichtje korter en vriendelijker.",
+    "Kortere versie: Ben je op {weekday} vrij? Een kort ja of nee is genoeg.",
+    "Maak er nu een herinnering van voor wie nog niet heeft gereageerd.",
+    "Herinnering: we wachten nog op je antwoord over {weekday}. Eén woord is genoeg."
+  ],
+  "document": [
+    "Ik plak een fragment: Het weekrapport moet elke {weekday} worden ingeleverd. Op welke dag moet het binnen zijn?",
+    "Volgens het fragment moet het weekrapport elke {weekday} worden ingeleverd.",
+    "Staat in het fragment wie het verstuurt?",
+    "Nee. Het fragment noemt de inleverdag, maar geen afzender.",
+    "Vat in één regel samen wat je me erover hebt verteld.",
+    "Inleveren elke {weekday}; het fragment zegt niet wie het verstuurt."
+  ]
+}

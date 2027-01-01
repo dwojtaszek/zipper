@@ -1,0 +1,23 @@
+{
+  "language": "da",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Assistent",
+  "edited": "(Redigeret for at rette en tastefejl.)",
+  "file": "lokaleliste.txt",
+  "general": [
+    "Kan du skrive en kort besked, der beder teamet bekræfte, om de kan på {weekday}?",
+    "Her er et udkast: Bekræft venligst senest {weekday}, om du kan deltage. Tak.",
+    "Gør beskeden kortere og mere venlig.",
+    "Kortere version: Har du tid på {weekday}? Et hurtigt ja eller nej er nok.",
+    "Lav den nu om til en påmindelse til dem, der ikke har svaret.",
+    "Påmindelse: vi venter stadig på dit svar om {weekday}. Ét ord er nok."
+  ],
+  "document": [
+    "Jeg indsætter et uddrag: Den ugentlige rapport skal afleveres hver {weekday}. Hvilken dag er fristen?",
+    "Uddraget siger, at den ugentlige rapport skal afleveres hver {weekday}.",
+    "Står der i uddraget, hvem der sender den?",
+    "Nej. Uddraget angiver afleveringsdagen, men nævner ingen afsender.",
+    "Opsummer i én linje, hvad du fortalte mig om det.",
+    "Frist hver {weekday}; uddraget siger ikke, hvem der sender den."
+  ]
+}

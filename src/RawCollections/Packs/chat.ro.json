@@ -1,0 +1,23 @@
+{
+  "language": "ro",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Asistent",
+  "edited": "(Editat pentru a corecta o greșeală de tastare.)",
+  "file": "lista-sali.txt",
+  "general": [
+    "Poți redacta un mesaj scurt prin care echipa să-și confirme disponibilitatea pentru ziua de {weekday}?",
+    "Iată o ciornă: Vă rog să confirmați până {weekday} dacă puteți participa. Mulțumesc.",
+    "Fă mesajul mai scurt și mai prietenos.",
+    "Versiune mai scurtă: Sunteți liber {weekday}? Un da sau un nu ajunge.",
+    "Acum transformă-l într-un memento pentru cei care nu au răspuns.",
+    "Memento: încă așteptăm răspunsul dumneavoastră pentru {weekday}. Un singur cuvânt ajunge."
+  ],
+  "document": [
+    "Lipesc un fragment: Raportul săptămânal se predă în fiecare zi de {weekday}. În ce zi este termenul?",
+    "Fragmentul spune că raportul săptămânal se predă în fiecare zi de {weekday}.",
+    "Fragmentul precizează cine îl trimite?",
+    "Nu. Fragmentul indică ziua predării, dar nu numește niciun expeditor.",
+    "Rezumă într-un rând ce mi-ai spus despre el.",
+    "Termen în fiecare zi de {weekday}; fragmentul nu spune cine îl trimite."
+  ]
+}

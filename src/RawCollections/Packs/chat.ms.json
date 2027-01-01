@@ -1,0 +1,23 @@
+{
+  "language": "ms",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "assistant": "Pembantu",
+  "edited": "(Disunting untuk membetulkan kesilapan menaip.)",
+  "file": "senarai-bilik.txt",
+  "general": [
+    "Boleh anda drafkan nota ringkas yang meminta pasukan mengesahkan kelapangan mereka pada hari {weekday}?",
+    "Ini drafnya: Sila sahkan selewat-lewatnya hari {weekday} sama ada anda boleh hadir. Terima kasih.",
+    "Jadikan nota itu lebih pendek dan lebih mesra.",
+    "Versi lebih pendek: Anda lapang pada hari {weekday}? Cukup jawab ya atau tidak.",
+    "Sekarang jadikannya peringatan untuk mereka yang belum membalas.",
+    "Peringatan: kami masih menunggu jawapan anda tentang hari {weekday}. Satu perkataan sudah memadai."
+  ],
+  "document": [
+    "Saya akan tampal satu petikan: Laporan mingguan perlu dihantar setiap hari {weekday}. Hari apakah tarikh akhirnya?",
+    "Petikan itu menyatakan laporan mingguan perlu dihantar setiap hari {weekday}.",
+    "Adakah petikan itu menamakan siapa yang menghantarnya?",
+    "Tidak. Petikan itu memberikan hari penghantaran tetapi tidak menamakan penghantar.",
+    "Ringkaskan dalam satu baris apa yang anda beritahu saya tentangnya.",
+    "Perlu dihantar setiap hari {weekday}; petikan tidak menyatakan siapa penghantarnya."
+  ]
+}
