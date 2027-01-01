@@ -19,3 +19,13 @@ Published single-file bytes with SDK 11.0.101, excluding PDBs, compared with the
 | linux-x64 | 73,677,700 | 74,216,340 | 538,640 | Passed via author-time NFC |
 | win-x64 | 73,544,659 | 74,085,003 | 540,344 | Cross-published only |
 | osx-arm64 | 79,618,884 | 80,160,284 | 541,400 | Cross-published only |
+
+## Fragment boundaries
+
+[The boundary test](../conformance/test_raw_nfc.py) states the pack rule:
+each fragment is NFC, and its first decomposed character is a starter that
+cannot compose with a preceding character. It runs with
+`python3 -m unittest discover -s tests/conformance -p test_raw_nfc.py`.
+Negative controls cover Latin accents, Hangul jamo, Bengali vowel signs and
+kana voicing marks. The join sweep covers selected blocks of the registry
+scripts, not all of Unicode. No production pack loader applies the rule yet.
