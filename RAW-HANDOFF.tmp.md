@@ -91,3 +91,5 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 - #1844 1,000,000 files, 1,000 owners (corporate, default types, before chat change): 348 s, 598 MB peak, 3.8 GB, all unique. 1-owner run: /home/dom/.cache/raw-scale/result.log.
 - #1844 found quadratic duplicate-name numbering with one owner (80k files 42 s, 1M did not finish); fixed (80k 17 s). Rerun of 1M/1 owner writes /home/dom/.cache/raw-scale/result-one.log.
 - #1844: 1M/1 owner passes after fix (238 s, 528 MB, 3.3 GB). #1846: docs/raw-collections/guide.md, README, help, architecture note; the three guide commands ran.
+- #1843 smoke case 9 in run-e2e-basic (.sh ran, .bat not run). #1858: docs/raw-collections/dependencies.md (size delta ~3.8 MB, licences, no vulnerabilities). Open: CI size gate needs an agreed tolerance; ship OFL text with releases.
+- NEXT: speaker notes and multiple slides in PPTX/ODP (#1836/#1837).
