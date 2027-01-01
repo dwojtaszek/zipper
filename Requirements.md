@@ -1229,3 +1229,8 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-321**: Convert rendered content to genuine OLE2 DOC, XLS and PPT with headless LibreOffice, one process per target format for at most 200 files, with a private profile and temporary directory. Keep title, author, formulas and UTC event times, and replay byte for byte on one converter version.
 - **REQ-322**: On failure, timeout or cancellation, kill the converter process tree and remove every temporary file.
 - **REQ-323**: Legacy types are opt-in only. A request for one without LibreOffice fails before any output and names the type.
+
+### FR-57: Raw Collection PST
+
+- **REQ-324**: Write a Unicode PST with `Inbox` and `Sent Items`, SMTP senders and recipients, UTC submit and delivery times, the sender's offset in the transport headers, Message-ID and attachment bytes. Identical input replays byte for byte.
+- **REQ-325**: With threading, write In-Reply-To, References and an MS-OXOMSG conversation index whose child blocks extend the parent's.

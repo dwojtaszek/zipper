@@ -1277,3 +1277,5 @@ REQ-320	unit	RawPdfWriterTests.MissingGlyph_Fails	Missing glyph
 REQ-321	unit	RawLegacyConverterTests.Convert_KeepsStreamsTitleAndEventTimes_AndReplays	OLE2, metadata and replay
 REQ-322	unit	RawLegacyConverterTests.Convert_HungConverter_IsKilledAndCleanedUp	Timeout and cancellation
 REQ-323	unit	RawLegacyConverterTests.Preflight_MissingConverter_NamesTheType	Missing converter
+REQ-324	unit	RawPstWriterTests.Store_ReplaysByteForByte_AndReopensWithBothFolders	PST replay and folders
+REQ-325	unit	RawPstWriterTests.ConversationIndex_ChildExtendsParentWithTheElapsedTime	Conversation index

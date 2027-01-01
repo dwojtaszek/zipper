@@ -35,7 +35,7 @@ internal static class RawEmlWriter
         if (threading && message.Quoted is { } parent)
         {
             Header(eml, "In-Reply-To", $"<{Safe(parent.Id)}>");
-            Header(eml, "References", $"<{Safe(parent.Id)}>");
+            Header(eml, "References", References(message));
         }
 
         Header(eml, "MIME-Version", "1.0");
@@ -68,6 +68,13 @@ internal static class RawEmlWriter
         eml.Append("--").Append(boundary).Append("--\r\n");
         return Encoding.UTF8.GetBytes(eml.ToString());
     }
+
+    /// <summary>Every ancestor, oldest first.</summary>
+    internal static string References(RawMessage message)
+        => string.Join(' ', Ancestors(message).Select(ancestor => $"<{Safe(ancestor.Id)}>"));
+
+    internal static IEnumerable<RawMessage> Ancestors(RawMessage message)
+        => message.Quoted is { } parent ? Ancestors(parent).Append(parent) : [];
 
     private static void Part(StringBuilder eml, string type, string? fileName, byte[] content)
     {
@@ -108,7 +115,7 @@ internal static class RawEmlWriter
         => at.ToString("ddd, dd MMM yyyy HH:mm:ss ", CultureInfo.InvariantCulture)
             + at.ToString("zzz", CultureInfo.InvariantCulture).Replace(":", string.Empty, StringComparison.Ordinal);
 
-    private static string ContentType(string fileName) => Path.GetExtension(fileName) switch
+    internal static string ContentType(string fileName) => Path.GetExtension(fileName) switch
     {
         ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         ".odt" => "application/vnd.oasis.opendocument.text",
