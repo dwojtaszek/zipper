@@ -26,3 +26,17 @@ The direct PdfPig path is a **negative control**. Give it original fonts because
 The same run creates a second PDF using the managed positions and prepared TrueType metrics. Both runs must match byte for byte, including metadata. The test checks MuPDF glyph IDs and relative positions against HarfBuzz, renders each line to detect blanks, and requires exact logical text in both Poppler and MuPDF. It also checks the +05:30 creation timestamp.
 
 The Linux run produced 43,430 bytes for four words. The fixture uses explicit logical mappings for the Hindi and Tamil clusters, embedded CIDFontType2 subsets, ToUnicode and ActualText. It demonstrates a rendering path for these reviewed spans only. It cannot map arbitrary user text. General cluster mapping, native-language visual review, wrapping, full CJK sets, overflow, the production font budget and native host runs remain open.
+
+## Missing outline control
+
+The verifier pins the four input hashes above and HarfBuzz 15.0.0. It uses
+left-to-right shaping with default OpenType features and explicit script
+and language pairs Thai/th, Deva/hi, Beng/bn and Taml/ta. A different Thai
+font failed the hash check before subsetting.
+
+For these four words every visible glyph must have an outline in the
+embedded font. The mutation blanks the first Thai glyph in the embedded
+TrueType stream. Poppler and MuPDF still extracted the complete text and
+the pixels changed. The verifier rejected that specific empty outline.
+This check is scoped to the four words because whitespace can legitimately
+have no contours.

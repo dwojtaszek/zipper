@@ -12,9 +12,32 @@ import pymupdf
 import uharfbuzz as hb
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import Glyph
 
 
 # Use the same input bytes on both sides. Numeric glyph IDs are local to a font.
+REFERENCE = {
+    "Thai": (
+        "Thai",
+        "th",
+        "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44",
+    ),
+    "Devanagari": (
+        "Deva",
+        "hi",
+        "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313",
+    ),
+    "Bengali": (
+        "Beng",
+        "bn",
+        "b55c62ee531e3214da6c0701daecea89a52ba42db7d8206b92e6b51f397a3193",
+    ),
+    "Tamil": (
+        "Taml",
+        "ta",
+        "3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9",
+    ),
+}
 SAMPLES = {
     "Thai": "เก้า",
     "Devanagari": "हिन्दी",
@@ -55,10 +78,11 @@ def write_metrics(path, data):
     path.write_text("\n".join(rows), encoding="ascii")
 
 
-def reference(data, text):
+def reference(data, text, script):
     buf = hb.Buffer()
     buf.add_str(text)
-    buf.guess_segment_properties()
+    buf.direction = "ltr"
+    buf.script, buf.language, _ = REFERENCE[script]
     font = hb.Font(hb.Face(data))
     font.scale = (1000, 1000)
     hb.shape(font, buf)
@@ -90,21 +114,72 @@ def check_trace(line, expected):
         raise ValueError(f"Shaping disagreement: {actual} vs {expected}")
 
 
+def check_outlines(doc, references):
+    for script, ref in zip(SAMPLES, references, strict=True):
+        (xref,) = (
+            f[0]
+            for f in doc[0].get_fonts()
+            if f[3].endswith(f"NotoSans{script}-Regular")
+        )
+        embedded = doc.extract_font(xref)[3]
+        font = TTFont(io.BytesIO(embedded))
+        for gid, _, _ in ref:
+            if not font["glyf"][font.getGlyphName(gid)].numberOfContours:
+                raise ValueError(f"{script} missing outline {gid}")
+
+
+def missing_outline_control(shaped, references):
+    # Preserve text, glyph IDs, advances and mapping. Remove one visible contour.
+    source = (shaped.parent / "NotoSansThai-Regular.ttf").read_bytes()
+    font = TTFont(io.BytesIO(source), recalcTimestamp=False)
+    gid = references[0][0][0]
+    font["glyf"][font.getGlyphName(gid)] = Glyph()
+    buffer = io.BytesIO()
+    font.save(buffer)
+    damaged = shaped.with_name("missing.pdf")
+    with pymupdf.open(shaped) as doc:
+        pixels = doc[0].get_pixmap().samples
+        (stream,) = (
+            i
+            for i in range(1, doc.xref_length())
+            if doc.xref_is_stream(i) and doc.xref_stream(i) == source
+        )
+        doc.update_stream(stream, buffer.getvalue())
+        doc.save(damaged)
+    plain = subprocess.check_output(["pdftotext", damaged, "-"]).decode()
+    with pymupdf.open(damaged) as doc:
+        for text in (plain, doc[0].get_text()):
+            if text.strip().splitlines() != list(SAMPLES.values()):
+                raise ValueError("Missing outline control changed logical text")
+        if pixels == doc[0].get_pixmap().samples:
+            raise ValueError("Missing outline did not affect rendering")
+        try:
+            check_outlines(doc, references)
+        except ValueError as error:
+            if str(error) != f"Thai missing outline {gid}":
+                raise
+            return
+        raise ValueError("Missed empty Thai outline")
+
+
 def run(binary, fonts, root):
     root.mkdir()
     lines = []
     references = []
     for script, text in SAMPLES.items():
         path = fonts / f"NotoSans{script}-Regular.ttf"
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != REFERENCE[script][2]:
+            raise ValueError(f"{script} unexpected font hash {digest}")
         data = prepare(path, text)
         name = path.name
         (root / name).write_bytes(data)
         write_metrics(root / (name + ".metrics"), data)
         (root / ("original-" + name)).write_bytes(path.read_bytes())
-        print(script, hashlib.sha256(path.read_bytes()).hexdigest(), len(data))
+        print(script, digest, len(data))
         lines.append(f"{name}|{text}")
-        expected = reference(path.read_bytes(), text)
-        if reference(data, text) != expected:
+        expected = reference(path.read_bytes(), text, script)
+        if reference(data, text, script) != expected:
             raise ValueError(f"{script} subset changed shaping")
         references.append(expected)
     (root / "samples.txt").write_text("\n".join(lines), encoding="utf-8")
@@ -137,6 +212,7 @@ def run(binary, fonts, root):
     shaped = root / "shaped.pdf"
     plain = subprocess.check_output(["pdftotext", shaped, "-"]).decode()
     with pymupdf.open(shaped) as doc:
+        check_outlines(doc, references)
         page = doc[0]
         wanted = list(SAMPLES.values())
         if (
@@ -167,10 +243,13 @@ def run(binary, fonts, root):
             )
             if min(line.samples) == 255:
                 raise ValueError(f"{script} rendered blank")
+    missing_outline_control(shaped, references)
     return path.read_bytes(), shaped.read_bytes()
 
 
 if __name__ == "__main__":
+    if hb.version_string() != "15.0.0":
+        raise ValueError(f"Unexpected HarfBuzz engine {hb.version_string()}")
     exe, font_dir = map(Path, sys.argv[1:])
     with tempfile.TemporaryDirectory() as work:
         first, shaped = run(exe.resolve(), font_dir, Path(work) / "first")
