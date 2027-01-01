@@ -81,7 +81,7 @@ public class RawRendererTests
     [Fact]
     public void MissingLanguage_NamesTheItem()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => Renderer().Document("deck-r1", "fr"));
+        var error = Assert.Throws<InvalidOperationException>(() => Renderer().Document("deck-r1", "xx"));
 
         Assert.Contains("deck-r1", error.Message, StringComparison.Ordinal);
     }

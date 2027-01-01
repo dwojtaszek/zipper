@@ -1,0 +1,81 @@
+{
+  "language": "pl",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Przedłużenie Brackenmoor, aneks nr 3",
+    "forecast": "Prognoza przedłużenia Brackenmoor",
+    "deck": "Przegląd handlowy: przedłużenia"
+  },
+  "revisions": {
+    "renewal-r1": "Aneks nr 3 do umowy o usługi przewozowe między Halvard Freight a Brackenmoor Logistics. Aneksy nr 1 i nr 2 obowiązują nadal, o ile nie zmieniono ich poniżej. Roczna opłata podstawowa wynosi USD 100,000. Obowiązuje rabat za przedłużenie w wysokości 12%, co daje roczną opłatę netto USD 88,000. Każda strona może zakończyć okres przedłużenia z pisemnym wypowiedzeniem na 90 dni. PROJEKT do przeglądu wewnętrznego.",
+    "renewal-r2": "Aneks nr 3 do umowy o usługi przewozowe między Halvard Freight a Brackenmoor Logistics. Aneksy nr 1 i nr 2 obowiązują nadal, o ile nie zmieniono ich poniżej. Roczna opłata podstawowa wynosi USD 100,000. Obowiązuje rabat za przedłużenie w wysokości 12%, co daje roczną opłatę netto USD 88,000. Każda strona może zakończyć okres przedłużenia z pisemnym wypowiedzeniem na 60 dni. PROJEKT do przeglądu wewnętrznego.",
+    "forecast-r1": "Przedłużenie Brackenmoor. Podstawa USD 100,000. Rabat 12% (projekt). Netto USD 88,000. Status: niezatwierdzone.",
+    "forecast-r2": "Przedłużenie Brackenmoor. Podstawa USD 100,000. Rabat 8% (zatwierdzony 12 marca). Netto USD 92,000. Zastępuje wartość 12% z projektu.",
+    "deck-r1": "Brackenmoor przedłuża umowę z roczną opłatą netto USD 92,000 po rabacie 8%. Okres wypowiedzenia pozostaje 90 dni."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Projekt przedłużenia Brackenmoor",
+      "body": "Omar, w załączonym projekcie jest 12%, żebyśmy widzieli wariant pesymistyczny. Nie jest zatwierdzony. Czy możesz sprawdzić kwotę netto w swoim modelu, zanim zaniosę to Priyi?",
+      "bodyWithoutAttachment": "Omar, w moim projekcie przedłużenia Brackenmoor jest 12%, żebyśmy widzieli wariant pesymistyczny, czyli netto USD 88,000. Nie jest zatwierdzony. Czy możesz to sprawdzić w swoim modelu, zanim zaniosę to Priyi?"
+    },
+    "A11": {
+      "subject": "Projekt prognozy Brackenmoor",
+      "body": "Maya, załączona prognoza przyjmuje 12% z twojego projektu, więc netto to USD 88,000. To liczba robocza do decyzji Priyi.",
+      "bodyWithoutAttachment": "Maya, moja prognoza przyjmuje 12% z twojego projektu, więc netto to USD 88,000. To liczba robocza do decyzji Priyi."
+    },
+    "A05": {
+      "body": "Kwotę 88k mam w prognozie tylko tymczasowo. Przedłużenia powyżej 8% wymagają pisemnego uzasadnienia, a dla Brackenmoor żadnego nie widziałem."
+    },
+    "A06": {
+      "body": "Zgoda, sprawa jest otwarta. 12 to był mój pierwszy projekt, nie oferta dla nich."
+    },
+    "A07": {
+      "subject": "Odp.: Projekt przedłużenia Brackenmoor",
+      "body": "Zatwierdzam 8%, nie 12%. To USD 92,000 rocznie przy podstawie 100,000. Zachowajcie 90 dni wypowiedzenia i zaktualizujcie prognozę."
+    },
+    "A09": {
+      "subject": "Prognoza zaktualizowana",
+      "body": "Załączona prognoza pokazuje teraz 92k. Starą wersję zostawiłem w swoim folderze, żeby zmianę dało się prześledzić.",
+      "bodyWithoutAttachment": "Prognoza pokazuje teraz 92k. Starą wersję zostawiłem w swoim folderze, żeby zmianę dało się prześledzić."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Grafik ramp na {weekday}",
+      "body": "Okna załadunkowe na {weekday} po drugiej są pełne. Późne rezerwacje wysyłajcie do: {colleague}."
+    },
+    "R02": {
+      "subject": "Rachunki za wydatki",
+      "body": "{colleague}, brakuje mi jednego rachunku z zeszłego tygodnia. Zajrzysz w wolnej chwili?"
+    },
+    "R03": {
+      "body": "Spóźnię się dziesięć minut na krótkie spotkanie ({weekday})."
+    },
+    "R04": {
+      "body": "Czy sala z ekranem jest wolna ({weekday})?"
+    },
+    "R05": {
+      "subject": "Przedłużenie Kestrel Foods",
+      "body": "Kestrel podpisał na 12% z pisemnym uzasadnieniem w aktach, więc nie ma czego ścigać. To odrębna sprawa od Brackenmoor."
+    },
+    "R06": {
+      "subject": "Zastępstwo urlopowe",
+      "body": "Nie będzie mnie ({weekday}). Kontakty do przewoźników ma {colleague}."
+    }
+  },
+  "weekdays": [
+    "poniedziałek",
+    "wtorek",
+    "środa",
+    "czwartek",
+    "piątek"
+  ],
+  "labels": [
+    "Pozycja",
+    "Podstawa",
+    "Rabat",
+    "Netto"
+  ],
+  "appendix": "Notatka do akt: kwoty, stawki i daty w tym dokumencie pozostają takie, jak zapisano."
+}

@@ -14,7 +14,7 @@ internal readonly record struct RawTongue(string Primary, string? Secondary);
 internal sealed class RawLanguagePlan
 {
     // The vendored font has no glyphs or shaping for these, so a PDF cannot hold them yet.
-    private static readonly string[] NotInPdf = ["zh-Hans", "zh-Hant", "ja", "ko", "th", "hi", "bn", "ta"];
+    internal static readonly string[] NotInPdf = ["zh-Hans", "zh-Hant", "ja", "ko", "th", "hi", "bn", "ta"];
 
     private readonly Dictionary<(int Owner, string Type, int File), RawTongue> _files;
 

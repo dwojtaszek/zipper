@@ -1,0 +1,81 @@
+{
+  "language": "nl",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Verlenging Brackenmoor, wijziging nr. 3",
+    "forecast": "Prognose verlenging Brackenmoor",
+    "deck": "Commerciële bespreking: verlengingen"
+  },
+  "revisions": {
+    "renewal-r1": "Wijziging nr. 3 van de vrachtdienstovereenkomst tussen Halvard Freight en Brackenmoor Logistics. Wijzigingen nr. 1 en nr. 2 blijven van kracht, behalve voor zover hier gewijzigd. De jaarlijkse basisvergoeding is USD 100,000. Er geldt een verlengingskorting van 12%, met een netto jaarvergoeding van USD 88,000. Elke partij kan de verlengingsperiode beëindigen met een schriftelijke opzegtermijn van 90 dagen. CONCEPT voor interne beoordeling.",
+    "renewal-r2": "Wijziging nr. 3 van de vrachtdienstovereenkomst tussen Halvard Freight en Brackenmoor Logistics. Wijzigingen nr. 1 en nr. 2 blijven van kracht, behalve voor zover hier gewijzigd. De jaarlijkse basisvergoeding is USD 100,000. Er geldt een verlengingskorting van 12%, met een netto jaarvergoeding van USD 88,000. Elke partij kan de verlengingsperiode beëindigen met een schriftelijke opzegtermijn van 60 dagen. CONCEPT voor interne beoordeling.",
+    "forecast-r1": "Verlenging Brackenmoor. Basis USD 100,000. Korting 12% (concept). Netto USD 88,000. Status: niet goedgekeurd.",
+    "forecast-r2": "Verlenging Brackenmoor. Basis USD 100,000. Korting 8% (goedgekeurd op 12 maart). Netto USD 92,000. Vervangt het cijfer van 12% uit het concept.",
+    "deck-r1": "Brackenmoor verlengt tegen een netto jaarvergoeding van USD 92,000 na een korting van 8%. De opzegtermijn blijft 90 dagen."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Concept verlenging Brackenmoor",
+      "body": "Omar, het bijgevoegde concept gaat uit van 12% zodat we het slechtste geval zien. Het is niet goedgekeurd. Kun je het nettobedrag met je model controleren voordat ik het aan Priya voorleg?",
+      "bodyWithoutAttachment": "Omar, mijn concept voor de verlenging van Brackenmoor gaat uit van 12% zodat we het slechtste geval zien, dus netto USD 88,000. Het is niet goedgekeurd. Kun je dat met je model controleren voordat ik het aan Priya voorleg?"
+    },
+    "A11": {
+      "subject": "Conceptprognose Brackenmoor",
+      "body": "Maya, de bijgevoegde prognose gebruikt de 12% uit jouw concept, dus netto USD 88,000. Het is een werkcijfer tot Priya beslist.",
+      "bodyWithoutAttachment": "Maya, mijn prognose gebruikt de 12% uit jouw concept, dus netto USD 88,000. Het is een werkcijfer tot Priya beslist."
+    },
+    "A05": {
+      "body": "De 88k staat alleen als voorlopig cijfer in de prognose. Verlengingen boven 8% vragen een schriftelijke reden en voor Brackenmoor heb ik er geen gezien."
+    },
+    "A06": {
+      "body": "Akkoord, het staat nog open. 12 was mijn eerste concept, geen aanbod aan hen."
+    },
+    "A07": {
+      "subject": "Antw.: Concept verlenging Brackenmoor",
+      "body": "Goedgekeurd op 8%, niet op 12%. Dat is USD 92,000 per jaar op de basis van 100,000. Houd de opzegtermijn van 90 dagen aan en werk de prognose bij."
+    },
+    "A09": {
+      "subject": "Prognose bijgewerkt",
+      "body": "De bijgevoegde prognose toont nu 92k. De oude versie staat nog in mijn map, zodat de wijziging te volgen is.",
+      "bodyWithoutAttachment": "De prognose toont nu 92k. De oude versie staat nog in mijn map, zodat de wijziging te volgen is."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Dockplanning voor {weekday}",
+      "body": "De laadtijden op {weekday} zijn na twee uur vol. Stuur late boekingen naar {colleague}."
+    },
+    "R02": {
+      "subject": "Onkostenbonnen",
+      "body": "{colleague}, ik mis een bon van vorige week. Kun je even kijken als je tijd hebt?"
+    },
+    "R03": {
+      "body": "Ik ben {weekday} tien minuten te laat bij de stand-up."
+    },
+    "R04": {
+      "body": "Is de vergaderruimte met het scherm {weekday} vrij?"
+    },
+    "R05": {
+      "subject": "Verlenging Kestrel Foods",
+      "body": "Kestrel heeft op 12% getekend en de schriftelijke reden zit in het dossier, dus daar hoeft niets achteraan. Dit staat los van Brackenmoor."
+    },
+    "R06": {
+      "subject": "Vervanging bij verlof",
+      "body": "Ik ben {weekday} weg. {colleague} heeft mijn contacten bij de vervoerders."
+    }
+  },
+  "weekdays": [
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag"
+  ],
+  "labels": [
+    "Post",
+    "Basis",
+    "Korting",
+    "Netto"
+  ],
+  "appendix": "Dossiernotitie: bedragen, percentages en datums in dit stuk blijven zoals ze zijn geschreven."
+}

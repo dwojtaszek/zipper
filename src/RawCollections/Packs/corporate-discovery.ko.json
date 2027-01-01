@@ -1,0 +1,81 @@
+{
+  "language": "ko",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Brackenmoor 갱신, 제3차 변경계약",
+    "forecast": "Brackenmoor 갱신 전망",
+    "deck": "영업 검토: 갱신"
+  },
+  "revisions": {
+    "renewal-r1": "Halvard Freight와 Brackenmoor Logistics 간 화물 서비스 계약의 제3차 변경계약입니다. 제1차 및 제2차 변경계약은 여기에서 변경하지 않는 한 계속 효력이 있습니다. 연간 기본 요금은 USD 100,000입니다. 갱신 할인 12%가 적용되어 연간 순 요금은 USD 88,000입니다. 어느 당사자든 90일 전 서면 통지로 갱신 기간을 종료할 수 있습니다. 내부 검토용 초안.",
+    "renewal-r2": "Halvard Freight와 Brackenmoor Logistics 간 화물 서비스 계약의 제3차 변경계약입니다. 제1차 및 제2차 변경계약은 여기에서 변경하지 않는 한 계속 효력이 있습니다. 연간 기본 요금은 USD 100,000입니다. 갱신 할인 12%가 적용되어 연간 순 요금은 USD 88,000입니다. 어느 당사자든 60일 전 서면 통지로 갱신 기간을 종료할 수 있습니다. 내부 검토용 초안.",
+    "forecast-r1": "Brackenmoor 갱신. 기본 USD 100,000. 할인 12%(초안). 순액 USD 88,000. 상태: 미승인.",
+    "forecast-r2": "Brackenmoor 갱신. 기본 USD 100,000. 할인 8%(3월 12일 승인). 순액 USD 92,000. 초안의 12% 수치를 대체합니다.",
+    "deck-r1": "Brackenmoor는 8% 할인 후 연간 순 요금 USD 92,000으로 갱신합니다. 통지 기간은 90일로 유지됩니다."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Brackenmoor 갱신 초안",
+      "body": "Omar, 첨부한 초안은 불리한 경우를 볼 수 있도록 12%를 적용했습니다. 승인된 것은 아닙니다. Priya에게 가져가기 전에 당신 모델로 순액을 확인해 주겠어요?",
+      "bodyWithoutAttachment": "Omar, 제 Brackenmoor 갱신 초안은 불리한 경우를 볼 수 있도록 12%를 적용해서 순액이 USD 88,000입니다. 승인된 것은 아닙니다. Priya에게 가져가기 전에 당신 모델로 확인해 주겠어요?"
+    },
+    "A11": {
+      "subject": "Brackenmoor 전망 초안",
+      "body": "Maya, 첨부한 전망은 당신 초안의 12%를 사용해서 순액이 USD 88,000입니다. Priya가 결정할 때까지는 작업용 수치입니다.",
+      "bodyWithoutAttachment": "Maya, 제 전망은 당신 초안의 12%를 사용해서 순액이 USD 88,000입니다. Priya가 결정할 때까지는 작업용 수치입니다."
+    },
+    "A05": {
+      "body": "전망의 88k는 임시로 넣은 값입니다. 8%를 넘는 갱신은 서면 사유가 필요한데 Brackenmoor 건은 본 적이 없습니다."
+    },
+    "A06": {
+      "body": "동의해요, 아직 미정입니다. 12는 제 첫 초안이었고 상대에게 한 제안은 아니었어요."
+    },
+    "A07": {
+      "subject": "회신: Brackenmoor 갱신 초안",
+      "body": "12%가 아니라 8%로 승인합니다. 기본 100,000에 대해 연 USD 92,000입니다. 90일 통지 기간은 유지하고 전망을 갱신하세요."
+    },
+    "A09": {
+      "subject": "전망을 갱신했습니다",
+      "body": "첨부한 전망은 이제 92k를 보여 줍니다. 변경 내역을 추적할 수 있도록 이전 버전은 제 폴더에 남겨 두었습니다.",
+      "bodyWithoutAttachment": "전망은 이제 92k를 보여 줍니다. 변경 내역을 추적할 수 있도록 이전 버전은 제 폴더에 남겨 두었습니다."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "{weekday} 도크 일정",
+      "body": "{weekday} 두 시 이후 상차 시간은 모두 찼습니다. 늦은 예약은 {colleague}에게 보내 주세요."
+    },
+    "R02": {
+      "subject": "경비 영수증",
+      "body": "{colleague}, 지난주 영수증이 하나 비어 있어요. 시간 날 때 봐 줄래요?"
+    },
+    "R03": {
+      "body": "{weekday} 스탠드업에 십 분 늦습니다."
+    },
+    "R04": {
+      "body": "{weekday}에 화면 있는 회의실 비어 있나요?"
+    },
+    "R05": {
+      "subject": "Kestrel Foods 갱신",
+      "body": "Kestrel은 12%로 서명했고 서면 사유가 파일에 있으니 확인할 것이 없습니다. Brackenmoor와는 무관합니다."
+    },
+    "R06": {
+      "subject": "휴가 대행",
+      "body": "{weekday}에 자리를 비웁니다. 운송사 연락처는 {colleague}에게 있습니다."
+    }
+  },
+  "weekdays": [
+    "월요일",
+    "화요일",
+    "수요일",
+    "목요일",
+    "금요일"
+  ],
+  "labels": [
+    "항목",
+    "기본",
+    "할인",
+    "순액"
+  ],
+  "appendix": "파일 메모: 이 자료의 금액, 비율, 날짜는 기재된 대로 유효합니다."
+}

@@ -1,0 +1,81 @@
+{
+  "language": "fr",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Renouvellement Brackenmoor, avenant n° 3",
+    "forecast": "Prévision du renouvellement Brackenmoor",
+    "deck": "Revue commerciale : renouvellements"
+  },
+  "revisions": {
+    "renewal-r1": "Avenant n° 3 au contrat de services de fret entre Halvard Freight et Brackenmoor Logistics. Les avenants n° 1 et n° 2 restent en vigueur, sauf modification prévue ici. La redevance annuelle de base est de USD 100,000. Une remise de renouvellement de 12% s'applique, soit une redevance annuelle nette de USD 88,000. Chaque partie peut mettre fin à la période de renouvellement avec un préavis écrit de 90 jours. PROJET pour revue interne.",
+    "renewal-r2": "Avenant n° 3 au contrat de services de fret entre Halvard Freight et Brackenmoor Logistics. Les avenants n° 1 et n° 2 restent en vigueur, sauf modification prévue ici. La redevance annuelle de base est de USD 100,000. Une remise de renouvellement de 12% s'applique, soit une redevance annuelle nette de USD 88,000. Chaque partie peut mettre fin à la période de renouvellement avec un préavis écrit de 60 jours. PROJET pour revue interne.",
+    "forecast-r1": "Renouvellement Brackenmoor. Base USD 100,000. Remise 12% (projet). Net USD 88,000. Statut : non approuvé.",
+    "forecast-r2": "Renouvellement Brackenmoor. Base USD 100,000. Remise 8% (approuvée le 12 mars). Net USD 92,000. Remplace le chiffre de 12% du projet.",
+    "deck-r1": "Brackenmoor renouvelle à une redevance annuelle nette de USD 92,000 après une remise de 8%. Le préavis reste de 90 jours."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Projet de renouvellement Brackenmoor",
+      "body": "Omar, le projet joint retient 12% pour que nous voyions le scénario bas. Il n'est pas approuvé. Peux-tu vérifier le net avec ton modèle avant que je le présente à Priya ?",
+      "bodyWithoutAttachment": "Omar, mon projet de renouvellement Brackenmoor retient 12% pour que nous voyions le scénario bas, soit un net de USD 88,000. Il n'est pas approuvé. Peux-tu le vérifier avec ton modèle avant que je le présente à Priya ?"
+    },
+    "A11": {
+      "subject": "Projet de prévision Brackenmoor",
+      "body": "Maya, la prévision jointe reprend les 12% de ton projet, le net affiché est donc de USD 88,000. C'est un chiffre de travail en attendant la décision de Priya.",
+      "bodyWithoutAttachment": "Maya, ma prévision reprend les 12% de ton projet, le net est donc de USD 88,000. C'est un chiffre de travail en attendant la décision de Priya."
+    },
+    "A05": {
+      "body": "Les 88k ne sont dans la prévision qu'à titre provisoire. Au-delà de 8%, un renouvellement exige un motif écrit, et je n'en ai vu aucun pour Brackenmoor."
+    },
+    "A06": {
+      "body": "D'accord, la question reste ouverte. 12 était mon premier projet, pas une offre pour eux."
+    },
+    "A07": {
+      "subject": "RE : Projet de renouvellement Brackenmoor",
+      "body": "Approuvé à 8%, pas 12%. Cela fait USD 92,000 par an sur la base de 100,000. Gardez le préavis de 90 jours et mettez la prévision à jour."
+    },
+    "A09": {
+      "subject": "Prévision mise à jour",
+      "body": "La prévision jointe affiche maintenant 92k. J'ai laissé l'ancienne version dans mon dossier pour garder la trace du changement.",
+      "bodyWithoutAttachment": "La prévision affiche maintenant 92k. J'ai laissé l'ancienne version dans mon dossier pour garder la trace du changement."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Planning des quais du {weekday}",
+      "body": "Les créneaux de chargement de {weekday} sont complets après deux heures. Envoyez les réservations tardives à {colleague}."
+    },
+    "R02": {
+      "subject": "Justificatifs de frais",
+      "body": "{colleague}, il me manque un reçu de la semaine dernière. Peux-tu regarder quand tu as un instant ?"
+    },
+    "R03": {
+      "body": "J'aurai dix minutes de retard à la réunion debout de {weekday}."
+    },
+    "R04": {
+      "body": "La salle avec écran est-elle libre {weekday} ?"
+    },
+    "R05": {
+      "subject": "Renouvellement Kestrel Foods",
+      "body": "Kestrel a signé à 12% avec le motif écrit au dossier, il n'y a donc rien à relancer. C'est sans rapport avec Brackenmoor."
+    },
+    "R06": {
+      "subject": "Relais pendant mon congé",
+      "body": "Je serai absent {weekday}. {colleague} a mes contacts transporteurs."
+    }
+  },
+  "weekdays": [
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi"
+  ],
+  "labels": [
+    "Poste",
+    "Base",
+    "Remise",
+    "Net"
+  ],
+  "appendix": "Note au dossier : les montants, taux et dates de cet élément restent tels qu'ils sont écrits."
+}

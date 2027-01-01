@@ -1,0 +1,81 @@
+{
+  "language": "tr",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Brackenmoor yenilemesi, 3 numaralı ek protokol",
+    "forecast": "Brackenmoor yenileme tahmini",
+    "deck": "Ticari değerlendirme: yenilemeler"
+  },
+  "revisions": {
+    "renewal-r1": "Halvard Freight ile Brackenmoor Logistics arasındaki taşıma hizmetleri sözleşmesinin 3 numaralı ek protokolü. 1 ve 2 numaralı ek protokoller burada değiştirilmedikçe yürürlükte kalır. Yıllık temel ücret USD 100,000 tutarındadır. 12% yenileme indirimi uygulanır ve yıllık net ücret USD 88,000 olur. Taraflardan her biri yenileme dönemini 90 gün önceden yazılı bildirimle sona erdirebilir. İç inceleme için TASLAK.",
+    "renewal-r2": "Halvard Freight ile Brackenmoor Logistics arasındaki taşıma hizmetleri sözleşmesinin 3 numaralı ek protokolü. 1 ve 2 numaralı ek protokoller burada değiştirilmedikçe yürürlükte kalır. Yıllık temel ücret USD 100,000 tutarındadır. 12% yenileme indirimi uygulanır ve yıllık net ücret USD 88,000 olur. Taraflardan her biri yenileme dönemini 60 gün önceden yazılı bildirimle sona erdirebilir. İç inceleme için TASLAK.",
+    "forecast-r1": "Brackenmoor yenilemesi. Temel USD 100,000. İndirim 12% (taslak). Net USD 88,000. Durum: onaylanmadı.",
+    "forecast-r2": "Brackenmoor yenilemesi. Temel USD 100,000. İndirim 8% (12 Mart'ta onaylandı). Net USD 92,000. Taslaktaki 12% rakamının yerini alır.",
+    "deck-r1": "Brackenmoor, 8% indirimden sonra yıllık net USD 92,000 ücretle yeniliyor. Bildirim süresi 90 gün olarak kalıyor."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Brackenmoor yenileme taslağı",
+      "body": "Omar, ekteki taslakta kötü senaryoyu görebilmemiz için 12% var. Onaylanmış değil. Priya'ya götürmeden önce net tutarı modelinle kontrol edebilir misin?",
+      "bodyWithoutAttachment": "Omar, Brackenmoor yenileme taslağımda kötü senaryoyu görebilmemiz için 12% var, yani net USD 88,000. Onaylanmış değil. Priya'ya götürmeden önce modelinle kontrol edebilir misin?"
+    },
+    "A11": {
+      "subject": "Brackenmoor tahmin taslağı",
+      "body": "Maya, ekteki tahmin taslağındaki 12% oranını kullanıyor, bu yüzden net USD 88,000. Priya karar verene kadar geçici bir rakam.",
+      "bodyWithoutAttachment": "Maya, tahminim taslağındaki 12% oranını kullanıyor, bu yüzden net USD 88,000. Priya karar verene kadar geçici bir rakam."
+    },
+    "A05": {
+      "body": "Tahmindeki 88k yalnızca geçici bir yer tutucu. 8% üzerindeki yenilemeler yazılı gerekçe ister ve Brackenmoor için bir gerekçe görmedim."
+    },
+    "A06": {
+      "body": "Katılıyorum, konu açık. 12 benim ilk taslağımdı, onlara bir teklif değildi."
+    },
+    "A07": {
+      "subject": "Ynt: Brackenmoor yenileme taslağı",
+      "body": "12% değil 8% ile onaylıyorum. 100,000 temel üzerinden yılda USD 92,000 eder. 90 günlük bildirim süresini koruyun ve tahmini güncelleyin."
+    },
+    "A09": {
+      "subject": "Tahmin güncellendi",
+      "body": "Ekteki tahmin artık 92k gösteriyor. Değişiklik izlenebilsin diye eski sürümü klasörümde bıraktım.",
+      "bodyWithoutAttachment": "Tahmin artık 92k gösteriyor. Değişiklik izlenebilsin diye eski sürümü klasörümde bıraktım."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "{weekday} rampa programı",
+      "body": "{weekday} günü yükleme saatleri ikiden sonra dolu. Geç rezervasyonları şu kişiye gönderin: {colleague}."
+    },
+    "R02": {
+      "subject": "Masraf fişleri",
+      "body": "{colleague}, geçen haftadan bir fişim eksik. Müsait olunca bakabilir misin?"
+    },
+    "R03": {
+      "body": "{weekday} günkü kısa toplantıya on dakika geç kalacağım."
+    },
+    "R04": {
+      "body": "{weekday} günü ekranlı toplantı odası boş mu?"
+    },
+    "R05": {
+      "subject": "Kestrel Foods yenilemesi",
+      "body": "Kestrel 12% ile imzaladı, yazılı gerekçe dosyada, takip edilecek bir şey yok. Brackenmoor ile ilgisi yok."
+    },
+    "R06": {
+      "subject": "İzin vekaleti",
+      "body": "{weekday} günü yokum. Nakliyeci irtibatlarım şu kişide: {colleague}."
+    }
+  },
+  "weekdays": [
+    "pazartesi",
+    "salı",
+    "çarşamba",
+    "perşembe",
+    "cuma"
+  ],
+  "labels": [
+    "Kalem",
+    "Temel",
+    "İndirim",
+    "Net"
+  ],
+  "appendix": "Dosya notu: bu belgedeki tutarlar, oranlar ve tarihler yazıldığı gibi geçerlidir."
+}

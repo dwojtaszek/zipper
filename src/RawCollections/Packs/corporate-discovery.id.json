@@ -1,0 +1,81 @@
+{
+  "language": "id",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Perpanjangan Brackenmoor, Amendemen No. 3",
+    "forecast": "Prakiraan perpanjangan Brackenmoor",
+    "deck": "Tinjauan komersial: perpanjangan"
+  },
+  "revisions": {
+    "renewal-r1": "Amendemen No. 3 atas perjanjian jasa angkutan antara Halvard Freight dan Brackenmoor Logistics. Amendemen No. 1 dan No. 2 tetap berlaku kecuali yang diubah di sini. Biaya dasar tahunan adalah USD 100,000. Berlaku diskon perpanjangan 12%, sehingga biaya tahunan bersih USD 88,000. Salah satu pihak dapat mengakhiri masa perpanjangan dengan pemberitahuan tertulis 90 hari. DRAF untuk tinjauan internal.",
+    "renewal-r2": "Amendemen No. 3 atas perjanjian jasa angkutan antara Halvard Freight dan Brackenmoor Logistics. Amendemen No. 1 dan No. 2 tetap berlaku kecuali yang diubah di sini. Biaya dasar tahunan adalah USD 100,000. Berlaku diskon perpanjangan 12%, sehingga biaya tahunan bersih USD 88,000. Salah satu pihak dapat mengakhiri masa perpanjangan dengan pemberitahuan tertulis 60 hari. DRAF untuk tinjauan internal.",
+    "forecast-r1": "Perpanjangan Brackenmoor. Dasar USD 100,000. Diskon 12% (draf). Bersih USD 88,000. Status: belum disetujui.",
+    "forecast-r2": "Perpanjangan Brackenmoor. Dasar USD 100,000. Diskon 8% (disetujui 12 Maret). Bersih USD 92,000. Menggantikan angka 12% dalam draf.",
+    "deck-r1": "Brackenmoor memperpanjang dengan biaya tahunan bersih USD 92,000 setelah diskon 8%. Masa pemberitahuan tetap 90 hari."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Draf perpanjangan Brackenmoor",
+      "body": "Omar, draf terlampir memakai 12% agar kita bisa melihat kemungkinan terburuk. Angka ini belum disetujui. Bisakah Anda memeriksa nilai bersihnya dengan model Anda sebelum saya bawa ke Priya?",
+      "bodyWithoutAttachment": "Omar, draf perpanjangan Brackenmoor saya memakai 12% agar kita melihat kemungkinan terburuk, jadi bersihnya USD 88,000. Belum disetujui. Bisakah Anda memeriksanya dengan model Anda sebelum saya bawa ke Priya?"
+    },
+    "A11": {
+      "subject": "Draf prakiraan Brackenmoor",
+      "body": "Maya, prakiraan terlampir memakai 12% dari draf Anda, jadi nilai bersihnya USD 88,000. Ini angka kerja sampai Priya memutuskan.",
+      "bodyWithoutAttachment": "Maya, prakiraan saya memakai 12% dari draf Anda, jadi nilai bersihnya USD 88,000. Ini angka kerja sampai Priya memutuskan."
+    },
+    "A05": {
+      "body": "Angka 88k di prakiraan saya hanya sementara. Perpanjangan di atas 8% memerlukan alasan tertulis, dan saya belum melihatnya untuk Brackenmoor."
+    },
+    "A06": {
+      "body": "Setuju, ini masih terbuka. 12 adalah draf pertama saya, bukan penawaran kepada mereka."
+    },
+    "A07": {
+      "subject": "Bls: Draf perpanjangan Brackenmoor",
+      "body": "Disetujui pada 8%, bukan 12%. Itu USD 92,000 per tahun dari dasar 100,000. Pertahankan pemberitahuan 90 hari dan perbarui prakiraan."
+    },
+    "A09": {
+      "subject": "Prakiraan diperbarui",
+      "body": "Prakiraan terlampir kini menunjukkan 92k. Versi lama masih saya simpan di folder saya agar perubahannya bisa dilacak.",
+      "bodyWithoutAttachment": "Prakiraan kini menunjukkan 92k. Versi lama masih saya simpan di folder saya agar perubahannya bisa dilacak."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Jadwal dok {weekday}",
+      "body": "Jadwal muat {weekday} setelah pukul dua sudah penuh. Kirim pemesanan yang terlambat ke {colleague}."
+    },
+    "R02": {
+      "subject": "Bukti pengeluaran",
+      "body": "{colleague}, saya kurang satu kuitansi dari minggu lalu. Bisa dicek kalau sempat?"
+    },
+    "R03": {
+      "body": "Saya terlambat sepuluh menit di rapat singkat {weekday}."
+    },
+    "R04": {
+      "body": "Apakah ruang rapat berlayar kosong {weekday}?"
+    },
+    "R05": {
+      "subject": "Perpanjangan Kestrel Foods",
+      "body": "Kestrel menandatangani pada 12% dan alasan tertulisnya ada di berkas, jadi tidak ada yang perlu dikejar. Ini tidak terkait Brackenmoor."
+    },
+    "R06": {
+      "subject": "Pengganti saat cuti",
+      "body": "Saya tidak masuk {weekday}. Kontak pengangkut saya ada pada {colleague}."
+    }
+  },
+  "weekdays": [
+    "Senin",
+    "Selasa",
+    "Rabu",
+    "Kamis",
+    "Jumat"
+  ],
+  "labels": [
+    "Butir",
+    "Dasar",
+    "Diskon",
+    "Bersih"
+  ],
+  "appendix": "Catatan berkas: jumlah, tarif, dan tanggal dalam materi ini berlaku sebagaimana tertulis."
+}

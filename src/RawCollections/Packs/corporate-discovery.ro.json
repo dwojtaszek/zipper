@@ -1,0 +1,81 @@
+{
+  "language": "ro",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Reînnoire Brackenmoor, actul adițional nr. 3",
+    "forecast": "Prognoza reînnoirii Brackenmoor",
+    "deck": "Analiză comercială: reînnoiri"
+  },
+  "revisions": {
+    "renewal-r1": "Actul adițional nr. 3 la contractul de servicii de transport dintre Halvard Freight și Brackenmoor Logistics. Actele adiționale nr. 1 și nr. 2 rămân în vigoare, cu excepția modificărilor de aici. Tariful anual de bază este USD 100,000. Se aplică o reducere de reînnoire de 12%, rezultând un tarif anual net de USD 88,000. Oricare parte poate încheia perioada de reînnoire cu un preaviz scris de 90 de zile. PROIECT pentru analiză internă.",
+    "renewal-r2": "Actul adițional nr. 3 la contractul de servicii de transport dintre Halvard Freight și Brackenmoor Logistics. Actele adiționale nr. 1 și nr. 2 rămân în vigoare, cu excepția modificărilor de aici. Tariful anual de bază este USD 100,000. Se aplică o reducere de reînnoire de 12%, rezultând un tarif anual net de USD 88,000. Oricare parte poate încheia perioada de reînnoire cu un preaviz scris de 60 de zile. PROIECT pentru analiză internă.",
+    "forecast-r1": "Reînnoire Brackenmoor. Bază USD 100,000. Reducere 12% (proiect). Net USD 88,000. Stare: neaprobat.",
+    "forecast-r2": "Reînnoire Brackenmoor. Bază USD 100,000. Reducere 8% (aprobată la 12 martie). Net USD 92,000. Înlocuiește cifra de 12% din proiect.",
+    "deck-r1": "Brackenmoor reînnoiește la un tarif anual net de USD 92,000 după o reducere de 8%. Preavizul rămâne de 90 de zile."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Proiect de reînnoire Brackenmoor",
+      "body": "Omar, proiectul atașat folosește 12% ca să vedem scenariul pesimist. Nu este aprobat. Poți verifica netul cu modelul tău înainte să i-l duc Priyei?",
+      "bodyWithoutAttachment": "Omar, proiectul meu de reînnoire Brackenmoor folosește 12% ca să vedem scenariul pesimist, deci un net de USD 88,000. Nu este aprobat. Poți verifica cu modelul tău înainte să i-l duc Priyei?"
+    },
+    "A11": {
+      "subject": "Proiect de prognoză Brackenmoor",
+      "body": "Maya, prognoza atașată folosește 12% din proiectul tău, deci netul este USD 88,000. Este o cifră de lucru până decide Priya.",
+      "bodyWithoutAttachment": "Maya, prognoza mea folosește 12% din proiectul tău, deci netul este USD 88,000. Este o cifră de lucru până decide Priya."
+    },
+    "A05": {
+      "body": "Am pus 88k în prognoză doar provizoriu. Reînnoirile peste 8% cer o justificare scrisă și nu am văzut niciuna pentru Brackenmoor."
+    },
+    "A06": {
+      "body": "De acord, e încă deschis. 12 a fost primul meu proiect, nu o ofertă pentru ei."
+    },
+    "A07": {
+      "subject": "Re: Proiect de reînnoire Brackenmoor",
+      "body": "Aprobat la 8%, nu la 12%. Înseamnă USD 92,000 pe an la baza de 100,000. Păstrați preavizul de 90 de zile și actualizați prognoza."
+    },
+    "A09": {
+      "subject": "Prognoza actualizată",
+      "body": "Prognoza atașată arată acum 92k. Am lăsat versiunea veche în dosarul meu, ca modificarea să poată fi urmărită.",
+      "bodyWithoutAttachment": "Prognoza arată acum 92k. Am lăsat versiunea veche în dosarul meu, ca modificarea să poată fi urmărită."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Programul rampelor de {weekday}",
+      "body": "Intervalele de încărcare de {weekday} sunt pline după ora două. Trimiteți rezervările târzii către {colleague}."
+    },
+    "R02": {
+      "subject": "Bonuri de cheltuieli",
+      "body": "{colleague}, îmi lipsește un bon de săptămâna trecută. Te uiți când ai un minut?"
+    },
+    "R03": {
+      "body": "Întârzii zece minute la ședința scurtă de {weekday}."
+    },
+    "R04": {
+      "body": "Este liberă {weekday} sala cu ecran?"
+    },
+    "R05": {
+      "subject": "Reînnoire Kestrel Foods",
+      "body": "Kestrel a semnat la 12% cu justificarea scrisă la dosar, deci nu avem ce urmări. Nu are legătură cu Brackenmoor."
+    },
+    "R06": {
+      "subject": "Înlocuire în concediu",
+      "body": "{weekday} lipsesc. Contactele transportatorilor mei le are {colleague}."
+    }
+  },
+  "weekdays": [
+    "luni",
+    "marți",
+    "miercuri",
+    "joi",
+    "vineri"
+  ],
+  "labels": [
+    "Element",
+    "Bază",
+    "Reducere",
+    "Net"
+  ],
+  "appendix": "Notă la dosar: sumele, procentele și datele din acest document rămân așa cum sunt scrise."
+}

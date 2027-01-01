@@ -1,0 +1,81 @@
+{
+  "language": "sv",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Förlängning Brackenmoor, tillägg nr 3",
+    "forecast": "Prognos för Brackenmoor-förlängningen",
+    "deck": "Affärsgenomgång: förlängningar"
+  },
+  "revisions": {
+    "renewal-r1": "Tillägg nr 3 till avtalet om frakttjänster mellan Halvard Freight och Brackenmoor Logistics. Tillägg nr 1 och nr 2 gäller fortsatt utom där de ändras här. Den årliga grundavgiften är USD 100,000. En förlängningsrabatt på 12% tillämpas, vilket ger en årlig nettoavgift på USD 88,000. Vardera part kan avsluta förlängningsperioden med 90 dagars skriftlig uppsägning. UTKAST för intern granskning.",
+    "renewal-r2": "Tillägg nr 3 till avtalet om frakttjänster mellan Halvard Freight och Brackenmoor Logistics. Tillägg nr 1 och nr 2 gäller fortsatt utom där de ändras här. Den årliga grundavgiften är USD 100,000. En förlängningsrabatt på 12% tillämpas, vilket ger en årlig nettoavgift på USD 88,000. Vardera part kan avsluta förlängningsperioden med 60 dagars skriftlig uppsägning. UTKAST för intern granskning.",
+    "forecast-r1": "Förlängning Brackenmoor. Bas USD 100,000. Rabatt 12% (utkast). Netto USD 88,000. Status: inte godkänd.",
+    "forecast-r2": "Förlängning Brackenmoor. Bas USD 100,000. Rabatt 8% (godkänd 12 mars). Netto USD 92,000. Ersätter utkastets siffra på 12%.",
+    "deck-r1": "Brackenmoor förlänger till en årlig nettoavgift på USD 92,000 efter 8% rabatt. Uppsägningstiden är fortsatt 90 dagar."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Utkast till förlängning av Brackenmoor",
+      "body": "Omar, det bifogade utkastet har 12% så att vi ser det sämre fallet. Det är inte godkänt. Kan du kontrollera nettot mot din modell innan jag tar det till Priya?",
+      "bodyWithoutAttachment": "Omar, mitt utkast till Brackenmoor-förlängningen har 12% så att vi ser det sämre fallet, alltså netto USD 88,000. Det är inte godkänt. Kan du kontrollera det mot din modell innan jag tar det till Priya?"
+    },
+    "A11": {
+      "subject": "Prognosutkast Brackenmoor",
+      "body": "Maya, den bifogade prognosen använder 12% från ditt utkast, så nettot blir USD 88,000. Det är en arbetssiffra tills Priya beslutar.",
+      "bodyWithoutAttachment": "Maya, min prognos använder 12% från ditt utkast, så nettot blir USD 88,000. Det är en arbetssiffra tills Priya beslutar."
+    },
+    "A05": {
+      "body": "Jag har 88k i prognosen bara som platshållare. Förlängningar över 8% kräver en skriftlig motivering och jag har inte sett någon för Brackenmoor."
+    },
+    "A06": {
+      "body": "Överens, det är öppet. 12 var mitt första utkast, inte ett erbjudande till dem."
+    },
+    "A07": {
+      "subject": "SV: Utkast till förlängning av Brackenmoor",
+      "body": "Godkänt med 8%, inte 12%. Det blir USD 92,000 per år på basen 100,000. Behåll uppsägningstiden på 90 dagar och uppdatera prognosen."
+    },
+    "A09": {
+      "subject": "Prognosen uppdaterad",
+      "body": "Den bifogade prognosen visar nu 92k. Den gamla versionen ligger kvar i min mapp så att ändringen går att följa.",
+      "bodyWithoutAttachment": "Prognosen visar nu 92k. Den gamla versionen ligger kvar i min mapp så att ändringen går att följa."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Kajschema för {weekday}",
+      "body": "Lasttiderna på {weekday} är fulla efter två. Skicka sena bokningar till {colleague}."
+    },
+    "R02": {
+      "subject": "Utläggskvitton",
+      "body": "{colleague}, jag saknar ett kvitto från förra veckan. Kan du titta när du har en stund?"
+    },
+    "R03": {
+      "body": "Jag blir tio minuter sen till avstämningen på {weekday}."
+    },
+    "R04": {
+      "body": "Är mötesrummet med skärmen ledigt på {weekday}?"
+    },
+    "R05": {
+      "subject": "Förlängning Kestrel Foods",
+      "body": "Kestrel skrev på 12% med skriftlig motivering i akten, så det finns inget att jaga. Det har inget med Brackenmoor att göra."
+    },
+    "R06": {
+      "subject": "Ersättare vid ledighet",
+      "body": "Jag är borta på {weekday}. {colleague} har mina åkarkontakter."
+    }
+  },
+  "weekdays": [
+    "måndag",
+    "tisdag",
+    "onsdag",
+    "torsdag",
+    "fredag"
+  ],
+  "labels": [
+    "Post",
+    "Bas",
+    "Rabatt",
+    "Netto"
+  ],
+  "appendix": "Aktnotering: belopp, satser och datum i det här underlaget gäller så som de står."
+}

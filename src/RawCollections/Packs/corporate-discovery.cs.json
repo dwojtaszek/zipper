@@ -1,0 +1,81 @@
+{
+  "language": "cs",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Prodloužení Brackenmoor, dodatek č. 3",
+    "forecast": "Prognóza prodloužení Brackenmoor",
+    "deck": "Obchodní revize: prodloužení"
+  },
+  "revisions": {
+    "renewal-r1": "Dodatek č. 3 ke smlouvě o přepravních službách mezi Halvard Freight a Brackenmoor Logistics. Dodatky č. 1 a č. 2 zůstávají v platnosti, pokud zde nejsou změněny. Roční základní poplatek činí USD 100,000. Uplatňuje se sleva za prodloužení 12%, čistý roční poplatek je USD 88,000. Každá strana může prodlouženou dobu ukončit písemnou výpovědí s lhůtou 90 dnů. NÁVRH k internímu posouzení.",
+    "renewal-r2": "Dodatek č. 3 ke smlouvě o přepravních službách mezi Halvard Freight a Brackenmoor Logistics. Dodatky č. 1 a č. 2 zůstávají v platnosti, pokud zde nejsou změněny. Roční základní poplatek činí USD 100,000. Uplatňuje se sleva za prodloužení 12%, čistý roční poplatek je USD 88,000. Každá strana může prodlouženou dobu ukončit písemnou výpovědí s lhůtou 60 dnů. NÁVRH k internímu posouzení.",
+    "forecast-r1": "Prodloužení Brackenmoor. Základ USD 100,000. Sleva 12% (návrh). Čistá částka USD 88,000. Stav: neschváleno.",
+    "forecast-r2": "Prodloužení Brackenmoor. Základ USD 100,000. Sleva 8% (schváleno 12. března). Čistá částka USD 92,000. Nahrazuje údaj 12% z návrhu.",
+    "deck-r1": "Brackenmoor prodlužuje s čistým ročním poplatkem USD 92,000 po slevě 8%. Výpovědní lhůta zůstává 90 dnů."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Návrh prodloužení Brackenmoor",
+      "body": "Omare, přiložený návrh počítá s 12%, abychom viděli horší variantu. Schválený není. Můžeš ověřit čistou částku ve svém modelu, než to předám Priye?",
+      "bodyWithoutAttachment": "Omare, můj návrh prodloužení Brackenmoor počítá s 12%, abychom viděli horší variantu, čistá částka je tedy USD 88,000. Schválený není. Můžeš to ověřit ve svém modelu, než to předám Priye?"
+    },
+    "A11": {
+      "subject": "Návrh prognózy Brackenmoor",
+      "body": "Mayo, přiložená prognóza používá 12% z tvého návrhu, takže čistá částka je USD 88,000. Je to pracovní číslo, dokud Priya nerozhodne.",
+      "bodyWithoutAttachment": "Mayo, moje prognóza používá 12% z tvého návrhu, takže čistá částka je USD 88,000. Je to pracovní číslo, dokud Priya nerozhodne."
+    },
+    "A05": {
+      "body": "Částku 88k mám v prognóze jen prozatímně. Prodloužení nad 8% vyžaduje písemné zdůvodnění a pro Brackenmoor jsem žádné neviděl."
+    },
+    "A06": {
+      "body": "Souhlas, je to otevřené. 12 byl můj první návrh, ne nabídka pro ně."
+    },
+    "A07": {
+      "subject": "Re: Návrh prodloužení Brackenmoor",
+      "body": "Schvaluji 8%, ne 12%. To je USD 92,000 ročně ze základu 100,000. Výpovědní lhůtu 90 dnů ponechte a aktualizujte prognózu."
+    },
+    "A09": {
+      "subject": "Prognóza aktualizována",
+      "body": "Přiložená prognóza nyní ukazuje 92k. Starou verzi jsem nechal ve své složce, aby šla změna dohledat.",
+      "bodyWithoutAttachment": "Prognóza nyní ukazuje 92k. Starou verzi jsem nechal ve své složce, aby šla změna dohledat."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Rozpis ramp na {weekday}",
+      "body": "Nakládací okna na {weekday} jsou po druhé hodině plná. Pozdní rezervace posílejte na: {colleague}."
+    },
+    "R02": {
+      "subject": "Účtenky k výdajům",
+      "body": "{colleague}, chybí mi jedna účtenka z minulého týdne. Podíváš se, až budeš mít chvíli?"
+    },
+    "R03": {
+      "body": "Na krátkou poradu ({weekday}) přijdu o deset minut později."
+    },
+    "R04": {
+      "body": "Je zasedačka s obrazovkou volná ({weekday})?"
+    },
+    "R05": {
+      "subject": "Prodloužení Kestrel Foods",
+      "body": "Kestrel podepsal na 12% a písemné zdůvodnění je ve spisu, takže není co řešit. S Brackenmoor to nesouvisí."
+    },
+    "R06": {
+      "subject": "Zástup o dovolené",
+      "body": "Budu pryč ({weekday}). Kontakty na dopravce má {colleague}."
+    }
+  },
+  "weekdays": [
+    "pondělí",
+    "úterý",
+    "středa",
+    "čtvrtek",
+    "pátek"
+  ],
+  "labels": [
+    "Položka",
+    "Základ",
+    "Sleva",
+    "Čistá částka"
+  ],
+  "appendix": "Poznámka do spisu: částky, sazby a data v tomto dokumentu zůstávají tak, jak jsou uvedeny."
+}

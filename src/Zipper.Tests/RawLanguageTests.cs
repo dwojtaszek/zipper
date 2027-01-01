@@ -50,6 +50,30 @@ public class RawLanguageTests
         Assert.Equal(6, primary["zh-Hans"]);
     }
 
+    [Fact]
+    public void EverySupportedLanguage_HasAPack_AndPdfCanDrawItsScript()
+    {
+        var english = RawMatter.Load("corporate-discovery");
+        foreach (string tag in RawQuotas.Languages)
+        {
+            Assert.True(RawMatter.HasLanguage(english.Id, tag), tag);
+            var matter = english.In(tag);
+            if (RawLanguagePlan.NotInPdf.Contains(tag))
+            {
+                continue;
+            }
+
+            var texts = matter.Revisions.Values.SelectMany(r => new[] { r.Title, r.Text })
+                .Concat(matter.Activities.SelectMany(a => new[] { a.Subject, a.Body, a.BodyWithoutAttachment }))
+                .Concat(matter.Routine.SelectMany(r => new[] { r.Subject, r.Body }))
+                .Concat(matter.Weekdays).Concat(matter.Labels).Append(matter.Appendix);
+            foreach (var rune in texts.OfType<string>().SelectMany(text => text.EnumerateRunes()).Where(r => !Rune.IsControl(r)))
+            {
+                RawFont.Default.Glyph(rune);
+            }
+        }
+    }
+
     // Kana marks Japanese and Han without kana marks Chinese. The two Latin packs differ in common words.
     private static string Detect(string text)
     {

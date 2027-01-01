@@ -1,0 +1,81 @@
+{
+  "language": "it",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Rinnovo Brackenmoor, modifica n. 3",
+    "forecast": "Previsione del rinnovo Brackenmoor",
+    "deck": "Riesame commerciale: rinnovi"
+  },
+  "revisions": {
+    "renewal-r1": "Modifica n. 3 al contratto di servizi di trasporto tra Halvard Freight e Brackenmoor Logistics. Le modifiche n. 1 e n. 2 restano in vigore salvo quanto qui cambiato. Il canone annuo di base è di USD 100,000. Si applica uno sconto di rinnovo del 12%, con un canone annuo netto di USD 88,000. Ciascuna parte può chiudere il periodo di rinnovo con un preavviso scritto di 90 giorni. BOZZA per revisione interna.",
+    "renewal-r2": "Modifica n. 3 al contratto di servizi di trasporto tra Halvard Freight e Brackenmoor Logistics. Le modifiche n. 1 e n. 2 restano in vigore salvo quanto qui cambiato. Il canone annuo di base è di USD 100,000. Si applica uno sconto di rinnovo del 12%, con un canone annuo netto di USD 88,000. Ciascuna parte può chiudere il periodo di rinnovo con un preavviso scritto di 60 giorni. BOZZA per revisione interna.",
+    "forecast-r1": "Rinnovo Brackenmoor. Base USD 100,000. Sconto 12% (bozza). Netto USD 88,000. Stato: non approvato.",
+    "forecast-r2": "Rinnovo Brackenmoor. Base USD 100,000. Sconto 8% (approvato il 12 marzo). Netto USD 92,000. Sostituisce il dato del 12% della bozza.",
+    "deck-r1": "Brackenmoor rinnova a un canone annuo netto di USD 92,000 dopo uno sconto dell'8%. Il preavviso resta di 90 giorni."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Bozza di rinnovo Brackenmoor",
+      "body": "Omar, la bozza allegata riporta il 12% per vedere lo scenario peggiore. Non è approvata. Puoi controllare il netto con il tuo modello prima che la porti a Priya?",
+      "bodyWithoutAttachment": "Omar, la mia bozza del rinnovo Brackenmoor riporta il 12% per vedere lo scenario peggiore, con un netto di USD 88,000. Non è approvata. Puoi controllare con il tuo modello prima che la porti a Priya?"
+    },
+    "A11": {
+      "subject": "Bozza di previsione Brackenmoor",
+      "body": "Maya, la previsione allegata usa il 12% della tua bozza, quindi il netto è USD 88,000. È una cifra di lavoro finché Priya non decide.",
+      "bodyWithoutAttachment": "Maya, la mia previsione usa il 12% della tua bozza, quindi il netto è USD 88,000. È una cifra di lavoro finché Priya non decide."
+    },
+    "A05": {
+      "body": "Ho messo gli 88k nella previsione solo come segnaposto. I rinnovi oltre l'8% richiedono una motivazione scritta e per Brackenmoor non ne ho vista nessuna."
+    },
+    "A06": {
+      "body": "D'accordo, è ancora aperto. Il 12 era la mia prima bozza, non un'offerta per loro."
+    },
+    "A07": {
+      "subject": "R: Bozza di rinnovo Brackenmoor",
+      "body": "Approvato all'8%, non al 12%. Sono USD 92,000 all'anno sulla base di 100,000. Mantenete il preavviso di 90 giorni e aggiornate la previsione, per favore."
+    },
+    "A09": {
+      "subject": "Previsione aggiornata",
+      "body": "La previsione allegata ora riporta 92k. Ho lasciato la vecchia versione nella mia cartella per tracciare la modifica.",
+      "bodyWithoutAttachment": "La previsione ora riporta 92k. Ho lasciato la vecchia versione nella mia cartella per tracciare la modifica."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Programma delle banchine di {weekday}",
+      "body": "Gli slot di carico di {weekday} sono pieni dopo le due. Inviate le prenotazioni tardive a {colleague}."
+    },
+    "R02": {
+      "subject": "Giustificativi di spesa",
+      "body": "{colleague}, mi manca una ricevuta della settimana scorsa. Puoi guardare quando hai un minuto?"
+    },
+    "R03": {
+      "body": "Arrivo con dieci minuti di ritardo alla riunione breve di {weekday}."
+    },
+    "R04": {
+      "body": "La sala con lo schermo è libera {weekday}?"
+    },
+    "R05": {
+      "subject": "Rinnovo Kestrel Foods",
+      "body": "Kestrel ha firmato al 12% con la motivazione scritta agli atti, quindi non c'è nulla da inseguire. Non riguarda Brackenmoor."
+    },
+    "R06": {
+      "subject": "Copertura ferie",
+      "body": "{weekday} non ci sono. {colleague} ha i miei contatti dei vettori."
+    }
+  },
+  "weekdays": [
+    "lunedì",
+    "martedì",
+    "mercoledì",
+    "giovedì",
+    "venerdì"
+  ],
+  "labels": [
+    "Voce",
+    "Base",
+    "Sconto",
+    "Netto"
+  ],
+  "appendix": "Nota per il fascicolo: importi, aliquote e date di questo elemento restano come sono scritti."
+}

@@ -1,0 +1,81 @@
+{
+  "language": "hu",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Brackenmoor hosszabbítás, 3. számú módosítás",
+    "forecast": "Brackenmoor hosszabbítási előrejelzés",
+    "deck": "Kereskedelmi áttekintés: hosszabbítások"
+  },
+  "revisions": {
+    "renewal-r1": "3. számú módosítás a Halvard Freight és a Brackenmoor Logistics közötti fuvarozási szolgáltatási szerződéshez. Az 1. és 2. számú módosítás az itt nem érintett részekben hatályban marad. Az éves alapdíj USD 100,000. A hosszabbítási kedvezmény 12%, így az éves nettó díj USD 88,000. A hosszabbított időszakot bármelyik fél 90 napos írásbeli felmondással megszüntetheti. TERVEZET belső egyeztetésre.",
+    "renewal-r2": "3. számú módosítás a Halvard Freight és a Brackenmoor Logistics közötti fuvarozási szolgáltatási szerződéshez. Az 1. és 2. számú módosítás az itt nem érintett részekben hatályban marad. Az éves alapdíj USD 100,000. A hosszabbítási kedvezmény 12%, így az éves nettó díj USD 88,000. A hosszabbított időszakot bármelyik fél 60 napos írásbeli felmondással megszüntetheti. TERVEZET belső egyeztetésre.",
+    "forecast-r1": "Brackenmoor hosszabbítás. Alap USD 100,000. Kedvezmény 12% (tervezet). Nettó USD 88,000. Állapot: nincs jóváhagyva.",
+    "forecast-r2": "Brackenmoor hosszabbítás. Alap USD 100,000. Kedvezmény 8% (jóváhagyva március 12-én). Nettó USD 92,000. A tervezet 12% értékét váltja fel.",
+    "deck-r1": "A Brackenmoor 8% kedvezménnyel, éves nettó USD 92,000 díjjal hosszabbít. A felmondási idő 90 nap marad."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Brackenmoor hosszabbítási tervezet",
+      "body": "Omar, a csatolt tervezet 12% értékkel számol, hogy lássuk a rosszabb esetet. Nincs jóváhagyva. Ellenőriznéd a nettó összeget a modelledben, mielőtt Priya elé viszem?",
+      "bodyWithoutAttachment": "Omar, a Brackenmoor hosszabbítási tervezetem 12% értékkel számol, hogy lássuk a rosszabb esetet, így a nettó USD 88,000. Nincs jóváhagyva. Ellenőriznéd a modelledben, mielőtt Priya elé viszem?"
+    },
+    "A11": {
+      "subject": "Brackenmoor előrejelzés-tervezet",
+      "body": "Maya, a csatolt előrejelzés a tervezeted 12% értékét használja, így a nettó USD 88,000. Munkaszám, amíg Priya nem dönt.",
+      "bodyWithoutAttachment": "Maya, az előrejelzésem a tervezeted 12% értékét használja, így a nettó USD 88,000. Munkaszám, amíg Priya nem dönt."
+    },
+    "A05": {
+      "body": "A 88k csak helykitöltőként szerepel az előrejelzésben. A 8% feletti hosszabbításhoz írásbeli indoklás kell, és a Brackenmoorhoz nem láttam ilyet."
+    },
+    "A06": {
+      "body": "Egyetértek, ez még nyitott. A 12 az első tervezetem volt, nem ajánlat nekik."
+    },
+    "A07": {
+      "subject": "Vá: Brackenmoor hosszabbítási tervezet",
+      "body": "8% mellett hagyom jóvá, nem 12% mellett. Ez évi USD 92,000 a 100,000 alapon. A 90 napos felmondási idő maradjon, és frissítsétek az előrejelzést."
+    },
+    "A09": {
+      "subject": "Frissült az előrejelzés",
+      "body": "A csatolt előrejelzés most 92k értéket mutat. A régi változat a mappámban maradt, hogy a módosítás követhető legyen.",
+      "bodyWithoutAttachment": "Az előrejelzés most 92k értéket mutat. A régi változat a mappámban maradt, hogy a módosítás követhető legyen."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Rámpabeosztás: {weekday}",
+      "body": "A rakodási idősávok ({weekday}) kettő után beteltek. A késői foglalásokat ide küldjétek: {colleague}."
+    },
+    "R02": {
+      "subject": "Költségbizonylatok",
+      "body": "{colleague}, hiányzik egy múlt heti nyugtám. Ránéznél, ha lesz egy perced?"
+    },
+    "R03": {
+      "body": "Tíz percet kések a rövid egyeztetésről ({weekday})."
+    },
+    "R04": {
+      "body": "Szabad a kivetítős tárgyaló ({weekday})?"
+    },
+    "R05": {
+      "subject": "Kestrel Foods hosszabbítás",
+      "body": "A Kestrel 12% mellett írt alá, az írásbeli indoklás az iratok között van, nincs mit utánamenni. Ennek nincs köze a Brackenmoorhoz."
+    },
+    "R06": {
+      "subject": "Helyettesítés szabadság alatt",
+      "body": "Nem leszek bent ({weekday}). A fuvarozói elérhetőségeim itt vannak: {colleague}."
+    }
+  },
+  "weekdays": [
+    "hétfő",
+    "kedd",
+    "szerda",
+    "csütörtök",
+    "péntek"
+  ],
+  "labels": [
+    "Tétel",
+    "Alap",
+    "Kedvezmény",
+    "Nettó"
+  ],
+  "appendix": "Irattári megjegyzés: az ebben az anyagban szereplő összegek, mértékek és dátumok a leírtak szerint érvényesek."
+}

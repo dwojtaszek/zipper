@@ -1,0 +1,81 @@
+{
+  "language": "es",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Renovación de Brackenmoor, enmienda n.º 3",
+    "forecast": "Previsión de la renovación de Brackenmoor",
+    "deck": "Revisión comercial: renovaciones"
+  },
+  "revisions": {
+    "renewal-r1": "Enmienda n.º 3 al contrato de servicios de transporte entre Halvard Freight y Brackenmoor Logistics. Las enmiendas n.º 1 y n.º 2 siguen vigentes salvo en lo aquí modificado. La cuota anual base es de USD 100,000. Se aplica un descuento de renovación del 12%, con una cuota anual neta de USD 88,000. Cualquiera de las partes puede finalizar el periodo de renovación con un preaviso escrito de 90 días. BORRADOR para revisión interna.",
+    "renewal-r2": "Enmienda n.º 3 al contrato de servicios de transporte entre Halvard Freight y Brackenmoor Logistics. Las enmiendas n.º 1 y n.º 2 siguen vigentes salvo en lo aquí modificado. La cuota anual base es de USD 100,000. Se aplica un descuento de renovación del 12%, con una cuota anual neta de USD 88,000. Cualquiera de las partes puede finalizar el periodo de renovación con un preaviso escrito de 60 días. BORRADOR para revisión interna.",
+    "forecast-r1": "Renovación de Brackenmoor. Base USD 100,000. Descuento 12% (borrador). Neto USD 88,000. Estado: no aprobado.",
+    "forecast-r2": "Renovación de Brackenmoor. Base USD 100,000. Descuento 8% (aprobado el 12 de marzo). Neto USD 92,000. Sustituye a la cifra del 12% del borrador.",
+    "deck-r1": "Brackenmoor renueva con una cuota anual neta de USD 92,000 tras un descuento del 8%. El preaviso sigue siendo de 90 días."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Borrador de renovación de Brackenmoor",
+      "body": "Omar, el borrador adjunto lleva un 12% para que veamos el peor caso. No está aprobado. ¿Puedes comprobar el neto con tu modelo antes de que se lo lleve a Priya?",
+      "bodyWithoutAttachment": "Omar, mi borrador de la renovación de Brackenmoor lleva un 12% para que veamos el peor caso, lo que deja el neto en USD 88,000. No está aprobado. ¿Puedes comprobarlo con tu modelo antes de que se lo lleve a Priya?"
+    },
+    "A11": {
+      "subject": "Borrador de previsión de Brackenmoor",
+      "body": "Maya, la previsión adjunta usa el 12% de tu borrador, así que el neto es USD 88,000. Es una cifra de trabajo hasta que Priya decida.",
+      "bodyWithoutAttachment": "Maya, mi previsión usa el 12% de tu borrador, así que el neto es USD 88,000. Es una cifra de trabajo hasta que Priya decida."
+    },
+    "A05": {
+      "body": "Tengo los 88k en la previsión solo como cifra provisional. Las renovaciones por encima del 8% necesitan un motivo por escrito y no he visto ninguno para Brackenmoor."
+    },
+    "A06": {
+      "body": "De acuerdo, sigue abierto. El 12 era mi primer borrador, no una oferta para ellos."
+    },
+    "A07": {
+      "subject": "RE: Borrador de renovación de Brackenmoor",
+      "body": "Aprobado al 8%, no al 12%. Son USD 92,000 al año sobre la base de 100,000. Mantened el preaviso de 90 días y actualizad la previsión, por favor."
+    },
+    "A09": {
+      "subject": "Previsión actualizada",
+      "body": "La previsión adjunta muestra ahora 92k. He dejado la versión anterior en mi carpeta para que el cambio se pueda rastrear.",
+      "bodyWithoutAttachment": "La previsión muestra ahora 92k. He dejado la versión anterior en mi carpeta para que el cambio se pueda rastrear."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Horario de muelles del {weekday}",
+      "body": "Las franjas de carga del {weekday} están llenas a partir de las dos. Enviad las reservas tardías a {colleague}."
+    },
+    "R02": {
+      "subject": "Justificantes de gastos",
+      "body": "{colleague}, me falta un recibo de la semana pasada. ¿Puedes mirarlo cuando tengas un momento?"
+    },
+    "R03": {
+      "body": "Llego diez minutos tarde a la reunión rápida del {weekday}."
+    },
+    "R04": {
+      "body": "¿Está libre el {weekday} la sala con pantalla?"
+    },
+    "R05": {
+      "subject": "Renovación de Kestrel Foods",
+      "body": "Kestrel firmó al 12% con el motivo escrito archivado, así que no hay nada que perseguir. Esto no tiene relación con Brackenmoor."
+    },
+    "R06": {
+      "subject": "Cobertura de vacaciones",
+      "body": "El {weekday} no estaré. {colleague} tiene mis contactos de transportistas."
+    }
+  },
+  "weekdays": [
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes"
+  ],
+  "labels": [
+    "Concepto",
+    "Base",
+    "Descuento",
+    "Neto"
+  ],
+  "appendix": "Nota para el expediente: los importes, porcentajes y fechas de este elemento se mantienen tal como están escritos."
+}

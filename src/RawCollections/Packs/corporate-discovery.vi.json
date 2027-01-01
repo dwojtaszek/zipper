@@ -1,0 +1,81 @@
+{
+  "language": "vi",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Gia hạn Brackenmoor, Phụ lục số 3",
+    "forecast": "Dự báo gia hạn Brackenmoor",
+    "deck": "Rà soát thương mại: gia hạn"
+  },
+  "revisions": {
+    "renewal-r1": "Phụ lục số 3 của hợp đồng dịch vụ vận tải giữa Halvard Freight và Brackenmoor Logistics. Phụ lục số 1 và số 2 vẫn có hiệu lực, trừ phần được sửa tại đây. Phí cơ sở hằng năm là USD 100,000. Áp dụng chiết khấu gia hạn 12%, phí ròng hằng năm là USD 88,000. Mỗi bên có thể chấm dứt thời hạn gia hạn bằng thông báo bằng văn bản trước 90 ngày. BẢN DỰ THẢO để xem xét nội bộ.",
+    "renewal-r2": "Phụ lục số 3 của hợp đồng dịch vụ vận tải giữa Halvard Freight và Brackenmoor Logistics. Phụ lục số 1 và số 2 vẫn có hiệu lực, trừ phần được sửa tại đây. Phí cơ sở hằng năm là USD 100,000. Áp dụng chiết khấu gia hạn 12%, phí ròng hằng năm là USD 88,000. Mỗi bên có thể chấm dứt thời hạn gia hạn bằng thông báo bằng văn bản trước 60 ngày. BẢN DỰ THẢO để xem xét nội bộ.",
+    "forecast-r1": "Gia hạn Brackenmoor. Cơ sở USD 100,000. Chiết khấu 12% (dự thảo). Ròng USD 88,000. Trạng thái: chưa phê duyệt.",
+    "forecast-r2": "Gia hạn Brackenmoor. Cơ sở USD 100,000. Chiết khấu 8% (phê duyệt ngày 12 tháng 3). Ròng USD 92,000. Thay thế con số 12% trong dự thảo.",
+    "deck-r1": "Brackenmoor gia hạn với phí ròng hằng năm USD 92,000 sau chiết khấu 8%. Thời hạn báo trước vẫn là 90 ngày."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Dự thảo gia hạn Brackenmoor",
+      "body": "Omar, dự thảo đính kèm dùng 12% để chúng ta thấy trường hợp xấu hơn. Con số này chưa được phê duyệt. Anh kiểm tra số ròng theo mô hình của anh trước khi tôi trình Priya nhé?",
+      "bodyWithoutAttachment": "Omar, dự thảo gia hạn Brackenmoor của tôi dùng 12% để thấy trường hợp xấu hơn, tức là ròng USD 88,000. Chưa được phê duyệt. Anh kiểm tra theo mô hình của anh trước khi tôi trình Priya nhé?"
+    },
+    "A11": {
+      "subject": "Dự thảo dự báo Brackenmoor",
+      "body": "Maya, dự báo đính kèm dùng 12% trong dự thảo của chị nên số ròng là USD 88,000. Đây là con số tạm cho đến khi Priya quyết định.",
+      "bodyWithoutAttachment": "Maya, dự báo của tôi dùng 12% trong dự thảo của chị nên số ròng là USD 88,000. Đây là con số tạm cho đến khi Priya quyết định."
+    },
+    "A05": {
+      "body": "Con số 88k trong dự báo chỉ là tạm giữ chỗ. Gia hạn trên 8% cần lý do bằng văn bản và tôi chưa thấy lý do nào cho Brackenmoor."
+    },
+    "A06": {
+      "body": "Đồng ý, việc này còn bỏ ngỏ. 12 là bản nháp đầu tiên của tôi, không phải đề nghị gửi cho họ."
+    },
+    "A07": {
+      "subject": "Trả lời: Dự thảo gia hạn Brackenmoor",
+      "body": "Phê duyệt ở mức 8%, không phải 12%. Tức là USD 92,000 mỗi năm trên cơ sở 100,000. Giữ thời hạn báo trước 90 ngày và cập nhật dự báo."
+    },
+    "A09": {
+      "subject": "Đã cập nhật dự báo",
+      "body": "Dự báo đính kèm hiện ghi 92k. Tôi vẫn để bản cũ trong thư mục của mình để theo dõi được thay đổi.",
+      "bodyWithoutAttachment": "Dự báo hiện ghi 92k. Tôi vẫn để bản cũ trong thư mục của mình để theo dõi được thay đổi."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Lịch bến bãi {weekday}",
+      "body": "Khung giờ bốc hàng {weekday} sau hai giờ đã kín. Chuyển các đơn đặt muộn cho {colleague}."
+    },
+    "R02": {
+      "subject": "Biên lai chi phí",
+      "body": "{colleague}, tôi còn thiếu một biên lai của tuần trước. Bạn xem giúp khi rảnh nhé?"
+    },
+    "R03": {
+      "body": "Tôi sẽ vào họp nhanh {weekday} muộn mười phút."
+    },
+    "R04": {
+      "body": "Phòng họp có màn hình {weekday} còn trống không?"
+    },
+    "R05": {
+      "subject": "Gia hạn Kestrel Foods",
+      "body": "Kestrel đã ký ở mức 12% và lý do bằng văn bản đã có trong hồ sơ, không còn gì phải theo. Việc này không liên quan đến Brackenmoor."
+    },
+    "R06": {
+      "subject": "Người thay khi nghỉ phép",
+      "body": "Tôi vắng mặt {weekday}. {colleague} giữ danh bạ nhà xe của tôi."
+    }
+  },
+  "weekdays": [
+    "thứ Hai",
+    "thứ Ba",
+    "thứ Tư",
+    "thứ Năm",
+    "thứ Sáu"
+  ],
+  "labels": [
+    "Khoản mục",
+    "Cơ sở",
+    "Chiết khấu",
+    "Ròng"
+  ],
+  "appendix": "Ghi chú hồ sơ: số tiền, tỷ lệ và ngày tháng trong tài liệu này giữ nguyên như đã ghi."
+}

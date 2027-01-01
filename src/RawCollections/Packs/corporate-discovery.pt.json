@@ -1,0 +1,81 @@
+{
+  "language": "pt",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Renovação Brackenmoor, aditamento n.º 3",
+    "forecast": "Previsão da renovação Brackenmoor",
+    "deck": "Análise comercial: renovações"
+  },
+  "revisions": {
+    "renewal-r1": "Aditamento n.º 3 ao contrato de serviços de transporte entre a Halvard Freight e a Brackenmoor Logistics. Os aditamentos n.º 1 e n.º 2 mantêm-se em vigor, salvo no que aqui é alterado. O valor anual de base é de USD 100,000. Aplica-se um desconto de renovação de 12%, ficando o valor anual líquido em USD 88,000. Qualquer das partes pode terminar o período de renovação com aviso escrito de 90 dias. MINUTA para revisão interna.",
+    "renewal-r2": "Aditamento n.º 3 ao contrato de serviços de transporte entre a Halvard Freight e a Brackenmoor Logistics. Os aditamentos n.º 1 e n.º 2 mantêm-se em vigor, salvo no que aqui é alterado. O valor anual de base é de USD 100,000. Aplica-se um desconto de renovação de 12%, ficando o valor anual líquido em USD 88,000. Qualquer das partes pode terminar o período de renovação com aviso escrito de 60 dias. MINUTA para revisão interna.",
+    "forecast-r1": "Renovação Brackenmoor. Base USD 100,000. Desconto 12% (minuta). Líquido USD 88,000. Estado: não aprovado.",
+    "forecast-r2": "Renovação Brackenmoor. Base USD 100,000. Desconto 8% (aprovado a 12 de março). Líquido USD 92,000. Substitui o valor de 12% da minuta.",
+    "deck-r1": "A Brackenmoor renova com um valor anual líquido de USD 92,000 após um desconto de 8%. O aviso prévio continua a ser de 90 dias."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Minuta da renovação Brackenmoor",
+      "body": "Omar, a minuta em anexo usa 12% para vermos o pior cenário. Não está aprovada. Podes confirmar o líquido com o teu modelo antes de eu a levar à Priya?",
+      "bodyWithoutAttachment": "Omar, a minha minuta da renovação Brackenmoor usa 12% para vermos o pior cenário, o que dá um líquido de USD 88,000. Não está aprovada. Podes confirmar com o teu modelo antes de eu a levar à Priya?"
+    },
+    "A11": {
+      "subject": "Minuta da previsão Brackenmoor",
+      "body": "Maya, a previsão em anexo usa os 12% da tua minuta, por isso o líquido é USD 88,000. É um valor de trabalho até a Priya decidir.",
+      "bodyWithoutAttachment": "Maya, a minha previsão usa os 12% da tua minuta, por isso o líquido é USD 88,000. É um valor de trabalho até a Priya decidir."
+    },
+    "A05": {
+      "body": "Tenho os 88k na previsão apenas como valor provisório. Renovações acima de 8% exigem justificação escrita e não vi nenhuma para a Brackenmoor."
+    },
+    "A06": {
+      "body": "Concordo, está em aberto. O 12 era a minha primeira minuta, não uma proposta para eles."
+    },
+    "A07": {
+      "subject": "RE: Minuta da renovação Brackenmoor",
+      "body": "Aprovado a 8%, não a 12%. São USD 92,000 por ano sobre a base de 100,000. Mantenham o aviso prévio de 90 dias e atualizem a previsão, por favor."
+    },
+    "A09": {
+      "subject": "Previsão atualizada",
+      "body": "A previsão em anexo mostra agora 92k. Deixei a versão antiga na minha pasta para a alteração ficar rastreável.",
+      "bodyWithoutAttachment": "A previsão mostra agora 92k. Deixei a versão antiga na minha pasta para a alteração ficar rastreável."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Horário dos cais de {weekday}",
+      "body": "Os turnos de carga de {weekday} estão cheios depois das duas. Enviem as reservas tardias para {colleague}."
+    },
+    "R02": {
+      "subject": "Recibos de despesas",
+      "body": "{colleague}, falta-me um recibo da semana passada. Podes ver quando tiveres um minuto?"
+    },
+    "R03": {
+      "body": "Vou chegar dez minutos atrasado à reunião rápida de {weekday}."
+    },
+    "R04": {
+      "body": "A sala com ecrã está livre na {weekday}?"
+    },
+    "R05": {
+      "subject": "Renovação Kestrel Foods",
+      "body": "A Kestrel assinou a 12% com a justificação escrita arquivada, por isso não há nada a seguir. Não tem relação com a Brackenmoor."
+    },
+    "R06": {
+      "subject": "Substituição nas férias",
+      "body": "Não estarei na {weekday}. {colleague} tem os meus contactos de transportadoras."
+    }
+  },
+  "weekdays": [
+    "segunda-feira",
+    "terça-feira",
+    "quarta-feira",
+    "quinta-feira",
+    "sexta-feira"
+  ],
+  "labels": [
+    "Item",
+    "Base",
+    "Desconto",
+    "Líquido"
+  ],
+  "appendix": "Nota para o processo: os montantes, taxas e datas deste elemento mantêm-se como estão escritos."
+}

@@ -1,0 +1,81 @@
+{
+  "language": "fi",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Brackenmoor-jatkosopimus, muutos nro 3",
+    "forecast": "Brackenmoor-jatkon ennuste",
+    "deck": "Kaupallinen katsaus: jatkosopimukset"
+  },
+  "revisions": {
+    "renewal-r1": "Muutos nro 3 Halvard Freightin ja Brackenmoor Logisticsin väliseen kuljetuspalvelusopimukseen. Muutokset nro 1 ja nro 2 pysyvät voimassa, ellei niitä muuteta tässä. Vuosittainen perusmaksu on USD 100,000. Jatkoalennus on 12%, jolloin vuosittainen nettomaksu on USD 88,000. Kumpikin osapuoli voi irtisanoa jatkokauden kirjallisesti 90 päivän irtisanomisajalla. LUONNOS sisäiseen tarkasteluun.",
+    "renewal-r2": "Muutos nro 3 Halvard Freightin ja Brackenmoor Logisticsin väliseen kuljetuspalvelusopimukseen. Muutokset nro 1 ja nro 2 pysyvät voimassa, ellei niitä muuteta tässä. Vuosittainen perusmaksu on USD 100,000. Jatkoalennus on 12%, jolloin vuosittainen nettomaksu on USD 88,000. Kumpikin osapuoli voi irtisanoa jatkokauden kirjallisesti 60 päivän irtisanomisajalla. LUONNOS sisäiseen tarkasteluun.",
+    "forecast-r1": "Brackenmoor-jatko. Perusmaksu USD 100,000. Alennus 12% (luonnos). Netto USD 88,000. Tila: ei hyväksytty.",
+    "forecast-r2": "Brackenmoor-jatko. Perusmaksu USD 100,000. Alennus 8% (hyväksytty 12. maaliskuuta). Netto USD 92,000. Korvaa luonnoksen 12% luvun.",
+    "deck-r1": "Brackenmoor jatkaa 8% alennuksen jälkeen vuosittaisella nettomaksulla USD 92,000. Irtisanomisaika on edelleen 90 päivää."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Brackenmoor-jatkon luonnos",
+      "body": "Omar, liitteenä olevassa luonnoksessa on 12%, jotta näemme heikomman vaihtoehdon. Sitä ei ole hyväksytty. Voitko tarkistaa nettosumman mallistasi ennen kuin vien sen Priyalle?",
+      "bodyWithoutAttachment": "Omar, Brackenmoor-jatkon luonnoksessani on 12%, jotta näemme heikomman vaihtoehdon, eli netto on USD 88,000. Sitä ei ole hyväksytty. Voitko tarkistaa sen mallistasi ennen kuin vien sen Priyalle?"
+    },
+    "A11": {
+      "subject": "Brackenmoor-ennusteen luonnos",
+      "body": "Maya, liitteenä oleva ennuste käyttää luonnoksesi 12% lukua, joten netto on USD 88,000. Se on työluku, kunnes Priya päättää.",
+      "bodyWithoutAttachment": "Maya, ennusteeni käyttää luonnoksesi 12% lukua, joten netto on USD 88,000. Se on työluku, kunnes Priya päättää."
+    },
+    "A05": {
+      "body": "Ennusteessa 88k on vain paikanvaraajana. Yli 8% jatkoalennukset vaativat kirjallisen perustelun, enkä ole nähnyt sellaista Brackenmoorille."
+    },
+    "A06": {
+      "body": "Samaa mieltä, asia on auki. 12 oli ensimmäinen luonnokseni, ei tarjous heille."
+    },
+    "A07": {
+      "subject": "Vs: Brackenmoor-jatkon luonnos",
+      "body": "Hyväksyn 8%, en 12%. Se tekee USD 92,000 vuodessa perusmaksusta 100,000. Pitäkää 90 päivän irtisanomisaika ja päivittäkää ennuste."
+    },
+    "A09": {
+      "subject": "Ennuste päivitetty",
+      "body": "Liitteenä oleva ennuste näyttää nyt 92k. Vanha versio on yhä kansiossani, jotta muutos voidaan jäljittää.",
+      "bodyWithoutAttachment": "Ennuste näyttää nyt 92k. Vanha versio on yhä kansiossani, jotta muutos voidaan jäljittää."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Laituriaikataulu: {weekday}",
+      "body": "Lastausajat ({weekday}) ovat täynnä kahden jälkeen. Lähettäkää myöhäiset varaukset: {colleague}."
+    },
+    "R02": {
+      "subject": "Kulukuitit",
+      "body": "{colleague}, minulta puuttuu yksi kuitti viime viikolta. Katsotko, kun ehdit?"
+    },
+    "R03": {
+      "body": "Myöhästyn kymmenen minuuttia aamupalaverista ({weekday})."
+    },
+    "R04": {
+      "body": "Onko näytöllinen neuvotteluhuone vapaa ({weekday})?"
+    },
+    "R05": {
+      "subject": "Kestrel Foods -jatko",
+      "body": "Kestrel allekirjoitti 12% alennuksella ja kirjallinen perustelu on arkistossa, joten selvitettävää ei ole. Tämä ei liity Brackenmooriin."
+    },
+    "R06": {
+      "subject": "Lomasijaisuus",
+      "body": "Olen poissa ({weekday}). Kuljetusliikkeiden yhteystietoni ovat: {colleague}."
+    }
+  },
+  "weekdays": [
+    "maanantai",
+    "tiistai",
+    "keskiviikko",
+    "torstai",
+    "perjantai"
+  ],
+  "labels": [
+    "Erä",
+    "Perusmaksu",
+    "Alennus",
+    "Netto"
+  ],
+  "appendix": "Merkintä asiakirjoihin: tämän aineiston summat, prosentit ja päivämäärät ovat voimassa kirjoitetussa muodossa."
+}

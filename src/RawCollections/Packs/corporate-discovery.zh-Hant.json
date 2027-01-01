@@ -1,0 +1,81 @@
+{
+  "language": "zh-Hant",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "renewal": "Brackenmoor 續約，第 3 號增補協議",
+    "forecast": "Brackenmoor 續約預測",
+    "deck": "商務檢討：續約"
+  },
+  "revisions": {
+    "renewal-r1": "Halvard Freight 與 Brackenmoor Logistics 貨運服務合約的第 3 號增補協議。第 1 號與第 2 號增補協議除本文另有變更外仍然有效。年度基本費用為 USD 100,000。適用續約折扣 12%，年度淨費用為 USD 88,000。任一方得以 90 天書面通知終止續約期間。供內部審閱的草案。",
+    "renewal-r2": "Halvard Freight 與 Brackenmoor Logistics 貨運服務合約的第 3 號增補協議。第 1 號與第 2 號增補協議除本文另有變更外仍然有效。年度基本費用為 USD 100,000。適用續約折扣 12%，年度淨費用為 USD 88,000。任一方得以 60 天書面通知終止續約期間。供內部審閱的草案。",
+    "forecast-r1": "Brackenmoor 續約。基本額 USD 100,000。折扣 12%（草案）。淨額 USD 88,000。狀態：尚未核准。",
+    "forecast-r2": "Brackenmoor 續約。基本額 USD 100,000。折扣 8%（3 月 12 日核准）。淨額 USD 92,000。取代草案中的 12%。",
+    "deck-r1": "Brackenmoor 在 8% 折扣後以年度淨費用 USD 92,000 續約。通知期仍為 90 天。"
+  },
+  "activities": {
+    "A02": {
+      "subject": "Brackenmoor 續約草案",
+      "body": "Omar，附件草案用的是 12%，方便我們看較差的情況。這個數字尚未核准。我拿給 Priya 之前，可以用你的模型核對淨額嗎？",
+      "bodyWithoutAttachment": "Omar，我的 Brackenmoor 續約草案用的是 12%，方便我們看較差的情況，淨額是 USD 88,000。尚未核准。我拿給 Priya 之前，可以用你的模型核對嗎？"
+    },
+    "A11": {
+      "subject": "Brackenmoor 預測草稿",
+      "body": "Maya，附件預測採用你草案中的 12%，所以淨額是 USD 88,000。在 Priya 決定之前，這只是工作數字。",
+      "bodyWithoutAttachment": "Maya，我的預測採用你草案中的 12%，所以淨額是 USD 88,000。在 Priya 決定之前，這只是工作數字。"
+    },
+    "A05": {
+      "body": "預測裡的 88k 只是暫定值。超過 8% 的續約需要書面理由，我沒看到 Brackenmoor 有任何理由。"
+    },
+    "A06": {
+      "body": "同意，這件事還沒定。12 是我的第一版草案，不是給對方的報價。"
+    },
+    "A07": {
+      "subject": "回覆：Brackenmoor 續約草案",
+      "body": "核准 8%，不是 12%。以 100,000 為基本額，每年為 USD 92,000。保留 90 天通知期，並更新預測。"
+    },
+    "A09": {
+      "subject": "預測已更新",
+      "body": "附件預測現在顯示 92k。舊版本還留在我的資料夾裡，方便追查這次變更。",
+      "bodyWithoutAttachment": "預測現在顯示 92k。舊版本還留在我的資料夾裡，方便追查這次變更。"
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "{weekday}的碼頭排程",
+      "body": "{weekday}兩點以後的裝貨時段已滿。晚到的訂艙請轉給 {colleague}。"
+    },
+    "R02": {
+      "subject": "費用收據",
+      "body": "{colleague}，我少了一張上週的收據。有空時可以幫我看一下嗎？"
+    },
+    "R03": {
+      "body": "{weekday}的站立會議我會晚到十分鐘。"
+    },
+    "R04": {
+      "body": "{weekday}有螢幕的會議室有空嗎？"
+    },
+    "R05": {
+      "subject": "Kestrel Foods 續約",
+      "body": "Kestrel 以 12% 簽約，書面理由已歸檔，沒有需要追的事。這和 Brackenmoor 無關。"
+    },
+    "R06": {
+      "subject": "休假代理",
+      "body": "{weekday}我不在。我的承運商聯絡人資料在 {colleague} 那裡。"
+    }
+  },
+  "weekdays": [
+    "週一",
+    "週二",
+    "週三",
+    "週四",
+    "週五"
+  ],
+  "labels": [
+    "項目",
+    "基本額",
+    "折扣",
+    "淨額"
+  ],
+  "appendix": "歸檔附註：本資料中的金額、比率與日期以原文記載為準。"
+}

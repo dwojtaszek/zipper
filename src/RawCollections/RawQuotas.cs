@@ -5,7 +5,7 @@ namespace Zipper.RawCollections;
 
 internal static class RawQuotas
 {
-    private static readonly string[] Languages =
+    internal static readonly string[] Languages =
     [
         "en", "de", "fr", "es", "it", "pt", "nl", "pl", "cs", "hu", "ro", "sv", "da", "no", "fi", "tr",
         "el", "ru", "uk", "bg", "zh-Hans", "zh-Hant", "ja", "ko", "vi", "th", "id", "ms", "hi", "bn", "ta",
