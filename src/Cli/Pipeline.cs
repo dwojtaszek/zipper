@@ -24,6 +24,16 @@ public static class Pipeline
 
     internal static FileGenerationRequest? Build(CliModuleSet modules)
     {
+        // Raw input never becomes a FileGenerationRequest (ADR-0011).
+        var rawFlag = modules.ConsumedFlags.FirstOrDefault(RawCollectionModule.Flags.Contains);
+        if (rawFlag is not null)
+        {
+            Console.Error.WriteLine(modules.RawCollection.IsRequested
+                ? $"Error: {rawFlag} belongs to the Raw Collection workflow."
+                : $"Error: {rawFlag} requires --raw-matter.");
+            return null;
+        }
+
         if (!CrossCuttingRules.Validate(modules))
             return null;
 

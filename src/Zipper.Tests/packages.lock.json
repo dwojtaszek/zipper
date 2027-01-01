@@ -198,6 +198,11 @@
         "resolved": "0.11.6",
         "contentHash": "f33RkDtZO8VlGXCtmQIviOtxgnUdym9xx/b1p9h91CRGOsJFxCFOFK1FDbVt1OCf1aWwYejUFa2MOQyFWTFjbA=="
       },
+      "NodaTime": {
+        "type": "Transitive",
+        "resolved": "3.3.9",
+        "contentHash": "m7Ojjtg/95dhIeWe6Jz69xZs8aE7+3LM8c2V5wpChaug+3EO83uhC6cIitA8wqDeyYTauaNUW45p0xO9c8q0DA=="
+      },
       "RBush.Signed": {
         "type": "Transitive",
         "resolved": "4.0.0",
@@ -267,6 +272,7 @@
         "type": "Project",
         "dependencies": {
           "ClosedXML": "[0.105.1, )",
+          "NodaTime": "[3.3.9, )",
           "SharpZipLib": "[1.4.2, )"
         }
       }

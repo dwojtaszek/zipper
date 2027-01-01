@@ -164,6 +164,19 @@ internal static class HelpTextGenerator
                                        expected-end-states.json (requires --seed and a new --output-path).
                                        Closed flag set: only --overlay-sequence, --seed, --output-path.
 
+            Raw Collection Options (explanation only, writers are not available yet):
+              --raw-matter <id>         Plan one matter: corporate-discovery (needs --count, --output-path)
+              --explain-request         Print the Raw Collection plan without writing files
+              --languages <spec>        Primary language quotas, e.g. de:25%,ja:10
+              --default-language <tag>  Language of the remainder (default: en)
+              --mixed-language-rate <n> Percentage of mixed-language files (0-100)
+              --timezone <zone>         Reporting calendar: IANA name, UTC or +HH:mm (default: UTC)
+              --timezones <spec>        Custodian display zones: zone:quota,... or auto
+              --start-date <date>       First day (YYYY-MM-DD, with --end-date)
+              --end-date <date>         Last day, inclusive
+              --custodian-gap <rule>    OWNER[/mail|chat|documents]:FROM..TO, random=N% or block=N%
+              --expected-gap-report <f> Report file outside --output-path
+
             Shape Capture Options:
               --capture-shape <path>    Write a Shape File from a failing delivery (DAT/CSV/OPT/directory).
                                        Captures columns, encodings, delimiters, lengths, counts, error classes.

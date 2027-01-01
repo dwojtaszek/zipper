@@ -222,7 +222,7 @@ public class DocsDriftTests
         var archPath = Path.Combine(RepoRoot, "docs", "architecture.md");
         var content = File.ReadAllText(archPath);
 
-        Assert.Contains("all fourteen", content);
+        Assert.Contains("all fifteen", content);
         Assert.Contains("ValidationOrchestrator", content);
     }
 

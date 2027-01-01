@@ -164,6 +164,13 @@ internal static class BisectCliWorkflow
             return false;
         }
 
+        var rawFlag = baseArgs.Find(a => Cli.Modules.RawCollectionModule.Flags.Contains(a, StringComparer.OrdinalIgnoreCase));
+        if (rawFlag is not null)
+        {
+            error = $"--bisect-cmd cannot be combined with {rawFlag}.";
+            return false;
+        }
+
         for (int i = 0; i < baseArgs.Count - 1; i++)
         {
             if (string.Equals(baseArgs[i], "--count", StringComparison.OrdinalIgnoreCase)

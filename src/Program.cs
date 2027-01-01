@@ -46,6 +46,13 @@ public static class Program
             return 0;
         }
 
+        var rawFlag = args.FirstOrDefault(arg => Cli.Modules.RawCollectionModule.Flags.Contains(arg, StringComparer.OrdinalIgnoreCase));
+        if (rawFlag is not null && ContainsFlag(args, Benchmark, "--zip-workload", ChaosList))
+        {
+            await Console.Error.WriteLineAsync($"Error: {rawFlag} cannot be combined with --benchmark, --zip-workload or --chaos-list.");
+            return 1;
+        }
+
         if (ContainsFlag(args, "--zip-workload") && ContainsFlag(args, Benchmark, ChaosList))
         {
             await Console.Error.WriteLineAsync("Error: --zip-workload must be a standalone command.");
@@ -176,6 +183,11 @@ public static class Program
                 Console.Error.WriteLine($"Error: {ex.Message}");
                 return 1;
             }
+        }
+
+        if (modules.RawCollection.IsRequested)
+        {
+            return RawCollections.RawCollectionCliWorkflow.Run(modules);
         }
 
         var request = Cli.Pipeline.Build(modules);

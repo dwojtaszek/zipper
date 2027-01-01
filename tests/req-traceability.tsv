@@ -1251,3 +1251,10 @@ REQ-306	unit	RawStoryTests.Containers_HoldManyRecordsInOneLooseFile	Container ca
 REQ-307	unit	RawStoryTests.AmpleRequest_PlacesEveryItem_AndTheDraftTravelsUnchanged	Holders, attachment and reply parent
 REQ-307	unit	RawStoryTests.WithoutAttachments_NoCopyCarriesOne	Zero attachment runs
 REQ-308	unit	RawStoryTests.Routine_ReplaysByKey_AndNeverNamesTheOwnerAsColleague	Keyed replay
+REQ-309	unit	RawCollectionCliTests.IncompatibleRequest_IsRejectedNamingTheReason	Rejected options and values
+REQ-309	unit	RawCollectionCliTests.CountAndCustodians_AreIndependent	Count and owner limits
+REQ-309	unit	RawCollectionCliTests.Comparison_ConsumesRawValuesWithoutValidatingThem	Comparison precedence
+REQ-310	unit	RawCollectionCliTests.OrdinaryBuilder_RejectsRawArguments	Standard builder
+REQ-310	unit	RawCollectionCliTests.StandaloneCommands_RejectRawArgumentsInEitherOrder	Early commands
+REQ-310	unit	RawCollectionCliTests.Bisect_RejectsRawArguments	Bisect
+REQ-311	unit	RawCollectionCliTests.Generation_FailsClosed_AndExplanationWritesNothing	Fail closed and no writes

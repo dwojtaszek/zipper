@@ -1196,3 +1196,9 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-306**: Place matter evidence only into planned slots, in the matter's priority order, holding 500 records per PST and 50 per RSMF Bundle. Report evidence without an eligible slot and never add a file or format.
 - **REQ-307**: Give a loose revision or mail copy only to a custodian who took part in it. An attachment carries the named revision, is absent when attachments are off, and a reply names a parent only when that parent is placed.
 - **REQ-308**: Derive each routine record from Seed, matter revision and slot alone, independent of worker order, and never name the owner as the colleague.
+
+### FR-51: Raw Collection request, explanation and dispatch
+
+- **REQ-309**: With `--raw-matter`, validate one request before any I/O and reject every option without meaning for native intake, naming the option and reason. Comparison keeps precedence (REQ-179).
+- **REQ-310**: Reject raw options without `--raw-matter` in ordinary generation, and in Bisect, benchmark, workload and scenario listing.
+- **REQ-311**: `--explain-request` prints the resolved counts, languages, zones, gaps and unavailable estimates and writes nothing. Without a writer, generation fails with a nonzero exit.

@@ -1,6 +1,6 @@
 # Raw Collection request contract
 
-This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Only internal planning is implemented (FR-46 to FR-49). The options below are acceptance inputs for future CLI tests.
+This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Parsing, validation, explanation and dispatch are implemented (FR-46 to FR-51). No writer exists yet, so a request without `--explain-request` fails. PST and legacy types are rejected until their writers land.
 
 ## Dispatch and diagnostics
 
@@ -42,8 +42,9 @@ Each case below applies to every option in its row, including aliases. The final
 | overlay | --overlay-sequence | error | Overlay Sequence is standalone. |
 | shape | --capture-shape --regenerate-from-shape --shape-output --shape-reviewed | error | Shape Capture and regeneration are standalone. |
 | compare | --compare-production-manifests --comparison-mode --comparison-output | scoped | Comparison owns dispatch with its trigger. Reject comparison modifiers alone. |
+| raw | --raw-matter --languages --default-language --mixed-language-rate --timezone --timezones --start-date --end-date --custodian-gap --expected-gap-report | scoped | Require --raw-matter. The Standard builder, Bisect, benchmark, workload and scenario listing reject them. |
 
-## Raw-exclusive options planned for #1835
+## Raw-exclusive options
 
 - `--raw-matter corporate-discovery` selects the first matter. Add `criminal-prosecution` and `drug-discovery` in M2. One ZIP contains the selected matter. Create, revise, send, forward, discuss and approve activities determine what each participant knows. Earlier copies retain their original bytes. External correspondents create no additional Custodian Roots.
 - `--languages` allocates fixed counts and percentages of all Loose Files. Validate canonical tags and unrounded totals first. Merge any implicit remainder with the explicit `--default-language` quota (English by default) before largest-remainder rounding. `--mixed-language-rate` selects floor(eligible × rate / 100 + 0.5) files once. Positive rates require at least two allocated primary languages.

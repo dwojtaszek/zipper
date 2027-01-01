@@ -14,7 +14,7 @@ Tickets #1831 to #1850, #1857 and #1858 are all open. No product command exists.
 |---|---|---|
 | #1848 M0 | Linux probes, ADR-0011, feasibility report | Desktop PST, Windows/macOS, PDF script policy, gate approval |
 | #1832 contract | Contract doc complete (activities, boundaries, planned cases), glossary, FR-46, FR-48 | Human hand-check of the contract; requirement IDs for unlanded behavior |
-| #1835 CLI | Parser separation | Flags, explain, routing (gated) |
+| #1835 CLI | Flags, validation, explain, dispatch (FR-51) | Writers, attachment/byte calibration, language slots per file, E2E scripts, native hosts |
 | #1837/#1838/#1839/#1840 writers | Probes only | All production writers |
 | #1833 matters | corporate-discovery v1 (AI draft), sealed key, offline validator | Human review and second reader, criminal-prosecution, drug-discovery, language packs, how-to for variants |
 | #1842 verification | March gap scorer | ZIP and report readers |
@@ -65,3 +65,4 @@ Not started: #1836, #1841, #1844, #1845, #1846, #1847, #1857.
 - f7e0bf55 saved allocation and zones. #1832 contract now has activities, boundary results, planned case map and platform risks. Working tickets in order: #1833 next, then #1834. #1835 waits for the M0 gate.
 - 4ac56257 saved the #1832 contract. #1833 M1: src/RawCollections/Matters/corporate-discovery.json, key in tests/raw-collections, validator tests/conformance/test_raw_matter.py. Content is AI-assisted and unreviewed, so the ticket stays open. Source bytes not hashed (SEC needs a contact address). Not yet an embedded resource. Next #1834 planning over this matter.
 - 402da59d saved the matter. #1834: RawMatter loads the embedded JSON, RawStory places evidence and derives routine records (FR-50). No document-channel routine filler yet. #1835 is next in ticket order and waits for the M0 gate; #1836 content rendering follows it.
+- Maintainer: do all development on this branch. #1835 landed: RawCollectionModule, RawCollectionRequest and RawCollectionCliWorkflow. Explain works, generation fails closed. NodaTime 3.3.9 added to the product. PST and legacy types are rejected until their writers land. Next #1836 content rendering.
