@@ -75,3 +75,51 @@ python3 .github/scripts/execution_evidence.py raw-unit TestResults/unit.trx
 
 This selection covers file planning, quota arithmetic, option inventory and architecture isolation.
 Compiled CLI smoke, external readers and release certification need separate evidence.
+
+## Activities and causal rules
+
+The minimal activities are `create`, `revise`, `send`, `forward`, `discuss` and `approve`. Each has an actor, a UTC instant and the revision it uses. They are available actions, not a fixed order.
+
+- Nobody sends, forwards, discusses or approves a revision before it exists and before they created or received it.
+- `revise` makes a new revision. Earlier revisions and sent copies keep their bytes.
+- An exact duplicate is a copy of one revision with identical bytes. A near duplicate is a different revision of the same document.
+- Every topic states a question, the expected answer and the chain of activities that proves it.
+
+## Boundary results
+
+Counts assume the selector and defaults unless stated. All are exact Loose Files.
+
+| Request | Result |
+|---|---|
+| `--count 1 --type pdf` | One PDF under one Custodian Root. No answer chain is promised. |
+| `--count 1` with no type | One EML. EML wins the three-way weight tie. |
+| `--count 7 --type rsmf` | Seven Bundles and 350 events. |
+| `--count 3 --custodian-count 5` | Owners 1 to 3 hold one file each. Roots 4 and 5 are empty and reported. |
+| No owner flag | One owner. External correspondents appear in mail and chat without roots. |
+| `--types eml:1,pst:1 --count 4` | Two loose EML and two PSTs with 1,000 physical messages, reported separately. |
+| `--type pdf --types eml:1` | Error naming both flags. Nothing is written. |
+| `--raw-matter` with `--production-set` | Error. Nothing is written. |
+
+## Planned checks
+
+These cases are **planned**. A case counts as coverage only after its named test runs in the named job. Requirement IDs are assigned in `Requirements.md` when the behavior lands. FR-46 to FR-49 already map to unit tests in `tests/req-traceability.tsv`.
+
+| Case | Observable result | Issue | Milestone | Job |
+|---|---|---|---|---|
+| RAW-DISPATCH | Flag routing and comparison precedence in both orders | #1835 | M1 | unit, CLI end-to-end |
+| RAW-EXPLAIN | Planned counts equal readback and explanation writes nothing | #1835 | M1 | CLI end-to-end |
+| RAW-MATTER | Broken references, missing provenance and non-NFC text fail | #1833 | M1, M2 | unit |
+| RAW-PLAN | Same Seed gives one plan, and a wrong total fails | #1834 | M1 | unit |
+| RAW-RENDER | Facts in each format match the plan | #1836, #1837 | M1 | unit |
+| RAW-PACKAGE | Member count equals Loose Files plus explicit empty directories | #1841 | M1 | CLI end-to-end |
+| RAW-VERIFY | An independent reader detects altered bytes, parents and dates | #1842 | M1 | conformance |
+| RAW-PST | 500 messages per store read back without repair | #1839 | M2 | conformance, desktop |
+| RAW-RSMF | 50 events per Bundle validate | #1840 | M1 | conformance |
+| RAW-LEGACY | Missing converter fails before output | #1838 | M3 | unit, native hosts |
+| RAW-SCALE | One million files within recorded limits | #1844 | M4 | release workload |
+
+Processing counts such as messages, attachments and events are never ZIP member counts.
+
+## Platform support and open risks
+
+Only Linux x64 has run the probes natively. Windows x64 and macOS arm64 are cross-published only. Script support is proved for reviewed samples, not for arbitrary text. Open risks are desktop PST acceptance, general PDF shaping, legacy Office conversion on all hosts and unmeasured attachment limits. See [the feasibility record](feasibility.md).

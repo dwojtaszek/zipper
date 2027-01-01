@@ -13,7 +13,7 @@ Tickets #1831 to #1850, #1857 and #1858 are all open. No product command exists.
 | Ticket | Done | Pending |
 |---|---|---|
 | #1848 M0 | Linux probes, ADR-0011, feasibility report | Desktop PST, Windows/macOS, PDF script policy, gate approval |
-| #1832 contract | Contract doc, glossary terms, FR-46, FR-48 | Remaining requirements and acceptance checks |
+| #1832 contract | Contract doc complete (activities, boundaries, planned cases), glossary, FR-46, FR-48 | Human hand-check of the contract; requirement IDs for unlanded behavior |
 | #1835 CLI | Parser separation | Flags, explain, routing (gated) |
 | #1837/#1838/#1839/#1840 writers | Probes only | All production writers |
 | #1842 verification | March gap scorer | ZIP and report readers |
@@ -61,3 +61,4 @@ Not started: #1833, #1836, #1841, #1844, #1845, #1846, #1847, #1857.
 - 6c1dc9ae saved the CJK render check. Calendar probe also passed with an empty /usr/share/zoneinfo via verify.py --without-zone-data. Legacy Office independent extraction needs Java with POI or Tika, not installed here. Remaining M0 items need desktop clients, native Windows/macOS hosts, reviewers or maintainer approval.
 - 4299210b saved the zone-data check. FR-47 (REQ-300 to REQ-302): src/RawCollections/RawGapPlan.cs plans civil-day gaps with #1850 fixtures in RawGapPlanTests. Internal only. Capacity preflight waits for #1834, zone boundaries for the TZDB gate. Keep the status table current.
 - 46953867 saved gap planning. Added RawFilePlan.PerCustodian (FR-48) and RawZones.Auto (FR-49) with RawKey as the shared keyed hash. Zone names checked once against host tzdata, not the pinned NodaTime set. Next candidates: #1833 matter content (needs review of public sources), RSMF generator after #1836, ZIP and report readers for #1842.
+- f7e0bf55 saved allocation and zones. #1832 contract now has activities, boundary results, planned case map and platform risks. Working tickets in order: #1833 next, then #1834. #1835 waits for the M0 gate.
