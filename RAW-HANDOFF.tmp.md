@@ -105,3 +105,24 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 - Needs other hosts: Windows, macOS, desktop Outlook and PowerPoint, processing platforms, RSMF viewer, run-e2e-basic.bat.
 - Needs a maintainer decision: PST writer library (#1848 never approved it); RawEmlWriter separate from EmailSerializer; CI size tolerance; how to ship OFL.txt.
 - Unbuilt: #1857 phone/chat knowledge routes and per-claim sealed chronology; #1850 approval-blocking negative variant (no "must be collected" rule) and PST/RSMF gap readback; #1842 external-reader lane and per-language body checks; #1843 milestone test-ID mapping; #1841 parallel workers.
+
+## Maintainer decisions (2027-01-01)
+
+1. Audit gaps: build everything, including large 31-pack content work.
+2. `--attachment-rate` applies to routine mail too; re-measure the 1M run.
+3. Merge RawEmlWriter into EmailSerializer; capture a seeded golden manifest of existing output first.
+4. Meziantou.Framework.Email approved as PST writer. Desktop Outlook check stays open.
+5. No CI size gate.
+6. Stay local: no push, no PR.
+7. #1845: prepare the blind-trial kit and run an AI rehearsal (it does not count as the human trial).
+8. Build #1847 (optional paired matters) after all other work.
+
+## Work order
+
+1. EML merge.
+2. Behaviour gaps: explain runs language planning; per-paragraph secondary language tags; date and currency cells; slide tables; forward quotes a parent; correcting reply attaches the draft; PST received-by; --thread-realism; PST-only --mime-realism warning; period-based PST names; legacy shared revision converted once, macros and remote access off.
+3. Routine-mail attachments.
+4. Tests and CI: PR CLI smoke (run-tests), M1-M3 test IDs, Stryker scope, product readback of PST (libpff), PDF, Office, RSMF; #1857 phone route and chronology; #1850 rejected-gap and PST/RSMF gap readback; parallel workers; contract.md updates.
+5. Content: per-format routine text, more variants, repetition checks, pack how-to, expected offsets in keys.
+6. #1845 kit, then #1847.
+#1841 and #1842 acceptance lists are not audited yet.
