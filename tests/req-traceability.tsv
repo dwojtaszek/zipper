@@ -1263,3 +1263,7 @@ REQ-312	unit	RawRendererTests.Routine_IsStableAtBothEnds_AndLeavesNoTemplateToke
 REQ-313	unit	RawRendererTests.ReplyQuotesTheDraftMail_AndTheAttachmentIsTheSameContent	Quote and exact copy
 REQ-313	unit	RawRendererTests.Metadata_FollowsTheRevisionChainAndTheAssignedZone	Authors, zones and DST
 REQ-314	unit	RawRendererTests.MissingLanguage_NamesTheItem	Missing localization
+REQ-315	unit	RawOfficeWriterTests.Packages_CarryTheRevisionAndReplayByteForByte	Six packages and replay
+REQ-315	unit	RawOfficeWriterTests.Spreadsheets_KeepTypedValuesFormulaAndCachedResult	Typed cells and formulas
+REQ-316	unit	RawOfficeWriterTests.TextThatLooksLikeAFormula_StaysText	Literal text
+REQ-316	unit	RawOfficeWriterTests.DocumentWithATable_EndsInAParagraph	DOCX ending

@@ -1208,3 +1208,8 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-312**: Render documents, mail, chat turns and routine filler as typed content, with decimal figures and only generator-owned formulas. A loose copy and an attachment of one revision carry identical content.
 - **REQ-313**: Bind authors and times to the revision chain and the assigned pinned zone. A reply quotes the earlier message with its original offset.
 - **REQ-314**: Fail with the item and language when a localization is missing.
+
+### FR-53: Raw Collection Office and OpenDocument files
+
+- **REQ-315**: Write editable DOCX, XLSX, PPTX, ODT, ODS and ODP packages with revision content, typed values, generator-owned formulas with cached results, and event-time metadata. Identical content replays byte for byte.
+- **REQ-316**: Store text literally, and never end a DOCX body on a table.
