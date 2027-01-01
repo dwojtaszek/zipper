@@ -466,6 +466,7 @@ REQ-178	unit	ComparisonModuleTests.TryBuild_CompareManifests_WithoutComparisonOu
 REQ-178	unit	ComparisonTests.Compare_CommandLineE2E_VerifiesSuccessfully	--comparison-output writes JSON comparison report and exits 0
 REQ-179	unit	ComparisonModuleTests.TryBuild_ValidTrio_DoesNotTouchOtherModules	Comparison short-circuits type/count/output-path validation
 REQ-179	unit	CliModuleSetTests.Parse_WithComparisonTrigger_IgnoresInvalidGenerationValues	Comparison parse path skips generation value validation
+REQ-179	unit	CliModuleSetTests.RawCollectionTypes_ComparisonIgnoresGenerationValuesInEitherOrder	Comparison ignores invalid mix and count in both orders
 REQ-179	e2e	test-production-sets.sh Test Case 10b	Comparison ignores invalid --count/--rolling-count/--supplemental-gap-policy, order-independent
 REQ-179	unit	ComparisonTests.Compare_CommandLineE2E_InvalidGenerationValue_IsIgnoredAndComparisonSucceeds	Program-level comparison dispatch before generation validation
 REQ-180	e2e	test-production-sets.sh	Comma list splitting/trimming cardinality
@@ -1222,6 +1223,7 @@ REQ-295	unit	RawFilePlanPropertyTests.Defaults_AllValidSizes_ShouldConserveLoose
 REQ-296	unit	RawFilePlanTests.ExplicitMix_UsesOnlyRequestedTypesAndCanExceedOwnerCount	Raw-only type vocabulary and explicit PST override
 REQ-296	unit	RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes	Equivalent single and mixed name checks
 REQ-296	unit	RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults	Reject conflicting flags, duplicate types and invalid weights
+REQ-296	unit	CliModuleSetTests.RawCollectionTypes_UseParsedValuesWithoutExtendingStandard	Shared tokens and independent type validation
 REQ-297	unit	RawFilePlanTests.LegacyExample_PreservesLooseAndExpandedTotals	M3 56 files with 2000 messages and 600 events
 REQ-297	unit	RawFilePlanTests.MillionFiles_HaveExactDefaultAndExpansionCounts	M4 arithmetic without rendering
 REQ-298	unit	RawQuotasTests.Default_MergesBeforeRoundingAndRetainsPosition	Default merge and input-order ties

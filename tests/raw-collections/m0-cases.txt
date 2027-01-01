@@ -51,3 +51,7 @@ Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "ja:4,de:60.
 Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "xx:1")
 Zipper.Tests.RawQuotasTests.Registry_ResolvesAliasesAndKeepsScriptsDistinct
 Zipper.Tests.RawQuotasTests.ZoneShares_PreserveOffsetColonAndMergeDefault
+Zipper.Tests.CliModuleSetTests.RawCollectionTypes_ComparisonIgnoresGenerationValuesInEitherOrder(comparisonFirst: False)
+Zipper.Tests.CliModuleSetTests.RawCollectionTypes_ComparisonIgnoresGenerationValuesInEitherOrder(comparisonFirst: True)
+Zipper.Tests.CliModuleSetTests.RawCollectionTypes_UseParsedValuesWithoutExtendingStandard(flag: "--type", value: "pst", mailboxes: 6)
+Zipper.Tests.CliModuleSetTests.RawCollectionTypes_UseParsedValuesWithoutExtendingStandard(flag: "--types", value: "pst:2,rsmf:3,odt:1", mailboxes: 2)

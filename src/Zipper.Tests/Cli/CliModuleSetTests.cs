@@ -1,11 +1,51 @@
 using Xunit;
 using Zipper.Cli.Modules;
+using Zipper.RawCollections;
 
 namespace Zipper.Tests;
 
 [Collection("ConsoleTests")]
 public class CliModuleSetTests
 {
+    [Theory]
+    [InlineData("--type", "pst", 6)]
+    [InlineData("--types", "pst:2,rsmf:3,odt:1", 2)]
+    public void RawCollectionTypes_UseParsedValuesWithoutExtendingStandard(string flag, string value, int mailboxes)
+    {
+        var (parsed, modules) = PipelineTestHelper.Parse([flag, value, "--count", "6", "--output-path", "parser-proof"]);
+        Assert.True(parsed);
+        var output = modules.Output;
+        Assert.Equal(6, output.Count);
+        Assert.False(RawFilePlan.TryCreate(output.Count.GetValueOrDefault(), null, null, output.FileType, output.FileTypes,
+            false, false, out _, out var unavailable));
+        Assert.Contains("pst", unavailable, StringComparison.OrdinalIgnoreCase);
+        Assert.True(RawFilePlan.TryCreate(output.Count.GetValueOrDefault(), null, null, output.FileType, output.FileTypes,
+            true, false, out var plan, out var error), error);
+        Assert.Equal(mailboxes, plan.Types.GetTypeCount("pst"));
+        Assert.Equal(mailboxes == 2 ? 3 : 0, plan.Types.GetTypeCount("rsmf"));
+        Assert.Equal(mailboxes == 2 ? 1 : 0, plan.Types.GetTypeCount("odt"));
+
+        var (standard, _, stderr) = ConsoleOutputCapture.RunWithCapturedOutput(() => PipelineTestHelper.Build(modules));
+        Assert.Null(standard);
+        Assert.Contains("Unsupported file type 'pst'", stderr, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RawCollectionTypes_ComparisonIgnoresGenerationValuesInEitherOrder(bool comparisonFirst)
+    {
+        string[] comparison = ["--compare-production-manifests", "a.json,b.json"];
+        string[] generation = ["--types", "pst:0,rsmf:3", "--count", "invalid"];
+        var (parsed, modules) = PipelineTestHelper.Parse(comparisonFirst
+            ? [.. comparison, .. generation]
+            : [.. generation, .. comparison]);
+        Assert.True(parsed);
+        Assert.True(modules.Comparison.HasComparisonRequest);
+        Assert.Null(modules.Output.FileTypes);
+        Assert.Null(modules.Output.Count);
+    }
+
     [Fact]
     public void RawCollectionContract_CoversEachRegisteredOptionExactlyOnce()
     {

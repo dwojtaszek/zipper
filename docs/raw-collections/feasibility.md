@@ -32,7 +32,7 @@ and reader prerequisites.
   on all hosts. Run published binaries without host zone data. Independently
   verify the [March key](../../tests/conformance/raw_march.py) against both
   the eventual report and collected EMLs.
-* Complete parser isolation and payload limits before enabling generation.
+* The shared parser retained single and mixed values for independent planning. Standard rejected PST and comparison ignored invalid generation values in both orders. Complete raw flag routing tests and payload limits before enabling generation.
   The [50-event RSMF control](../../tests/conformance/test_raw_rsmf_size.py)
   measured 12,832 MIME bytes. One 500-message PST occupied 779,264 bytes.
   Neither fixture bounds real attachments.
