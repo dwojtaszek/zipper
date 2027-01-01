@@ -1267,3 +1267,6 @@ REQ-315	unit	RawOfficeWriterTests.Packages_CarryTheRevisionAndReplayByteForByte	
 REQ-315	unit	RawOfficeWriterTests.Spreadsheets_KeepTypedValuesFormulaAndCachedResult	Typed cells and formulas
 REQ-316	unit	RawOfficeWriterTests.TextThatLooksLikeAFormula_StaysText	Literal text
 REQ-316	unit	RawOfficeWriterTests.DocumentWithATable_EndsInAParagraph	DOCX ending
+REQ-317	unit	RawEmlWriterTests.InboundCopy_KeepsEveryAttachmentNameAndByte_WithBothOffsets	Headers and attachments
+REQ-317	unit	RawEmlWriterTests.SenderCopy_HasNoDeliveryTrace_AndThreadingIsOptional	Sender copy and threading
+REQ-318	unit	RawEmlWriterTests.HeaderInjection_IsRejected	Header injection

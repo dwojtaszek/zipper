@@ -1213,3 +1213,8 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 
 - **REQ-315**: Write editable DOCX, XLSX, PPTX, ODT, ODS and ODP packages with revision content, typed values, generator-owned formulas with cached results, and event-time metadata. Identical content replays byte for byte.
 - **REQ-316**: Store text literally, and never end a DOCX body on a table.
+
+### FR-54: Raw Collection loose mail
+
+- **REQ-317**: Write each copy as UTF-8 EML with the sender's numeric offset, every attachment in order with exact bytes, RFC 2047 names and subjects and RFC 2231 file names. An inbound copy starts with a Received trace in the recipient's offset.
+- **REQ-318**: Reject control characters in mail headers. Standard EML output stays unchanged.
