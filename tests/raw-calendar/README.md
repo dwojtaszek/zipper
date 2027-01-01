@@ -8,7 +8,7 @@ dotnet publish tests/raw-calendar -c Release -r linux-x64 --self-contained --no-
 python3 tests/raw-calendar/verify.py tests/raw-calendar/bin/Release/net10.0/linux-x64/publish/RawCalendar
 ```
 
-The embedded NodaTime 3.3.9 data (Apache-2.0, TZDB 2026f) matched all 14 fixed UTC transition and offset vectors on Linux x64. The six New York dates March 9–14, 2024 span 143 hours. The verifier requests two host timezones and points TZDIR at an absent directory. This does not replace execution in a minimal container without system zone data.
+The embedded NodaTime 3.3.9 data (Apache-2.0, TZDB 2026f) matched all 14 fixed UTC transition and offset vectors on Linux x64. The six New York dates March 9–14, 2024 span 143 hours. The verifier also checks eight civil intervals against independent UTC boundaries, including both DST changes, leap day and the 1980 and 2038 limits. Four one-second boundary checks keep New York reporting dates separate from Tokyo display dates. The verifier requests two host timezones and points TZDIR at an absent directory. This does not replace execution in a minimal container without system zone data.
 
 In the invariant .NET 10.0.16 publication, Normalize(FormC) returned 65CC81 for decomposed é and 65CC80 for the grave-accent control. **Runtime NFC is unavailable.** A passing probe checks the alternative: prepare complete titles with a Unicode-capable authoring tool, validate precomposed input and append distinct ASCII identifiers. Both equivalent titles extracted separately with matching payloads. Validate all assembled pack boundaries, including combining marks at placeholder edges, before extending this conclusion to production.
 
@@ -16,6 +16,6 @@ Published single-file bytes with SDK 11.0.101, excluding PDBs, compared with the
 
 | Target | Empty host | Probe | Delta | Execution |
 |---|---:|---:|---:|---|
-| linux-x64 | 73,677,700 | 74,215,316 | 537,616 | Passed via author-time NFC |
-| win-x64 | 73,544,659 | 74,080,907 | 536,248 | Cross-published only |
-| osx-arm64 | 79,618,884 | 80,156,156 | 537,272 | Cross-published only |
+| linux-x64 | 73,677,700 | 74,216,340 | 538,640 | Passed via author-time NFC |
+| win-x64 | 73,544,659 | 74,085,003 | 540,344 | Cross-published only |
+| osx-arm64 | 79,618,884 | 80,160,284 | 541,400 | Cross-published only |

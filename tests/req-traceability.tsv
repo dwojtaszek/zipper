@@ -1224,3 +1224,9 @@ REQ-296	unit	RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes	Equiva
 REQ-296	unit	RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults	Reject conflicting flags, duplicate types and invalid weights
 REQ-297	unit	RawFilePlanTests.LegacyExample_PreservesLooseAndExpandedTotals	M3 56 files with 2000 messages and 600 events
 REQ-297	unit	RawFilePlanTests.MillionFiles_HaveExactDefaultAndExpansionCounts	M4 arithmetic without rendering
+REQ-298	unit	RawQuotasTests.Default_MergesBeforeRoundingAndRetainsPosition	Default merge and input-order ties
+REQ-298	unit	RawQuotasTests.Duplicate_NamesBothEntries	Canonical aliases and duplicates
+REQ-298	unit	RawQuotasTests.InvalidShares_FailBeforeRounding	Exact overflow and invalid declarations
+REQ-298	unit	RawQuotasTests.ZoneShares_PreserveOffsetColonAndMergeDefault	Explicit display share arithmetic
+REQ-298	unit	RawQuotasPropertyTests.Percentage_AllSizes_ShouldRoundTiesToFirstAndConserveTotal	Independent two-language rounding oracle
+REQ-299	unit	RawQuotasTests.Hybrid_PercentageUsesTotalAndMixedUsesEligible	Eligible denominator and positive allocations

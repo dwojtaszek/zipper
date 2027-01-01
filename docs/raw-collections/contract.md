@@ -73,5 +73,5 @@ dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --no-build \
 python3 .github/scripts/execution_evidence.py raw-unit TestResults/unit.trx
 ```
 
-This selection covers file planning, option inventory and architecture isolation.
+This selection covers file planning, quota arithmetic, option inventory and architecture isolation.
 Compiled CLI smoke, external readers and release certification need separate evidence.

@@ -32,6 +32,35 @@ internal static class Program
         var end = ny.AtStartOfDay(new LocalDate(2024, 3, 15)).ToInstant();
         Console.WriteLine(FormattableString.Invariant($"gap-seconds {(end - begin).TotalSeconds}"));
 
+        var lower = Instant.FromUtc(1980, 1, 1, 0, 0);
+        var upper = Instant.FromUnixTimeSeconds(2147483648);
+        foreach (var (zone, day) in new[]
+        {
+            (ny, new LocalDate(2024, 3, 10)),
+            (ny, new LocalDate(2024, 11, 3)),
+            (zones["Asia/Tokyo"], new LocalDate(2024, 2, 29)),
+            (zones["Asia/Tokyo"], new LocalDate(1980, 1, 1)),
+            (zones["UTC"], new LocalDate(1980, 1, 1)),
+            (zones["UTC"], new LocalDate(2038, 1, 18)),
+            (ny, new LocalDate(2038, 1, 18)),
+            (zones["UTC"], new LocalDate(2038, 1, 19)),
+        })
+        {
+            var start = zone.AtStartOfDay(day).ToInstant();
+            var stop = zone.AtStartOfDay(day.PlusDays(1)).ToInstant();
+            bool fits = start >= lower && stop <= upper;
+            Console.WriteLine(FormattableString.Invariant(
+                $"day {zone.Id} {day:yyyy-MM-dd} {start.ToUnixTimeSeconds()} {stop.ToUnixTimeSeconds()} {fits}"));
+        }
+
+        foreach (var instant in new[] { begin - Duration.FromSeconds(1), begin, end - Duration.FromSeconds(1), end })
+        {
+            var local = instant.InZone(ny);
+            var display = instant.InZone(zones["Asia/Tokyo"]);
+            Console.WriteLine(FormattableString.Invariant(
+                $"anchor {local.Date:yyyy-MM-dd} {display.Date:yyyy-MM-dd} {instant >= begin && instant < end}"));
+        }
+
         // Report actual runtime normalization separately from precomposed pack output.
         foreach (string sample in new[] { "e\u0301", "é", "e\u0300" })
         {

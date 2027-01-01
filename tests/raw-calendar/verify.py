@@ -30,6 +30,26 @@ def vectors():
     ):
         yield f"{zone} 1704067200 {minutes * 60}"
     yield f"gap-seconds {143 * 3600}"
+    # UTC expectations are fixed independently of the embedded and host zone data.
+    for zone, date, start, stop, fits in (
+        ("America/New_York", "2024-03-10", "2024-03-10T05", "2024-03-11T04", True),
+        ("America/New_York", "2024-11-03", "2024-11-03T04", "2024-11-04T05", True),
+        ("Asia/Tokyo", "2024-02-29", "2024-02-28T15", "2024-02-29T15", True),
+        ("Asia/Tokyo", "1980-01-01", "1979-12-31T15", "1980-01-01T15", False),
+        ("UTC", "1980-01-01", "1980-01-01T00", "1980-01-02T00", True),
+        ("UTC", "2038-01-18", "2038-01-18T00", "2038-01-19T00", True),
+        ("America/New_York", "2038-01-18", "2038-01-18T05", "2038-01-19T05", False),
+        ("UTC", "2038-01-19", "2038-01-19T00", "2038-01-20T00", False),
+    ):
+        begin, end = (
+            int(datetime.fromisoformat(value).replace(tzinfo=timezone.utc).timestamp())
+            for value in (start, stop)
+        )
+        yield f"day {zone} {date} {begin} {end} {fits}"
+    yield "anchor 2024-03-08 2024-03-09 False"
+    yield "anchor 2024-03-09 2024-03-09 True"
+    yield "anchor 2024-03-14 2024-03-15 True"
+    yield "anchor 2024-03-15 2024-03-15 False"
 
 
 def run(binary, host):
@@ -75,5 +95,5 @@ if __name__ == "__main__":
     if run(executable, "UTC") != run(executable, "Pacific/Honolulu"):
         raise ValueError("Host-dependent output")
     print(
-        "Offset vectors, 143-hour gap, author-time NFC, extraction and replay passed."
+        "Offsets, civil intervals, cross-zone anchors, 143-hour gap, author-time NFC, extraction and replay passed."
     )

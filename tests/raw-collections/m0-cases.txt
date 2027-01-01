@@ -32,3 +32,22 @@ Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: 
 Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "tiff")
 Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "unknown")
 Zipper.Tests.RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes(name: "xls")
+Zipper.Tests.Properties.RawQuotasPropertyTests.Percentage_AllSizes_ShouldRoundTiesToFirstAndConserveTotal
+Zipper.Tests.RawQuotasTests.Default_MergesBeforeRoundingAndRetainsPosition
+Zipper.Tests.RawQuotasTests.Duplicate_NamesBothEntries(input: "de:20%,DE:10%")
+Zipper.Tests.RawQuotasTests.Duplicate_NamesBothEntries(input: "de:20%,de:10")
+Zipper.Tests.RawQuotasTests.Duplicate_NamesBothEntries(input: "zh-Hans:10%,zh-hans:20%")
+Zipper.Tests.RawQuotasTests.Duplicate_NamesBothEntries(input: "zh:1,ZH-Hans:2")
+Zipper.Tests.RawQuotasTests.Hybrid_PercentageUsesTotalAndMixedUsesEligible
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "de:0")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "en:11")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "fr:-5%")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "fr:0%")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "fr:1.2.3%")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "fr:1.5")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "fr:101%")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "ja:4,de:60.00000000000000000000000000001%")
+Zipper.Tests.RawQuotasTests.InvalidShares_FailBeforeRounding(input: "xx:1")
+Zipper.Tests.RawQuotasTests.Registry_ResolvesAliasesAndKeepsScriptsDistinct
+Zipper.Tests.RawQuotasTests.ZoneShares_PreserveOffsetColonAndMergeDefault
