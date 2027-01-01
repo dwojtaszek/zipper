@@ -1223,3 +1223,9 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 
 - **REQ-319**: Write a searchable PDF with an embedded Noto Sans subset (OFL 1.1), a ToUnicode map, language and event-time metadata with offsets, wrapping and page breaks. Identical content replays byte for byte.
 - **REQ-320**: Fail when the font has no glyph for a character.
+
+### FR-56: Raw Collection Legacy Office
+
+- **REQ-321**: Convert rendered content to genuine OLE2 DOC, XLS and PPT with headless LibreOffice, one process per target format for at most 200 files, with a private profile and temporary directory. Keep title, author, formulas and UTC event times, and replay byte for byte on one converter version.
+- **REQ-322**: On failure, timeout or cancellation, kill the converter process tree and remove every temporary file.
+- **REQ-323**: Legacy types are opt-in only. A request for one without LibreOffice fails before any output and names the type.

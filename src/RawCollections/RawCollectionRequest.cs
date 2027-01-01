@@ -77,7 +77,7 @@ internal sealed class RawCollectionRequest
             return false;
         }
 
-        // No Raw Collection writer for PST or legacy Office exists yet, so neither may be planned.
+        // No PST writer exists yet, so PST may not be planned.
         if (!RawFilePlan.TryCreate(
             count,
             modules.Metadata.CustodianCount,
@@ -85,10 +85,19 @@ internal sealed class RawCollectionRequest
             output.FileType,
             output.FileTypes,
             pstAvailable: false,
-            legacyAvailable: false,
+            legacyAvailable: true,
             out var files,
             out error))
         {
+            return false;
+        }
+
+        var legacy = files.Types.Types
+            .Where(type => RawLegacyConverter.IsLegacy(type) && files.Types.GetTypeCount(type) > 0)
+            .ToList();
+        if (legacy.Count > 0 && RawLegacyConverter.Find() is null)
+        {
+            error = RawLegacyConverter.MissingConverter(legacy);
             return false;
         }
 

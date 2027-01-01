@@ -1274,3 +1274,6 @@ REQ-319	unit	RawPdfWriterTests.Document_ReplaysByteForByte_WithEventDatesAndLang
 REQ-319	unit	RawPdfWriterTests.LongText_BreaksIntoPagesWithoutClipping	Page breaks
 REQ-319	unit	RawPdfWriterTests.Subset_KeepsCompositeComponents_AndIsSmall	Font subset
 REQ-320	unit	RawPdfWriterTests.MissingGlyph_Fails	Missing glyph
+REQ-321	unit	RawLegacyConverterTests.Convert_KeepsStreamsTitleAndEventTimes_AndReplays	OLE2, metadata and replay
+REQ-322	unit	RawLegacyConverterTests.Convert_HungConverter_IsKilledAndCleanedUp	Timeout and cancellation
+REQ-323	unit	RawLegacyConverterTests.Preflight_MissingConverter_NamesTheType	Missing converter
