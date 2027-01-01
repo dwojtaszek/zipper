@@ -17,9 +17,9 @@
       },
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.357, )",
-        "resolved": "3.0.357",
-        "contentHash": "nzWNUgf4ajISwua79dVBrv0fFCXwHWIFGUONrKsmdysiuRrkok8UIvmmETY5ZRmRGhcdrCBBBTyj2ce34Dny9w=="
+        "requested": "[3.0.366, )",
+        "resolved": "3.0.366",
+        "contentHash": "PpIuZApgYT+mGQAiRukt28OVAP2SYwUNmSezlBqPCXNBdwmdg8FiFVuZPSN0XQN1+bACD+lP6eGDO1gUDuyUjg=="
       },
       "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
         "type": "Direct",
@@ -35,21 +35,21 @@
       },
       "Roslynator.Analyzers": {
         "type": "Direct",
-        "requested": "[5.1.0, )",
-        "resolved": "5.1.0",
-        "contentHash": "hNU0wdJkQpr3VUAYwOboaIReWSLKmKH6kybXggES3dLZ9J9vtfVsZvCRyl7QMaKgsOMgjPwVc9BiUCth+tmefQ=="
+        "requested": "[5.1.1, )",
+        "resolved": "5.1.1",
+        "contentHash": "lFppVWAiTJexpalVIBajH9A1zltVqcmke3cugu59PEGO0DMr4VrfOzW0ZlUs8a8hsFojbgUQF/aqltTzMjnewA=="
       },
       "Roslynator.CodeAnalysis.Analyzers": {
         "type": "Direct",
-        "requested": "[5.1.0, )",
-        "resolved": "5.1.0",
-        "contentHash": "PGun1f0cbb30U4tzX8htsQibRi0tSFp8Ui1t5HB0seH/NRtETNpQKax9JLgWbtzycjNh+DWVT7Frg+H2RlurRg=="
+        "requested": "[5.1.1, )",
+        "resolved": "5.1.1",
+        "contentHash": "xf5WlLB1ejPXqe1bRwAZJ8Ut2LVZGclrdqfmuA4kFiXyPD9F/bUR3CurqLHNPKzANHjOpTRS5StV7Pc5FNS+xw=="
       },
       "Roslynator.Formatting.Analyzers": {
         "type": "Direct",
-        "requested": "[5.1.0, )",
-        "resolved": "5.1.0",
-        "contentHash": "HzRVUCuarKN/sfFNbjzCEK3M/KTLKxX3T8A91PHC6qz4Qd7vLu+22juewNYS1t0JgLXLQNkGttkW2kVKQkPpfA=="
+        "requested": "[5.1.1, )",
+        "resolved": "5.1.1",
+        "contentHash": "P/cN8/twQRcSKzLamfKj3RdgTc5QtbZJNUSSId6ivZ/Lh6YGjS08eL1FCUeju6d8gf8xsztjeLdh2cAqbEe+KA=="
       },
       "SharpZipLib": {
         "type": "Direct",
