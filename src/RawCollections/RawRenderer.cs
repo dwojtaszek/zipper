@@ -169,7 +169,14 @@ internal sealed class RawRenderer
             (subject, text) = generic.Mail[(int)(Key($"which|{pick}") % (ulong)generic.Mail.Count)];
         }
 
-        string body = Appended(Fill(text), secondary);
+        // A second, unrelated remark keeps a large set from repeating the same few texts.
+        string[] paragraphs = slot.Type switch
+        {
+            "rsmf" => [Fill(text)],
+            "eml" or "pst" => [Fill(text), Fill(generic.Openers[(int)(Key($"also|{pick}") % (ulong)generic.Openers.Count)])],
+            _ => [Fill(text), Fill(generic.Mail[(int)(Key($"also|{pick}") % (ulong)generic.Mail.Count)].Body)],
+        };
+        string body = Appended(string.Join("\n\n", paragraphs), secondary);
         string id = MessageId(FormattableString.Invariant($"{slot.Owner}.{slot.Type}.{slot.File}.{slot.Record}"));
         long delay = 1 + (long)(Key($"delivery|{id}") % 59);
 
@@ -182,7 +189,7 @@ internal sealed class RawRenderer
                 id, owner, [colleague], Fill(subject), body, null,
                 sent, sent.AddSeconds(delay), null, language),
             _ => new RawDocument(
-                "note", Fill(subject), With([Fill(text)], secondary), [], owner.Name, owner.Name, at, at, language)
+                "note", Fill(subject), With(paragraphs, secondary), [], owner.Name, owner.Name, at, at, language)
             { Secondary = secondary },
         };
     }

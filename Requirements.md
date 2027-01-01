@@ -1289,3 +1289,4 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 ### FR-67: Raw Collection filler enclosures
 
 - **REQ-350**: Routine filler mail honors the attachment rate, decided once per message.
+- **REQ-351**: In a large Raw Collection, no single routine mail or document text exceeds 5% of that File Type.

@@ -1305,3 +1305,4 @@ REQ-347	unit	RawRsmfWriterTests.Bundle_HeadersMatchManifest_AndReplays	Optional 
 REQ-348	unit	RawOfficeWriterTests.Figures_AreTypedAsMoneyAndDate_AndSlidesHoldRealTables	Typed values and slide tables
 REQ-349	unit	RawOfficeWriterTests.MixedLanguageDocuments_TagTheSecondaryParagraph	Secondary language marks
 REQ-350	unit	RawCollectionCliTests.AttachmentRate_AppliesToRoutineMail	Routine mail enclosures
+REQ-351	unit	RawRendererTests.Routine_DoesNotRepeatOneTextAcrossALargeSet	Bounded filler repetition

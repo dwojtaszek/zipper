@@ -78,6 +78,22 @@ public class RawRendererTests
         Assert.Equal(1000, Enumerable.Range(1, 1000).Select(owner => Matter.Person(owner).Address).Distinct().Count());
     }
 
+    [Theory]
+    [InlineData("eml")]
+    [InlineData("docx")]
+    public void Routine_DoesNotRepeatOneTextAcrossALargeSet(string type)
+    {
+        var renderer = Renderer([.. Enumerable.Repeat("UTC", 4)]);
+
+        var texts = Enumerable.Range(0, 400)
+            .Select(file => renderer.Routine(new RawSlot((file % 4) + 1, type, file, 0), "en"))
+            .Select(content => content is RawMessage message ? message.Body : string.Join("\n", ((RawDocument)content).Paragraphs))
+            .ToList();
+
+        Assert.True(texts.GroupBy(text => text).Max(group => group.Count()) <= 20, "one filler text exceeds 5%");
+        Assert.True(texts.Distinct().Count() >= 100, "fewer than 100 distinct filler texts in 400");
+    }
+
     [Fact]
     public void MissingLanguage_NamesTheItem()
     {
