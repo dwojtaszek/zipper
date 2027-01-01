@@ -25,7 +25,7 @@ Tickets #1831 to #1850, #1857 and #1858 are all open. No product command exists.
 
 #1834 has allocation, evidence placement (FR-50) and keyed routine slots. Pending: language and mixed slots per file, custodian zones and local times, date range and gap preflight, intermediate attachment rates, other matters.
 
-Not started: #1836, #1841, #1844, #1845, #1846, #1847, #1857.
+Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 
 ## Checkpoints
 
@@ -66,3 +66,4 @@ Not started: #1836, #1841, #1844, #1845, #1846, #1847, #1857.
 - 4ac56257 saved the #1832 contract. #1833 M1: src/RawCollections/Matters/corporate-discovery.json, key in tests/raw-collections, validator tests/conformance/test_raw_matter.py. Content is AI-assisted and unreviewed, so the ticket stays open. Source bytes not hashed (SEC needs a contact address). Not yet an embedded resource. Next #1834 planning over this matter.
 - 402da59d saved the matter. #1834: RawMatter loads the embedded JSON, RawStory places evidence and derives routine records (FR-50). No document-channel routine filler yet. #1835 is next in ticket order and waits for the M0 gate; #1836 content rendering follows it.
 - Maintainer: do all development on this branch. #1835 landed: RawCollectionModule, RawCollectionRequest and RawCollectionCliWorkflow. Explain works, generation fails closed. NodaTime 3.3.9 added to the product. PST and legacy types are rejected until their writers land. Next #1836 content rendering.
+- #1836 (FR-52): RawRenderer produces typed documents, mail, chat turns and routine filler. English only. Routine times ignore date range and gaps, and document filler is a plain note. Next #1837 writers (EML, OOXML, ODF, PDF).

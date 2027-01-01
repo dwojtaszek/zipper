@@ -203,10 +203,6 @@ internal sealed class RawCollectionRequest
         return true;
     }
 
-    internal static DateTimeZone Zone(string id)
-        => DateTimeZoneProviders.Tzdb.GetZoneOrNull(id)
-            ?? DateTimeZone.ForOffset(OffsetPattern.CreateWithInvariantCulture("+HH:mm").Parse(id).Value);
-
     private static string CanonicalZone(string text)
     {
         if (string.Equals(text, "UTC", StringComparison.OrdinalIgnoreCase))

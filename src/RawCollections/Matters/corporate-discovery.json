@@ -46,11 +46,13 @@
     {
       "id": "forecast-r1",
       "document": "forecast",
+      "figures": { "currency": "USD", "base": 100000, "discountPercent": 12 },
       "text": "Brackenmoor renewal. Base USD 100,000. Discount 12% (draft). Net USD 88,000. Status: not approved."
     },
     {
       "id": "forecast-r2",
       "document": "forecast",
+      "figures": { "currency": "USD", "base": 100000, "discountPercent": 8 },
       "text": "Brackenmoor renewal. Base USD 100,000. Discount 8% (approved 12 March). Net USD 92,000. Supersedes the 12% draft figure."
     },
     {

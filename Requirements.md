@@ -1202,3 +1202,9 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-309**: With `--raw-matter`, validate one request before any I/O and reject every option without meaning for native intake, naming the option and reason. Comparison keeps precedence (REQ-179).
 - **REQ-310**: Reject raw options without `--raw-matter` in ordinary generation, and in Bisect, benchmark, workload and scenario listing.
 - **REQ-311**: `--explain-request` prints the resolved counts, languages, zones, gaps and unavailable estimates and writes nothing. Without a writer, generation fails with a nonzero exit.
+
+### FR-52: Raw Collection typed content
+
+- **REQ-312**: Render documents, mail, chat turns and routine filler as typed content, with decimal figures and only generator-owned formulas. A loose copy and an attachment of one revision carry identical content.
+- **REQ-313**: Bind authors and times to the revision chain and the assigned pinned zone. A reply quotes the earlier message with its original offset.
+- **REQ-314**: Fail with the item and language when a localization is missing.

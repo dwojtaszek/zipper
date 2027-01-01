@@ -76,7 +76,7 @@ internal sealed class RawStory
 
             bool TryPlace(string person, string kind, string? attachment)
             {
-                int owner = matter.People.TakeWhile(id => id != person).Count() + 1;
+                int owner = matter.People.TakeWhile(someone => someone.Id != person).Count() + 1;
                 if (owner > owners.Count)
                 {
                     return false;

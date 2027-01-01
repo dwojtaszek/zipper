@@ -68,7 +68,7 @@ internal static class RawCollectionCliWorkflow
 
     private static void Explain(RawCollectionRequest request, RawGapPlan gaps)
     {
-        var zone = RawCollectionRequest.Zone(request.ReportingZone);
+        var zone = RawZones.Zone(request.ReportingZone);
         string Utc(DateOnly day) => zone.AtStartOfDay(new LocalDate(day.Year, day.Month, day.Day))
             .ToInstant().ToString("uuuu-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture);
         string Range(RawDays days) => FormattableString.Invariant(

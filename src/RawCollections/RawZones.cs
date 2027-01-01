@@ -1,3 +1,6 @@
+using NodaTime;
+using NodaTime.Text;
+
 namespace Zipper.RawCollections;
 
 /// <summary>Display zones for <c>--timezones auto</c> (FR-49).</summary>
@@ -37,6 +40,11 @@ internal static class RawZones
         ["bn"] = ["Asia/Dhaka"],
         ["ta"] = ["Asia/Kolkata"],
     };
+
+    /// <summary>A pinned IANA zone, or a fixed offset such as +05:30.</summary>
+    internal static DateTimeZone Zone(string id)
+        => DateTimeZoneProviders.Tzdb.GetZoneOrNull(id)
+            ?? DateTimeZone.ForOffset(OffsetPattern.CreateWithInvariantCulture("+HH:mm").Parse(id).Value);
 
     /// <param name="primary">One owner's Loose File count per canonical primary language.</param>
     internal static string Auto(
