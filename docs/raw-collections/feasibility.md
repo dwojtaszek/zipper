@@ -82,3 +82,29 @@ for both one and 1,000 custodians. Count planning and fixed-payload packaging
 cannot establish these results. For [#1845](https://github.com/dwojtaszek/zipper/issues/1845),
 keep the independent chronology outside the delivery and withhold it until
 blind reviewers reconstruct the investigation across three evidence types.
+
+## Repeatable publication inventory
+
+Use [the inventory reader](../../tests/publication_inventory.py) on trusted,
+freshly published single-file executables from the same SDK and publish
+settings. Keep each release in a dedicated directory and write reports
+outside it. Keep the matching restored package cache available or specify
+`--cache`. Repeat for each target, using Zipper.exe on Windows.
+
+```sh
+python3 tests/publication_inventory.py base/Zipper > base.json
+python3 tests/publication_inventory.py candidate/Zipper --baseline base.json > candidate.json
+python3 -m unittest discover -s tests/ci -p test_publication_inventory.py
+```
+
+The reader extracts bundled runtime and dependency manifests without
+executing the target. It reports package relationships, license declarations,
+managed and native asset names, executable SHA-256 and bytes, and companion
+file sizes excluding PDBs. A missing license, missing declared license file,
+external framework requirement or unmatched runtime, executable name or
+target fails the check. Growth of any file raises an advisory for review
+even when another file shrinks. No size threshold has been approved.
+
+Keep SDK, locked restore, revision, vulnerability scan and native offline
+readback logs with the inventories. The reader cannot infer host compatibility
+or redistribution rights from package metadata.

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SIGNATURE = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
 
 
-def bundle_assembly(binary):
+def bundle_entry(binary, entry):
     data = binary.read_bytes()
     marker = data.index(SIGNATURE)
     offset = struct.unpack_from("<q", data, marker - 8)[0]
@@ -41,10 +41,10 @@ def bundle_assembly(binary):
         position, size, compressed = struct.unpack("<qqq", reader.read(24))
         reader.read(1)  # file type
         name = string()
-        if name == "Zipper.dll":
+        if name == entry:
             payload = data[position:position + (compressed or size)]
             return zlib.decompress(payload, -15) if compressed else payload
-    raise ValueError("Zipper.dll missing from native bundle")
+    raise ValueError(f"{entry} missing from native bundle")
 
 
 def digest(path):
@@ -62,7 +62,7 @@ def accept():
     with tempfile.TemporaryDirectory(prefix="zipper-acceptance-") as directory:
         root = Path(directory)
         assembly = root / "Zipper.dll"
-        assembly.write_bytes(bundle_assembly(binary))
+        assembly.write_bytes(bundle_entry(binary, "Zipper.dll"))
         info = json.loads(subprocess.check_output([
             "dotnet", str(ROOT / "tools/artifact-metadata/bin/Release/net10.0/artifact-metadata.dll"),
             str(assembly)], text=True))
