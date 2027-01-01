@@ -6,6 +6,24 @@ Every implementing agent must read this file before edits. Work only in `.worktr
 
 [Parent #1831](https://github.com/dwojtaszek/zipper/issues/1831) defines M0–M4. Read the live owning issue with `gh issue view NUMBER --json body`. Start with #1848, #1832 and #1843. Keep feasibility code separate from production until M0 passes. Respect #1857 independent scoring and #1858 dependency gates. #1847 is optional. No CLI, Load File, Audit File or Production Set changes yet.
 
+## Status
+
+Tickets #1831 to #1850, #1857 and #1858 are all open. No product command exists.
+
+| Ticket | Done | Pending |
+|---|---|---|
+| #1848 M0 | Linux probes, ADR-0011, feasibility report | Desktop PST, Windows/macOS, PDF script policy, gate approval |
+| #1832 contract | Contract doc, glossary terms, FR-46 | Remaining requirements and acceptance checks |
+| #1835 CLI | Parser separation | Flags, explain, routing (gated) |
+| #1837/#1838/#1839/#1840 writers | Probes only | All production writers |
+| #1842 verification | March gap scorer | ZIP and report readers |
+| #1843 tests | M0 case selection in CI | Never run in CI |
+| #1849 languages | Quotas, NFC rule, font coverage | Language packs, zone assignment, flags |
+| #1850 dates/gaps | Civil-day gap planning (FR-47) | Zone boundaries, evidence capacity, flags, report |
+| #1858 dependencies | Publication inventory | Matched builds, notices, CI gate |
+
+Not started: #1833, #1834, #1836, #1841, #1844, #1845, #1846, #1847, #1857.
+
 ## Checkpoints
 
 - Base 0179a958. The existing architecture principle is a proposal pending approval. The separate dispatch decision has explicit approval in #1848. Prior research results are in the tickets. Reproduce them before treating them as passing release evidence.
@@ -39,3 +57,4 @@ Every implementing agent must read this file before edits. Work only in `.worktr
 - 7dbcae13 saved writer batches and the size decision. NFC fragment rule in tests/conformance/test_raw_nfc.py with four negative controls. Bind it to the pack loader when packs land; join sweep covers selected blocks only. DST vectors already covered by tests/raw-calendar. Next legacy Office fault controls or #1832 contract review.
 - 17ef0199 saved the NFC rule. tests/raw-pdf/cjk_render.py compares converted CJK TrueType outlines with CFF originals in FreeType. Found and fixed stale side bearings (U+3033). All four faces pass with at most one edge pixel per glyph. Font total now 23,225,780 bytes, 13,166,174 deflated. CJK rendering inside a PDF and native-language review remain open. Next calendar probe without system zone data, then independent legacy Office extraction.
 - 6c1dc9ae saved the CJK render check. Calendar probe also passed with an empty /usr/share/zoneinfo via verify.py --without-zone-data. Legacy Office independent extraction needs Java with POI or Tika, not installed here. Remaining M0 items need desktop clients, native Windows/macOS hosts, reviewers or maintainer approval.
+- 4299210b saved the zone-data check. FR-47 (REQ-300 to REQ-302): src/RawCollections/RawGapPlan.cs plans civil-day gaps with #1850 fixtures in RawGapPlanTests. Internal only. Capacity preflight waits for #1834, zone boundaries for the TZDB gate. Keep the status table current.

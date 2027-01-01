@@ -1232,3 +1232,10 @@ REQ-298	unit	RawQuotasTests.InvalidShares_FailBeforeRounding	Exact overflow and 
 REQ-298	unit	RawQuotasTests.ZoneShares_PreserveOffsetColonAndMergeDefault	Explicit display share arithmetic
 REQ-298	unit	RawQuotasPropertyTests.Percentage_AllSizes_ShouldRoundTiesToFirstAndConserveTotal	Independent two-language rounding oracle
 REQ-299	unit	RawQuotasTests.Hybrid_PercentageUsesTotalAndMixedUsesEligible	Eligible denominator and positive allocations
+REQ-300	unit	RawGapPlanTests.InvalidPeriod_IsRejected	Paired strict dates inside the representable window
+REQ-300	unit	RawGapPlanTests.InvalidGap_IsRejected	Selector, source, interval and full-period rejection
+REQ-300	unit	RawGapPlanTests.NamedSource_MustExistForEveryTargetedOwner	Missing targeted source names the owner
+REQ-301	unit	RawGapPlanTests.Percentages_SelectRoundedDayCounts_AndOneBlock	Half-up day counts, scattered and block
+REQ-301	unit	RawGapPlanTests.Draws_ReplayForSeedAndOwner_RegardlessOfRuleOrder	Keyed replay independent of rule order
+REQ-301	unit	RawGapPlanTests.AutomaticOverlap_IsRejected	Overlap rejected in both orders
+REQ-302	unit	RawGapPlanTests.NamedRules_UnionPerSource_AndIntersectAcrossSources	Ticket three-source union fixture

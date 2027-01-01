@@ -1173,3 +1173,11 @@ These rules cover planning before rendering. The Raw Collection CLI and writers 
 - **REQ-297**: Count each PST and RSMF Bundle as one Loose File. Calculate physical mailbox messages at 500 per PST and chat events at 50 per RSMF Bundle using checked 64-bit arithmetic. Keep these totals separate from Loose Files and downstream processing results.
 - **REQ-298**: Allocate one primary language per Loose File. Canonicalize tags before rejecting duplicate declarations. Combine fixed counts and exact percentages of the total, reject unrounded overflow and merge the default remainder before largest-remainder rounding in input order. Apply the same arithmetic to explicit display zone shares over custodians.
 - **REQ-299**: Round the mixed language percentage of eligible Loose Files half up. Require an integer rate from 0 through 100 and at least two allocated primary languages for a positive rate.
+
+### FR-47: Raw Collection date range and custodian gap planning
+
+These rules cover civil-day planning only. Time zone boundaries, evidence capacity and the command line have separate delivery gates in [#1850](https://github.com/dwojtaszek/zipper/issues/1850).
+
+- **REQ-300**: Require the start and end date together as inclusive YYYY-MM-DD values that run forward within 1980-01-01 through 2038-01-18. Accept gaps as OWNER[/SOURCE]:PATTERN with an active 1-based owner or all, and the optional mail, chat or documents source. Reject named intervals outside the period, missing targeted sources and any source left without a day.
+- **REQ-301**: For a percentage gap remove floor(days × percent / 100 + 0.5) days, requiring some and not all, as distinct days or one block. Draw once per owner and scope from the Seed so that replay ignores rule order. Reject a source reached by two automatic rules, or by an automatic and a named rule, before drawing.
+- **REQ-302**: Union named intervals per owner and source. Treat an owner day as missing only when every source the owner has is missing.
