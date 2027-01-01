@@ -94,6 +94,14 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 - #1843 smoke case 9 in run-e2e-basic (.sh ran, .bat not run). #1858: docs/raw-collections/dependencies.md (size delta ~3.8 MB, licences, no vulnerabilities). Open: CI size gate needs an agreed tolerance; ship OFL text with releases.
 - Done: PPTX/ODP figures slide and speaker notes (REQ-346); python-pptx and LibreOffice read the notes. PowerPoint not checked.
 - Done: #1846 advanced-guide examples, contract.md, stale --explain-request writer line. UBIQUITOUS_LANGUAGE, ADR-0011 already present.
-- NEXT: gaps in #1857, #1850, #1840, #1841.
 - Done: #1840 RSMF Participants/AttachmentCount/EventCollectionID headers (REQ-347; spec 2.0 has no Contains*).
 - #1841 ZIP64 offsets: 1M files, --compression store, 1,000 owners: 8.9 GB, 510,188 entries past 4 GiB, testzip and unzip -t OK, 207 s, 619 MB (script ~/.cache/raw-zip64/run.py).
+
+## Current state (read this first)
+
+Implementation that can be done and checked on this Linux host is landed. Older "Pending" and "NEXT" lines above are history. Keep this file and the AGENTS.md section until these are closed:
+
+- Needs people: #1845 blind trial; fluent and legal review of the AI-drafted matters and packs.
+- Needs other hosts: Windows, macOS, desktop Outlook and PowerPoint, processing platforms, RSMF viewer, run-e2e-basic.bat.
+- Needs a maintainer decision: PST writer library (#1848 never approved it); RawEmlWriter separate from EmailSerializer; CI size tolerance; how to ship OFL.txt.
+- Unbuilt: #1857 phone/chat knowledge routes and per-claim sealed chronology; #1850 approval-blocking negative variant (no "must be collected" rule) and PST/RSMF gap readback; #1842 external-reader lane and per-language body checks; #1843 milestone test-ID mapping; #1841 parallel workers.
