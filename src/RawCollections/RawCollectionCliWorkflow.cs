@@ -75,7 +75,11 @@ internal static class RawCollectionCliWorkflow
                 Console.Error.WriteLine($"Warning: this request has no slot for evidence {string.Join(", ", assembler.Omitted)}.");
             }
 
-            long files = Publish(request, calendar, assembler, zip, cancellation.Token);
+            long files = Publish(
+                request.GapReportPath,
+                () => System.Text.Encoding.UTF8.GetBytes(calendar!.Report()),
+                () => RawZipPackager.Write(
+                    zip, assembler.Roots, assembler.RootTime, assembler.Items(), request.Compression, cancellation.Token));
             Console.WriteLine(FormattableString.Invariant($"Raw Collection: {zip} ({files} Loose Files)"));
             return 0;
         }
@@ -96,31 +100,46 @@ internal static class RawCollectionCliWorkflow
     }
 
     // The report comes first, so that a delivered collection never lacks the prediction asked for.
-    private static long Publish(
-        RawCollectionRequest request, RawCalendar? calendar, RawAssembler assembler, string zip, CancellationToken cancellationToken)
+    internal static long Publish(string? reportPath, Func<byte[]> report, Func<long> deliver)
     {
-        bool reported = false;
+        if (reportPath is null)
+        {
+            return deliver();
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
+        byte[] bytes = report();
+        string staging = reportPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        bool published = false;
         bool delivered = false;
         try
         {
-            if (request.GapReportPath is { } report)
+            using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write))
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(report)!);
-                using var stream = new FileStream(report, FileMode.CreateNew, FileAccess.Write);
-                reported = true;
-                stream.Write(System.Text.Encoding.UTF8.GetBytes(calendar!.Report()));
+                stream.Write(bytes);
             }
 
-            long files = RawZipPackager.Write(
-                zip, assembler.Roots, assembler.RootTime, assembler.Items(), request.Compression, cancellationToken);
+            File.Move(staging, reportPath, overwrite: false);
+            published = true;
+            long files = deliver();
             delivered = true;
             return files;
         }
         finally
         {
-            if (reported && !delivered)
+            File.Delete(staging);
+
+            // A file that someone else put there in the meantime stays.
+            if (published && !delivered && File.Exists(reportPath))
             {
-                File.Delete(request.GapReportPath!);
+                if (File.ReadAllBytes(reportPath).AsSpan().SequenceEqual(bytes))
+                {
+                    File.Delete(reportPath);
+                }
+                else
+                {
+                    Console.Error.WriteLine($"Warning: '{reportPath}' changed during the run and was left in place.");
+                }
             }
         }
     }

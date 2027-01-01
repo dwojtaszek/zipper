@@ -1268,3 +1268,4 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 ### FR-63: Raw Matter library
 
 - **REQ-341**: Offer the corporate discovery, criminal prosecution and drug discovery matters. Mail addresses and headers use the chosen matter's reserved domain.
+- **REQ-342**: The expected gap report is staged and published without replacing a file, before the ZIP. If the ZIP is not delivered, remove the report only when its content is still this run's.

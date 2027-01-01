@@ -124,6 +124,33 @@ public class RawCalendarTests
         Assert.Equal(recipientCopy, holders.Contains(2));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedDelivery_RemovesOnlyItsOwnReport(bool replaced)
+    {
+        string report = Path.GetFullPath($"raw-report-{Guid.NewGuid():N}.json");
+        try
+        {
+            Assert.Throws<IOException>(() => RawCollectionCliWorkflow.Publish(report, () => [1, 2], () =>
+            {
+                if (replaced)
+                {
+                    File.WriteAllBytes(report, [3]);
+                }
+
+                throw new IOException("disk full");
+            }));
+
+            Assert.Equal(replaced, File.Exists(report));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(report)!, Path.GetFileName(report) + ".*.tmp"));
+        }
+        finally
+        {
+            File.Delete(report);
+        }
+    }
+
     private static string Header(string mail, string name)
         => Regex.Match(mail, $"^{name}: (.*(?:\r\n[ \t].*)*)", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value;
 }

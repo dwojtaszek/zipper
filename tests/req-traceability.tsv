@@ -1296,3 +1296,4 @@ REQ-338	unit	RawLanguageTests.LooseFiles_MeetExactLanguageAndMixedCounts	Mixed l
 REQ-339	unit	RawLanguageTests.EverySupportedLanguage_HasAPack_ThatPdfCanDraw	Shaped PDF text
 REQ-340	unit	RawOfficeWriterTests.Languages_GoInTheScriptSpecificSlot	Script-specific language attributes
 REQ-341	unit	RawCorporateFixtureTests.OtherMatters_HoldTheirOwnFiguresAndMailDomain	Every matter generates with its own figures and domain
+REQ-342	unit	RawCalendarTests.FailedDelivery_RemovesOnlyItsOwnReport	Report rollback keeps a competing file
