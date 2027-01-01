@@ -99,4 +99,23 @@ public class RawOfficeWriterTests
         Assert.All(docx.Descendants(w + "lang"), lang => Assert.Equal(tag, (string?)lang.Attribute(w + ooxml)));
         Assert.Equal(value, (string?)odt.Descendants(style + "text-properties").Single().Attribute(style + odf));
     }
+
+    [Fact]
+    public void Presentations_PutFiguresOnASecondSlideWithSpeakerNotes()
+    {
+        var document = Renderer.Document("deck-r1", "en") with { Paragraphs = ["Narrative"] };
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        XNamespace draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+        XNamespace presentation = "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0";
+
+        var pptx = Parts(RawOfficeWriter.Write(document, "pptx"));
+        var pages = Parts(RawOfficeWriter.Write(document, "odp"))["content.xml"].Descendants(draw + "page").ToList();
+
+        Assert.Contains("Narrative", pptx["ppt/slides/slide1.xml"].Value, StringComparison.Ordinal);
+        Assert.Contains("92,000.00", pptx["ppt/slides/slide2.xml"].Value, StringComparison.Ordinal);
+        Assert.Equal("Narrative", pptx["ppt/notesSlides/notesSlide1.xml"].Descendants(a + "t").Single().Value);
+        Assert.Equal(2, pages.Count);
+        Assert.Contains("92,000.00", pages[1].Value, StringComparison.Ordinal);
+        Assert.Equal("Narrative", pages[1].Element(presentation + "notes")!.Value);
+    }
 }

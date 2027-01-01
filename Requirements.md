@@ -1272,3 +1272,7 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-343**: In delivered mail, whoever replies holds the earlier message they answer, states the approved figures, and later workbooks carry them.
 - **REQ-344**: Each chat source shows its own behaviour on routine events: edits, threads, reactions, media, file shares or membership. Assistant sources hold prompt and response turns with a distinct assistant participant, and never hold colleague discussion.
 - **REQ-345**: `--mime-realism` shapes raw mail with multipart/alternative and quoted-printable text. Non-RFC and nested mail are rejected.
+
+### FR-64: Raw Collection presentations
+
+- **REQ-346**: A PPTX or ODP with figures has a narrative slide and a figures slide. The last slide carries the narrative as speaker notes.

@@ -18,6 +18,7 @@ internal static partial class RawOfficeWriter
     private static readonly XNamespace Rels = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static readonly XNamespace Types = "http://schemas.openxmlformats.org/package/2006/content-types";
 
+    private static readonly XNamespace Presentation = "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0";
     private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     private static readonly XNamespace Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
@@ -126,9 +127,10 @@ internal static partial class RawOfficeWriter
             new XElement(P + "grpSpPr"),
             shapes));
 
-        XElement Box(int id, string name, int y, int height, int size, IEnumerable<string> lines) => new(P + "sp",
+        XElement Box(int id, string name, int y, int height, int size, IEnumerable<string> lines, bool notes = false) => new(P + "sp",
             new XElement(P + "nvSpPr", new XElement(P + "cNvPr", new XAttribute("id", id), new XAttribute("name", name)),
-                new XElement(P + "cNvSpPr", new XAttribute("txBox", 1)), new XElement(P + "nvPr")),
+                new XElement(P + "cNvSpPr", notes ? null : new XAttribute("txBox", 1)),
+                new XElement(P + "nvPr", notes ? new XElement(P + "ph", new XAttribute("type", "body"), new XAttribute("idx", 1)) : null)),
             new XElement(P + "spPr",
                 new XElement(A + "xfrm", new XElement(A + "off", new XAttribute("x", 457200), new XAttribute("y", y)),
                     new XElement(A + "ext", new XAttribute("cx", 8229600), new XAttribute("cy", height))),
@@ -139,33 +141,68 @@ internal static partial class RawOfficeWriter
                     new XElement(A + "t", line))))));
 
         var namespaces = new object[] { new XAttribute(XNamespace.Xmlns + "a", A), new XAttribute(XNamespace.Xmlns + "r", R) };
-        var slide = new XElement(P + "sld", namespaces, Tree(
+        var slides = Slides(document).Select(lines => new XElement(P + "sld", namespaces, Tree(
             Box(2, "Title", 457200, 1143000, 3200, [document.Title]),
-            Box(3, "Body", 1828800, 4114800, 1800, document.Paragraphs.Concat(document.Rows.Select(row => string.Join("    ", row.Select(Display)))))));
+            Box(3, "Body", 1828800, 4114800, 1800, lines)))).ToList();
+        var notes = new XElement(P + "notes", namespaces, Tree(Box(2, "Notes", 4343400, 4114800, 1200, document.Paragraphs, notes: true)));
         var layout = new XElement(P + "sldLayout", namespaces, new XAttribute("type", "blank"), Tree());
-        var master = new XElement(P + "sldMaster", namespaces, Tree(),
-            new XElement(P + "clrMap", "bg1 lt1 tx1 dk1 bg2 lt2 tx2 dk2 accent1 accent1 accent2 accent2 accent3 accent3 accent4 accent4 accent5 accent5 accent6 accent6 hlink hlink folHlink folHlink"
-                .Split(' ').Chunk(2).Select(pair => new XAttribute(pair[0], pair[1]))),
+        XElement ColorMap() => new(P + "clrMap", "bg1 lt1 tx1 dk1 bg2 lt2 tx2 dk2 accent1 accent1 accent2 accent2 accent3 accent3 accent4 accent4 accent5 accent5 accent6 accent6 hlink hlink folHlink folHlink"
+            .Split(' ').Chunk(2).Select(pair => new XAttribute(pair[0], pair[1])));
+        var master = new XElement(P + "sldMaster", namespaces, Tree(), ColorMap(),
             new XElement(P + "sldLayoutIdLst", new XElement(P + "sldLayoutId", new XAttribute("id", 2147483649L), new XAttribute(R + "id", "rId1"))));
+        var notesMaster = new XElement(P + "notesMaster", namespaces, Tree(), ColorMap());
+
+        // Relationship ids: the slide master, the notes master, the theme, then the slides.
         var presentation = new XElement(P + "presentation", namespaces,
             new XElement(P + "sldMasterIdLst", new XElement(P + "sldMasterId", new XAttribute("id", 2147483648L), new XAttribute(R + "id", "rId1"))),
-            new XElement(P + "sldIdLst", new XElement(P + "sldId", new XAttribute("id", 256), new XAttribute(R + "id", "rId2"))),
+            new XElement(P + "notesMasterIdLst", new XElement(P + "notesMasterId", new XAttribute(R + "id", "rId2"))),
+            new XElement(P + "sldIdLst", slides.Select((_, i) => new XElement(P + "sldId", new XAttribute("id", 256 + i), new XAttribute(R + "id", FormattableString.Invariant($"rId{i + 4}"))))),
             new XElement(P + "sldSz", new XAttribute("cx", 9144000), new XAttribute("cy", 6858000)),
             new XElement(P + "notesSz", new XAttribute("cx", 6858000), new XAttribute("cy", 9144000)));
 
         const string main = "application/vnd.openxmlformats-officedocument.presentationml.";
-        return Package(document, "ppt/presentation.xml", main + "presentation.main+xml",
-        [
+        const string theme = "application/vnd.openxmlformats-officedocument.theme+xml";
+        var parts = new List<(string Path, XElement Xml, string? Type)>
+        {
             ("ppt/presentation.xml", presentation, null),
-            ("ppt/slides/slide1.xml", slide, main + "slide+xml"),
             ("ppt/slideLayouts/slideLayout1.xml", layout, main + "slideLayout+xml"),
             ("ppt/slideMasters/slideMaster1.xml", master, main + "slideMaster+xml"),
-            ("ppt/theme/theme1.xml", Theme(), "application/vnd.openxmlformats-officedocument.theme+xml"),
-            ("ppt/_rels/presentation.xml.rels", Relationships(("slideMaster", "slideMasters/slideMaster1.xml"), ("slide", "slides/slide1.xml"), ("theme", "theme/theme1.xml")), null),
-            ("ppt/slides/_rels/slide1.xml.rels", Relationships(("slideLayout", "../slideLayouts/slideLayout1.xml")), null),
+            ("ppt/notesMasters/notesMaster1.xml", notesMaster, main + "notesMaster+xml"),
+            ("ppt/notesSlides/notesSlide1.xml", notes, main + "notesSlide+xml"),
+            ("ppt/theme/theme1.xml", Theme(), theme),
+            ("ppt/theme/theme2.xml", Theme(), theme),
+            ("ppt/_rels/presentation.xml.rels", Relationships(
+            [
+                ("slideMaster", "slideMasters/slideMaster1.xml"), ("notesMaster", "notesMasters/notesMaster1.xml"), ("theme", "theme/theme1.xml"),
+                .. slides.Select((_, i) => ("slide", FormattableString.Invariant($"slides/slide{i + 1}.xml"))),
+            ]), null),
             ("ppt/slideLayouts/_rels/slideLayout1.xml.rels", Relationships(("slideMaster", "../slideMasters/slideMaster1.xml")), null),
             ("ppt/slideMasters/_rels/slideMaster1.xml.rels", Relationships(("slideLayout", "../slideLayouts/slideLayout1.xml"), ("theme", "../theme/theme1.xml")), null),
-        ]);
+            ("ppt/notesMasters/_rels/notesMaster1.xml.rels", Relationships(("theme", "../theme/theme2.xml")), null),
+            ("ppt/notesSlides/_rels/notesSlide1.xml.rels", Relationships(
+                ("notesMaster", "../notesMasters/notesMaster1.xml"), ("slide", FormattableString.Invariant($"../slides/slide{slides.Count}.xml"))), null),
+        };
+        for (var i = 0; i < slides.Count; i++)
+        {
+            (string, string) layoutLink = ("slideLayout", "../slideLayouts/slideLayout1.xml");
+            parts.Add((FormattableString.Invariant($"ppt/slides/slide{i + 1}.xml"), slides[i], main + "slide+xml"));
+            parts.Add((FormattableString.Invariant($"ppt/slides/_rels/slide{i + 1}.xml.rels"),
+                i == slides.Count - 1 ? Relationships(layoutLink, ("notesSlide", "../notesSlides/notesSlide1.xml")) : Relationships(layoutLink), null));
+        }
+
+        return Package(document, "ppt/presentation.xml", main + "presentation.main+xml", parts);
+    }
+
+    // The narrative, then the figures on their own slide. The last slide carries the narrative as speaker notes.
+    private static List<IEnumerable<string>> Slides(RawDocument document)
+    {
+        List<IEnumerable<string>> slides = [document.Paragraphs];
+        if (document.Rows.Count > 0)
+        {
+            slides.Add(document.Rows.Select(row => string.Join("    ", row.Select(Display))));
+        }
+
+        return slides;
     }
 
     // The smallest theme the schema allows: PowerPoint refuses a presentation without one.
@@ -220,11 +257,19 @@ internal static partial class RawOfficeWriter
             new XElement(Table + "table-column", new XAttribute(Table + "number-columns-repeated", 2)),
             rows.Select(row => new XElement(Table + "table-row", row.Select(Cell))));
 
-        XElement Frame(int y, int height, IEnumerable<string> lines) => new(Draw + "frame",
+        XElement Frame(int y, int height, IEnumerable<string> lines, string? role = null) => new(Draw + "frame",
+            role is null ? null : new XAttribute(Presentation + "class", role),
             new XAttribute(Svg + "x", "2cm"), new XAttribute(Svg + "y", FormattableString.Invariant($"{y}cm")),
             new XAttribute(Svg + "width", "24cm"), new XAttribute(Svg + "height", FormattableString.Invariant($"{height}cm")),
             new XElement(Draw + "text-box", lines.Select(Paragraph)));
 
+        XElement Page(IEnumerable<string> lines, int number, bool last) => new(Draw + "page",
+            new XAttribute(Draw + "name", FormattableString.Invariant($"Slide {number}")), new XAttribute(Draw + "master-page-name", "Default"),
+            Frame(1, 3, [document.Title]),
+            Frame(5, 12, lines),
+            last ? new XElement(Presentation + "notes", Frame(14, 6, document.Paragraphs, "notes")) : null);
+
+        var slides = Slides(document);
         var (kind, body) = type switch
         {
             "odt" => ("text", new XElement(Office + "text",
@@ -234,9 +279,7 @@ internal static partial class RawOfficeWriter
             "ods" => ("spreadsheet", new XElement(Office + "spreadsheet", Grid(document.Rows.Concat(
                 document.Paragraphs.Prepend(document.Title).Select(text => (IReadOnlyList<RawCell>)[new RawCell(text, null, null)]))))),
             _ => ("presentation", new XElement(Office + "presentation",
-                new XElement(Draw + "page", new XAttribute(Draw + "name", "Slide 1"), new XAttribute(Draw + "master-page-name", "Default"),
-                    Frame(1, 3, [document.Title]),
-                    Frame(5, 12, document.Paragraphs.Concat(document.Rows.Select(row => string.Join("    ", row.Select(Display)))))))),
+                slides.Select((lines, i) => Page(lines, i + 1, i == slides.Count - 1)))),
         };
 
         var content = new XElement(Office + "document-content", new XAttribute(Office + "version", "1.3"),

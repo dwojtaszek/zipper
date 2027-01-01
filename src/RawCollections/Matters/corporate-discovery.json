@@ -61,6 +61,7 @@
     {
       "id": "deck-r1",
       "document": "deck",
+      "figures": { "currency": "USD", "base": 100000, "discountPercent": 8 },
       "text": "Brackenmoor renews at a net annual charge of USD 92,000 after an 8% discount. Notice period stays at 90 days."
     }
   ],
