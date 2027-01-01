@@ -45,3 +45,31 @@ include probe code and exclude PDBs. Only Linux ran natively.
 | linux-x64 | 74,745,622 | 1,067,922 |
 | win-x64 | 74,656,834 | 1,112,175 |
 | osx-arm64 | 80,670,583 | 1,051,699 |
+
+## Alternative writer comparison
+
+The separate [candidate project](../raw-pst-candidates/Program.cs) keeps
+dependencies out of both Zipper and the primary probe. It feeds the same
+four-message thread to PstBuilder and OneMail. Run with the same Python
+reader as above and a new output directory.
+
+```sh
+dotnet restore tests/raw-pst-candidates --locked-mode
+dotnet publish tests/raw-pst-candidates -c Release -r linux-x64 --self-contained --no-restore
+uv run --no-project --with libpff-python==20261030 python tests/raw-pst/verify.py tests/raw-pst-candidates/bin/Release/net10.0/linux-x64/publish/RawPstCandidates ./pst-candidates --candidates
+```
+
+On Linux x64 both candidates produced 271,360 bytes per mailbox. Both
+passed the same libpff folder, index, reply, body, date, reminder and
+attachment checks in two runs. OneMail reproduced exact bytes with fixed
+store IDs and timestamps. Its numeric PidLidReminderSet needed a one-byte
+Boolean in this adapter. A two-byte value produced a mapping without the
+property on the read-back messages. The probe allows OneMail to add
+required properties and rejects other writer defects.
+
+PstBuilder's session API produced different bytes for the same inputs.
+The verifier reports this separately and requires semantic readback in
+both runs. Investigate the changed fields before accepting any replay
+exception. Neither alternative has completed the 500-message, 100-store,
+empty-map or desktop checks. No production writer selection follows from
+this comparison.

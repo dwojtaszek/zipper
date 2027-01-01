@@ -138,6 +138,22 @@ def prepare(directory):
     return digest(draft.read_bytes())
 
 
+def candidates(executable, directory):
+    expected = prepare(directory)
+    subprocess.run([executable], cwd=directory, check=True, timeout=60)
+    results = {}
+    for writer in ("one", "builder"):
+        paths = [directory / f"{writer}-{owner}.pst" for owner in "AB"]
+        indices = [
+            verify(path, owner, expected)
+            for path, owner in zip(paths, "AB", strict=True)
+        ]
+        check(writer + " shared index", indices[1], indices[0])
+        results[writer] = [digest(path.read_bytes()) for path in paths]
+        print(writer, "store bytes", [path.stat().st_size for path in paths])
+    return results
+
+
 def batch(executable, directory):
     expected = prepare(directory)
     subprocess.run([executable, "--batch"], cwd=directory, check=True, timeout=300)
@@ -187,9 +203,18 @@ if __name__ == "__main__":
     parser.add_argument(
         "output", type=Path, help="New directory for desktop inspection"
     )
-    parser.add_argument("--batch", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--batch", action="store_true")
+    mode.add_argument("--candidates", action="store_true")
     args = parser.parse_args()
     binary = args.executable.resolve(strict=True)
+    if args.candidates:
+        first = candidates(binary, args.output)
+        with tempfile.TemporaryDirectory() as tmp:
+            second = candidates(binary, Path(tmp) / "repeat")
+        check("OneMail replay", second["one"], first["one"])
+        print("PstBuilder byte replay:", first["builder"] == second["builder"])
+        raise SystemExit(0)
     if args.batch:
         batch(binary, args.output)
         raise SystemExit(0)

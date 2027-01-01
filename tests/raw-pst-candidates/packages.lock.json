@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "Meziantou.Analyzer": {
+        "type": "Direct",
+        "requested": "[3.0.357, )",
+        "resolved": "3.0.357",
+        "contentHash": "nzWNUgf4ajISwua79dVBrv0fFCXwHWIFGUONrKsmdysiuRrkok8UIvmmETY5ZRmRGhcdrCBBBTyj2ce34Dny9w=="
+      },
+      "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
+        "type": "Direct",
+        "requested": "[5.6.0, )",
+        "resolved": "5.6.0",
+        "contentHash": "Kcobt3pnOdO0A+6CKiMHZdTEluJpsfxiV20axtZdmfBQnDmiWTKPJADlgAfdTuKNAnVarrkJa0UEGwuOo91muw=="
+      },
+      "Microsoft.NET.ILLink.Tasks": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q=="
+      },
+      "PstBuilder": {
+        "type": "Direct",
+        "requested": "[1.3.0, )",
+        "resolved": "1.3.0",
+        "contentHash": "z1NJAMRFREdJrPkwwGoWIWCYay6wAARaWZOQsj30+XPsbcBr95IcPNCRQzonz8ExEBtNOMQx4x5URPl8t+YRZQ=="
+      },
+      "RecursiveAI.OneMail": {
+        "type": "Direct",
+        "requested": "[1.0.5, )",
+        "resolved": "1.0.5",
+        "contentHash": "qjNo4WyU8w7rmFWpsv/2NM+KDBF668LK0r2Pa+q4g7S0p4+N0T5DHiGvKPjYpnREqqVe2FmDhdzkl4hwNhoW9A==",
+        "dependencies": {
+          "RecursiveAI.OneArchive": "1.3.2",
+          "RecursiveAI.OneHtml": "1.14.0",
+          "RecursiveAI.OneMail.Calendar": "1.0.5"
+        }
+      },
+      "Roslynator.Analyzers": {
+        "type": "Direct",
+        "requested": "[5.1.0, )",
+        "resolved": "5.1.0",
+        "contentHash": "hNU0wdJkQpr3VUAYwOboaIReWSLKmKH6kybXggES3dLZ9J9vtfVsZvCRyl7QMaKgsOMgjPwVc9BiUCth+tmefQ=="
+      },
+      "Roslynator.CodeAnalysis.Analyzers": {
+        "type": "Direct",
+        "requested": "[5.1.0, )",
+        "resolved": "5.1.0",
+        "contentHash": "PGun1f0cbb30U4tzX8htsQibRi0tSFp8Ui1t5HB0seH/NRtETNpQKax9JLgWbtzycjNh+DWVT7Frg+H2RlurRg=="
+      },
+      "Roslynator.Formatting.Analyzers": {
+        "type": "Direct",
+        "requested": "[5.1.0, )",
+        "resolved": "5.1.0",
+        "contentHash": "HzRVUCuarKN/sfFNbjzCEK3M/KTLKxX3T8A91PHC6qz4Qd7vLu+22juewNYS1t0JgLXLQNkGttkW2kVKQkPpfA=="
+      },
+      "RecursiveAI.OneArchive": {
+        "type": "Transitive",
+        "resolved": "1.3.2",
+        "contentHash": "eJNWqBGBxzju5+YzHg8V6jGLkUXTQy/JuQDK4Hz/CkHSHuY2Mc3XnzHdfX7jdYjL9uWKdvUoCVtePoWBkmizCA==",
+        "dependencies": {
+          "RecursiveAI.OneCompress": "1.3.2"
+        }
+      },
+      "RecursiveAI.OneCompress": {
+        "type": "Transitive",
+        "resolved": "1.3.2",
+        "contentHash": "+jmgrYW+tqY2QSLV89hOlO/oFj26y6FsNEj22vC8f5e6QtIQ0vAw9tnpGi6iwWeUmelwjUZ79sGzK8kNW9j3NQ=="
+      },
+      "RecursiveAI.OneHtml": {
+        "type": "Transitive",
+        "resolved": "1.14.0",
+        "contentHash": "Q628k+wM1NnvJdrZed0IFCAuEI870APgF+6BA9rxNubiYWRl+qrGfn9FZv+kIdX+qWewKs4Irbls3DzlM2VIzg=="
+      },
+      "RecursiveAI.OneMail.Calendar": {
+        "type": "Transitive",
+        "resolved": "1.0.5",
+        "contentHash": "BqMuuM4hOrmyir6LBvCqWFJg4JmUy8Wf2ikrm8JmDYTe+Ptdh/Z9GyfuwbXZKk7H0ztr6ual1xyUe8zuqHhkYw=="
+      }
+    },
+    "net10.0/linux-x64": {},
+    "net10.0/osx-arm64": {},
+    "net10.0/win-x64": {}
+  }
+}

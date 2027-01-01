@@ -18,6 +18,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RawCalendar", "tests\raw-ca
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RawPdf", "tests\raw-pdf\RawPdf.csproj", "{8F5DB36A-9BB3-4781-9A5B-6288A4B83D3C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RawPstCandidates", "tests\raw-pst-candidates\RawPstCandidates.csproj", "{96556162-9CA6-4523-A452-FCEA8A570AC4}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -56,6 +58,10 @@ Global
 		{8F5DB36A-9BB3-4781-9A5B-6288A4B83D3C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8F5DB36A-9BB3-4781-9A5B-6288A4B83D3C}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8F5DB36A-9BB3-4781-9A5B-6288A4B83D3C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{96556162-9CA6-4523-A452-FCEA8A570AC4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{96556162-9CA6-4523-A452-FCEA8A570AC4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{96556162-9CA6-4523-A452-FCEA8A570AC4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{96556162-9CA6-4523-A452-FCEA8A570AC4}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

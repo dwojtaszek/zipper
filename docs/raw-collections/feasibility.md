@@ -19,8 +19,9 @@ and reader prerequisites.
 
 * Keep the managed PST candidate experimental until a desktop client opens
   both mailboxes without repair and confirms reminder state and threading.
-  libpff rejected the empty named-property map. Compare alternative writers
-  and test larger attachments before selecting limits.
+  libpff rejected the empty named-property map. The [alternative pair](../../tests/raw-pst/README.md#alternative-writer-comparison)
+  passed Linux readback. PstBuilder varied across replays. Test larger
+  attachments before selecting limits.
 * Keep legacy binary Office conversion separate from managed Tier 1.
   Confirm editable content in another client and exercise worker failure,
   cancellation and cleanup before selecting concurrency.
@@ -60,12 +61,18 @@ No package below contained files under `runtimes/*/native/`.
 | Calendar | NodaTime 3.3.9 (Apache-2.0) | None |
 | PDF | PdfPig 0.1.15 and SixLabors.Fonts 1.0.0 (Apache-2.0) | None |
 
-NuGet.org reported no known vulnerabilities for these three projects on
+The separate combined candidate project published 80,100,942 bytes for
+Linux x64, 79,978,821 for Windows x64 and 86,065,601 for macOS arm64.
+Only Linux ran natively. PstBuilder 1.3.0 declares MIT. RecursiveAI.OneMail
+1.0.5 and its dependencies OneMail.Calendar 1.0.5, OneArchive 1.3.2,
+OneCompress 1.3.2 and OneHtml 1.14.0 declare MIT OR Apache-2.0.
+
+NuGet.org reported no known vulnerabilities for these four projects on
 2027-01-01. Repeat after locked restore. Review the output for findings
 and feed failures even when the command succeeds.
 
 ```sh
-for project in tests/raw-pst tests/raw-calendar tests/raw-pdf; do
+for project in tests/raw-pst tests/raw-pst-candidates tests/raw-calendar tests/raw-pdf; do
   dotnet list "$project" package --vulnerable --include-transitive --no-restore || exit 1
 done
 ```
