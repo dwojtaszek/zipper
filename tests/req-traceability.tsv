@@ -1257,7 +1257,7 @@ REQ-309	unit	RawCollectionCliTests.Comparison_ConsumesRawValuesWithoutValidating
 REQ-310	unit	RawCollectionCliTests.OrdinaryBuilder_RejectsRawArguments	Standard builder
 REQ-310	unit	RawCollectionCliTests.StandaloneCommands_RejectRawArgumentsInEitherOrder	Early commands
 REQ-310	unit	RawCollectionCliTests.Bisect_RejectsRawArguments	Bisect
-REQ-311	unit	RawCollectionCliTests.Generation_FailsClosed_AndExplanationWritesNothing	Fail closed and no writes
+REQ-311	unit	RawCollectionCliTests.Explanation_WritesNothing	Explanation writes nothing
 REQ-312	unit	RawRendererTests.Figures_MatchTheSealedKey	Figures against sealed key
 REQ-312	unit	RawRendererTests.Routine_IsStableAtBothEnds_AndLeavesNoTemplateTokens	Routine filler
 REQ-313	unit	RawRendererTests.ReplyQuotesTheDraftMail_AndTheAttachmentIsTheSameContent	Quote and exact copy
@@ -1285,3 +1285,5 @@ REQ-327	unit	RawRsmfWriterTests.BrokenEvents_Fail	Broken events
 REQ-328	unit	RawZipPackagerTests.Archive_HoldsRootsEventTimesAndEmptyDirectory	Roots and times
 REQ-329	unit	RawZipPackagerTests.HostileAndCollidingNames_StayDistinctInsideTheRoot	Safe names
 REQ-330	unit	RawZipPackagerTests.FailureOrExistingFile_LeavesNothingBehind	Atomic publication
+REQ-331	unit	RawCollectionCliTests.Generation_WritesExactLooseFilesUnderCustodianRoots_AndReplays	End-to-end generation
+REQ-332	unit	RawCollectionCliTests.Generation_OfUnsupportedContent_FailsClosed	Unsupported content

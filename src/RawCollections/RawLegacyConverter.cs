@@ -36,7 +36,7 @@ internal static class RawLegacyConverter
         => $"Raw type '{string.Join("', '", types)}' needs LibreOffice. Install it with Writer, Calc and Impress and put soffice on PATH, or remove the type.";
 
     /// <summary>One converter process per target format. Nothing is left behind, whatever happens.</summary>
-    internal static async Task<byte[][]> ConvertAsync(
+    internal static byte[][] Convert(
         string soffice,
         IReadOnlyList<(RawDocument Document, string Type)> batch,
         TimeSpan timeout,
@@ -62,15 +62,15 @@ internal static class RawLegacyConverter
                 foreach (var item in group)
                 {
                     string input = Path.Combine(work, FormattableString.Invariant($"{item.Index}.{source}"));
-                    await File.WriteAllBytesAsync(input, RawOfficeWriter.Write(item.Document, source), cancellationToken).ConfigureAwait(false);
+                    File.WriteAllBytes(input, RawOfficeWriter.Write(item.Document, source));
                     inputs.Add(input);
                 }
 
-                string log = await RunAsync(soffice, work, group.Key, inputs, timeout, cancellationToken).ConfigureAwait(false);
+                string log = Run(soffice, work, group.Key, inputs, timeout, cancellationToken);
                 foreach (var item in group)
                 {
                     string output = Path.Combine(work, "out", FormattableString.Invariant($"{item.Index}.{group.Key}"));
-                    var bytes = File.Exists(output) ? await File.ReadAllBytesAsync(output, cancellationToken).ConfigureAwait(false) : [];
+                    var bytes = File.Exists(output) ? File.ReadAllBytes(output) : [];
                     if (!bytes.AsSpan().StartsWith(CompoundSignature) || bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(stream)) < 0)
                     {
                         throw new InvalidOperationException($"LibreOffice did not produce a {group.Key} file with a {stream} stream ({log}).");
@@ -88,7 +88,7 @@ internal static class RawLegacyConverter
         }
     }
 
-    private static async Task<string> RunAsync(string soffice, string work, string type, List<string> inputs, TimeSpan timeout, CancellationToken cancellationToken)
+    private static string Run(string soffice, string work, string type, List<string> inputs, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(soffice) { WorkingDirectory = work, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string argument in (string[])
@@ -105,22 +105,35 @@ internal static class RawLegacyConverter
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start '{soffice}'.");
 
         // Drain both pipes so that a chatty converter cannot block on a full one.
-        var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(timeout);
-        try
+        var log = new StringBuilder();
+        void Keep(object sender, DataReceivedEventArgs line)
         {
-            await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException canceled)
-        {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            throw new TimeoutException($"LibreOffice did not finish the {type} conversion in {timeout.TotalSeconds:0} seconds.", canceled);
+            lock (log)
+            {
+                log.AppendLine(line.Data);
+            }
         }
 
-        return FormattableString.Invariant($"exit {process.ExitCode}: {await output.ConfigureAwait(false)} {await errors.ConfigureAwait(false)}").Trim();
+        process.OutputDataReceived += Keep;
+        process.ErrorDataReceived += Keep;
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        var running = System.Diagnostics.Stopwatch.StartNew();
+        while (!process.WaitForExit(TimeSpan.FromMilliseconds(100)))
+        {
+            if (!cancellationToken.IsCancellationRequested && running.Elapsed < timeout)
+            {
+                continue;
+            }
+
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException($"LibreOffice did not finish the {type} conversion in {timeout.TotalSeconds:0} seconds.");
+        }
+
+        // The exit wait without a limit also drains both pipes.
+        process.WaitForExit();
+        return FormattableString.Invariant($"exit {process.ExitCode}: {log}").Trim();
     }
 }

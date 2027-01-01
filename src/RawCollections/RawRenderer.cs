@@ -113,6 +113,12 @@ internal sealed class RawRenderer
         var colleague = routine.Colleague > 0
             ? _matter.Person(routine.Colleague)
             : _matter.People.First(person => person.Id != owner.Id);
+        // Every other mailbox record is one the owner received.
+        if (slot.Type == "pst" && slot.Record % 2 == 1)
+        {
+            (owner, colleague) = (colleague, owner);
+        }
+
         string Fill(string text) => text
             .Replace("{weekday}", routine.Weekday, StringComparison.Ordinal)
             .Replace("{colleague}", colleague.Name, StringComparison.Ordinal);

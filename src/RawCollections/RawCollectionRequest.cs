@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.IO.Compression;
 using NodaTime;
 using NodaTime.Text;
 using Zipper.Cli;
@@ -31,6 +32,7 @@ internal sealed class RawCollectionRequest
     internal required bool SeedGenerated { get; init; }
     internal required string OutputPath { get; init; }
     internal required int AttachmentRate { get; init; }
+    internal required ZipEntryCompression Compression { get; init; }
     internal required IReadOnlyDictionary<string, int> Languages { get; init; }
     internal required int MixedFiles { get; init; }
     internal required string ReportingZone { get; init; }
@@ -77,14 +79,13 @@ internal sealed class RawCollectionRequest
             return false;
         }
 
-        // No PST writer exists yet, so PST may not be planned.
         if (!RawFilePlan.TryCreate(
             count,
             modules.Metadata.CustodianCount,
             modules.ConsumedFlags.Contains("--folders") ? output.Folders : null,
             output.FileType,
             output.FileTypes,
-            pstAvailable: false,
+            pstAvailable: true,
             legacyAvailable: true,
             out var files,
             out error))
@@ -201,6 +202,12 @@ internal sealed class RawCollectionRequest
             SeedGenerated = seedGenerated,
             OutputPath = outputPath.FullName,
             AttachmentRate = attachmentRate,
+            Compression = ArgumentHelpers.GetCompressionMethodFromName(output.Compression ?? "deflate") switch
+            {
+                ZipCompressionMethod.Store => CompressionLevel.NoCompression,
+                ZipCompressionMethod.BZip2 => new ZipEntryCompression(ZipCompressionMethod.BZip2),
+                _ => CompressionLevel.Optimal,
+            },
             Languages = languages,
             MixedFiles = mixed,
             ReportingZone = reportingZone,

@@ -1201,7 +1201,7 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 
 - **REQ-309**: With `--raw-matter`, validate one request before any I/O and reject every option without meaning for native intake, naming the option and reason. Comparison keeps precedence (REQ-179).
 - **REQ-310**: Reject raw options without `--raw-matter` in ordinary generation, and in Bisect, benchmark, workload and scenario listing.
-- **REQ-311**: `--explain-request` prints the resolved counts, languages, zones, gaps and unavailable estimates and writes nothing. Without a writer, generation fails with a nonzero exit.
+- **REQ-311**: `--explain-request` prints the resolved counts, languages, zones, gaps and unavailable estimates and writes nothing.
 
 ### FR-52: Raw Collection typed content
 
@@ -1245,3 +1245,8 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-328**: Write only Custodian Roots and their Loose Files, with a directory entry for each empty root, DOS times and a `0x5455` extended timestamp from the event time. Reject times outside 1980-01-01 to 2038-01-19T03:14:07Z.
 - **REQ-329**: Make each path segment portable and give names that differ only in letter case distinct numbered names. Never escape the root or overwrite an item.
 - **REQ-330**: Publish the archive only when complete, never over an existing file. Failure or cancellation leaves no new file.
+
+### FR-60: Raw Collection generation
+
+- **REQ-331**: Generate `raw_<matter>_<seed>.zip` with exactly the requested Loose Files under each Custodian Root, authored evidence in the slots the story plan chose and routine records elsewhere. The same request and Seed replay byte for byte. PST is planned by default (REQ-295).
+- **REQ-332**: Until such content exists, a request for a language other than English, mixed language, a date range or custodian gaps fails before any output.

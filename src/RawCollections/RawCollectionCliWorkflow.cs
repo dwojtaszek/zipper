@@ -33,8 +33,59 @@ internal static class RawCollectionCliWorkflow
             return 0;
         }
 
-        Console.Error.WriteLine("Error: Raw Collection writers are not available yet. Use --explain-request to see the plan.");
-        return 1;
+        return Generate(request, modules.Metadata.WithThreading);
+    }
+
+    private static int Generate(RawCollectionRequest request, bool threading)
+    {
+        // Fail closed rather than deliver an archive that ignores part of the request.
+        if (request.MixedFiles > 0 || request.Languages.Any(share => share.Value > 0 && share.Key != "en"))
+        {
+            Console.Error.WriteLine("Error: only English content exists yet. Use --explain-request to see the language plan.");
+            return 1;
+        }
+
+        if (request.Gaps is not null)
+        {
+            Console.Error.WriteLine("Error: date ranges and custodian gaps cannot be generated yet. Use --explain-request to see the plan.");
+            return 1;
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        ConsoleCancelEventHandler cancel = (_, e) =>
+        {
+            e.Cancel = true;
+            cancellation.Cancel();
+        };
+        Console.CancelKeyPress += cancel;
+        try
+        {
+            Directory.CreateDirectory(request.OutputPath);
+            string zip = Path.Combine(request.OutputPath, FormattableString.Invariant($"raw_{request.Matter.Id}_{request.Seed}.zip"));
+            var assembler = new RawAssembler(request, threading, RawLegacyConverter.Find(), cancellation.Token);
+            if (assembler.Omitted.Count > 0)
+            {
+                Console.Error.WriteLine($"Warning: this request has no slot for evidence {string.Join(", ", assembler.Omitted)}.");
+            }
+
+            long files = RawZipPackager.Write(zip, assembler.Roots, RawAssembler.RootTime, assembler.Items(), request.Compression, cancellation.Token);
+            Console.WriteLine(FormattableString.Invariant($"Raw Collection: {zip} ({files} Loose Files)"));
+            return 0;
+        }
+        catch (OperationCanceledException)
+        {
+            Console.Error.WriteLine("Error: cancelled. No archive was written.");
+            return 1;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
+        {
+            Console.Error.WriteLine($"Error: {ex.Message}");
+            return 1;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancel;
+        }
     }
 
     private static void Explain(RawCollectionRequest request)
@@ -58,7 +109,7 @@ internal static class RawCollectionCliWorkflow
         Line($"Container limits: 500 messages per PST, 50 events per RSMF Bundle; planned {files.MailboxMessages} mailbox messages, {files.ChatEvents} chat events");
         Line($"Attachment rate: {request.AttachmentRate}% of eligible logical messages; physical copies {(request.AttachmentRate == 0 ? "0" : "unavailable until mail is rendered")}");
         Line($"ZIP and staging bytes: unavailable, no writer is calibrated");
-        Line($"Writers: none available yet");
+        Line($"Writers: English content; date ranges and custodian gaps cannot be generated yet");
         Line($"Excluded outputs: Load File, Audit File, Bates numbers, hashes, extracted text, Answer Key");
         if (request.Gaps is { } gaps)
         {

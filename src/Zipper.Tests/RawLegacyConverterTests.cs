@@ -14,14 +14,14 @@ public sealed class RawLegacyConverterTests : IDisposable
     public void Dispose() => Directory.Delete(_temp, recursive: true);
 
     [SkippableFact]
-    public async Task Convert_KeepsStreamsTitleAndEventTimes_AndReplays()
+    public void Convert_KeepsStreamsTitleAndEventTimes_AndReplays()
     {
         string? soffice = RawLegacyConverter.Find();
         Skip.If(soffice is null, "LibreOffice is not installed.");
         (RawDocument, string)[] batch = [(Document, "doc"), (Document, "xls"), (Document, "ppt"), (Document, "doc")];
 
-        var first = await RawLegacyConverter.ConvertAsync(soffice, batch, TimeSpan.FromMinutes(2), CancellationToken.None, _temp);
-        var second = await RawLegacyConverter.ConvertAsync(soffice, batch, TimeSpan.FromMinutes(2), CancellationToken.None, _temp);
+        var first = RawLegacyConverter.Convert(soffice, batch, TimeSpan.FromMinutes(2), CancellationToken.None, _temp);
+        var second = RawLegacyConverter.Convert(soffice, batch, TimeSpan.FromMinutes(2), CancellationToken.None, _temp);
 
         Assert.Equal(first, second);
         Assert.Equal(first[0], first[3]);
@@ -54,9 +54,9 @@ public sealed class RawLegacyConverterTests : IDisposable
 
             Assert.Equal(fake, RawLegacyConverter.Find(tools));
             using var source = new CancellationTokenSource(cancel ? TimeSpan.FromSeconds(2) : Timeout.InfiniteTimeSpan);
-            var run = RawLegacyConverter.ConvertAsync(fake, [(Document, "doc")], TimeSpan.FromSeconds(cancel ? 60 : 2), source.Token, _temp);
+            void Run() => RawLegacyConverter.Convert(fake, [(Document, "doc")], TimeSpan.FromSeconds(cancel ? 60 : 2), source.Token, _temp);
 
-            var error = await Record.ExceptionAsync(() => run);
+            var error = Record.Exception(Run);
 
             Assert.IsAssignableFrom(cancel ? typeof(OperationCanceledException) : typeof(TimeoutException), error);
             Assert.Empty(Directory.EnumerateFileSystemEntries(_temp));

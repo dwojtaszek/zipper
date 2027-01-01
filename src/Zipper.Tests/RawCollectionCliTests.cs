@@ -26,7 +26,6 @@ public class RawCollectionCliTests
     [InlineData("--chaos-mode", "Chaos")]
     [InlineData("--production-set", "Production Set")]
     [InlineData("--input-csv a.csv", "own activities")]
-    [InlineData("--types pst:1", "pst")]
     [InlineData("--type tiff", "tiff")]
     [InlineData("--type pdf --types eml:1", "--types")]
     [InlineData("--types eml:1,eml:2", "eml")]
@@ -92,24 +91,67 @@ public class RawCollectionCliTests
         Assert.Equal(43, request.Languages["en"]);
     }
 
+    private static (int Exit, string Output) Run(string line)
+    {
+        var (exit, written, errors) = ConsoleOutputCapture.RunWithCapturedOutput(() =>
+        {
+            var modules = CliModules.Create();
+            Assert.True(modules.Parse(line.Split(' ')));
+            return RawCollectionCliWorkflow.Run(modules);
+        });
+        return (exit, written + errors);
+    }
+
     [Fact]
-    public void Generation_FailsClosed_AndExplanationWritesNothing()
+    public void Explanation_WritesNothing()
     {
         string target = $"raw-cli-{Guid.NewGuid():N}";
-        string line = $"--raw-matter corporate-discovery --count 3 --seed 5 --output-path {target}";
 
-        var (exits, written, _) = ConsoleOutputCapture.RunWithCapturedOutput(() => new[] { line, line + " --explain-request" }
-            .Select(command =>
-            {
-                var modules = CliModules.Create();
-                Assert.True(modules.Parse(command.Split(' ')));
-                return RawCollectionCliWorkflow.Run(modules);
-            })
-            .ToArray());
+        var (exit, output) = Run($"--raw-matter corporate-discovery --count 3 --seed 5 --output-path {target} --explain-request");
 
-        Assert.Equal([1, 0], exits);
+        Assert.Equal(0, exit);
         Assert.False(Directory.Exists(target));
-        Assert.Contains("File Types: docx:1, eml:1, pdf:1", written, StringComparison.Ordinal);
+        Assert.Contains("File Types: docx:1, eml:1, pdf:1", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--languages de:1", "English")]
+    [InlineData("--start-date 2024-03-01 --end-date 2024-03-31", "date ranges")]
+    public void Generation_OfUnsupportedContent_FailsClosed(string extra, string expected)
+    {
+        string target = $"raw-cli-{Guid.NewGuid():N}";
+
+        var (exit, output) = Run($"--raw-matter corporate-discovery --count 3 --seed 5 --output-path {target} {extra}");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(expected, output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
+    public void Generation_WritesExactLooseFilesUnderCustodianRoots_AndReplays()
+    {
+        string target = $"raw-cli-{Guid.NewGuid():N}";
+        string line = $"--raw-matter corporate-discovery --count 12 --custodian-count 5 --types eml:3,pst:1,rsmf:2,docx:2,xlsx:2,pdf:2 --attachment-rate 100 --with-threading --seed 5 --output-path {target}";
+        string zip = Path.Combine(target, "raw_corporate-discovery_5.zip");
+        try
+        {
+            Assert.Equal(0, Run(line).Exit);
+            var first = File.ReadAllBytes(zip);
+            File.Delete(zip);
+            Assert.Equal(0, Run(line).Exit);
+
+            Assert.Equal(first, File.ReadAllBytes(zip));
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+            var files = archive.Entries.Where(entry => !entry.FullName.EndsWith('/')).ToList();
+            Assert.Equal(12, files.Count);
+            Assert.Equal(5, archive.Entries.Select(entry => entry.FullName.Split('/')[0]).Distinct().Count());
+            Assert.Single(files, entry => entry.Name.EndsWith(".pst", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(target, recursive: true);
+        }
     }
 
     [Theory]

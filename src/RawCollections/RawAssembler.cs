@@ -1,0 +1,239 @@
+using NodaTime;
+
+namespace Zipper.RawCollections;
+
+/// <summary>
+/// Turns a validated request into Loose Files, one at a time (#1841). The story plan decides who holds
+/// which evidence. Every other record is routine filler, resolved on demand.
+/// </summary>
+internal sealed class RawAssembler
+{
+    private static readonly DateTimeOffset MatterStart = new(2024, 3, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private readonly RawCollectionRequest _request;
+    private readonly bool _threading;
+    private readonly RawRenderer _renderer;
+    private readonly Dictionary<RawSlot, RawPlacement> _placed;
+    private readonly Dictionary<string, (string FileName, byte[] Content)> _revisions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _revisionTypes;
+    private readonly string? _soffice;
+    private readonly CancellationToken _cancellationToken;
+
+    internal RawAssembler(RawCollectionRequest request, bool threading, string? soffice, CancellationToken cancellationToken)
+    {
+        _request = request;
+        _threading = threading;
+        _soffice = soffice;
+        _cancellationToken = cancellationToken;
+        _renderer = new RawRenderer(request.Matter, request.Seed, request.OwnerZones);
+        var story = RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0);
+        Omitted = story.Omitted;
+        _placed = story.Placements.ToDictionary(p => p.Slot);
+
+        // An attachment takes the format of the loose copy, so that both carry the same bytes.
+        _revisionTypes = story.Placements
+            .Where(p => request.Matter.Revisions.ContainsKey(p.Item))
+            .ToDictionary(p => p.Item, p => p.Slot.Type, StringComparer.Ordinal);
+    }
+
+    /// <summary>Evidence the request had no slot for.</summary>
+    internal IReadOnlyList<string> Omitted { get; }
+
+    internal IReadOnlyList<string> Roots
+        => [.. Enumerable.Range(1, _request.Owners.Count).Select(owner => _request.Matter.Person(owner).Address)];
+
+    internal static DateTimeOffset RootTime => MatterStart;
+
+    internal IEnumerable<RawZipItem> Items()
+    {
+        var legacy = new List<(RawDocument Document, string Type, string Root, string Path)>();
+        long chats = 0;
+        for (int owner = 1; owner <= _request.Owners.Count; owner++)
+        {
+            var person = _request.Matter.Person(owner);
+            foreach (var (type, count) in _request.Owners[owner - 1].OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                for (int file = 0; file < count; file++)
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                    var slot = new RawSlot(owner, type, file, 0);
+                    switch (type)
+                    {
+                        case "eml":
+                            yield return Mail(person, slot);
+                            break;
+                        case "pst":
+                            yield return Mailbox(person, slot);
+                            break;
+                        case "rsmf":
+                            yield return Chat(person, slot, chats++);
+                            break;
+                        default:
+                            var document = Loose(slot);
+                            string path = $"Documents/{Name(document.Title)}.{type}";
+                            if (!RawLegacyConverter.IsLegacy(type))
+                            {
+                                yield return new RawZipItem(person.Address, path, document.Modified, Render(document, type));
+                                break;
+                            }
+
+                            legacy.Add((document, type, person.Address, path));
+                            if (legacy.Count == RawLegacyConverter.MaxBatch)
+                            {
+                                foreach (var item in Flush(legacy))
+                                {
+                                    yield return item;
+                                }
+                            }
+
+                            break;
+                    }
+                }
+            }
+        }
+
+        foreach (var item in Flush(legacy))
+        {
+            yield return item;
+        }
+    }
+
+    private static string Name(string title) => title.Replace('/', '-').Replace('\\', '-');
+
+    private IEnumerable<RawZipItem> Flush(List<(RawDocument Document, string Type, string Root, string Path)> batch)
+    {
+        if (batch.Count == 0)
+        {
+            yield break;
+        }
+
+        var files = RawLegacyConverter
+            .Convert(_soffice!, [.. batch.Select(item => (item.Document, item.Type))], TimeSpan.FromMinutes(5), _cancellationToken);
+        for (int i = 0; i < batch.Count; i++)
+        {
+            yield return new RawZipItem(batch[i].Root, batch[i].Path, batch[i].Document.Modified, files[i]);
+        }
+
+        batch.Clear();
+    }
+
+    private RawDocument Loose(RawSlot slot)
+    {
+        var document = _placed.TryGetValue(slot, out var placement)
+            ? _renderer.Document(placement.Item, "en")
+            : (RawDocument)_renderer.Routine(slot, "en");
+        return Sheet(document, slot.Type);
+    }
+
+    // A spreadsheet shows its cells only, so prose has to become cells.
+    private static RawDocument Sheet(RawDocument document, string type)
+        => type is "xlsx" or "ods" or "xls" && document.Rows.Count == 0
+            ? document with { Rows = [.. document.Paragraphs.Prepend(document.Title).Select(text => (IReadOnlyList<RawCell>)[new RawCell(text, null, null)])] }
+            : document;
+
+    private byte[] Render(RawDocument document, string type)
+        => type switch
+        {
+            "pdf" => RawPdfWriter.Write(document),
+            _ when RawLegacyConverter.IsLegacy(type) => RawLegacyConverter
+                .Convert(_soffice!, [(document, type)], TimeSpan.FromMinutes(5), _cancellationToken)[0],
+            _ => RawOfficeWriter.Write(document, type),
+        };
+
+    /// <summary>One render per revision, so that every copy of it has the same bytes.</summary>
+    private (string FileName, byte[] Content) Revision(string revisionId)
+    {
+        if (!_revisions.TryGetValue(revisionId, out var file))
+        {
+            string type = _revisionTypes.GetValueOrDefault(revisionId) ?? _request.Matter.Revisions[revisionId].Kind switch
+            {
+                "spreadsheet" => "xlsx",
+                "presentation" => "pptx",
+                _ => "docx",
+            };
+            var document = Sheet(_renderer.Document(revisionId, "en"), type);
+            _revisions[revisionId] = file = ($"{Name(document.Title)}.{type}", Render(document, type));
+        }
+
+        return file;
+    }
+
+    // Decided once per logical message, whoever holds a copy of it or quotes it.
+    private bool Attached(string activityId)
+    {
+        var activity = _request.Matter.Activities.Single(a => a.Id == activityId);
+        return activity.Attaches is not null
+            ? RawKey.Of(FormattableString.Invariant($"raw-attach|{_request.Seed}|{activityId}")) % 100 < (ulong)_request.AttachmentRate
+            : activity.ReplyTo is { } parent && Attached(parent);
+    }
+
+    private (RawMessage Message, IReadOnlyList<(string FileName, byte[] Content)> Attachments) Message(RawSlot slot)
+    {
+        if (!_placed.TryGetValue(slot, out var placement))
+        {
+            return ((RawMessage)_renderer.Routine(slot, "en"), []);
+        }
+
+        var message = _renderer.Message(placement.Item, Attached(placement.Item), "en");
+        var activity = _request.Matter.Activities.Single(a => a.Id == placement.Item);
+        return (message, message.Attachment is null ? [] : [Revision(activity.Attaches!)]);
+    }
+
+    private RawZipItem Mail(RawPerson owner, RawSlot slot)
+    {
+        var (message, attachments) = Message(slot);
+        bool sent = string.Equals(message.From.Id, owner.Id, StringComparison.Ordinal);
+        var offset = Instant.FromDateTimeOffset(message.Delivered)
+            .InZone(RawZones.Zone(_request.OwnerZones[slot.Owner - 1])).ToDateTimeOffset().Offset;
+        return new RawZipItem(
+            owner.Address,
+            $"Mail/{Name(message.Subject)}.eml",
+            sent ? message.Sent : message.Delivered.ToOffset(offset),
+            RawEmlWriter.Write(message, sent ? null : owner, offset, _threading, attachments));
+    }
+
+    private RawZipItem Mailbox(RawPerson owner, RawSlot slot)
+    {
+        var items = new List<RawPstItem>(500);
+        for (int record = 0; record < 500; record++)
+        {
+            var (message, attachments) = Message(slot with { Record = record });
+            items.Add(new RawPstItem(message, string.Equals(message.From.Id, owner.Id, StringComparison.Ordinal), attachments));
+        }
+
+        var newest = items.Max(item => item.Message.Delivered);
+        ulong high = RawKey.Of(FormattableString.Invariant($"raw-store|{_request.Seed}|{slot.Owner}|{slot.File}"));
+        var id = new Guid((int)(high >> 32), (short)(high >> 16), (short)high, BitConverter.GetBytes(high));
+        using var store = new MemoryStream();
+        RawPstWriter.Write(store, owner.Name, id, newest.UtcDateTime, items.OrderBy(item => item.Message.Sent), _threading);
+        string name = slot.File == 0 ? "Archive" : FormattableString.Invariant($"Archive-{slot.File + 1}");
+        return new RawZipItem(owner.Address, $"Mail/{name}.pst", newest, store.ToArray());
+    }
+
+    private RawZipItem Chat(RawPerson owner, RawSlot slot, long index)
+    {
+        var turns = new List<RawTurn>(50);
+        for (int record = 0; record < 50; record++)
+        {
+            var at = slot with { Record = record };
+            turns.Add(_placed.TryGetValue(at, out var placement)
+                ? _renderer.Turn(placement.Item, "en")
+                : (RawTurn)_renderer.Routine(at, "en"));
+        }
+
+        string platform = RawRsmfWriter.Platform(index);
+        bool threads = platform is "Enterprise Channels" or "Workspace Spaces" or "Team Messaging";
+        bool reactions = platform is "Team Messaging" or "Mobile Rich Messaging";
+        var ordered = turns.OrderBy(turn => turn.Sent).ThenBy(turn => turn.Id, StringComparer.Ordinal).ToList();
+        var events = ordered.Select((turn, i) => new RawChatEvent(
+            turn,
+            ParentId: threads && i % 10 == 1 ? ordered[i - 1].Id : null,
+            Reactions: reactions && i % 13 == 5 ? [new RawChatReaction("thumbsup", [turn.To[0]])] : null)).ToList();
+        string conversation = FormattableString.Invariant($"{_request.Matter.Id}.{slot.Owner}.{slot.File + 1}");
+        return new RawZipItem(
+            owner.Address,
+            FormattableString.Invariant($"Chats/{Name(platform)} - {slot.File + 1}.rsmf"),
+            ordered[^1].Sent,
+            RawRsmfWriter.Write(platform, conversation, owner, events));
+    }
+}

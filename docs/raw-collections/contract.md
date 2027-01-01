@@ -1,6 +1,6 @@
 # Raw Collection request contract
 
-This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Parsing, validation, explanation and dispatch are implemented (FR-46 to FR-51). No writer exists yet, so a request without `--explain-request` fails. PST is rejected until its writer lands. `doc`, `xls` and `ppt` are accepted only when LibreOffice is installed (FR-56).
+This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Parsing, validation, explanation, dispatch and English generation are implemented (FR-46 to FR-60). Other languages, date ranges and custodian gaps are planned and explained but not yet generated. `doc`, `xls` and `ppt` need LibreOffice (FR-56).
 
 ## Dispatch and diagnostics
 
