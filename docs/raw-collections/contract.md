@@ -1,6 +1,6 @@
 # Raw Collection request contract
 
-This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Parsing, validation, explanation, dispatch and English generation, including date ranges and custodian gaps, are implemented (FR-46 to FR-61). Every supported language has a localization pack and is generated (FR-62). `doc`, `xls` and `ppt` need LibreOffice (FR-56).
+This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Parsing, validation, explanation, dispatch and generation, including date ranges and custodian gaps, are implemented (FR-46 onward). Every supported language has a localization pack and is generated (FR-62). `doc`, `xls` and `ppt` need LibreOffice (FR-56).
 
 ## Dispatch and diagnostics
 
@@ -24,7 +24,7 @@ Each case below applies to every option in its row, including aliases. The final
 | compression | --compression | applies | Accept store, deflate and bzip2. Reject deflate64. |
 | replay | --seed | applies | Same Seed and revision preserve evidence across worker counts. A changed Seed changes the matter without changing counts. |
 | explain | --explain-request | applies | Compare planned counts with readback. Require no filesystem changes during explanation. |
-| threading | --with-threading --with-email-threading --thread-realism | scoped | Apply to EML and PST only. Require threading for default or forks realism. Do not invent messages to satisfy a fork. |
+| threading | --with-threading --with-email-threading --thread-realism | scoped | Apply to EML and PST only. Require threading for default or forks realism. Do not invent messages to satisfy a fork: authored threads have none, so forks only warns. |
 | attachments | --attachment-rate | scoped | Decide once per eligible logical email. Compare both copies at zero and 100 percent. |
 | mime | --mime-realism --email-mime-realism --with-mime-realism | scoped | RFC-compliant presets affect EML only. Boolean alias selects standard. Reject non-rfc. Warn without EML. |
 | padding | --target-zip-size | error | Padding corrupts structured evidence. Use count and mix. |

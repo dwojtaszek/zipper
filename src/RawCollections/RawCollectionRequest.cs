@@ -138,6 +138,11 @@ internal sealed record RawCollectionRequest
             return false;
         }
 
+        if (modules.Metadata.ThreadRealism is { } threads && string.Equals(threads, "forks", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine("Warning: --thread-realism forks changes nothing, because a Raw Matter's threads are authored and never forked.");
+        }
+
         var realism = Emails.MimeRealismOptions.Parse(modules.Metadata.MimeRealism);
         if (realism.DeliberatelyNonRfc || realism.NestedRfc822)
         {
