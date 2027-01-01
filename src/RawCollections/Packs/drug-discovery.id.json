@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Draf notulen pemilihan VT-214",
-      "body": "Ivan, notulen terlampir mencatat alasan kita memilih VT-214. Bisakah kamu tunjukkan dampak keterlambatan tinjauan keamanan terhadap anggaran tahap capaian sebelum saya bawa ke Helen?",
-      "bodyWithoutAttachment": "Ivan, draf notulen saya mencatat alasan kita memilih VT-214, dengan anggaran tahap capaian USD 250,000. Bisakah kamu tunjukkan dampak keterlambatan tinjauan keamanan terhadap anggaran itu sebelum saya bawa ke Helen?"
+      "body": "Ivan, notulen terlampir mencatat alasan kita memilih VT-214. Bisakah kamu tunjukkan dampak keterlambatan tinjauan keamanan terhadap anggaran tahap capaian sebelum Helen memutuskan? Dia sudah saya sertakan dalam tembusan.",
+      "bodyWithoutAttachment": "Ivan, draf notulen saya mencatat alasan kita memilih VT-214, dengan anggaran tahap capaian USD 250,000. Bisakah kamu tunjukkan dampak keterlambatan tinjauan keamanan terhadap anggaran itu sebelum Helen memutuskan? Dia sudah saya sertakan dalam tembusan."
     },
     "A11": {
       "subject": "Usulan anggaran VT-214",

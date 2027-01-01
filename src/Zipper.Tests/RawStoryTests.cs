@@ -20,7 +20,7 @@ public class RawStoryTests
 
         Assert.Empty(story.Omitted);
         var sent = story.Placements.Where(p => p.Item == "A02").ToList();
-        Assert.Equal([1, 2], sent.Select(p => p.Slot.Owner));
+        Assert.Equal([1, 2, 3], sent.Select(p => p.Slot.Owner));
         Assert.All(sent, copy => Assert.Equal("renewal-r1", copy.Attachment));
         Assert.Equal(1, Assert.Single(story.Placements, p => p.Item == "renewal-r1").Slot.Owner);
         Assert.All(story.Placements.Where(p => p.Item == "A07"), reply => Assert.Equal("A02", reply.ReplyTo));

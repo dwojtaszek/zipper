@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "VT-214:n valintapöytäkirjan luonnos",
-      "body": "Ivan, liitteenä olevaan pöytäkirjaan on kirjattu, miksi valitsimme VT-214:n. Voitko näyttää, mitä turvallisuusarvioinnin myöhästyminen tekee virstanpylvään budjetille, ennen kuin vien asian Helenille?",
-      "bodyWithoutAttachment": "Ivan, pöytäkirjaluonnokseeni on kirjattu, miksi valitsimme VT-214:n, ja virstanpylvään budjetti on USD 250,000. Voitko näyttää, mitä turvallisuusarvioinnin myöhästyminen tekee sille budjetille, ennen kuin vien asian Helenille?"
+      "body": "Ivan, liitteenä olevaan pöytäkirjaan on kirjattu, miksi valitsimme VT-214:n. Voitko näyttää, mitä turvallisuusarvioinnin myöhästyminen tekee virstanpylvään budjetille, ennen kuin Helen päättää? Lisäsin hänet kopioon.",
+      "bodyWithoutAttachment": "Ivan, pöytäkirjaluonnokseeni on kirjattu, miksi valitsimme VT-214:n, ja virstanpylvään budjetti on USD 250,000. Voitko näyttää, mitä turvallisuusarvioinnin myöhästyminen tekee sille budjetille, ennen kuin Helen päättää? Lisäsin hänet kopioon."
     },
     "A11": {
       "subject": "VT-214:n budjettiehdotus",

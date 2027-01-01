@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Concept memo Pellmont",
-      "body": "Theo, de bijgevoegde memo houdt de beschuldiging, de herinneringen en wat vaststaat uit elkaar. Kun je de afleverbonnen met de factuur aansluiten voordat ik het aan Ruth voorleg?",
-      "bodyWithoutAttachment": "Theo, mijn memo over Pellmont houdt de beschuldiging, de herinneringen en wat vaststaat uit elkaar, en de factuur is USD 48,000. Kun je de afleverbonnen daarmee aansluiten voordat ik het aan Ruth voorleg?"
+      "body": "Theo, de bijgevoegde memo houdt de beschuldiging, de herinneringen en wat vaststaat uit elkaar. Kun je de afleverbonnen met de factuur aansluiten voordat Ruth beslist? Ik heb haar in de cc gezet.",
+      "bodyWithoutAttachment": "Theo, mijn memo over Pellmont houdt de beschuldiging, de herinneringen en wat vaststaat uit elkaar, en de factuur is USD 48,000. Kun je de afleverbonnen daarmee aansluiten voordat Ruth beslist? Ik heb haar in de cc gezet."
     },
     "A11": {
       "subject": "Aansluiting eerste ronde Pellmont",

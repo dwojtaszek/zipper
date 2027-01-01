@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Draf memo Pellmont",
-      "body": "Theo, memo terlampir memisahkan dugaan, ingatan saksi, dan hal yang sudah dipastikan. Bisakah kamu mencocokkan surat jalan dengan faktur sebelum saya bawa ke Ruth?",
-      "bodyWithoutAttachment": "Theo, memo saya soal Pellmont memisahkan dugaan, ingatan saksi, dan hal yang sudah dipastikan, dan nilai fakturnya USD 48,000. Bisakah kamu mencocokkan surat jalan dengan faktur itu sebelum saya bawa ke Ruth?"
+      "body": "Theo, memo terlampir memisahkan dugaan, ingatan saksi, dan hal yang sudah dipastikan. Bisakah kamu mencocokkan surat jalan dengan faktur sebelum Ruth memutuskan? Dia sudah saya sertakan dalam tembusan.",
+      "bodyWithoutAttachment": "Theo, memo saya soal Pellmont memisahkan dugaan, ingatan saksi, dan hal yang sudah dipastikan, dan nilai fakturnya USD 48,000. Bisakah kamu mencocokkan surat jalan dengan faktur itu sebelum Ruth memutuskan? Dia sudah saya sertakan dalam tembusan."
     },
     "A11": {
       "subject": "Rekonsiliasi awal Pellmont",

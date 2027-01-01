@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Brackenmoor hosszabbítási tervezet",
-      "body": "Omar, a csatolt tervezet 12% értékkel számol, hogy lássuk a rosszabb esetet. Nincs jóváhagyva. Ellenőriznéd a nettó összeget a modelledben, mielőtt Priya elé viszem?",
-      "bodyWithoutAttachment": "Omar, a Brackenmoor hosszabbítási tervezetem 12% értékkel számol, hogy lássuk a rosszabb esetet, így a nettó USD 88,000. Nincs jóváhagyva. Ellenőriznéd a modelledben, mielőtt Priya elé viszem?"
+      "body": "Omar, a csatolt tervezet 12% értékkel számol, hogy lássuk a rosszabb esetet. Nincs jóváhagyva. Ellenőriznéd a nettó összeget a modelledben, mielőtt Priya dönt? Őt is másolatba tettem.",
+      "bodyWithoutAttachment": "Omar, a Brackenmoor hosszabbítási tervezetem 12% értékkel számol, hogy lássuk a rosszabb esetet, így a nettó USD 88,000. Nincs jóváhagyva. Ellenőriznéd a modelledben, mielőtt Priya dönt? Őt is másolatba tettem."
     },
     "A11": {
       "subject": "Brackenmoor előrejelzés-tervezet",

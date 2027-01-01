@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Proiect de proces-verbal de selecție VT-214",
-      "body": "Ivan, procesul-verbal atașat consemnează de ce am ales VT-214. Poți arăta ce efect are întârzierea evaluării de siguranță asupra bugetului etapei înainte să i-l duc lui Helen?",
-      "bodyWithoutAttachment": "Ivan, proiectul meu de proces-verbal consemnează de ce am ales VT-214, cu un buget al etapei de USD 250,000. Poți arăta ce efect are întârzierea evaluării de siguranță asupra acestui buget înainte să i-l duc lui Helen?"
+      "body": "Ivan, procesul-verbal atașat consemnează de ce am ales VT-214. Poți arăta ce efect are întârzierea evaluării de siguranță asupra bugetului etapei înainte să decidă Helen? Am pus-o în copie.",
+      "bodyWithoutAttachment": "Ivan, proiectul meu de proces-verbal consemnează de ce am ales VT-214, cu un buget al etapei de USD 250,000. Poți arăta ce efect are întârzierea evaluării de siguranță asupra acestui buget înainte să decidă Helen? Am pus-o în copie."
     },
     "A11": {
       "subject": "Propunere de buget VT-214",

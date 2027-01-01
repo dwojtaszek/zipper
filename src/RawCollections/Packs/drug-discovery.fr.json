@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Projet de compte rendu de sélection VT-214",
-      "body": "Ivan, le compte rendu joint explique pourquoi nous avons choisi VT-214. Peux-tu montrer l'effet du retard de la revue de sécurité sur le budget du jalon avant que je le présente à Helen ?",
-      "bodyWithoutAttachment": "Ivan, mon projet de compte rendu explique pourquoi nous avons choisi VT-214, avec un budget de jalon de USD 250,000. Peux-tu montrer l'effet du retard de la revue de sécurité sur ce budget avant que je le présente à Helen ?"
+      "body": "Ivan, le compte rendu joint explique pourquoi nous avons choisi VT-214. Peux-tu montrer l'effet du retard de la revue de sécurité sur le budget du jalon avant que Helen décide ? Je l'ai mise en copie.",
+      "bodyWithoutAttachment": "Ivan, mon projet de compte rendu explique pourquoi nous avons choisi VT-214, avec un budget de jalon de USD 250,000. Peux-tu montrer l'effet du retard de la revue de sécurité sur ce budget avant que Helen décide ? Je l'ai mise en copie."
     },
     "A11": {
       "subject": "Proposition de budget VT-214",

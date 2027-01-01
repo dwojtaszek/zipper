@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Projekt notatki w sprawie Pellmont",
-      "body": "Theo, załączona notatka oddziela zarzut, wspomnienia i to, co ustalono. Czy możesz uzgodnić kwity dostawy z fakturą, zanim zaniosę to Ruth?",
-      "bodyWithoutAttachment": "Theo, moja notatka w sprawie Pellmont oddziela zarzut, wspomnienia i to, co ustalono, a faktura opiewa na USD 48,000. Czy możesz uzgodnić z nią kwity dostawy, zanim zaniosę to Ruth?"
+      "body": "Theo, załączona notatka oddziela zarzut, wspomnienia i to, co ustalono. Czy możesz uzgodnić kwity dostawy z fakturą, zanim Ruth podejmie decyzję? Jest w kopii tej wiadomości.",
+      "bodyWithoutAttachment": "Theo, moja notatka w sprawie Pellmont oddziela zarzut, wspomnienia i to, co ustalono, a faktura opiewa na USD 48,000. Czy możesz uzgodnić z nią kwity dostawy, zanim Ruth podejmie decyzję? Jest w kopii tej wiadomości."
     },
     "A11": {
       "subject": "Uzgodnienie Pellmont, pierwsza weryfikacja",

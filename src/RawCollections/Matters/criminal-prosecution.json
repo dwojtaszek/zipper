@@ -143,14 +143,12 @@
       "action": "send",
       "actor": "dana",
       "at": "2024-03-04T09:25:00-05:00",
-      "to": [
-        "theo"
-      ],
+      "to": ["theo", "ruth"],
       "channel": "mail",
       "attaches": "memo-r1",
       "subject": "Pellmont memo draft",
-      "body": "Theo, the attached memo keeps the allegation, the recollections and what is established apart. Can you reconcile the delivery tickets against the invoice before I take it to Ruth?",
-      "bodyWithoutAttachment": "Theo, my memo on Pellmont keeps the allegation, the recollections and what is established apart, and the invoice is USD 48,000. Can you reconcile the delivery tickets against it before I take it to Ruth?"
+      "body": "Theo, the attached memo keeps the allegation, the recollections and what is established apart. Can you reconcile the delivery tickets against the invoice before Ruth decides? I have copied her in.",
+      "bodyWithoutAttachment": "Theo, my memo on Pellmont keeps the allegation, the recollections and what is established apart, and the invoice is USD 48,000. Can you reconcile the delivery tickets against it before Ruth decides? I have copied her in."
     },
     {
       "id": "A03",

@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Borrador de renovación de Brackenmoor",
-      "body": "Omar, el borrador adjunto lleva un 12% para que veamos el peor caso. No está aprobado. ¿Puedes comprobar el neto con tu modelo antes de que se lo lleve a Priya?",
-      "bodyWithoutAttachment": "Omar, mi borrador de la renovación de Brackenmoor lleva un 12% para que veamos el peor caso, lo que deja el neto en USD 88,000. No está aprobado. ¿Puedes comprobarlo con tu modelo antes de que se lo lleve a Priya?"
+      "body": "Omar, el borrador adjunto lleva un 12% para que veamos el peor caso. No está aprobado. ¿Puedes comprobar el neto con tu modelo antes de que Priya decida? La he puesto en copia.",
+      "bodyWithoutAttachment": "Omar, mi borrador de la renovación de Brackenmoor lleva un 12% para que veamos el peor caso, lo que deja el neto en USD 88,000. No está aprobado. ¿Puedes comprobarlo con tu modelo antes de que Priya decida? La he puesto en copia."
     },
     "A11": {
       "subject": "Borrador de previsión de Brackenmoor",

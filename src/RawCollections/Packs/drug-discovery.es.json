@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Borrador del acta de selección de VT-214",
-      "body": "Ivan, el acta adjunta recoge por qué elegimos VT-214. ¿Puedes mostrar cómo afecta el retraso de la revisión de seguridad al presupuesto del hito antes de que se lo lleve a Helen?",
-      "bodyWithoutAttachment": "Ivan, mi borrador del acta recoge por qué elegimos VT-214, con un presupuesto de hito de USD 250,000. ¿Puedes mostrar cómo afecta el retraso de la revisión de seguridad a ese presupuesto antes de que se lo lleve a Helen?"
+      "body": "Ivan, el acta adjunta recoge por qué elegimos VT-214. ¿Puedes mostrar cómo afecta el retraso de la revisión de seguridad al presupuesto del hito antes de que Helen decida? La he puesto en copia.",
+      "bodyWithoutAttachment": "Ivan, mi borrador del acta recoge por qué elegimos VT-214, con un presupuesto de hito de USD 250,000. ¿Puedes mostrar cómo afecta el retraso de la revisión de seguridad a ese presupuesto antes de que Helen decida? La he puesto en copia."
     },
     "A11": {
       "subject": "Propuesta de presupuesto VT-214",

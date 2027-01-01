@@ -144,14 +144,12 @@
       "action": "send",
       "actor": "nora",
       "at": "2024-03-04T09:25:00-05:00",
-      "to": [
-        "ivan"
-      ],
+      "to": ["ivan", "helen"],
       "channel": "mail",
       "attaches": "minutes-r1",
       "subject": "VT-214 selection minutes draft",
-      "body": "Ivan, the attached minutes record why we chose VT-214. Can you show what the late safety review does to the milestone budget before I take it to Helen?",
-      "bodyWithoutAttachment": "Ivan, my draft minutes record why we chose VT-214, with a milestone budget of USD 250,000. Can you show what the late safety review does to that budget before I take it to Helen?"
+      "body": "Ivan, the attached minutes record why we chose VT-214. Can you show what the late safety review does to the milestone budget before Helen decides? I have copied her in.",
+      "bodyWithoutAttachment": "Ivan, my draft minutes record why we chose VT-214, with a milestone budget of USD 250,000. Can you show what the late safety review does to that budget before Helen decides? I have copied her in."
     },
     {
       "id": "A03",

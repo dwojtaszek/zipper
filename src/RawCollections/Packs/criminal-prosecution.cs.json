@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Návrh záznamu k Pellmont",
-      "body": "Theo, přiložený záznam odděluje tvrzení, vzpomínky a to, co je zjištěno. Můžeš odsouhlasit dodací lístky s fakturou, než to ponesu Ruth?",
-      "bodyWithoutAttachment": "Theo, můj záznam k Pellmont odděluje tvrzení, vzpomínky a to, co je zjištěno, a faktura je na USD 48,000. Můžeš s ní odsouhlasit dodací lístky, než to ponesu Ruth?"
+      "body": "Theo, přiložený záznam odděluje tvrzení, vzpomínky a to, co je zjištěno. Můžeš odsouhlasit dodací lístky s fakturou, než Ruth rozhodne? Dávám ji do kopie.",
+      "bodyWithoutAttachment": "Theo, můj záznam k Pellmont odděluje tvrzení, vzpomínky a to, co je zjištěno, a faktura je na USD 48,000. Můžeš s ní odsouhlasit dodací lístky, než Ruth rozhodne? Dávám ji do kopie."
     },
     "A11": {
       "subject": "První odsouhlasení Pellmont",

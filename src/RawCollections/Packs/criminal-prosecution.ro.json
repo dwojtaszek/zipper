@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Proiect de notă Pellmont",
-      "body": "Theo, nota atașată ține separat acuzația, amintirile și ce este stabilit. Poți reconcilia bonurile de livrare cu factura înainte să i-o duc lui Ruth?",
-      "bodyWithoutAttachment": "Theo, nota mea despre Pellmont ține separat acuzația, amintirile și ce este stabilit, iar factura este de USD 48,000. Poți reconcilia bonurile de livrare cu ea înainte să i-o duc lui Ruth?"
+      "body": "Theo, nota atașată ține separat acuzația, amintirile și ce este stabilit. Poți reconcilia bonurile de livrare cu factura înainte să decidă Ruth? Am pus-o în copie.",
+      "bodyWithoutAttachment": "Theo, nota mea despre Pellmont ține separat acuzația, amintirile și ce este stabilit, iar factura este de USD 48,000. Poți reconcilia bonurile de livrare cu ea înainte să decidă Ruth? Am pus-o în copie."
     },
     "A11": {
       "subject": "Prima reconciliere Pellmont",

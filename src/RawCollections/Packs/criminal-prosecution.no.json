@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Utkast til notat om Pellmont",
-      "body": "Theo, det vedlagte notatet holder påstanden, erindringene og det som er fastslått adskilt. Kan du avstemme leveringssedlene mot fakturaen før jeg tar det til Ruth?",
-      "bodyWithoutAttachment": "Theo, notatet mitt om Pellmont holder påstanden, erindringene og det som er fastslått adskilt, og fakturaen er på USD 48,000. Kan du avstemme leveringssedlene mot den før jeg tar det til Ruth?"
+      "body": "Theo, det vedlagte notatet holder påstanden, erindringene og det som er fastslått adskilt. Kan du avstemme leveringssedlene mot fakturaen før Ruth bestemmer seg? Jeg har satt henne på kopi.",
+      "bodyWithoutAttachment": "Theo, notatet mitt om Pellmont holder påstanden, erindringene og det som er fastslått adskilt, og fakturaen er på USD 48,000. Kan du avstemme leveringssedlene mot den før Ruth bestemmer seg? Jeg har satt henne på kopi."
     },
     "A11": {
       "subject": "Avstemming, første gjennomgang Pellmont",

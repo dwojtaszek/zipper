@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Pellmont-feljegyzés tervezete",
-      "body": "Theo, a csatolt feljegyzés külön kezeli az állítást, a visszaemlékezéseket és a megállapított tényeket. Egyeztetnéd a szállítójegyeket a számlával, mielőtt Ruth elé viszem?",
-      "bodyWithoutAttachment": "Theo, a Pellmontról szóló feljegyzésem külön kezeli az állítást, a visszaemlékezéseket és a megállapított tényeket, a számla pedig USD 48,000. Egyeztetnéd vele a szállítójegyeket, mielőtt Ruth elé viszem?"
+      "body": "Theo, a csatolt feljegyzés külön kezeli az állítást, a visszaemlékezéseket és a megállapított tényeket. Egyeztetnéd a szállítójegyeket a számlával, mielőtt Ruth dönt? Őt is másolatba tettem.",
+      "bodyWithoutAttachment": "Theo, a Pellmontról szóló feljegyzésem külön kezeli az állítást, a visszaemlékezéseket és a megállapított tényeket, a számla pedig USD 48,000. Egyeztetnéd vele a szállítójegyeket, mielőtt Ruth dönt? Őt is másolatba tettem."
     },
     "A11": {
       "subject": "Pellmont – első körös egyeztetés",

@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Utkast till PM om Pellmont",
-      "body": "Theo, i det bifogade PM:et hålls påståendet, minnesuppgifterna och det fastställda isär. Kan du stämma av följesedlarna mot fakturan innan jag tar det till Ruth?",
-      "bodyWithoutAttachment": "Theo, i mitt PM om Pellmont hålls påståendet, minnesuppgifterna och det fastställda isär, och fakturan är på USD 48,000. Kan du stämma av följesedlarna mot den innan jag tar det till Ruth?"
+      "body": "Theo, i det bifogade PM:et hålls påståendet, minnesuppgifterna och det fastställda isär. Kan du stämma av följesedlarna mot fakturan innan Ruth bestämmer sig? Jag har satt henne på kopia.",
+      "bodyWithoutAttachment": "Theo, i mitt PM om Pellmont hålls påståendet, minnesuppgifterna och det fastställda isär, och fakturan är på USD 48,000. Kan du stämma av följesedlarna mot den innan Ruth bestämmer sig? Jag har satt henne på kopia."
     },
     "A11": {
       "subject": "Första avstämningen för Pellmont",

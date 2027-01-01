@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Pellmont 備忘錄草稿",
-      "body": "Theo，附件中的備忘錄將指控、回憶與已查明事實分開列載。在我交給 Ruth 之前，你能把送貨單和發票核對一下嗎？",
-      "bodyWithoutAttachment": "Theo，我那份 Pellmont 備忘錄將指控、回憶與已查明事實分開列載，發票金額為 USD 48,000。在我交給 Ruth 之前，你能把送貨單和它核對一下嗎？"
+      "body": "Theo，附件中的備忘錄將指控、回憶與已查明事實分開列載。在 Ruth 做決定之前，你能把送貨單和發票核對一下嗎？我已將她列入副本。",
+      "bodyWithoutAttachment": "Theo，我那份 Pellmont 備忘錄將指控、回憶與已查明事實分開列載，發票金額為 USD 48,000。在 Ruth 做決定之前，你能把送貨單和它核對一下嗎？我已將她列入副本。"
     },
     "A11": {
       "subject": "Pellmont 初次對帳",

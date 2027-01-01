@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Brackenmoor 續約草案",
-      "body": "Omar，附件草案用的是 12%，方便我們看較差的情況。這個數字尚未核准。我拿給 Priya 之前，可以用你的模型核對淨額嗎？",
-      "bodyWithoutAttachment": "Omar，我的 Brackenmoor 續約草案用的是 12%，方便我們看較差的情況，淨額是 USD 88,000。尚未核准。我拿給 Priya 之前，可以用你的模型核對嗎？"
+      "body": "Omar，附件草案用的是 12%，方便我們看較差的情況。這個數字尚未核准。在 Priya 做決定之前，可以用你的模型核對淨額嗎？我已將她列入副本。",
+      "bodyWithoutAttachment": "Omar，我的 Brackenmoor 續約草案用的是 12%，方便我們看較差的情況，淨額是 USD 88,000。尚未核准。在 Priya 做決定之前，可以用你的模型核對嗎？我已將她列入副本。"
     },
     "A11": {
       "subject": "Brackenmoor 預測草稿",

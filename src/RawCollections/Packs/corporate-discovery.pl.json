@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Projekt przedłużenia Brackenmoor",
-      "body": "Omar, w załączonym projekcie jest 12%, żebyśmy widzieli wariant pesymistyczny. Nie jest zatwierdzony. Czy możesz sprawdzić kwotę netto w swoim modelu, zanim zaniosę to Priyi?",
-      "bodyWithoutAttachment": "Omar, w moim projekcie przedłużenia Brackenmoor jest 12%, żebyśmy widzieli wariant pesymistyczny, czyli netto USD 88,000. Nie jest zatwierdzony. Czy możesz to sprawdzić w swoim modelu, zanim zaniosę to Priyi?"
+      "body": "Omar, w załączonym projekcie jest 12%, żebyśmy widzieli wariant pesymistyczny. Nie jest zatwierdzony. Czy możesz sprawdzić kwotę netto w swoim modelu, zanim Priya podejmie decyzję? Jest w kopii tej wiadomości.",
+      "bodyWithoutAttachment": "Omar, w moim projekcie przedłużenia Brackenmoor jest 12%, żebyśmy widzieli wariant pesymistyczny, czyli netto USD 88,000. Nie jest zatwierdzony. Czy możesz to sprawdzić w swoim modelu, zanim Priya podejmie decyzję? Jest w kopii tej wiadomości."
     },
     "A11": {
       "subject": "Projekt prognozy Brackenmoor",

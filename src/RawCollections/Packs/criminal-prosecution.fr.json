@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Projet de note Pellmont",
-      "body": "Theo, la note jointe distingue l'allégation, les souvenirs et ce qui est établi. Peux-tu rapprocher les bons de livraison de la facture avant que je la porte à Ruth ?",
-      "bodyWithoutAttachment": "Theo, ma note sur Pellmont distingue l'allégation, les souvenirs et ce qui est établi, et la facture est de USD 48,000. Peux-tu rapprocher les bons de livraison de celle-ci avant que je porte le dossier à Ruth ?"
+      "body": "Theo, la note jointe distingue l'allégation, les souvenirs et ce qui est établi. Peux-tu rapprocher les bons de livraison de la facture avant que Ruth décide ? Je l'ai mise en copie.",
+      "bodyWithoutAttachment": "Theo, ma note sur Pellmont distingue l'allégation, les souvenirs et ce qui est établi, et la facture est de USD 48,000. Peux-tu rapprocher les bons de livraison de celle-ci avant que Ruth décide ? Je l'ai mise en copie."
     },
     "A11": {
       "subject": "Premier rapprochement Pellmont",

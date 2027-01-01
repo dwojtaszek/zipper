@@ -69,10 +69,10 @@
       "id": "A01", "action": "create", "actor": "maya", "at": "2024-03-04T09:10:00-05:00", "creates": "renewal-r1"
     },
     {
-      "id": "A02", "action": "send", "actor": "maya", "at": "2024-03-04T09:25:00-05:00", "to": ["omar"], "channel": "mail", "attaches": "renewal-r1",
+      "id": "A02", "action": "send", "actor": "maya", "at": "2024-03-04T09:25:00-05:00", "to": ["omar", "priya"], "channel": "mail", "attaches": "renewal-r1",
       "subject": "Brackenmoor renewal draft",
-      "body": "Omar, the attached draft carries 12% so that we can see the downside. It is not approved. Can you check the net against your model before I take it to Priya?",
-      "bodyWithoutAttachment": "Omar, my draft of the Brackenmoor renewal carries 12% so that we can see the downside, which puts the net at USD 88,000. It is not approved. Can you check that against your model before I take it to Priya?"
+      "body": "Omar, the attached draft carries 12% so that we can see the downside. It is not approved. Can you check the net against your model before Priya decides? I have copied her in.",
+      "bodyWithoutAttachment": "Omar, my draft of the Brackenmoor renewal carries 12% so that we can see the downside, which puts the net at USD 88,000. It is not approved. Can you check that against your model before Priya decides? I have copied her in."
     },
     {
       "id": "A03", "action": "revise", "actor": "omar", "at": "2024-03-05T11:02:00-05:00", "uses": "renewal-r1", "creates": "renewal-r2"

@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Borrador del informe Pellmont",
-      "body": "Theo, el informe adjunto mantiene separados la acusación, los recuerdos y lo acreditado. ¿Puedes conciliar los albaranes de entrega con la factura antes de que se lo lleve a Ruth?",
-      "bodyWithoutAttachment": "Theo, mi informe sobre Pellmont mantiene separados la acusación, los recuerdos y lo acreditado, y la factura es de USD 48,000. ¿Puedes conciliar los albaranes de entrega con ella antes de que se lo lleve a Ruth?"
+      "body": "Theo, el informe adjunto mantiene separados la acusación, los recuerdos y lo acreditado. ¿Puedes conciliar los albaranes de entrega con la factura antes de que Ruth decida? La he puesto en copia.",
+      "bodyWithoutAttachment": "Theo, mi informe sobre Pellmont mantiene separados la acusación, los recuerdos y lo acreditado, y la factura es de USD 48,000. ¿Puedes conciliar los albaranes de entrega con ella antes de que Ruth decida? La he puesto en copia."
     },
     "A11": {
       "subject": "Primera conciliación de Pellmont",

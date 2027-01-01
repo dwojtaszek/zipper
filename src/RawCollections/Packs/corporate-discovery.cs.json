@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Návrh prodloužení Brackenmoor",
-      "body": "Omare, přiložený návrh počítá s 12%, abychom viděli horší variantu. Schválený není. Můžeš ověřit čistou částku ve svém modelu, než to předám Priye?",
-      "bodyWithoutAttachment": "Omare, můj návrh prodloužení Brackenmoor počítá s 12%, abychom viděli horší variantu, čistá částka je tedy USD 88,000. Schválený není. Můžeš to ověřit ve svém modelu, než to předám Priye?"
+      "body": "Omare, přiložený návrh počítá s 12%, abychom viděli horší variantu. Schválený není. Můžeš ověřit čistou částku ve svém modelu, než Priya rozhodne? Dávám ji do kopie.",
+      "bodyWithoutAttachment": "Omare, můj návrh prodloužení Brackenmoor počítá s 12%, abychom viděli horší variantu, čistá částka je tedy USD 88,000. Schválený není. Můžeš to ověřit ve svém modelu, než Priya rozhodne? Dávám ji do kopie."
     },
     "A11": {
       "subject": "Návrh prognózy Brackenmoor",

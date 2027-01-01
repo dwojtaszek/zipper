@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Bozza del promemoria Pellmont",
-      "body": "Theo, il promemoria allegato tiene distinti l'ipotesi d'accusa, i ricordi e ciò che è accertato. Puoi riconciliare le bolle di consegna con la fattura prima che lo porti a Ruth?",
-      "bodyWithoutAttachment": "Theo, il mio promemoria su Pellmont tiene distinti l'ipotesi d'accusa, i ricordi e ciò che è accertato, e la fattura è di USD 48,000. Puoi riconciliare le bolle di consegna con la fattura prima che lo porti a Ruth?"
+      "body": "Theo, il promemoria allegato tiene distinti l'ipotesi d'accusa, i ricordi e ciò che è accertato. Puoi riconciliare le bolle di consegna con la fattura prima che Ruth decida? L’ho messa in copia.",
+      "bodyWithoutAttachment": "Theo, il mio promemoria su Pellmont tiene distinti l'ipotesi d'accusa, i ricordi e ciò che è accertato, e la fattura è di USD 48,000. Puoi riconciliare le bolle di consegna con la fattura prima che Ruth decida? L’ho messa in copia."
     },
     "A11": {
       "subject": "Pellmont, prima riconciliazione",

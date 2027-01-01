@@ -84,6 +84,10 @@ def validate(matter):
         for key in ("uses", "attaches"):
             if (name := activity.get(key)) and name not in known[actor]:
                 raise ValueError(f"{label} {actor} does not yet have {name}")
+        if name := activity.get("replyTo"):
+            parent = next(a for a in matter["activities"] if a["id"] == name)
+            if actor not in {parent["actor"], *parent.get("to", [])}:
+                raise ValueError(f"{label} replies to mail {actor} never received")
         if name := activity.get("creates"):
             if name not in revisions or name in created:
                 raise ValueError(f"{label} broken revision reference")
@@ -203,6 +207,7 @@ class RawMatterTests(unittest.TestCase):
                 at="2024-03-04T09:10:00+00:00"
             ),
             "does not yet have": lambda m: activity(m, "A02").update(actor="lena"),
+            "never received": lambda m: activity(m, "A02").update(to=["omar"]),
             "broken revision": lambda m: activity(m, "A01").update(creates="x"),
             "enclosure": lambda m: activity(m, "A02").update(
                 bodyWithoutAttachment="See attached."

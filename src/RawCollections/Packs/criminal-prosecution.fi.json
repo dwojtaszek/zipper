@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Pellmont-muistion luonnos",
-      "body": "Theo, liitteenä oleva muistio pitää väitteen, muistikuvat ja todetut seikat erillään. Voitko täsmäyttää toimituslaput laskun kanssa ennen kuin vien sen Ruthille?",
-      "bodyWithoutAttachment": "Theo, Pellmont-muistioni pitää väitteen, muistikuvat ja todetut seikat erillään, ja lasku on USD 48,000. Voitko täsmäyttää toimituslaput sen kanssa ennen kuin vien asian Ruthille?"
+      "body": "Theo, liitteenä oleva muistio pitää väitteen, muistikuvat ja todetut seikat erillään. Voitko täsmäyttää toimituslaput laskun kanssa ennen kuin Ruth päättää? Lisäsin hänet kopioon.",
+      "bodyWithoutAttachment": "Theo, Pellmont-muistioni pitää väitteen, muistikuvat ja todetut seikat erillään, ja lasku on USD 48,000. Voitko täsmäyttää toimituslaput sen kanssa ennen kuin Ruth päättää? Lisäsin hänet kopioon."
     },
     "A11": {
       "subject": "Pellmontin ensimmäinen täsmäytys",

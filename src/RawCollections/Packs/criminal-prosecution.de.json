@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Entwurf des Vermerks zu Pellmont",
-      "body": "Theo, der angehängte Vermerk hält Vorwurf, Erinnerungen und Gesichertes auseinander. Kannst du die Lieferscheine mit der Rechnung abgleichen, bevor ich damit zu Ruth gehe?",
-      "bodyWithoutAttachment": "Theo, mein Vermerk zu Pellmont hält Vorwurf, Erinnerungen und Gesichertes auseinander, und die Rechnung lautet auf USD 48,000. Kannst du die Lieferscheine damit abgleichen, bevor ich damit zu Ruth gehe?"
+      "body": "Theo, der angehängte Vermerk hält Vorwurf, Erinnerungen und Gesichertes auseinander. Kannst du die Lieferscheine mit der Rechnung abgleichen, bevor Ruth entscheidet? Ich habe sie in Kopie gesetzt.",
+      "bodyWithoutAttachment": "Theo, mein Vermerk zu Pellmont hält Vorwurf, Erinnerungen und Gesichertes auseinander, und die Rechnung lautet auf USD 48,000. Kannst du die Lieferscheine damit abgleichen, bevor Ruth entscheidet? Ich habe sie in Kopie gesetzt."
     },
     "A11": {
       "subject": "Erste Abstimmung Pellmont",

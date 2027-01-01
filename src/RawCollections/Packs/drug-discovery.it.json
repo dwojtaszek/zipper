@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Bozza del verbale di selezione VT-214",
-      "body": "Ivan, il verbale allegato spiega perché abbiamo scelto VT-214. Puoi mostrare che effetto ha il ritardo della valutazione di sicurezza sul budget di milestone, prima che lo porti a Helen?",
-      "bodyWithoutAttachment": "Ivan, la mia bozza di verbale spiega perché abbiamo scelto VT-214, con un budget di milestone di USD 250,000. Puoi mostrare che effetto ha il ritardo della valutazione di sicurezza su quel budget, prima che lo porti a Helen?"
+      "body": "Ivan, il verbale allegato spiega perché abbiamo scelto VT-214. Puoi mostrare che effetto ha il ritardo della valutazione di sicurezza sul budget di milestone, prima che Helen decida? L’ho messa in copia.",
+      "bodyWithoutAttachment": "Ivan, la mia bozza di verbale spiega perché abbiamo scelto VT-214, con un budget di milestone di USD 250,000. Puoi mostrare che effetto ha il ritardo della valutazione di sicurezza su quel budget, prima che Helen decida? L’ho messa in copia."
     },
     "A11": {
       "subject": "Proposta di budget VT-214",

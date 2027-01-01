@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Brackenmoor 갱신 초안",
-      "body": "Omar, 첨부한 초안은 불리한 경우를 볼 수 있도록 12%를 적용했습니다. 승인된 것은 아닙니다. Priya에게 가져가기 전에 당신 모델로 순액을 확인해 주겠어요?",
-      "bodyWithoutAttachment": "Omar, 제 Brackenmoor 갱신 초안은 불리한 경우를 볼 수 있도록 12%를 적용해서 순액이 USD 88,000입니다. 승인된 것은 아닙니다. Priya에게 가져가기 전에 당신 모델로 확인해 주겠어요?"
+      "body": "Omar, 첨부한 초안은 불리한 경우를 볼 수 있도록 12%를 적용했습니다. 승인된 것은 아닙니다. Priya가 결정하기 전에 당신 모델로 순액을 확인해 주겠어요? 그녀도 참조에 넣었습니다.",
+      "bodyWithoutAttachment": "Omar, 제 Brackenmoor 갱신 초안은 불리한 경우를 볼 수 있도록 12%를 적용해서 순액이 USD 88,000입니다. 승인된 것은 아닙니다. Priya가 결정하기 전에 당신 모델로 확인해 주겠어요? 그녀도 참조에 넣었습니다."
     },
     "A11": {
       "subject": "Brackenmoor 전망 초안",

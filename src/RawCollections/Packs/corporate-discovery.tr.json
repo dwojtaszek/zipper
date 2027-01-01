@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Brackenmoor yenileme taslağı",
-      "body": "Omar, ekteki taslakta kötü senaryoyu görebilmemiz için 12% var. Onaylanmış değil. Priya'ya götürmeden önce net tutarı modelinle kontrol edebilir misin?",
-      "bodyWithoutAttachment": "Omar, Brackenmoor yenileme taslağımda kötü senaryoyu görebilmemiz için 12% var, yani net USD 88,000. Onaylanmış değil. Priya'ya götürmeden önce modelinle kontrol edebilir misin?"
+      "body": "Omar, ekteki taslakta kötü senaryoyu görebilmemiz için 12% var. Onaylanmış değil. Priya karar vermeden önce net tutarı modelinle kontrol edebilir misin? Onu da bilgiye ekledim.",
+      "bodyWithoutAttachment": "Omar, Brackenmoor yenileme taslağımda kötü senaryoyu görebilmemiz için 12% var, yani net USD 88,000. Onaylanmış değil. Priya karar vermeden önce modelinle kontrol edebilir misin? Onu da bilgiye ekledim."
     },
     "A11": {
       "subject": "Brackenmoor tahmin taslağı",

@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Draf perpanjangan Brackenmoor",
-      "body": "Omar, draf terlampir memakai 12% agar kita bisa melihat kemungkinan terburuk. Angka ini belum disetujui. Bisakah Anda memeriksa nilai bersihnya dengan model Anda sebelum saya bawa ke Priya?",
-      "bodyWithoutAttachment": "Omar, draf perpanjangan Brackenmoor saya memakai 12% agar kita melihat kemungkinan terburuk, jadi bersihnya USD 88,000. Belum disetujui. Bisakah Anda memeriksanya dengan model Anda sebelum saya bawa ke Priya?"
+      "body": "Omar, draf terlampir memakai 12% agar kita bisa melihat kemungkinan terburuk. Angka ini belum disetujui. Bisakah Anda memeriksa nilai bersihnya dengan model Anda sebelum Priya memutuskan? Dia sudah saya sertakan dalam tembusan.",
+      "bodyWithoutAttachment": "Omar, draf perpanjangan Brackenmoor saya memakai 12% agar kita melihat kemungkinan terburuk, jadi bersihnya USD 88,000. Belum disetujui. Bisakah Anda memeriksanya dengan model Anda sebelum Priya memutuskan? Dia sudah saya sertakan dalam tembusan."
     },
     "A11": {
       "subject": "Draf prakiraan Brackenmoor",

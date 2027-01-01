@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "VT-214 kiválasztási jegyzőkönyv – tervezet",
-      "body": "Ivan, a csatolt jegyzőkönyv rögzíti, miért a VT-214 mellett döntöttünk. Meg tudnád mutatni, mit jelent a késő biztonsági értékelés a mérföldkő-költségvetésre nézve, mielőtt Helen elé viszem?",
-      "bodyWithoutAttachment": "Ivan, a jegyzőkönyv-tervezetem rögzíti, miért a VT-214 mellett döntöttünk, USD 250,000 mérföldkő-költségvetéssel. Meg tudnád mutatni, mit jelent a késő biztonsági értékelés erre a költségvetésre nézve, mielőtt Helen elé viszem?"
+      "body": "Ivan, a csatolt jegyzőkönyv rögzíti, miért a VT-214 mellett döntöttünk. Meg tudnád mutatni, mit jelent a késő biztonsági értékelés a mérföldkő-költségvetésre nézve, mielőtt Helen dönt? Őt is másolatba tettem.",
+      "bodyWithoutAttachment": "Ivan, a jegyzőkönyv-tervezetem rögzíti, miért a VT-214 mellett döntöttünk, USD 250,000 mérföldkő-költségvetéssel. Meg tudnád mutatni, mit jelent a késő biztonsági értékelés erre a költségvetésre nézve, mielőtt Helen dönt? Őt is másolatba tettem."
     },
     "A11": {
       "subject": "VT-214 költségvetési javaslat",

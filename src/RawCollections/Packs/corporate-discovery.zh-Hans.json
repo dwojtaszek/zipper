@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Brackenmoor续约草稿",
-      "body": "Omar，附件草稿按12%填写，便于我们看清下行风险。它尚未获批。在我提交给Priya之前，能否用你的模型核对一下净额？",
-      "bodyWithoutAttachment": "Omar，我的Brackenmoor续约草稿按12%计算，便于看清下行风险，净额为USD 88,000。它尚未获批。在我提交给Priya之前，能否用你的模型核对一下？"
+      "body": "Omar，附件草稿按12%填写，便于我们看清下行风险。它尚未获批。在Priya做决定之前，能否用你的模型核对一下净额？我已抄送给她。",
+      "bodyWithoutAttachment": "Omar，我的Brackenmoor续约草稿按12%计算，便于看清下行风险，净额为USD 88,000。它尚未获批。在Priya做决定之前，能否用你的模型核对一下？我已抄送给她。"
     },
     "A11": {
       "subject": "Brackenmoor预测草稿",

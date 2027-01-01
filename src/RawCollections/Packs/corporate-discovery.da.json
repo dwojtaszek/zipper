@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Udkast til forlængelse af Brackenmoor",
-      "body": "Omar, det vedhæftede udkast har 12%, så vi kan se det værste tilfælde. Det er ikke godkendt. Kan du tjekke nettobeløbet i din model, før jeg går til Priya med det?",
-      "bodyWithoutAttachment": "Omar, mit udkast til Brackenmoor-forlængelsen har 12%, så vi kan se det værste tilfælde, altså netto USD 88,000. Det er ikke godkendt. Kan du tjekke det i din model, før jeg går til Priya med det?"
+      "body": "Omar, det vedhæftede udkast har 12%, så vi kan se det værste tilfælde. Det er ikke godkendt. Kan du tjekke nettobeløbet i din model, før Priya træffer sin beslutning? Jeg har sat hende cc.",
+      "bodyWithoutAttachment": "Omar, mit udkast til Brackenmoor-forlængelsen har 12%, så vi kan se det værste tilfælde, altså netto USD 88,000. Det er ikke godkendt. Kan du tjekke det i din model, før Priya træffer sin beslutning? Jeg har sat hende cc."
     },
     "A11": {
       "subject": "Prognoseudkast Brackenmoor",

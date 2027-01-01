@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Návrh zápisu o výběru VT-214",
-      "body": "Ivane, přiložený zápis uvádí, proč jsme vybrali VT-214. Můžeš ukázat, co opožděné posouzení bezpečnosti udělá s rozpočtem milníku, než to ponesu Helen?",
-      "bodyWithoutAttachment": "Ivane, můj návrh zápisu uvádí, proč jsme vybrali VT-214, s rozpočtem milníku USD 250,000. Můžeš ukázat, co opožděné posouzení bezpečnosti udělá s tímto rozpočtem, než to ponesu Helen?"
+      "body": "Ivane, přiložený zápis uvádí, proč jsme vybrali VT-214. Můžeš ukázat, co opožděné posouzení bezpečnosti udělá s rozpočtem milníku, než Helen rozhodne? Dávám ji do kopie.",
+      "bodyWithoutAttachment": "Ivane, můj návrh zápisu uvádí, proč jsme vybrali VT-214, s rozpočtem milníku USD 250,000. Můžeš ukázat, co opožděné posouzení bezpečnosti udělá s tímto rozpočtem, než Helen rozhodne? Dávám ji do kopie."
     },
     "A11": {
       "subject": "Návrh rozpočtu VT-214",

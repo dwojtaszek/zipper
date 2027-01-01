@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Projekt protokołu wyboru VT-214",
-      "body": "Ivan, załączony protokół zapisuje, dlaczego wybraliśmy VT-214. Czy możesz pokazać, jak opóźniony przegląd bezpieczeństwa wpływa na budżet kamienia milowego, zanim zaniosę to Helen?",
-      "bodyWithoutAttachment": "Ivan, mój projekt protokołu zapisuje, dlaczego wybraliśmy VT-214, z budżetem kamienia milowego USD 250,000. Czy możesz pokazać, jak opóźniony przegląd bezpieczeństwa wpływa na ten budżet, zanim zaniosę to Helen?"
+      "body": "Ivan, załączony protokół zapisuje, dlaczego wybraliśmy VT-214. Czy możesz pokazać, jak opóźniony przegląd bezpieczeństwa wpływa na budżet kamienia milowego, zanim Helen podejmie decyzję? Jest w kopii tej wiadomości.",
+      "bodyWithoutAttachment": "Ivan, mój projekt protokołu zapisuje, dlaczego wybraliśmy VT-214, z budżetem kamienia milowego USD 250,000. Czy możesz pokazać, jak opóźniony przegląd bezpieczeństwa wpływa na ten budżet, zanim Helen podejmie decyzję? Jest w kopii tej wiadomości."
     },
     "A11": {
       "subject": "Propozycja budżetu VT-214",

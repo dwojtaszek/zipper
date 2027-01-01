@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Pellmont not taslağı",
-      "body": "Theo, ekteki notta iddia, hatırlananlar ve tespit edilenler ayrı tutuluyor. Ruth'a götürmeden önce teslimat fişlerini faturayla karşılaştırabilir misin?",
-      "bodyWithoutAttachment": "Theo, Pellmont notumda iddia, hatırlananlar ve tespit edilenler ayrı tutuluyor; fatura tutarı USD 48,000. Ruth'a götürmeden önce teslimat fişlerini faturayla karşılaştırabilir misin?"
+      "body": "Theo, ekteki notta iddia, hatırlananlar ve tespit edilenler ayrı tutuluyor. Ruth karar vermeden önce teslimat fişlerini faturayla karşılaştırabilir misin? Onu da bilgiye ekledim.",
+      "bodyWithoutAttachment": "Theo, Pellmont notumda iddia, hatırlananlar ve tespit edilenler ayrı tutuluyor; fatura tutarı USD 48,000. Ruth karar vermeden önce teslimat fişlerini faturayla karşılaştırabilir misin? Onu da bilgiye ekledim."
     },
     "A11": {
       "subject": "Pellmont ilk inceleme mutabakatı",

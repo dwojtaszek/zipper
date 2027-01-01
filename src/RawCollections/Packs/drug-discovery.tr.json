@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "VT-214 seçim tutanağı taslağı",
-      "body": "Ivan, ekteki tutanakta VT-214'ü neden seçtiğimiz kayıtlı. Helen'e götürmeden önce geciken güvenlilik incelemesinin kilometre taşı bütçesine etkisini gösterebilir misin?",
-      "bodyWithoutAttachment": "Ivan, taslak tutanağımda VT-214'ü neden seçtiğimiz kayıtlı; kilometre taşı bütçesi USD 250,000. Helen'e götürmeden önce geciken güvenlilik incelemesinin bu bütçeye etkisini gösterebilir misin?"
+      "body": "Ivan, ekteki tutanakta VT-214'ü neden seçtiğimiz kayıtlı. Helen karar vermeden önce geciken güvenlilik incelemesinin kilometre taşı bütçesine etkisini gösterebilir misin? Onu da bilgiye ekledim.",
+      "bodyWithoutAttachment": "Ivan, taslak tutanağımda VT-214'ü neden seçtiğimiz kayıtlı; kilometre taşı bütçesi USD 250,000. Helen karar vermeden önce geciken güvenlilik incelemesinin bu bütçeye etkisini gösterebilir misin? Onu da bilgiye ekledim."
     },
     "A11": {
       "subject": "VT-214 bütçe önerisi",

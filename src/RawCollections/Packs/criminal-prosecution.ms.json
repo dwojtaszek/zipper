@@ -16,8 +16,8 @@
   "activities": {
     "A02": {
       "subject": "Draf memo Pellmont",
-      "body": "Theo, memo yang dilampirkan memisahkan dakwaan, ingatan saksi dan perkara yang telah disahkan. Boleh awak sesuaikan nota serahan dengan invois sebelum saya bawa kepada Ruth?",
-      "bodyWithoutAttachment": "Theo, memo saya tentang Pellmont memisahkan dakwaan, ingatan saksi dan perkara yang telah disahkan, dan invoisnya USD 48,000. Boleh awak sesuaikan nota serahan dengan invois itu sebelum saya bawa kepada Ruth?"
+      "body": "Theo, memo yang dilampirkan memisahkan dakwaan, ingatan saksi dan perkara yang telah disahkan. Boleh awak sesuaikan nota serahan dengan invois sebelum Ruth membuat keputusan? Saya sudah masukkan dia dalam salinan.",
+      "bodyWithoutAttachment": "Theo, memo saya tentang Pellmont memisahkan dakwaan, ingatan saksi dan perkara yang telah disahkan, dan invoisnya USD 48,000. Boleh awak sesuaikan nota serahan dengan invois itu sebelum Ruth membuat keputusan? Saya sudah masukkan dia dalam salinan."
     },
     "A11": {
       "subject": "Penyesuaian semakan pertama Pellmont",
