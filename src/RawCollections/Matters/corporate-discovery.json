@@ -3,7 +3,7 @@
   "revision": 1,
   "language": "en",
   "review": "draft: AI-assisted, no human review yet",
-  "placement": ["A11", "A07", "renewal-r1", "A02", "renewal-r2", "forecast-r2", "forecast-r1", "A05", "A06", "A09", "deck-r1"],
+  "placement": ["A11", "A07", "renewal-r1", "A02", "renewal-r2", "forecast-r1", "forecast-r2", "A05", "A06", "A09", "deck-r1"],
   "sources": [
     {
       "id": "edgar-msa-renewal",

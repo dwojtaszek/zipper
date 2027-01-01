@@ -42,19 +42,23 @@ internal sealed class RawStory
         var placements = new List<RawPlacement>();
         var omitted = new List<string>();
 
-        // Mail whose enclosure can have no loose copy here yields its slot to evidence that stays whole.
+        int Owner(string person) => matter.People.TakeWhile(someone => someone.Id != person).Count() + 1;
+
+        // One loose copy, with the creator if possible, else with someone it was shared with.
+        IEnumerable<string> Holders(string revisionId) => matter.Activities.Where(a => a.Creates == revisionId).Select(a => a.Actor)
+            .Concat(matter.Activities.Where(a => a.Attaches == revisionId).SelectMany(a => a.To));
+
+        // Mail whose enclosure no holder can keep loose yields its slot to evidence that stays whole.
         var ordered = matter.Placement.OrderBy(item => activities.GetValueOrDefault(item)?.Attaches is { } enclosure
-            && !owners.Any(owner => TypesByKind[matter.Revisions[enclosure].Kind].Any(type => owner.GetValueOrDefault(type) > 0)));
+            && !Holders(enclosure).Select(Owner).Any(owner => owner <= owners.Count
+                && TypesByKind[matter.Revisions[enclosure].Kind].Any(type => owners[owner - 1].GetValueOrDefault(type) > 0)));
 
         foreach (string item in ordered)
         {
             bool any = false;
             if (matter.Revisions.TryGetValue(item, out var revision))
             {
-                // One loose copy, with the creator if possible, else with someone it was shared with.
-                var holders = matter.Activities.Where(a => a.Creates == item).Select(a => a.Actor)
-                    .Concat(matter.Activities.Where(a => a.Attaches == item).SelectMany(a => a.To));
-                any = holders.Any(person => TryPlace(person, revision.Kind, null));
+                any = Holders(item).Any(person => TryPlace(person, revision.Kind, null));
             }
             else
             {
@@ -80,7 +84,7 @@ internal sealed class RawStory
 
             bool TryPlace(string person, string kind, string? attachment)
             {
-                int owner = matter.People.TakeWhile(someone => someone.Id != person).Count() + 1;
+                int owner = Owner(person);
                 if (owner > owners.Count)
                 {
                     return false;
