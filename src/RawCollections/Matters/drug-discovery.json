@@ -172,7 +172,7 @@
       "actor": "ivan",
       "at": "2024-03-05T11:35:00-05:00",
       "to": [
-        "nora"
+        "nora", "helen"
       ],
       "channel": "mail",
       "attaches": "budget-r1",

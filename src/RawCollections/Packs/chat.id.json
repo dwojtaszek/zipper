@@ -2,7 +2,6 @@
   "language": "id",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Asisten",
-  "edited": "(Diedit untuk memperbaiki salah ketik.)",
   "file": "daftar-ruangan.txt",
   "general": [
     "Bisakah Anda membuat catatan singkat yang meminta tim mengonfirmasi ketersediaan mereka pada hari {weekday}?",
@@ -19,5 +18,48 @@
     "Tidak. Kutipan itu mencantumkan hari penyerahan tetapi tidak menyebut pengirim.",
     "Rangkum dalam satu baris apa yang Anda sampaikan tentang itu.",
     "Diserahkan setiap hari {weekday}; kutipan tidak menyebut siapa pengirimnya."
+  ],
+  "fileText": "Daftar ruangan\nAlder: 6 kursi, layar\nBirch: 10 kursi, layar dan telepon\nCedar: 4 kursi",
+  "openers": [
+    "Ada yang lihat pengisi daya laptop cadangan?",
+    "Printer di lantai kita kehabisan toner lagi.",
+    "Bisa tolong ada yang bukakan pintu untuk kurir di resepsionis?",
+    "Pesanan makan siang ditutup pukul sebelas pada hari {weekday}.",
+    "Pemanas di dekat jendela panas sekali hari ini.",
+    "Siapa yang pegang kunci lemari perlengkapan?"
+  ],
+  "replies": [
+    "Biar saya yang urus.",
+    "Ada di rak dekat pintu.",
+    "Terima kasih sudah memberi tahu.",
+    "Beri saya lima menit.",
+    "Tadi pagi sudah saya tanyakan ke bagian fasilitas.",
+    "Bukan di saya, coba tanya meja depan."
+  ],
+  "mail": [
+    {
+      "subject": "Latihan kebakaran hari {weekday}",
+      "body": "Latihan kebakaran diadakan hari {weekday} pukul sepuluh. Silakan keluar lewat tangga terdekat dan berkumpul di tempat parkir."
+    },
+    {
+      "subject": "Parkir tamu",
+      "body": "Ada dua tempat parkir tamu kosong pada hari {weekday}. Kirimkan nomor pelat kendaraannya kepada saya sehari sebelumnya."
+    },
+    {
+      "subject": "Penggantian printer",
+      "body": "Printer lama akan diganti pada hari {weekday}. Mohon ambil apa pun yang masih tertinggal di baki."
+    },
+    {
+      "subject": "Pindah meja",
+      "body": "Meja di dekat jendela akan dipindahkan pada hari {weekday}. Beri label pada monitor dan kabel Anda sebelum pulang di sore hari sebelumnya."
+    },
+    {
+      "subject": "Lembar waktu kerja",
+      "body": "Lembar waktu kerja ditutup pada hari {weekday} pukul dua belas siang. Isian yang terlambat masuk ke periode berikutnya."
+    },
+    {
+      "subject": "Dapur",
+      "body": "Kulkas akan dibersihkan pada hari {weekday} sore. Apa pun yang tidak bernama akan dibuang."
+    }
   ]
 }

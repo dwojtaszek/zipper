@@ -2,7 +2,6 @@
   "language": "sv",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Assistent",
-  "edited": "(Redigerat för att rätta ett skrivfel.)",
   "file": "rumslista.txt",
   "general": [
     "Kan du skriva ett kort meddelande som ber teamet bekräfta om de kan på {weekday}?",
@@ -19,5 +18,48 @@
     "Nej. Utdraget anger inlämningsdagen men nämner ingen avsändare.",
     "Sammanfatta på en rad vad du berättade för mig om det.",
     "Lämnas in varje {weekday}; utdraget säger inte vem som skickar den."
+  ],
+  "fileText": "Rumslista\nAlder: 6 platser, skärm\nBirch: 10 platser, skärm och telefon\nCedar: 4 platser",
+  "openers": [
+    "Har någon sett den extra laddaren till datorn?",
+    "Skrivaren på vårt plan har slut på toner igen.",
+    "Kan någon släppa in budet i receptionen?",
+    "Lunchbeställningen stänger klockan elva på {weekday}.",
+    "Det är väldigt varmt vid fönstret i dag.",
+    "Vem har nyckeln till förrådsskåpet?"
+  ],
+  "replies": [
+    "Jag tar hand om det.",
+    "Den ligger på hyllan vid dörren.",
+    "Tack för att du sa till.",
+    "Ge mig fem minuter.",
+    "Jag frågade fastighetsservice i morse.",
+    "Inte jag, prova receptionen."
+  ],
+  "mail": [
+    {
+      "subject": "Brandövning på {weekday}",
+      "body": "Det är brandövning på {weekday} klockan tio. Gå ut via närmaste trappa och samlas på parkeringen."
+    },
+    {
+      "subject": "Besöksparkering",
+      "body": "Två besöksplatser är lediga på {weekday}. Skicka registreringsnumren till mig dagen innan."
+    },
+    {
+      "subject": "Byte av skrivare",
+      "body": "Den gamla skrivaren byts ut på {weekday}. Hämta det som eventuellt ligger kvar i facket."
+    },
+    {
+      "subject": "Flytt av skrivbord",
+      "body": "Skrivborden vid fönstret flyttas på {weekday}. Märk upp skärm och sladdar innan ni går kvällen före."
+    },
+    {
+      "subject": "Tidrapporter",
+      "body": "Tidrapporterna stänger på {weekday} klockan tolv. Sena registreringar hamnar i nästa period."
+    },
+    {
+      "subject": "Köket",
+      "body": "Kylskåpet rensas på {weekday} eftermiddag. Allt utan namn kommer att slängas."
+    }
   ]
 }

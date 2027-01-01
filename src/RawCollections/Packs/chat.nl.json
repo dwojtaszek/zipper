@@ -2,7 +2,6 @@
   "language": "nl",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Assistent",
-  "edited": "(Bewerkt om een typfout te herstellen.)",
   "file": "zalenlijst.txt",
   "general": [
     "Kun je een kort berichtje opstellen waarin het team wordt gevraagd te bevestigen of ze op {weekday} kunnen?",
@@ -19,5 +18,48 @@
     "Nee. Het fragment noemt de inleverdag, maar geen afzender.",
     "Vat in één regel samen wat je me erover hebt verteld.",
     "Inleveren elke {weekday}; het fragment zegt niet wie het verstuurt."
+  ],
+  "fileText": "Ruimtelijst\nAlder: 6 plaatsen, scherm\nBirch: 10 plaatsen, scherm en telefoon\nCedar: 4 plaatsen",
+  "openers": [
+    "Heeft iemand de reserveoplader voor de laptop gezien?",
+    "De printer op onze verdieping is weer door de toner heen.",
+    "Kan iemand de koerier binnenlaten bij de receptie?",
+    "De lunchbestelling sluit op {weekday} om elf uur.",
+    "De verwarming bij het raam staat vandaag erg hoog.",
+    "Wie heeft de sleutel van de voorraadkast?"
+  ],
+  "replies": [
+    "Ik regel het wel.",
+    "Het ligt op de plank bij de deur.",
+    "Bedankt voor het doorgeven.",
+    "Geef me vijf minuten.",
+    "Ik heb het vanochtend aan de facilitaire dienst gevraagd.",
+    "Ik niet, probeer de balie."
+  ],
+  "mail": [
+    {
+      "subject": "Ontruimingsoefening op {weekday}",
+      "body": "De ontruimingsoefening is op {weekday} om tien uur. Ga via de dichtstbijzijnde trap naar buiten en verzamel op de parkeerplaats."
+    },
+    {
+      "subject": "Bezoekersparkeren",
+      "body": "Op {weekday} zijn er twee bezoekersplekken vrij. Stuur me de kentekens de dag ervoor."
+    },
+    {
+      "subject": "Nieuwe printer",
+      "body": "De oude printer wordt op {weekday} vervangen. Haal alsjeblieft op wat nog in de lade ligt."
+    },
+    {
+      "subject": "Bureaus verhuizen",
+      "body": "De bureaus bij het raam verhuizen op {weekday}. Label je monitor en kabels voordat je de avond ervoor vertrekt."
+    },
+    {
+      "subject": "Urenstaten",
+      "body": "De urenstaten sluiten op {weekday} om twaalf uur 's middags. Te late invoer schuift door naar de volgende periode."
+    },
+    {
+      "subject": "Keuken",
+      "body": "De koelkast wordt op {weekday}middag leeggeruimd. Alles zonder naam wordt weggegooid."
+    }
   ]
 }

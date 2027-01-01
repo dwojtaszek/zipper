@@ -2,7 +2,6 @@
   "language": "ms",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Pembantu",
-  "edited": "(Disunting untuk membetulkan kesilapan menaip.)",
   "file": "senarai-bilik.txt",
   "general": [
     "Boleh anda drafkan nota ringkas yang meminta pasukan mengesahkan kelapangan mereka pada hari {weekday}?",
@@ -19,5 +18,48 @@
     "Tidak. Petikan itu memberikan hari penghantaran tetapi tidak menamakan penghantar.",
     "Ringkaskan dalam satu baris apa yang anda beritahu saya tentangnya.",
     "Perlu dihantar setiap hari {weekday}; petikan tidak menyatakan siapa penghantarnya."
+  ],
+  "fileText": "Senarai bilik\nAlder: 6 tempat duduk, skrin\nBirch: 10 tempat duduk, skrin dan telefon\nCedar: 4 tempat duduk",
+  "openers": [
+    "Ada sesiapa nampak pengecas komputer riba yang lebih?",
+    "Pencetak di tingkat kita kehabisan toner lagi.",
+    "Boleh seseorang bukakan pintu untuk posmen kurier di kaunter depan?",
+    "Pesanan makan tengah hari ditutup pukul sebelas pada hari {weekday}.",
+    "Pemanas di tepi tingkap panas sangat hari ini.",
+    "Siapa pegang kunci almari bekalan?"
+  ],
+  "replies": [
+    "Saya akan uruskan.",
+    "Ada di atas rak tepi pintu.",
+    "Terima kasih kerana memaklumkan.",
+    "Beri saya lima minit.",
+    "Saya dah tanya bahagian fasiliti pagi tadi.",
+    "Bukan pada saya, cuba tanya kaunter depan."
+  ],
+  "mail": [
+    {
+      "subject": "Latihan kebakaran hari {weekday}",
+      "body": "Latihan kebakaran diadakan pada hari {weekday} pukul sepuluh. Sila keluar ikut tangga terdekat dan berkumpul di tempat letak kereta."
+    },
+    {
+      "subject": "Tempat letak kereta pelawat",
+      "body": "Ada dua petak pelawat yang kosong pada hari {weekday}. Hantarkan nombor pendaftaran kereta kepada saya sehari sebelumnya."
+    },
+    {
+      "subject": "Penggantian pencetak",
+      "body": "Pencetak lama akan diganti pada hari {weekday}. Sila ambil apa-apa yang tertinggal di dalam dulang."
+    },
+    {
+      "subject": "Pemindahan meja",
+      "body": "Meja di tepi tingkap akan dipindahkan pada hari {weekday}. Labelkan monitor dan kabel anda sebelum balik pada petang sebelumnya."
+    },
+    {
+      "subject": "Helaian masa",
+      "body": "Helaian masa ditutup pada hari {weekday} pukul dua belas tengah hari. Catatan lewat akan masuk ke tempoh berikutnya."
+    },
+    {
+      "subject": "Dapur",
+      "body": "Peti sejuk akan dikosongkan pada petang hari {weekday}. Apa-apa yang tidak bernama akan dibuang."
+    }
   ]
 }

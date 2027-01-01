@@ -2,7 +2,6 @@
   "language": "de",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Assistent",
-  "edited": "(Bearbeitet, um einen Tippfehler zu korrigieren.)",
   "file": "raumliste.txt",
   "general": [
     "Kannst du eine kurze Nachricht entwerfen, in der das Team seine Verfügbarkeit am {weekday} bestätigen soll?",
@@ -19,5 +18,48 @@
     "Nein. Der Auszug nennt den Abgabetag, aber keinen Absender.",
     "Fasse in einer Zeile zusammen, was du mir dazu gesagt hast.",
     "Fällig jeden {weekday}; der Auszug sagt nicht, wer ihn verschickt."
+  ],
+  "fileText": "Raumliste\nAlder: 6 Plätze, Bildschirm\nBirch: 10 Plätze, Bildschirm und Telefon\nCedar: 4 Plätze",
+  "openers": [
+    "Hat jemand das Ersatzladegerät für die Laptops gesehen?",
+    "Der Drucker auf unserer Etage hat schon wieder keinen Toner mehr.",
+    "Kann jemand den Kurier am Empfang reinlassen?",
+    "Die Essensbestellung schließt am {weekday} um elf.",
+    "Am Fenster ist die Heizung heute richtig heiß.",
+    "Wer hat den Schlüssel zum Materialschrank?"
+  ],
+  "replies": [
+    "Ich kümmere mich darum.",
+    "Liegt im Regal neben der Tür.",
+    "Danke für die Info.",
+    "Gebt mir fünf Minuten.",
+    "Ich habe heute Morgen bei der Haustechnik nachgefragt.",
+    "Ich nicht, frag mal am Empfang."
+  ],
+  "mail": [
+    {
+      "subject": "Feueralarmübung am {weekday}",
+      "body": "Die Feueralarmübung ist am {weekday} um zehn. Bitte verlasst das Gebäude über die nächste Treppe und trefft euch auf dem Parkplatz."
+    },
+    {
+      "subject": "Besucherparkplätze",
+      "body": "Am {weekday} sind zwei Besucherparkplätze frei. Schickt mir die Kennzeichen bitte am Vortag."
+    },
+    {
+      "subject": "Druckertausch",
+      "body": "Der alte Drucker wird am {weekday} ersetzt. Bitte holt alles ab, was noch im Ausgabefach liegt."
+    },
+    {
+      "subject": "Schreibtischumzug",
+      "body": "Die Schreibtische am Fenster ziehen am {weekday} um. Beschriftet Monitor und Kabel, bevor ihr am Abend davor geht."
+    },
+    {
+      "subject": "Zeiterfassung",
+      "body": "Die Zeiterfassung schließt am {weekday} um zwölf Uhr mittags. Spätere Einträge zählen zum nächsten Zeitraum."
+    },
+    {
+      "subject": "Küche",
+      "body": "Der Kühlschrank wird am {weekday} nachmittags ausgeräumt. Alles ohne Namen wird weggeworfen."
+    }
   ]
 }

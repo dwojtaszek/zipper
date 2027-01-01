@@ -2,7 +2,6 @@
   "language": "en",
   "review": "draft: AI-assisted, no human review yet",
   "assistant": "Assistant",
-  "edited": "(Edited to fix a typo.)",
   "file": "room-list.txt",
   "general": [
     "Can you draft a short note asking the team to confirm their {weekday} availability?",
@@ -19,5 +18,48 @@
     "No. The excerpt gives the due day but names no sender.",
     "Summarise what you told me about it in one line.",
     "Due every {weekday}; the excerpt does not say who sends it."
+  ],
+  "fileText": "Room list\nAlder: 6 seats, screen\nBirch: 10 seats, screen and phone\nCedar: 4 seats",
+  "openers": [
+    "Has anyone seen the spare laptop charger?",
+    "The printer on our floor is out of toner again.",
+    "Can someone let the courier in at reception?",
+    "Lunch order closes at eleven on {weekday}.",
+    "The heating is very high by the window today.",
+    "Who has the key to the supply cupboard?"
+  ],
+  "replies": [
+    "I will take care of it.",
+    "It is on the shelf by the door.",
+    "Thanks for letting us know.",
+    "Give me five minutes.",
+    "I asked facilities this morning.",
+    "Not me, try the front desk."
+  ],
+  "mail": [
+    {
+      "subject": "Fire drill on {weekday}",
+      "body": "The fire drill is on {weekday} at ten. Please leave by the nearest stairs and meet in the car park."
+    },
+    {
+      "subject": "Visitor parking",
+      "body": "Two visitor spaces are free on {weekday}. Send me the registration numbers the day before."
+    },
+    {
+      "subject": "Printer replacement",
+      "body": "The old printer is being replaced on {weekday}. Please collect anything left in the tray."
+    },
+    {
+      "subject": "Desk moves",
+      "body": "Desks by the window move on {weekday}. Label your monitor and cables before you leave the evening before."
+    },
+    {
+      "subject": "Timesheets",
+      "body": "Timesheets close on {weekday} at noon. Late entries go into the next period."
+    },
+    {
+      "subject": "Kitchen",
+      "body": "The fridge is cleared on {weekday} afternoon. Anything without a name will be thrown away."
+    }
   ]
 }

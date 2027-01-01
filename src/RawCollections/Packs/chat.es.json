@@ -2,7 +2,6 @@
   "language": "es",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Asistente",
-  "edited": "(Editado para corregir una errata.)",
   "file": "lista-de-salas.txt",
   "general": [
     "¿Puedes redactar una nota breve para pedir al equipo que confirme su disponibilidad para el {weekday}?",
@@ -19,5 +18,48 @@
     "No. El extracto da el día de entrega, pero no nombra ningún remitente.",
     "Resume en una línea lo que me has dicho sobre él.",
     "Se entrega cada {weekday}; el extracto no dice quién lo envía."
+  ],
+  "fileText": "Lista de salas\nAlder: 6 plazas, pantalla\nBirch: 10 plazas, pantalla y teléfono\nCedar: 4 plazas",
+  "openers": [
+    "¿Alguien ha visto el cargador de repuesto del portátil?",
+    "La impresora de nuestra planta se ha vuelto a quedar sin tóner.",
+    "¿Puede alguien abrirle al mensajero en recepción?",
+    "El pedido de la comida se cierra el {weekday} a las once.",
+    "La calefacción está muy fuerte hoy junto a la ventana.",
+    "¿Quién tiene la llave del armario del material?"
+  ],
+  "replies": [
+    "Yo me encargo.",
+    "Está en la estantería junto a la puerta.",
+    "Gracias por avisar.",
+    "Dadme cinco minutos.",
+    "Lo he preguntado en mantenimiento esta mañana.",
+    "Yo no, prueba en recepción."
+  ],
+  "mail": [
+    {
+      "subject": "Simulacro de incendio el {weekday}",
+      "body": "El simulacro de incendio es el {weekday} a las diez. Salid por la escalera más cercana y reuníos en el aparcamiento."
+    },
+    {
+      "subject": "Aparcamiento para visitas",
+      "body": "El {weekday} quedan libres dos plazas de visitas. Enviadme las matrículas el día anterior."
+    },
+    {
+      "subject": "Cambio de impresora",
+      "body": "El {weekday} se cambia la impresora antigua. Recoged todo lo que quede en la bandeja."
+    },
+    {
+      "subject": "Traslado de mesas",
+      "body": "Las mesas junto a la ventana se mueven el {weekday}. Etiquetad el monitor y los cables antes de iros la tarde anterior."
+    },
+    {
+      "subject": "Partes de horas",
+      "body": "Los partes de horas se cierran el {weekday} al mediodía. Lo que se registre tarde pasa al siguiente periodo."
+    },
+    {
+      "subject": "Cocina",
+      "body": "La nevera se vacía el {weekday} por la tarde. Todo lo que no tenga nombre se tirará."
+    }
   ]
 }

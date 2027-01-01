@@ -2,7 +2,6 @@
   "language": "pt",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Assistente",
-  "edited": "(Editado para corrigir um erro de digitação.)",
   "file": "lista-de-salas.txt",
   "general": [
     "Você pode redigir um bilhete curto pedindo à equipe que confirme a disponibilidade para o dia {weekday}?",
@@ -19,5 +18,48 @@
     "Não. O trecho dá o dia de entrega, mas não cita nenhum remetente.",
     "Resuma em uma linha o que você me disse sobre ele.",
     "Entrega semanal no dia {weekday}; o trecho não diz quem o envia."
+  ],
+  "fileText": "Lista de salas\nAlder: 6 lugares, tela\nBirch: 10 lugares, tela e telefone\nCedar: 4 lugares",
+  "openers": [
+    "Alguém viu o carregador reserva do notebook?",
+    "A impressora do nosso andar ficou sem toner de novo.",
+    "Alguém pode liberar a entrada do entregador na recepção?",
+    "Os pedidos de almoço encerram às onze no dia {weekday}.",
+    "O aquecimento está muito forte perto da janela hoje.",
+    "Quem está com a chave do armário de materiais?"
+  ],
+  "replies": [
+    "Pode deixar comigo.",
+    "Está na prateleira perto da porta.",
+    "Obrigado por avisar.",
+    "Me dê cinco minutos.",
+    "Perguntei ao pessoal de facilities hoje de manhã.",
+    "Comigo não está, tente na recepção."
+  ],
+  "mail": [
+    {
+      "subject": "Simulado de incêndio no dia {weekday}",
+      "body": "O simulado de incêndio será no dia {weekday}, às dez. Saiam pela escada mais próxima e se reúnam no estacionamento."
+    },
+    {
+      "subject": "Estacionamento de visitantes",
+      "body": "Há duas vagas de visitantes livres no dia {weekday}. Me enviem as placas no dia anterior."
+    },
+    {
+      "subject": "Troca da impressora",
+      "body": "A impressora antiga será substituída no dia {weekday}. Por favor, peguem o que tiver ficado na bandeja."
+    },
+    {
+      "subject": "Mudança de mesas",
+      "body": "As mesas perto da janela serão mudadas no dia {weekday}. Identifiquem o monitor e os cabos antes de sair na noite anterior."
+    },
+    {
+      "subject": "Folhas de horas",
+      "body": "As folhas de horas fecham no dia {weekday} ao meio-dia. Lançamentos atrasados entram no período seguinte."
+    },
+    {
+      "subject": "Copa",
+      "body": "A geladeira será esvaziada no dia {weekday} à tarde. Tudo o que estiver sem nome será jogado fora."
+    }
   ]
 }

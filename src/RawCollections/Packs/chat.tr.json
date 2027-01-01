@@ -2,7 +2,6 @@
   "language": "tr",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Asistan",
-  "edited": "(Bir yazım hatasını düzeltmek için düzenlendi.)",
   "file": "oda-listesi.txt",
   "general": [
     "Ekipten {weekday} günü müsait olup olmadıklarını teyit etmelerini isteyen kısa bir not taslağı hazırlar mısın?",
@@ -19,5 +18,48 @@
     "Hayır. Alıntı teslim gününü veriyor ama bir gönderen belirtmiyor.",
     "Bu konuda bana söylediklerini tek satırda özetle.",
     "Teslim her hafta {weekday} günü; alıntı kimin gönderdiğini söylemiyor."
+  ],
+  "fileText": "Oda listesi\nAlder: 6 kişilik, ekran\nBirch: 10 kişilik, ekran ve telefon\nCedar: 4 kişilik",
+  "openers": [
+    "Yedek dizüstü şarj aletini gören oldu mu?",
+    "Bizim kattaki yazıcının toneri yine bitmiş.",
+    "Biri resepsiyondan kuryeyi içeri alabilir mi?",
+    "Öğle yemeği siparişi {weekday} günü saat on birde kapanıyor.",
+    "Bugün pencere kenarında kalorifer çok sıcak.",
+    "Malzeme dolabının anahtarı kimde?"
+  ],
+  "replies": [
+    "Ben hallederim.",
+    "Kapının yanındaki rafta.",
+    "Haber verdiğin için teşekkürler.",
+    "Bana beş dakika verin.",
+    "Bu sabah idari işlere sordum.",
+    "Bende değil, danışmaya bir sor."
+  ],
+  "mail": [
+    {
+      "subject": "{weekday} günü yangın tatbikatı",
+      "body": "Yangın tatbikatı {weekday} günü saat onda. Lütfen en yakın merdivenden çıkıp otoparkta toplanın."
+    },
+    {
+      "subject": "Ziyaretçi otoparkı",
+      "body": "{weekday} günü iki ziyaretçi yeri boş. Araç plakalarını bir gün önceden bana gönderin."
+    },
+    {
+      "subject": "Yazıcı değişimi",
+      "body": "Eski yazıcı {weekday} günü değiştirilecek. Lütfen tepside kalanları alın."
+    },
+    {
+      "subject": "Masa taşıma",
+      "body": "Pencere kenarındaki masalar {weekday} günü taşınacak. Bir önceki akşam çıkmadan monitörünüzü ve kablolarınızı etiketleyin."
+    },
+    {
+      "subject": "Zaman çizelgeleri",
+      "body": "Zaman çizelgeleri {weekday} günü öğlen on ikide kapanıyor. Geç girişler bir sonraki döneme kalır."
+    },
+    {
+      "subject": "Mutfak",
+      "body": "Buzdolabı {weekday} günü öğleden sonra boşaltılacak. Üzerinde isim olmayan her şey atılacak."
+    }
   ]
 }

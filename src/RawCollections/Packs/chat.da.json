@@ -2,7 +2,6 @@
   "language": "da",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Assistent",
-  "edited": "(Redigeret for at rette en tastefejl.)",
   "file": "lokaleliste.txt",
   "general": [
     "Kan du skrive en kort besked, der beder teamet bekræfte, om de kan på {weekday}?",
@@ -19,5 +18,48 @@
     "Nej. Uddraget angiver afleveringsdagen, men nævner ingen afsender.",
     "Opsummer i én linje, hvad du fortalte mig om det.",
     "Frist hver {weekday}; uddraget siger ikke, hvem der sender den."
+  ],
+  "fileText": "Lokaleoversigt\nAlder: 6 pladser, skærm\nBirch: 10 pladser, skærm og telefon\nCedar: 4 pladser",
+  "openers": [
+    "Er der nogen, der har set den ekstra oplader til de bærbare?",
+    "Printeren på vores etage er løbet tør for toner igen.",
+    "Kan nogen lukke budet ind i receptionen?",
+    "Frokostbestillingen lukker klokken elleve på {weekday}.",
+    "Der er meget varmt henne ved vinduet i dag.",
+    "Hvem har nøglen til skabet med kontorartikler?"
+  ],
+  "replies": [
+    "Det tager jeg mig af.",
+    "Den ligger på hylden ved døren.",
+    "Tak for beskeden.",
+    "Giv mig fem minutter.",
+    "Jeg spurgte servicefolkene i morges.",
+    "Ikke mig, prøv i receptionen."
+  ],
+  "mail": [
+    {
+      "subject": "Brandøvelse på {weekday}",
+      "body": "Der er brandøvelse på {weekday} klokken ti. Gå ud ad den nærmeste trappe, og mød op på parkeringspladsen."
+    },
+    {
+      "subject": "Gæsteparkering",
+      "body": "Der er to ledige gæstepladser på {weekday}. Send mig registreringsnumrene dagen før."
+    },
+    {
+      "subject": "Ny printer",
+      "body": "Den gamle printer bliver skiftet ud på {weekday}. Hent venligst det, der ligger tilbage i bakken."
+    },
+    {
+      "subject": "Flytning af skriveborde",
+      "body": "Skrivebordene ved vinduet bliver flyttet på {weekday}. Sæt navn på skærm og kabler, inden I går aftenen før."
+    },
+    {
+      "subject": "Timesedler",
+      "body": "Timesedlerne lukker på {weekday} klokken tolv. Sene registreringer kommer med i næste periode."
+    },
+    {
+      "subject": "Køkkenet",
+      "body": "Køleskabet bliver ryddet på {weekday} eftermiddag. Alt uden navn bliver smidt ud."
+    }
   ]
 }

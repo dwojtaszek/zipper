@@ -1,3 +1,4 @@
+using System.Text;
 using NodaTime;
 
 namespace Zipper.RawCollections;
@@ -137,14 +138,8 @@ internal sealed class RawAssembler
         var document = _placed.TryGetValue(slot, out var placement)
             ? _renderer.Document(placement.Item, _languages.Of(slot).Primary, _languages.Of(slot).Secondary)
             : (RawDocument)Routine(slot);
-        return Sheet(document, slot.Type);
+        return document;
     }
-
-    // A spreadsheet shows its cells only, so prose has to become cells.
-    private static RawDocument Sheet(RawDocument document, string type)
-        => type is "xlsx" or "ods" or "xls" && document.Rows.Count == 0
-            ? document with { Rows = [.. document.Paragraphs.Prepend(document.Title).Select(text => (IReadOnlyList<RawCell>)[new RawCell(text, null, null)])] }
-            : document;
 
     private byte[] Render(RawDocument document, string type)
         => type switch
@@ -166,7 +161,7 @@ internal sealed class RawAssembler
                 "presentation" => "pptx",
                 _ => "docx",
             };
-            var document = Sheet(_renderer.Document(revisionId, tongue.Primary, tongue.Secondary), type);
+            var document = _renderer.Document(revisionId, tongue.Primary, tongue.Secondary);
             _revisions[revisionId] = file = ($"{Name(document.Title)}.{type}", Render(document, type));
         }
 
@@ -289,31 +284,48 @@ internal sealed class RawAssembler
             }
 
             bool thread = platform is "Enterprise Channels" or "Workspace Spaces" or "Team Messaging"
-                && i % 10 == 1 && string.Equals(events[i - 1].Type, "message", StringComparison.Ordinal);
+                && i % 10 == 1 && !ordered[i - 1].Evidence && string.Equals(events[i - 1].Type, "message", StringComparison.Ordinal);
             var item = new RawChatEvent(
                 turn,
                 ParentId: thread ? events[i - 1].Turn.Id : null,
                 Reactions: platform is "Team Messaging" or "Mobile Rich Messaging" && i % 13 == 5
                     ? [new RawChatReaction("thumbsup", [turn.To[0]])]
                     : null);
-            events.Add(evidence ? item : Furnish(item, platform, i, primary));
+            // A filler reply never hangs off what was said about the matter.
+            events.Add(evidence ? item with { ParentId = null } : Furnish(item, platform, i, ordered.Count, primary));
         }
 
         return events;
     }
 
-    private RawChatEvent Furnish(RawChatEvent item, string platform, int i, string language)
+    // What was typed first: two neighbouring characters the wrong way round.
+    private static string Typo(string body)
+    {
+        var runes = body.EnumerateRunes().ToArray();
+        for (int i = 1; i < runes.Length - 1; i++)
+        {
+            if (Rune.IsLetter(runes[i]) && Rune.IsLetter(runes[i + 1]) && runes[i] != runes[i + 1])
+            {
+                (runes[i], runes[i + 1]) = (runes[i + 1], runes[i]);
+                return string.Concat(runes.Select(rune => rune.ToString()));
+            }
+        }
+
+        return body + body[^1];
+    }
+
+    private RawChatEvent Furnish(RawChatEvent item, string platform, int i, int count, string language)
     {
         var turn = item.Turn;
-        if (platform is "Workspace Spaces" && i is 4 or 45)
+        // First and last, so that nobody speaks before joining or after leaving.
+        if (platform is "Workspace Spaces" && (i == 0 || i == count - 1))
         {
-            return item with { Type = i == 4 ? "join" : "leave", ParentId = null };
+            return item with { Type = i == 0 ? "join" : "leave", ParentId = null };
         }
 
         if (platform is "Enterprise Channels" or "Team Messaging" && i % 17 == 3)
         {
-            string edited = $"{turn.Body} {_renderer.Chat(language).Edited}";
-            return item with { Turn = turn with { Body = edited }, Edits = [new RawChatEdit(turn.Sent.AddSeconds(40), turn.Body, edited)] };
+            return item with { Edits = [new RawChatEdit(turn.Sent.AddSeconds(40), Typo(turn.Body), turn.Body)] };
         }
 
         if (platform.StartsWith("Mobile", StringComparison.Ordinal) && i % 19 == 7)
@@ -322,7 +334,7 @@ internal sealed class RawAssembler
         }
 
         return platform is "Team Messaging" && i % 23 == 11
-            ? item with { Attachments = [(_renderer.Chat(language).File, System.Text.Encoding.UTF8.GetBytes(turn.Body))] }
+            ? item with { Attachments = [(_renderer.Chat(language).File, Encoding.UTF8.GetBytes(_renderer.Chat(language).FileText))] }
             : item;
     }
 }

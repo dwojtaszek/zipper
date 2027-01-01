@@ -2,7 +2,6 @@
   "language": "it",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Assistente",
-  "edited": "(Modificato per correggere un refuso.)",
   "file": "elenco-sale.txt",
   "general": [
     "Puoi preparare un breve messaggio che chieda al team di confermare la disponibilità per {weekday}?",
@@ -19,5 +18,48 @@
     "No. L'estratto indica il giorno di consegna ma non nomina alcun mittente.",
     "Riassumi in una riga quello che mi hai detto al riguardo.",
     "Consegna ogni {weekday}; l'estratto non dice chi lo invia."
+  ],
+  "fileText": "Elenco sale\nAlder: 6 posti, schermo\nBirch: 10 posti, schermo e telefono\nCedar: 4 posti",
+  "openers": [
+    "Qualcuno ha visto il caricabatterie di scorta del portatile?",
+    "La stampante del nostro piano è di nuovo senza toner.",
+    "Qualcuno può far entrare il corriere alla reception?",
+    "Gli ordini per il pranzo chiudono {weekday} alle undici.",
+    "Oggi il riscaldamento vicino alla finestra è altissimo.",
+    "Chi ha la chiave dell'armadio della cancelleria?"
+  ],
+  "replies": [
+    "Ci penso io.",
+    "È sullo scaffale vicino alla porta.",
+    "Grazie per avercelo detto.",
+    "Datemi cinque minuti.",
+    "Ho chiesto ai servizi generali stamattina.",
+    "Io no, prova in reception."
+  ],
+  "mail": [
+    {
+      "subject": "Prova antincendio {weekday}",
+      "body": "La prova antincendio è {weekday} alle dieci. Uscite dalle scale più vicine e ritrovatevi nel parcheggio."
+    },
+    {
+      "subject": "Parcheggio ospiti",
+      "body": "{weekday} ci sono due posti ospiti liberi. Mandatemi le targhe il giorno prima."
+    },
+    {
+      "subject": "Sostituzione stampante",
+      "body": "La vecchia stampante verrà sostituita {weekday}. Ritirate tutto quello che è rimasto nel vassoio."
+    },
+    {
+      "subject": "Spostamento scrivanie",
+      "body": "Le scrivanie vicino alla finestra si spostano {weekday}. Etichettate monitor e cavi prima di andare via la sera precedente."
+    },
+    {
+      "subject": "Fogli ore",
+      "body": "I fogli ore chiudono {weekday} a mezzogiorno. Le registrazioni in ritardo passano al periodo successivo."
+    },
+    {
+      "subject": "Cucina",
+      "body": "Il frigorifero verrà svuotato {weekday} pomeriggio. Tutto ciò che non ha un nome sarà buttato."
+    }
   ]
 }

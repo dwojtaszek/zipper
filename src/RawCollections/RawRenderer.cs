@@ -125,25 +125,51 @@ internal sealed class RawRenderer
         var matter = In(language, "routine");
         var routine = RawStory.Routine(_matter, _seed, _ownerZones.Count, slot);
         var template = matter.Routine.Single(t => t.Id == routine.Template);
-        string weekday = matter.Weekdays[_matter.Weekdays.TakeWhile(name => name != routine.Weekday).Count()];
         var owner = _matter.Person(slot.Owner);
         int forced = day?.Colleague ?? routine.Colleague;
         var colleague = forced > 0
             ? _matter.Person(forced)
             : _matter.People.First(person => person.Id != owner.Id);
-        // Every other mailbox record is one the owner received.
-        bool inbound = slot.Type == "pst" && slot.Record % 2 == 1;
+        // Every other mailbox or chat record is one the colleague wrote.
+        bool inbound = slot.Type is "pst" or "rsmf" && slot.Record % 2 == 1;
         if (inbound)
         {
             (owner, colleague) = (colleague, owner);
         }
 
+        var at = day is { } planned ? At(planned.At, _ownerZones[slot.Owner - 1]) : OfficeHours(routine.At, _ownerZones[slot.Owner - 1]);
+        int dayOfWeek = at.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
+            ? _matter.Weekdays.TakeWhile(name => name != routine.Weekday).Count()
+            : at.DayOfWeek - DayOfWeek.Monday;
+        string weekday = matter.Weekdays[dayOfWeek];
+
+        // A message that opens with the name greets its recipient. Any other mention is of a third person.
+        bool greets = _matter.Routine.Single(t => t.Id == routine.Template).Body.StartsWith("{colleague}", StringComparison.Ordinal);
+        bool mail = slot.Type is "eml" or "pst";
+        string named = !mail || greets ? colleague.Name : _matter.People.First(person => person.Id != owner.Id && person.Id != colleague.Id).Name;
+
         string Fill(string text) => text
             .Replace("{weekday}", weekday, StringComparison.Ordinal)
-            .Replace("{colleague}", colleague.Name, StringComparison.Ordinal);
+            .Replace("{colleague}", named, StringComparison.Ordinal);
 
-        string body = Appended(Fill(template.Body), secondary);
-        var at = At(day?.At ?? routine.At, _ownerZones[slot.Owner - 1]);
+        // Besides the matter's own filler, every office has the same everyday noise.
+        var generic = Chat(language);
+        string subject = template.Subject ?? string.Empty;
+        string text = template.Body;
+        string pick = FormattableString.Invariant($"{slot.Owner}.{slot.Type}.{slot.File}.{slot.Record}");
+        if (slot.Type == "rsmf")
+        {
+            // A colleague mostly answers.
+            var lines = inbound ? generic.Replies : generic.Openers;
+            ulong line = Key($"chat|{pick}") % (ulong)(lines.Count + (inbound ? 0 : 2));
+            text = line < (ulong)lines.Count ? lines[(int)line] : text;
+        }
+        else if (Key($"mail|{pick}") % 3 != 0)
+        {
+            (subject, text) = generic.Mail[(int)(Key($"which|{pick}") % (ulong)generic.Mail.Count)];
+        }
+
+        string body = Appended(Fill(text), secondary);
         string id = MessageId(FormattableString.Invariant($"{slot.Owner}.{slot.Type}.{slot.File}.{slot.Record}"));
         long delay = 1 + (long)(Key($"delivery|{id}") % 59);
 
@@ -153,12 +179,21 @@ internal sealed class RawRenderer
         {
             "rsmf" => new RawTurn(id, owner, [colleague], body, at, language),
             "eml" or "pst" => new RawMessage(
-                id, owner, [colleague], Fill(template.Subject!), body, null,
+                id, owner, [colleague], Fill(subject), body, null,
                 sent, sent.AddSeconds(delay), null, language),
             _ => new RawDocument(
-                "note", Fill(template.Subject!), With([Fill(template.Body)], secondary), [], owner.Name, owner.Name, at, at, language)
+                "note", Fill(subject), With([Fill(text)], secondary), [], owner.Name, owner.Name, at, at, language)
             { Secondary = secondary },
         };
+    }
+
+    // Without a requested date range, filler keeps to working days and hours where its owner sits.
+    private DateTimeOffset OfficeHours(DateTimeOffset instant, string zone)
+    {
+        var local = At(instant, zone);
+        var date = local.Date.AddDays(local.DayOfWeek switch { DayOfWeek.Saturday => -1, DayOfWeek.Sunday => 1, _ => 0 });
+        var time = TimeSpan.FromSeconds((9 * 3600) + (local.TimeOfDay.Ticks % TimeSpan.FromHours(8).Ticks / TimeSpan.TicksPerSecond));
+        return At(new DateTimeOffset(date + time, local.Offset), zone);
     }
 
     private static IReadOnlyList<IReadOnlyList<RawCell>> Forecast(RawFigures figures, IReadOnlyList<string> labels, DateOnly prepared)

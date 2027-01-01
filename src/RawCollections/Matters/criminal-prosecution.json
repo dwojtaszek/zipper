@@ -171,7 +171,7 @@
       "actor": "theo",
       "at": "2024-03-05T11:35:00-05:00",
       "to": [
-        "dana"
+        "dana", "ruth"
       ],
       "channel": "mail",
       "attaches": "register-r1",

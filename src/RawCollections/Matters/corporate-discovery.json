@@ -82,7 +82,7 @@
       "id": "A04", "action": "create", "actor": "omar", "at": "2024-03-05T11:20:00-05:00", "creates": "forecast-r1"
     },
     {
-      "id": "A11", "action": "send", "actor": "omar", "at": "2024-03-05T11:35:00-05:00", "to": ["maya"], "channel": "mail", "attaches": "forecast-r1",
+      "id": "A11", "action": "send", "actor": "omar", "at": "2024-03-05T11:35:00-05:00", "to": ["maya", "priya"], "channel": "mail", "attaches": "forecast-r1",
       "subject": "Brackenmoor forecast draft",
       "body": "Maya, the attached forecast uses your 12% draft figure, so the net shows USD 88,000. Treat it as a working number until Priya decides.",
       "bodyWithoutAttachment": "Maya, my forecast uses your 12% draft figure, so the net shows USD 88,000. Treat it as a working number until Priya decides."

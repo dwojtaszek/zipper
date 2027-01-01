@@ -2,7 +2,6 @@
   "language": "fi",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Avustaja",
-  "edited": "(Muokattu kirjoitusvirheen korjaamiseksi.)",
   "file": "huoneluettelo.txt",
   "general": [
     "Voitko luonnostella lyhyen viestin, jossa tiimiä pyydetään vahvistamaan, sopiiko päivä {weekday}?",
@@ -19,5 +18,48 @@
     "Ei. Otteessa kerrotaan palautuspäivä, mutta lähettäjää ei nimetä.",
     "Tiivistä yhdelle riville, mitä kerroit minulle siitä.",
     "Määräpäivä joka viikko: {weekday}; ote ei kerro, kuka raportin lähettää."
+  ],
+  "fileText": "Huoneluettelo\nAlder: 6 paikkaa, näyttö\nBirch: 10 paikkaa, näyttö ja puhelin\nCedar: 4 paikkaa",
+  "openers": [
+    "Onko kukaan nähnyt kannettavan varalaturia?",
+    "Meidän kerroksen tulostimesta on taas väriaine loppu.",
+    "Voisiko joku päästää lähetin sisään aulasta?",
+    "Lounastilaus sulkeutuu kello yksitoista, päivä on {weekday}.",
+    "Ikkunan vieressä on tänään tosi kuuma.",
+    "Kenellä on tarvikekaapin avain?"
+  ],
+  "replies": [
+    "Minä hoidan sen.",
+    "Se on hyllyllä oven vieressä.",
+    "Kiitos tiedosta.",
+    "Antakaa viisi minuuttia.",
+    "Kysyin kiinteistöhuollosta tänä aamuna.",
+    "Ei ole minulla, kysy aulasta."
+  ],
+  "mail": [
+    {
+      "subject": "Paloharjoitus, päivä {weekday}",
+      "body": "Paloharjoituksen päivä on {weekday}, kello kymmenen. Poistukaa lähintä porrasta pitkin ja kokoontukaa parkkipaikalle."
+    },
+    {
+      "subject": "Vieraspysäköinti",
+      "body": "Kaksi vieraspaikkaa on vapaana, päivä on {weekday}. Lähettäkää rekisterinumerot minulle edellisenä päivänä."
+    },
+    {
+      "subject": "Tulostimen vaihto",
+      "body": "Vanha tulostin vaihdetaan, päivä on {weekday}. Hakekaa pois kaikki, mitä lokeroon on jäänyt."
+    },
+    {
+      "subject": "Työpöytien siirto",
+      "body": "Ikkunan viereiset työpöydät siirretään, päivä on {weekday}. Merkitkää näyttönne ja johtonne ennen kuin lähdette edellisenä iltana."
+    },
+    {
+      "subject": "Tuntikirjaukset",
+      "body": "Tuntikirjaukset sulkeutuvat keskipäivällä, päivä on {weekday}. Myöhästyneet kirjaukset siirtyvät seuraavalle jaksolle."
+    },
+    {
+      "subject": "Keittiö",
+      "body": "Jääkaappi tyhjennetään iltapäivällä, päivä on {weekday}. Kaikki nimettömät tavarat heitetään pois."
+    }
   ]
 }

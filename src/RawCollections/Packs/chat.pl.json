@@ -2,7 +2,6 @@
   "language": "pl",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Asystent",
-  "edited": "(Edytowano, aby poprawić literówkę.)",
   "file": "lista-sal.txt",
   "general": [
     "Czy możesz napisać krótką wiadomość z prośbą, aby zespół potwierdził dostępność w dniu: {weekday}?",
@@ -19,5 +18,48 @@
     "Nie. Fragment podaje dzień oddania, ale nie wymienia nadawcy.",
     "Streść w jednym wierszu to, co mi o tym powiedziałeś.",
     "Termin co tydzień: {weekday}; fragment nie mówi, kto wysyła raport."
+  ],
+  "fileText": "Lista sal\nAlder: 6 miejsc, ekran\nBirch: 10 miejsc, ekran i telefon\nCedar: 4 miejsca",
+  "openers": [
+    "Czy ktoś widział zapasową ładowarkę do laptopa?",
+    "W drukarce na naszym piętrze znowu skończył się toner.",
+    "Czy ktoś może wpuścić kuriera przy recepcji?",
+    "Zamówienia na lunch zamykamy o jedenastej w dniu: {weekday}.",
+    "Przy oknie grzejnik dziś strasznie grzeje.",
+    "Kto ma klucz do szafy z materiałami biurowymi?"
+  ],
+  "replies": [
+    "Zajmę się tym.",
+    "Leży na półce przy drzwiach.",
+    "Dzięki za informację.",
+    "Dajcie mi pięć minut.",
+    "Pytałem dziś rano w administracji.",
+    "To nie ja, spróbuj na recepcji."
+  ],
+  "mail": [
+    {
+      "subject": "Próbna ewakuacja w dniu: {weekday}",
+      "body": "Próbna ewakuacja odbędzie się o dziesiątej w dniu: {weekday}. Wyjdźcie najbliższą klatką schodową i zbierzcie się na parkingu."
+    },
+    {
+      "subject": "Parking dla gości",
+      "body": "Dwa miejsca dla gości są wolne w dniu: {weekday}. Prześlijcie mi numery rejestracyjne dzień wcześniej."
+    },
+    {
+      "subject": "Wymiana drukarki",
+      "body": "Stara drukarka zostanie wymieniona w dniu: {weekday}. Zabierzcie, proszę, wszystko, co zostało w podajniku."
+    },
+    {
+      "subject": "Przestawianie biurek",
+      "body": "Biurka przy oknie będą przenoszone w dniu: {weekday}. Przed wyjściem poprzedniego wieczoru oznaczcie swój monitor i kable."
+    },
+    {
+      "subject": "Karty czasu pracy",
+      "body": "Karty czasu pracy zamykamy w południe w dniu: {weekday}. Spóźnione wpisy przejdą na następny okres."
+    },
+    {
+      "subject": "Kuchnia",
+      "body": "Lodówka będzie opróżniana po południu w dniu: {weekday}. Wszystko bez podpisu zostanie wyrzucone."
+    }
   ]
 }

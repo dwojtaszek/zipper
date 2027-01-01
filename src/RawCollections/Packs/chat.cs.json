@@ -2,7 +2,6 @@
   "language": "cs",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Asistent",
-  "edited": "(Upraveno kvůli opravě překlepu.)",
   "file": "seznam-mistnosti.txt",
   "general": [
     "Můžeš připravit krátkou zprávu, ve které požádáme tým, aby potvrdil, zda má volno v den {weekday}?",
@@ -19,5 +18,48 @@
     "Ne. Úryvek uvádí den odevzdání, ale žádného odesílatele.",
     "Shrň na jeden řádek, co jsi mi o tom řekl.",
     "Termín každý týden: {weekday}; úryvek neuvádí, kdo zprávu posílá."
+  ],
+  "fileText": "Seznam místností\nAlder: 6 míst, obrazovka\nBirch: 10 míst, obrazovka a telefon\nCedar: 4 místa",
+  "openers": [
+    "Neviděl někdo náhradní nabíječku k notebooku?",
+    "V tiskárně na našem patře zase došel toner.",
+    "Může někdo pustit kurýra na recepci?",
+    "Objednávky obědů se uzavírají v jedenáct v den {weekday}.",
+    "U okna dnes topení hřeje až moc.",
+    "Kdo má klíč od skříně s kancelářskými potřebami?"
+  ],
+  "replies": [
+    "Postarám se o to.",
+    "Je na polici u dveří.",
+    "Díky za info.",
+    "Dejte mi pět minut.",
+    "Ráno jsem se ptal na správě budovy.",
+    "Já ne, zkuste recepci."
+  ],
+  "mail": [
+    {
+      "subject": "Požární cvičení v den {weekday}",
+      "body": "Požární cvičení bude v den {weekday} v deset. Odejděte prosím po nejbližším schodišti a sejděte se na parkovišti."
+    },
+    {
+      "subject": "Parkování pro návštěvy",
+      "body": "V den {weekday} jsou volná dvě místa pro návštěvy. Pošlete mi den předem registrační značky."
+    },
+    {
+      "subject": "Výměna tiskárny",
+      "body": "Stará tiskárna se bude měnit v den {weekday}. Vyzvedněte si prosím všechno, co zůstalo v zásobníku."
+    },
+    {
+      "subject": "Stěhování stolů",
+      "body": "Stoly u okna se budou stěhovat v den {weekday}. Než večer předtím odejdete, označte si monitor a kabely."
+    },
+    {
+      "subject": "Výkazy práce",
+      "body": "Výkazy práce se uzavírají v den {weekday} v poledne. Pozdní záznamy spadnou do dalšího období."
+    },
+    {
+      "subject": "Kuchyňka",
+      "body": "Lednice se bude vyklízet v den {weekday} odpoledne. Všechno bez jména se vyhodí."
+    }
   ]
 }

@@ -2,7 +2,6 @@
   "language": "vi",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Trợ lý",
-  "edited": "(Đã chỉnh sửa để sửa lỗi đánh máy.)",
   "file": "danh-sach-phong.txt",
   "general": [
     "Bạn soạn giúp một lời nhắn ngắn đề nghị cả nhóm xác nhận có rảnh vào {weekday} không được chứ?",
@@ -19,5 +18,48 @@
     "Không. Đoạn trích cho biết ngày nộp nhưng không nêu người gửi.",
     "Tóm tắt trong một dòng những gì bạn đã nói với tôi về việc đó.",
     "Nộp vào {weekday} hằng tuần; đoạn trích không cho biết ai gửi."
+  ],
+  "fileText": "Danh sách phòng\nAlder: 6 chỗ, có màn hình\nBirch: 10 chỗ, có màn hình và điện thoại\nCedar: 4 chỗ",
+  "openers": [
+    "Có ai thấy cục sạc laptop dự phòng đâu không?",
+    "Máy in tầng mình lại hết mực rồi.",
+    "Ai ra quầy lễ tân mở cửa cho người giao hàng được không?",
+    "Đặt cơm trưa chốt lúc mười một giờ {weekday} nhé.",
+    "Hôm nay máy sưởi chỗ cửa sổ nóng quá.",
+    "Ai đang giữ chìa khóa tủ văn phòng phẩm vậy?"
+  ],
+  "replies": [
+    "Để mình lo.",
+    "Ở trên kệ cạnh cửa ấy.",
+    "Cảm ơn bạn đã báo.",
+    "Cho mình năm phút.",
+    "Sáng nay mình hỏi bên hành chính rồi.",
+    "Không phải mình, bạn hỏi quầy lễ tân thử xem."
+  ],
+  "mail": [
+    {
+      "subject": "Diễn tập phòng cháy {weekday}",
+      "body": "Buổi diễn tập phòng cháy diễn ra vào {weekday} lúc mười giờ. Mọi người đi cầu thang gần nhất và tập trung ở bãi đỗ xe."
+    },
+    {
+      "subject": "Chỗ đỗ xe cho khách",
+      "body": "{weekday} còn trống hai chỗ đỗ xe cho khách. Gửi mình biển số xe từ hôm trước nhé."
+    },
+    {
+      "subject": "Thay máy in",
+      "body": "Máy in cũ sẽ được thay vào {weekday}. Mọi người lấy hết giấy tờ còn trong khay nhé."
+    },
+    {
+      "subject": "Chuyển bàn làm việc",
+      "body": "Các bàn cạnh cửa sổ sẽ được chuyển vào {weekday}. Nhớ dán tên lên màn hình và dây cáp trước khi về vào chiều hôm trước."
+    },
+    {
+      "subject": "Bảng chấm công",
+      "body": "Bảng chấm công khóa vào mười hai giờ trưa {weekday}. Mục nhập muộn sẽ tính sang kỳ sau."
+    },
+    {
+      "subject": "Bếp",
+      "body": "Tủ lạnh sẽ được dọn vào chiều {weekday}. Đồ không ghi tên sẽ bị bỏ đi."
+    }
   ]
 }

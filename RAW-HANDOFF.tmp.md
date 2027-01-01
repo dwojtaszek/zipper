@@ -136,3 +136,5 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 - Next: build + raw tests, AI rehearsal of trial, M1-M3 case IDs, then large content work, then #1847.
 - 1M at --attachment-rate 100, 1,000 owners: 315 s, 611 MB, 4.47 GB, all unique (~/.cache/raw-scale/result-attach.log).
 - M1-M3 test IDs added to the required list (91 cases).
+- Done: AI rehearsal (docs/raw-collections/trial.md, collections ~/.cache/raw-trial) and fixes: colleagues write in chats, office hours and matching weekdays, join/leave order, typo edits, third-person names, approver copied on A11, office-neutral filler in 31 chat packs (fluent review open).
+- #1847 started: test-only pairs in RawMatterInterventionTests (changed instruction; approval 8% vs 12%). Open: blind reviewer, invoice-timing and committee pairs, 1M pair replay, disk note.

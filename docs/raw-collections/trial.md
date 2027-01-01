@@ -48,3 +48,22 @@ A right answer without supporting records fails. For every miss, record which it
 For localized evidence, a fluent reviewer also checks who did what, dates, currency, negation and whether the translation changes the conclusion.
 
 For gap collections, give the reviewer no `--expected-gap-report`. Compare the recovered missing days with it afterwards, and count false positives on Custodians without a gap.
+
+## AI rehearsal, 2027-01-01
+
+This is not a human trial and does not count towards Gate A. Three AI agents each received one extracted collection (Seed 1845, 56 files) and its question, with no access to the repository or keys.
+
+All three gave the correct figures and named the decider and date. They also reported defects:
+
+| Reported defect | State |
+|---|---|
+| Only the Custodian speaks in chats; two filler lines repeat | Changed: colleagues write every other message; more openers and replies |
+| Filler at night and weekends; weekday in the text did not match the date | Changed for requests without a date range |
+| Messages before "join" and after "leave"; story replies threaded on filler | Changed |
+| "Edited" messages only gained a suffix | Changed: the earlier text holds a typo |
+| Mail named its own recipient in the third person; spreadsheets repeated their text | Changed |
+| The first proposal was never sent to the decider | Changed: the decider is copied |
+| Every photo is the same 1x1 image; PDF and RSMF name Zipper as producer | Kept: they mark the set as synthetic |
+| The records assert the percentage but hold no source tickets or invoice | Open |
+| The payment-date correction appears in the memo before the chat reports the call | Open |
+| Chat replies to the story sit in another platform's export | Open |

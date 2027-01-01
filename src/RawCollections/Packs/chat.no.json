@@ -2,7 +2,6 @@
   "language": "no",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Assistent",
-  "edited": "(Redigert for å rette en skrivefeil.)",
   "file": "romliste.txt",
   "general": [
     "Kan du lage et kort notat som ber teamet bekrefte om de kan på {weekday}?",
@@ -19,5 +18,48 @@
     "Nei. Utdraget oppgir leveringsdagen, men nevner ingen avsender.",
     "Oppsummer i én linje hva du fortalte meg om det.",
     "Frist hver {weekday}; utdraget sier ikke hvem som sender den."
+  ],
+  "fileText": "Romliste\nAlder: 6 plasser, skjerm\nBirch: 10 plasser, skjerm og telefon\nCedar: 4 plasser",
+  "openers": [
+    "Har noen sett den ekstra laderen til de bærbare?",
+    "Skriveren i vår etasje er tom for toner igjen.",
+    "Kan noen slippe inn budet i resepsjonen?",
+    "Lunsjbestillingen stenger klokka elleve på {weekday}.",
+    "Det er veldig varmt ved vinduet i dag.",
+    "Hvem har nøkkelen til rekvisitaskapet?"
+  ],
+  "replies": [
+    "Jeg tar meg av det.",
+    "Den ligger på hylla ved døra.",
+    "Takk for beskjed.",
+    "Gi meg fem minutter.",
+    "Jeg spurte driftsavdelingen i morges.",
+    "Ikke jeg, prøv resepsjonen."
+  ],
+  "mail": [
+    {
+      "subject": "Brannøvelse på {weekday}",
+      "body": "Det er brannøvelse på {weekday} klokka ti. Gå ut via nærmeste trapp og møt opp på parkeringsplassen."
+    },
+    {
+      "subject": "Gjesteparkering",
+      "body": "To gjesteplasser er ledige på {weekday}. Send meg registreringsnumrene dagen før."
+    },
+    {
+      "subject": "Bytte av skriver",
+      "body": "Den gamle skriveren byttes ut på {weekday}. Hent det som eventuelt ligger igjen i skuffen."
+    },
+    {
+      "subject": "Flytting av pulter",
+      "body": "Pultene ved vinduet flyttes på {weekday}. Merk skjermen og kablene før dere går kvelden før."
+    },
+    {
+      "subject": "Timelister",
+      "body": "Timelistene stenger på {weekday} klokka tolv. Sene føringer havner i neste periode."
+    },
+    {
+      "subject": "Kjøkkenet",
+      "body": "Kjøleskapet tømmes på {weekday} ettermiddag. Alt uten navn blir kastet."
+    }
   ]
 }

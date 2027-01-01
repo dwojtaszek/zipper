@@ -2,7 +2,6 @@
   "language": "hu",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Asszisztens",
-  "edited": "(Szerkesztve egy elírás javítása miatt.)",
   "file": "teremlista.txt",
   "general": [
     "Megfogalmaznál egy rövid üzenetet, amelyben megkérjük a csapatot, hogy jelezze, ráér-e a következő napon: {weekday}?",
@@ -19,5 +18,48 @@
     "Nem. A részlet megadja a leadás napját, de feladót nem nevez meg.",
     "Foglald össze egy sorban, amit erről mondtál nekem.",
     "Heti határidő: {weekday}; a részlet nem mondja meg, ki küldi."
+  ],
+  "fileText": "Teremlista\nAlder: 6 férőhely, képernyő\nBirch: 10 férőhely, képernyő és telefon\nCedar: 4 férőhely",
+  "openers": [
+    "Látta valaki a tartalék laptoptöltőt?",
+    "Az emeletünkön lévő nyomtatóból már megint kifogyott a toner.",
+    "Be tudná engedni valaki a futárt a recepciónál?",
+    "Az ebédrendelés tizenegykor zárul ezen a napon: {weekday}.",
+    "Ma nagyon erős a fűtés az ablaknál.",
+    "Kinél van az irodaszeres szekrény kulcsa?"
+  ],
+  "replies": [
+    "Majd én elintézem.",
+    "Az ajtó melletti polcon van.",
+    "Köszi, hogy szóltál.",
+    "Adjatok öt percet.",
+    "Ma reggel megkérdeztem az üzemeltetést.",
+    "Nálam nincs, próbáld a recepciót."
+  ],
+  "mail": [
+    {
+      "subject": "Tűzriadó-gyakorlat ezen a napon: {weekday}",
+      "body": "A tűzriadó-gyakorlat tíz órakor lesz ezen a napon: {weekday}. Kérlek, a legközelebbi lépcsőn menjetek ki, és a parkolóban gyülekezzetek."
+    },
+    {
+      "subject": "Vendégparkolás",
+      "body": "Két vendégparkoló szabad ezen a napon: {weekday}. Küldjétek el nekem a rendszámokat előző nap."
+    },
+    {
+      "subject": "Nyomtatócsere",
+      "body": "A régi nyomtatót lecserélik ezen a napon: {weekday}. Kérlek, vigyétek el, ami a tálcán maradt."
+    },
+    {
+      "subject": "Asztalköltöztetés",
+      "body": "Az ablak melletti asztalokat átrakják ezen a napon: {weekday}. Előző este, mielőtt elmentek, címkézzétek fel a monitort és a kábeleket."
+    },
+    {
+      "subject": "Munkaidő-nyilvántartás",
+      "body": "A munkaidő-nyilvántartás délben lezárul ezen a napon: {weekday}. A késve beírt tételek a következő időszakba kerülnek."
+    },
+    {
+      "subject": "Konyha",
+      "body": "A hűtőt délután kiürítik ezen a napon: {weekday}. Ami nincs névvel ellátva, azt kidobjuk."
+    }
   ]
 }

@@ -202,11 +202,15 @@ class RawMatterTests(unittest.TestCase):
                 self.assertEqual(set(english), set(pack))
                 for text in strings(pack):
                     self.assertTrue(safe_fragment(text) and "\ufffd" not in text)
-                for name in ("general", "document"):
+                for name in ("general", "document", "openers", "replies"):
                     self.assertEqual(
                         [facts(line) for line in english[name]],
                         [facts(line) for line in pack[name]],
                     )
+                self.assertEqual(
+                    [facts(m["subject"] + m["body"]) for m in english["mail"]],
+                    [facts(m["subject"] + m["body"]) for m in pack["mail"]],
+                )
 
     def test_defects_are_rejected(self):
         def broken(change):

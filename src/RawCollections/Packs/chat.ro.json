@@ -2,7 +2,6 @@
   "language": "ro",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Asistent",
-  "edited": "(Editat pentru a corecta o greșeală de tastare.)",
   "file": "lista-sali.txt",
   "general": [
     "Poți redacta un mesaj scurt prin care echipa să-și confirme disponibilitatea pentru ziua de {weekday}?",
@@ -19,5 +18,48 @@
     "Nu. Fragmentul indică ziua predării, dar nu numește niciun expeditor.",
     "Rezumă într-un rând ce mi-ai spus despre el.",
     "Termen în fiecare zi de {weekday}; fragmentul nu spune cine îl trimite."
+  ],
+  "fileText": "Lista sălilor\nAlder: 6 locuri, ecran\nBirch: 10 locuri, ecran și telefon\nCedar: 4 locuri",
+  "openers": [
+    "A văzut cineva încărcătorul de rezervă pentru laptop?",
+    "Imprimanta de pe etajul nostru a rămas iar fără toner.",
+    "Poate cineva să-i deschidă curierului la recepție?",
+    "Comenzile de prânz se închid la unsprezece în ziua de {weekday}.",
+    "Căldura e foarte puternică azi lângă fereastră.",
+    "Cine are cheia de la dulapul cu consumabile?"
+  ],
+  "replies": [
+    "Mă ocup eu.",
+    "E pe raftul de lângă ușă.",
+    "Mulțumim că ne-ai anunțat.",
+    "Dați-mi cinci minute.",
+    "Am întrebat azi-dimineață la administrativ.",
+    "Nu la mine, încearcă la recepție."
+  ],
+  "mail": [
+    {
+      "subject": "Exercițiu de evacuare în ziua de {weekday}",
+      "body": "Exercițiul de evacuare are loc în ziua de {weekday}, la ora zece. Vă rugăm să ieșiți pe cea mai apropiată scară și să vă adunați în parcare."
+    },
+    {
+      "subject": "Parcare pentru vizitatori",
+      "body": "Două locuri pentru vizitatori sunt libere în ziua de {weekday}. Trimiteți-mi numerele de înmatriculare cu o zi înainte."
+    },
+    {
+      "subject": "Înlocuirea imprimantei",
+      "body": "Imprimanta veche se înlocuiește în ziua de {weekday}. Vă rugăm să luați tot ce a rămas în tavă."
+    },
+    {
+      "subject": "Mutarea birourilor",
+      "body": "Birourile de lângă fereastră se mută în ziua de {weekday}. Etichetați-vă monitorul și cablurile înainte să plecați în seara dinainte."
+    },
+    {
+      "subject": "Pontaje",
+      "body": "Pontajele se închid în ziua de {weekday}, la prânz. Înregistrările întârziate trec în perioada următoare."
+    },
+    {
+      "subject": "Bucătărie",
+      "body": "Frigiderul se golește în ziua de {weekday}, după-amiază. Tot ce nu are nume va fi aruncat."
+    }
   ]
 }

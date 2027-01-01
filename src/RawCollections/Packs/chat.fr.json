@@ -2,7 +2,6 @@
   "language": "fr",
   "review": "draft: AI-assisted, no fluent reviewer yet",
   "assistant": "Assistant",
-  "edited": "(Modifié pour corriger une faute de frappe.)",
   "file": "liste-des-salles.txt",
   "general": [
     "Peux-tu rédiger un court message demandant à l'équipe de confirmer sa disponibilité pour {weekday} ?",
@@ -19,5 +18,48 @@
     "Non. L'extrait donne le jour de remise, mais ne nomme aucun expéditeur.",
     "Résume en une ligne ce que tu m'as dit à ce sujet.",
     "À rendre chaque {weekday} ; l'extrait ne dit pas qui l'envoie."
+  ],
+  "fileText": "Liste des salles\nAlder : 6 places, écran\nBirch : 10 places, écran et téléphone\nCedar : 4 places",
+  "openers": [
+    "Quelqu'un a vu le chargeur d'ordinateur de secours ?",
+    "L'imprimante de notre étage n'a encore plus de toner.",
+    "Quelqu'un peut faire entrer le coursier à l'accueil ?",
+    "Les commandes du déjeuner ferment {weekday} à onze heures.",
+    "Le chauffage est très fort près de la fenêtre aujourd'hui.",
+    "Qui a la clé de l'armoire à fournitures ?"
+  ],
+  "replies": [
+    "Je m'en occupe.",
+    "C'est sur l'étagère près de la porte.",
+    "Merci de nous avoir prévenus.",
+    "Donnez-moi cinq minutes.",
+    "J'ai demandé aux services généraux ce matin.",
+    "Pas moi, voyez à l'accueil."
+  ],
+  "mail": [
+    {
+      "subject": "Exercice incendie {weekday}",
+      "body": "L'exercice incendie a lieu {weekday} à dix heures. Sortez par l'escalier le plus proche et retrouvez-vous sur le parking."
+    },
+    {
+      "subject": "Stationnement visiteurs",
+      "body": "Deux places visiteurs sont libres {weekday}. Envoyez-moi les numéros d'immatriculation la veille."
+    },
+    {
+      "subject": "Remplacement de l'imprimante",
+      "body": "L'ancienne imprimante sera remplacée {weekday}. Merci de récupérer tout ce qui reste dans le bac."
+    },
+    {
+      "subject": "Déplacement des bureaux",
+      "body": "Les bureaux près de la fenêtre seront déplacés {weekday}. Étiquetez votre écran et vos câbles avant de partir la veille au soir."
+    },
+    {
+      "subject": "Feuilles de temps",
+      "body": "Les feuilles de temps sont clôturées {weekday} à midi. Les saisies tardives passent sur la période suivante."
+    },
+    {
+      "subject": "Cuisine",
+      "body": "Le réfrigérateur sera vidé {weekday} après-midi. Tout ce qui n'a pas de nom sera jeté."
+    }
   ]
 }
