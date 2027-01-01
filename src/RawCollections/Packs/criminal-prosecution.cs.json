@@ -32,10 +32,10 @@
     },
     "A07": {
       "subject": "Re: Návrh záznamu k Pellmont",
-      "body": "Použijte 25% nedoložených, ne 50%. Záznamy dokládají USD 36,000 z fakturovaných 48,000. Datum platby 21. února ponechte a aktualizujte evidenci. Není to rozhodnutí o obvinění."
+      "body": "Použijte 25% nedoložených, ne 50%. Záznamy dokládají USD 36,000 z fakturovaných 48,000. Datum platby 21. února ponechte a aktualizujte evidenci. Není to rozhodnutí o obvinění.", "bodyWithoutAttachment": "Použijte 25% nedoložených, ne 50%. Záznamy dokládají USD 36,000 z fakturovaných 48,000. Datum platby 21. února ponechte a aktualizujte evidenci. Není to rozhodnutí o obvinění."
     },
     "A09": {
-      "subject": "Evidence aktualizována",
+      "subject": "Fwd: Re: Návrh záznamu k Pellmont",
       "body": "Přiložená evidence teď ukazuje 36k jako doložené. První průchod jsem si nechal ve složce, aby šlo změnu dohledat.",
       "bodyWithoutAttachment": "Evidence teď ukazuje 36k jako doložené. První průchod jsem si nechal ve složce, aby šlo změnu dohledat."
     }

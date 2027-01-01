@@ -40,7 +40,7 @@ public class RawKnowledgePathTests
     public void OneBrokenRelationship_IsNamed(string defect, string expected)
     {
         var (mails, key) = Collect("corporate-discovery");
-        var reply = mails.First(m => m.Parent.Length > 0);
+        var reply = mails.First(m => m.Subject.StartsWith("Re: ", StringComparison.Ordinal));
         List<Mail> Change(Func<Mail, bool> which, Func<Mail, Mail> change) => [.. mails.Select(m => which(m) ? change(m) : m)];
 
         var broken = defect switch
@@ -66,16 +66,18 @@ public class RawKnowledgePathTests
             }
         }
 
-        var replies = mails.Where(m => m.Parent.Length > 0).ToList();
+        var answers = mails.Where(m => m.Parent.Length > 0).ToList();
+        var replies = answers.Where(m => !m.Subject.StartsWith("Fwd: ", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(replies);
-        foreach (var reply in replies)
+        foreach (var reply in answers)
         {
             var held = mails.FirstOrDefault(m => m.Id == reply.Parent && m.Root == reply.From);
             Require(held is not null, reply, $"{reply.From} never received the mail answered");
             Require(held!.Sent < reply.Sent, reply, "answers mail sent later");
-            Require(reply.Subject == "Re: " + held.Subject, reply, "answers another matter");
+            Require(reply.Subject == "Re: " + held.Subject || reply.Subject == "Fwd: " + held.Subject, reply, "answers another matter");
             Require(
-                reply.Body.Contains($"{key.ApprovedRate}%", StringComparison.Ordinal)
+                !replies.Contains(reply)
+                    || reply.Body.Contains($"{key.ApprovedRate}%", StringComparison.Ordinal)
                     && reply.Body.Contains(key.ApprovedNet.ToString("N0", System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal),
                 reply,
                 "does not state the approved figures");

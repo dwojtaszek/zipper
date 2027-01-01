@@ -216,7 +216,7 @@
       ],
       "channel": "mail",
       "subject": "Re: Pellmont memo draft",
-      "body": "Use 25% unsupported, not 50%. The records support USD 36,000 of the 48,000 invoiced. Keep the payment date of 21 February and update the register. This is not a charging decision."
+      "body": "Use 25% unsupported, not 50%. The records support USD 36,000 of the 48,000 invoiced. Keep the payment date of 21 February and update the register. This is not a charging decision.", "attaches": "memo-r1", "bodyWithoutAttachment": "Use 25% unsupported, not 50%. The records support USD 36,000 of the 48,000 invoiced. Keep the payment date of 21 February and update the register. This is not a charging decision."
     },
     {
       "id": "A08",
@@ -228,7 +228,7 @@
     },
     {
       "id": "A09",
-      "action": "forward",
+      "action": "forward", "replyTo": "A07",
       "actor": "theo",
       "at": "2024-03-12T13:20:00-04:00",
       "to": [
@@ -236,7 +236,7 @@
       ],
       "channel": "mail",
       "attaches": "register-r2",
-      "subject": "Register updated",
+      "subject": "Fwd: Re: Pellmont memo draft",
       "body": "Attached register now shows 36k as supported. I kept the first pass in my folder so the change can be traced.",
       "bodyWithoutAttachment": "The register now shows 36k as supported. I kept the first pass in my folder so the change can be traced."
     },

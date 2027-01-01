@@ -81,13 +81,13 @@ def validate(matter):
         if previous == at:
             raise ValueError(f"{label} ambiguous order")
         previous = at
-        for key in ("uses", "attaches"):
-            if (name := activity.get(key)) and name not in known[actor]:
-                raise ValueError(f"{label} {actor} does not yet have {name}")
         if name := activity.get("replyTo"):
             parent = next(a for a in matter["activities"] if a["id"] == name)
             if actor not in {parent["actor"], *parent.get("to", [])}:
                 raise ValueError(f"{label} replies to mail {actor} never received")
+        for key in ("uses", "attaches"):
+            if (name := activity.get(key)) and name not in known[actor]:
+                raise ValueError(f"{label} {actor} does not yet have {name}")
         if name := activity.get("creates"):
             if name not in revisions or name in created:
                 raise ValueError(f"{label} broken revision reference")

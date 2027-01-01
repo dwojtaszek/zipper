@@ -60,7 +60,9 @@ internal sealed class RawStory
             .Concat(matter.Activities.Where(a => a.Attaches == revisionId).SelectMany(a => a.To));
 
         // Mail whose enclosure no holder can keep loose yields its slot to evidence that stays whole.
+        // Only the first transmittal counts: a copy attached again adds nothing to keep.
         var ordered = matter.Placement.OrderBy(item => activities.GetValueOrDefault(item)?.Attaches is { } enclosure
+            && matter.Activities.First(a => a.Attaches == enclosure).Id == item
             && !Holders(enclosure).Select(Owner).Any(owner => owner <= owners.Count
                 && TypesByKind[matter.Revisions[enclosure].Kind].Any(type => owners[owner - 1].GetValueOrDefault(type) > 0)));
 

@@ -98,14 +98,14 @@
     {
       "id": "A07", "action": "approve", "replyTo": "A02", "actor": "priya", "at": "2024-03-12T15:30:00+00:00", "to": ["maya", "omar"], "channel": "mail",
       "subject": "Re: Brackenmoor renewal draft",
-      "body": "Approved at 8%, not 12%. That is USD 92,000 a year on the 100,000 base. Keep the 90 day notice period and please update the forecast."
+      "body": "Approved at 8%, not 12%. That is USD 92,000 a year on the 100,000 base. Keep the 90 day notice period and please update the forecast.", "attaches": "renewal-r1", "bodyWithoutAttachment": "Approved at 8%, not 12%. That is USD 92,000 a year on the 100,000 base. Keep the 90 day notice period and please update the forecast."
     },
     {
       "id": "A08", "action": "revise", "actor": "omar", "at": "2024-03-12T13:05:00-04:00", "uses": "forecast-r1", "creates": "forecast-r2"
     },
     {
-      "id": "A09", "action": "forward", "actor": "omar", "at": "2024-03-12T13:20:00-04:00", "to": ["maya"], "channel": "mail", "attaches": "forecast-r2",
-      "subject": "Forecast updated",
+      "id": "A09", "action": "forward", "replyTo": "A07", "actor": "omar", "at": "2024-03-12T13:20:00-04:00", "to": ["maya"], "channel": "mail", "attaches": "forecast-r2",
+      "subject": "Fwd: Re: Brackenmoor renewal draft",
       "body": "Attached forecast now shows 92k. I left the old version in my folder so the change is traceable.",
       "bodyWithoutAttachment": "The forecast now shows 92k. I left the old version in my folder so the change is traceable."
     },

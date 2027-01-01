@@ -217,7 +217,7 @@
       ],
       "channel": "mail",
       "subject": "Re: VT-214 selection minutes draft",
-      "body": "Defer 20%, not 40%. Release USD 200,000 of the 250,000 budget now. Keep the review date of 19 April and please update the budget."
+      "body": "Defer 20%, not 40%. Release USD 200,000 of the 250,000 budget now. Keep the review date of 19 April and please update the budget.", "attaches": "minutes-r1", "bodyWithoutAttachment": "Defer 20%, not 40%. Release USD 200,000 of the 250,000 budget now. Keep the review date of 19 April and please update the budget."
     },
     {
       "id": "A08",
@@ -229,7 +229,7 @@
     },
     {
       "id": "A09",
-      "action": "forward",
+      "action": "forward", "replyTo": "A07",
       "actor": "ivan",
       "at": "2024-03-12T13:20:00-04:00",
       "to": [
@@ -237,7 +237,7 @@
       ],
       "channel": "mail",
       "attaches": "budget-r2",
-      "subject": "Budget updated",
+      "subject": "Fwd: Re: VT-214 selection minutes draft",
       "body": "Attached budget now releases 200k. I left the proposal version in my folder so the change is traceable.",
       "bodyWithoutAttachment": "The budget now releases 200k. I left the proposal version in my folder so the change is traceable."
     },
