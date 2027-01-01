@@ -8,7 +8,10 @@ dotnet publish tests/raw-calendar -c Release -r linux-x64 --self-contained --no-
 python3 tests/raw-calendar/verify.py tests/raw-calendar/bin/Release/net10.0/linux-x64/publish/RawCalendar
 ```
 
-The embedded NodaTime 3.3.9 data (Apache-2.0, TZDB 2026f) matched all 14 fixed UTC transition and offset vectors on Linux x64. The six New York dates March 9–14, 2024 span 143 hours. The verifier also checks eight civil intervals against independent UTC boundaries, including both DST changes, leap day and the 1980 and 2038 limits. Four one-second boundary checks keep New York reporting dates separate from Tokyo display dates. The verifier requests two host timezones and points TZDIR at an absent directory. This does not replace execution in a minimal container without system zone data.
+The embedded NodaTime 3.3.9 data (Apache-2.0, TZDB 2026f) matched all 14 fixed UTC transition and offset vectors on Linux x64. The six New York dates March 9–14, 2024 span 143 hours. The verifier also checks eight civil intervals against independent UTC boundaries, including both DST changes, leap day and the 1980 and 2038 limits. Four one-second boundary checks keep New York reporting dates separate from Tokyo display dates. The verifier requests two host timezones and points TZDIR at an absent directory. On Linux, append `--without-zone-data` (requires bubblewrap) to repeat the
+run with an empty `/usr/share/zoneinfo`. That run produced identical output on
+Linux x64. It still shares the host libraries, so a minimal container and
+native Windows and macOS remain untested.
 
 In the invariant .NET 10.0.16 publication, Normalize(FormC) returned 65CC81 for decomposed é and 65CC80 for the grave-accent control. **Runtime NFC is unavailable.** A passing probe checks the alternative: prepare complete titles with a Unicode-capable authoring tool, validate precomposed input and append distinct ASCII identifiers. Both equivalent titles extracted separately with matching payloads. Validate all assembled pack boundaries, including combining marks at placeholder edges, before extending this conclusion to production.
 

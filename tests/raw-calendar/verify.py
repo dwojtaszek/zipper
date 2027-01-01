@@ -52,7 +52,19 @@ def vectors():
     yield "anchor 2024-03-15 2024-03-15 False"
 
 
-def run(binary, host):
+def without_zone_data(binary, root):
+    """Linux only: run with the system zone directory replaced by an empty one."""
+    return [
+        "bwrap",
+        *("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"),
+        *("--bind", str(root), str(root), "--tmpfs", "/usr/share/zoneinfo"),
+        "--unshare-net",
+        *("sh", "-c", 'test -z "$(ls -A /usr/share/zoneinfo)" && exec "$0"'),
+        str(binary),
+    ]
+
+
+def run(binary, host, isolated=False):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         for i, title in enumerate(("Cafe\u0301", "Café"), 1):
@@ -61,7 +73,11 @@ def run(binary, host):
             )
         env = dict(os.environ, TZ=host, TZDIR=str(root / "absent"))
         lines = subprocess.check_output(
-            [binary], cwd=root, env=env, text=True, timeout=30
+            without_zone_data(binary, root) if isolated else [binary],
+            cwd=root,
+            env=env,
+            text=True,
+            timeout=30,
         ).splitlines()
         expected = list(vectors())
         if lines[1:-3] != expected:
@@ -92,8 +108,13 @@ def run(binary, host):
 
 if __name__ == "__main__":
     executable = Path(sys.argv[1]).resolve(strict=True)
-    if run(executable, "UTC") != run(executable, "Pacific/Honolulu"):
+    first = run(executable, "UTC")
+    if first != run(executable, "Pacific/Honolulu"):
         raise ValueError("Host-dependent output")
+    if sys.argv[2:] == ["--without-zone-data"]:
+        if first != run(executable, "Europe/Berlin", isolated=True):
+            raise ValueError("Output depends on system zone data")
+        print("Same output with an empty system zone directory.")
     print(
         "Offsets, civil intervals, cross-zone anchors, 143-hour gap, author-time NFC, extraction and replay passed."
     )
