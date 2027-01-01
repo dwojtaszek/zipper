@@ -88,6 +88,76 @@ public sealed class RawZipPackagerTests : IDisposable
     }
 
     [Theory]
+    [InlineData("CON", "_CON")]
+    [InlineData("prn.txt", "_prn.txt")]
+    [InlineData("AUX .log", "_AUX.log")]
+    [InlineData("nul.tar.gz", "_nul.tar.gz")]
+    [InlineData("COM1", "_COM1")]
+    [InlineData("com9.eml", "_com9.eml")]
+    [InlineData("LPT1.pdf", "_LPT1.pdf")]
+    [InlineData("lpt9", "_lpt9")]
+    [InlineData("COM\u00b9", "_COM\u00b9")]
+    public void ReservedDeviceNames_ArePrefixed(string name, string expected)
+        => Assert.Equal(expected, RawZipPackager.Segment(name));
+
+    [Fact]
+    public void CompetitorOrLateCancellation_LeavesNoStagingAndNoDamage()
+    {
+        string taken = Path.Combine(_folder, "taken.zip");
+        using var late = new CancellationTokenSource();
+        IEnumerable<RawZipItem> Items(Action afterFirst)
+        {
+            yield return Item("a.txt");
+            afterFirst();
+            yield return Item("b.txt");
+        }
+
+        Assert.Throws<IOException>(() => Write("taken.zip", Items(() => File.WriteAllText(taken, "competitor"))));
+        Assert.Throws<OperationCanceledException>(() => Write("late.zip", Items(late.Cancel), late.Token));
+
+        Assert.Equal(["taken.zip"], Directory.EnumerateFiles(_folder).Select(Path.GetFileName));
+        Assert.Equal("competitor", File.ReadAllText(taken));
+        Assert.Equal(2, Write("late.zip", Items(() => { })));
+    }
+
+    [SkippableFact]
+    public void DanglingSymbolicLinkDestination_IsNotWrittenThrough()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Creating a symbolic link needs a privilege on Windows.");
+        string link = Path.Combine(_folder, "link.zip");
+        File.CreateSymbolicLink(link, Path.Combine(_folder, "elsewhere"));
+
+        Assert.Throws<IOException>(() => Write("link.zip", [Item("a.txt")]));
+
+        Assert.Equal(["link.zip"], Directory.EnumerateFileSystemEntries(_folder).Select(Path.GetFileName));
+        Assert.NotNull(new FileInfo(link).LinkTarget);
+    }
+
+    [Fact]
+    public void MoreThan65535Entries_UseZip64_AndATruncatedDirectoryIsRejected()
+    {
+        RawZipPackager.Write(
+            Path.Combine(_folder, "many.zip"), ["maya@example.test"], At,
+            Enumerable.Range(0, 65_536).Select(i => Item(FormattableString.Invariant($"{i}.txt"))), CompressionLevel.NoCompression, default);
+
+        using (var zip = ZipFile.OpenRead(Path.Combine(_folder, "many.zip")))
+        {
+            Assert.Equal(65_536, zip.Entries.Count);
+            Assert.Equal("maya@example.test/65535.txt", zip.Entries[^1].FullName);
+        }
+
+        var bytes = File.ReadAllBytes(Path.Combine(_folder, "many.zip"));
+        Assert.True(bytes.AsSpan().LastIndexOf("PK\u0006\u0006"u8) > 0);
+        Assert.Throws<InvalidDataException>(() =>
+        {
+            // The ZIP64 end record, its locator and the classic end record survive; 100 directory bytes do not.
+            int end = bytes.AsSpan().LastIndexOf("PK\u0006\u0006"u8);
+            using var broken = new ZipArchive(new MemoryStream([.. bytes[..(end - 100)], .. bytes[end..]]));
+            _ = broken.Entries.Count;
+        });
+    }
+
+    [Theory]
     [InlineData(CompressionLevel.NoCompression)]
     [InlineData(CompressionLevel.Optimal)]
     public void RangeEndsAreHeld_NamesAreUtf8_AndTheContentReadsBack(CompressionLevel compression)

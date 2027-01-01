@@ -39,6 +39,7 @@ public class RawCalendarTests
             Assert.True(exit == 0, output);
 
             var days = new HashSet<(string Owner, int Day)>();
+            var wrongZone = new HashSet<(string Owner, int Day)>();
             var witnesses = 0;
             using var archive = ZipFile.OpenRead(Path.Combine(target, "raw_corporate-discovery_42.zip"));
             Assert.Equal(300, archive.Entries.Count);
@@ -56,6 +57,8 @@ public class RawCalendarTests
                 var local = NodaTime.Instant.FromDateTimeOffset(instant).InZone(zone).Date;
                 Assert.Equal((2024, 3), (local.Year, local.Month));
                 days.Add((owner, local.Day));
+                var elsewhere = NodaTime.Instant.FromDateTimeOffset(instant).InZone(NodaTime.DateTimeZoneProviders.Tzdb["Asia/Tokyo"]).Date;
+                wrongZone.Add((owner, elsewhere.Day));
                 if (owner.StartsWith("omar", StringComparison.Ordinal) && local.Day is >= 9 and <= 14 && mail.Contains("maya.chen@", StringComparison.Ordinal))
                 {
                     witnesses++;
@@ -68,7 +71,34 @@ public class RawCalendarTests
             Assert.True(gap.Length == 0 || witnesses > 0);
 
             using var predicted = JsonDocument.Parse(File.ReadAllText(report));
-            Assert.Equal(expected, predicted.RootElement.GetProperty("custodians").EnumerateArray().Sum(c => c.GetProperty("observedDays").GetArrayLength()));
+            var prediction = predicted.RootElement.GetProperty("custodians").EnumerateArray()
+                .SelectMany(c => c.GetProperty("observedDays").EnumerateArray()
+                    .Select(d => (Owner: c.GetProperty("address").GetString()!, DateOnly.Parse(d.GetString()!, System.Globalization.CultureInfo.InvariantCulture).Day)))
+                .ToHashSet();
+            var key = days.Select(d => d.Owner).Distinct(StringComparer.Ordinal)
+                .SelectMany(owner => Enumerable.Range(1, 30).Select(day => (Owner: owner, Day: day)))
+                .Where(d => gap.Length == 0 || d.Owner != "maya.chen@halvard.example" || d.Day is < 9 or > 14)
+                .ToHashSet();
+            Assert.Equal(expected, key.Count);
+            Assert.True(Agrees(key, prediction, days));
+
+            // A report, the evidence, or both together may not drift from the key.
+            var lastGapDay = ("maya.chen@halvard.example", 14);
+            HashSet<(string, int)> Flip(HashSet<(string Owner, int Day)> from)
+            {
+                var changed = new HashSet<(string, int)>(from);
+                if (!changed.Remove(lastGapDay))
+                {
+                    changed.Add(lastGapDay);
+                }
+
+                return changed;
+            }
+
+            Assert.False(Agrees(key, Flip(prediction), days));
+            Assert.False(Agrees(key, prediction, Flip(days)));
+            Assert.False(Agrees(key, Flip(prediction), Flip(days)));
+            Assert.False(Agrees(key, prediction, wrongZone));
         }
         finally
         {
@@ -79,6 +109,9 @@ public class RawCalendarTests
             }
         }
     }
+
+    private static bool Agrees(HashSet<(string Owner, int Day)> key, HashSet<(string Owner, int Day)> report, HashSet<(string Owner, int Day)> evidence)
+        => key.SetEquals(report) && key.SetEquals(evidence);
 
     // Mail may not cover 1-15 March and everything may not cover 1-10 March for custodian 1.
     [Theory]
@@ -98,6 +131,7 @@ public class RawCalendarTests
     [InlineData(" --custodian-gap 2/mail:2024-03-09..2024-03-09", false)]
     public void MidnightPair_ScoresEachCopyOnItsOwnDay(string gap, bool recipientCopy)
     {
+        ArgumentNullException.ThrowIfNull(gap);
         var modules = CliModules.Create();
         Assert.True(modules.Parse($"--raw-matter corporate-discovery --count 120 --custodian-count 2 --type eml --seed 42 --start-date 2024-03-01 --end-date 2024-03-30 --output-path raw-out{gap}".Split(' ')));
         Assert.True(RawCollectionRequest.TryCreate(modules, out var request, out var error), error);
@@ -117,6 +151,21 @@ public class RawCalendarTests
         else
         {
             story = RawStory.Plan(matter, request.Owners, attachments: false);
+        }
+
+        Assert.True(RawLanguagePlan.TryCreate(request, story, out var languages, out error), error);
+        var assembler = new RawAssembler(request, null, languages, false, null, default);
+        var sentAt = assembler.Items()
+            .Select(item => Encoding.UTF8.GetString(item.Content.Span))
+            .Where(mail => DateTimeOffset.Parse(Header(mail, "Date"), System.Globalization.CultureInfo.InvariantCulture) == late)
+            .ToList();
+        if (gap.Length == 0)
+        {
+            // The top-most Received is the final hop, so it dates the recipient's copy.
+            var delivered = Assert.Single(sentAt, mail => mail.StartsWith("Received:", StringComparison.Ordinal));
+            var arrived = DateTimeOffset.Parse(
+                Header(delivered, "Received").Split(';')[^1].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(9, arrived.UtcDateTime.Day);
         }
 
         var holders = story.Placements.Where(p => p.Item == "A02").Select(p => p.Slot.Owner).ToList();
@@ -185,6 +234,26 @@ public class RawCalendarTests
                 Placement = [.. matter.Placement, "P01"],
             },
         };
+    }
+
+    [Fact]
+    public void CancelledDelivery_RemovesItsReport_AndAFreshRunSucceeds()
+    {
+        string report = Path.GetFullPath($"raw-report-{Guid.NewGuid():N}.json");
+        try
+        {
+            Assert.Throws<OperationCanceledException>(() => RawCollectionCliWorkflow.Publish(
+                report, () => [1, 2], () => throw new OperationCanceledException()));
+            Assert.False(File.Exists(report));
+
+            Assert.Equal(1, RawCollectionCliWorkflow.Publish(report, () => [1, 2], () => 1));
+            Assert.Throws<IOException>(() => RawCollectionCliWorkflow.Publish(report, () => [3], () => 1));
+            Assert.Equal([1, 2], File.ReadAllBytes(report));
+        }
+        finally
+        {
+            File.Delete(report);
+        }
     }
 
     [Theory]

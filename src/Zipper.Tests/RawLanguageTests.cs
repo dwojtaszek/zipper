@@ -51,6 +51,49 @@ public class RawLanguageTests
     }
 
     [Fact]
+    public void EnglishUnderAGermanTag_IsDetected_ApartFromAChangedRate()
+    {
+        const string Word = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}";
+        var document = RawReadbackTests.Read(RawReadbackTests.Generate("--count 1 --custodian-count 1 --types docx:1 --languages de:100%"))
+            .Single(m => m.Name.EndsWith(".docx", StringComparison.Ordinal));
+        var xml = System.Xml.Linq.XDocument.Parse(RawReadbackTests.Part(document.Content, "word/document.xml"));
+
+        static void Check(System.Xml.Linq.XDocument part, string rate)
+        {
+            Assert.All(part.Descendants(Word + "lang"), lang => Assert.Equal("de", lang.Attribute(Word + "val")!.Value));
+            string text = part.Root!.Value;
+            if (Detect(text) != "de")
+            {
+                throw new InvalidDataException("body is not German");
+            }
+
+            if (!text.Contains(rate, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("rate changed");
+            }
+        }
+
+        string rate = Regex.Match(xml.Root!.Value, @"\d+ ?%", RegexOptions.None, TimeSpan.FromSeconds(1)).Value;
+        Assert.NotEmpty(rate);
+        Check(xml, rate);
+
+        var changed = new System.Xml.Linq.XDocument(xml);
+        foreach (var run in changed.Descendants(Word + "t"))
+        {
+            run.Value = run.Value.Replace(rate, "99%", StringComparison.Ordinal);
+        }
+
+        Assert.Equal("rate changed", Assert.Throws<InvalidDataException>(() => Check(changed, rate)).Message);
+
+        foreach (var run in xml.Descendants(Word + "t"))
+        {
+            run.Value = $"The discount is not final for the renewal. {rate}";
+        }
+
+        Assert.Equal("body is not German", Assert.Throws<InvalidDataException>(() => Check(xml, rate)).Message);
+    }
+
+    [Fact]
     public void EverySupportedLanguage_HasAPack_ThatPdfCanDraw()
     {
         var english = RawMatter.Load("corporate-discovery");

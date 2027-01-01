@@ -56,6 +56,48 @@ public class RawCollectionCliTests
         Assert.Contains(expected, error, StringComparison.OrdinalIgnoreCase);
     }
 
+    [SkippableFact]
+    public void GapReport_IsCheckedAgainstTheRealPathOfTheIntake()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Creating a symbolic link needs a privilege on Windows.");
+        string stem = $"raw-alias-{Guid.NewGuid():N}";
+        const string Period = "--start-date 2024-03-01 --end-date 2024-03-31";
+        Directory.CreateDirectory(stem);
+        Directory.CreateSymbolicLink(stem + "-link", Path.GetFullPath(stem));
+        try
+        {
+            var modules = CliModules.Create();
+            Assert.True(modules.Parse($"--raw-matter corporate-discovery --count 57 {Period} --output-path {stem} --expected-gap-report {stem}-link/gaps.json".Split(' ')));
+            Assert.False(RawCollectionRequest.TryCreate(modules, out _, out var error));
+            Assert.Contains("outside --output-path", error, StringComparison.Ordinal);
+
+            // A sibling whose name only starts like the intake is not inside it.
+            var (request, accepted) = Create($"{Period} --expected-gap-report raw-outside/gaps.json");
+            Assert.True(request is not null, accepted);
+        }
+        finally
+        {
+            Directory.Delete(stem + "-link");
+            Directory.Delete(stem);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 999)]
+    [InlineData(1000, 0)]
+    public void ThousandRoots_HoldTheFilesAndTheRemainingEmptyDirectories(int count, int empty)
+    {
+        var members = RawReadbackTests.Read(RawReadbackTests.Generate($"--count {count} --custodian-count 1000 --types eml:1"));
+
+        var files = members.Where(m => !m.Name.EndsWith('/')).ToList();
+        var directories = members.Where(m => m.Name.EndsWith('/')).Select(m => m.Name.TrimEnd('/')).ToList();
+        Assert.Equal(count, files.Count);
+        Assert.Equal(empty, directories.Count);
+        var roots = files.Select(f => f.Name.Split('/')[0]).Distinct(StringComparer.Ordinal).Concat(directories).ToList();
+        Assert.Equal(1000, roots.Count);
+        Assert.Equal(1000, roots.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
     [Theory]
     [InlineData("1", 1)]
     [InlineData("1000000", 1)]

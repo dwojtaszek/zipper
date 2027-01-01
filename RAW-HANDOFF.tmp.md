@@ -139,3 +139,4 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 - Done: AI rehearsal (docs/raw-collections/trial.md, collections ~/.cache/raw-trial) and fixes: colleagues write in chats, office hours and matching weekdays, join/leave order, typo edits, third-person names, approver copied on A11, office-neutral filler in 31 chat packs (fluent review open).
 - #1847 started: test-only pairs in RawMatterInterventionTests (changed instruction; approval 8% vs 12%). Open: blind reviewer, invoice-timing and committee pairs, 1M pair replay, disk note.
 - Done: #1850 leftovers (PST/RSMF gap readback, must-collect negative variant via internal RawCalendar seam, range edge cases, union readback); pack how-to in contract.md.
+- Done: #1842/#1841 test gaps (RawVerificationTests and additions). Open: parallel workers, external readers, real fault injection, M2 per-topic run, PDF/PST/legacy body checks.

@@ -98,6 +98,10 @@ public class RawReadbackTests
         { "event total", "X-RSMF-EventCount" },
         { "broken encoding", "not UTF-8" },
         { "missing file", "expected 1 .pdf" },
+        { "swapped custodians", "is neither from nor to" },
+        { "internal date", "internal modified" },
+        { "blank creator", "missing creator" },
+        { "orphan reply", "unknown parent event" },
     };
 
     [Theory]
@@ -140,6 +144,20 @@ public class RawReadbackTests
             case "broken encoding":
                 Replace(Find(".eml"), Find(".eml") with { Content = [.. Find(".eml").Content, 0xC3, 0x28] });
                 break;
+            case "swapped custodians":
+                var mail = Find(".eml");
+                string other = Roots.First(root => !Encoding.UTF8.GetString(mail.Content).Contains("<" + root + ">", StringComparison.Ordinal));
+                Replace(mail, mail with { Name = other + mail.Name[mail.Name.IndexOf('/')..] });
+                break;
+            case "internal date":
+                Replace(Find(".xlsx"), Find(".xlsx") with { Content = RewritePart(Find(".xlsx").Content, "docProps/core.xml", xml => Regex.Replace(xml, @"(<dcterms:modified[^>]*>)\d{4}", "${1}2019", RegexOptions.None, Timeout)) });
+                break;
+            case "blank creator":
+                Replace(Find(".docx"), Find(".docx") with { Content = RewritePart(Find(".docx").Content, "docProps/core.xml", xml => Regex.Replace(xml, "<dc:creator>[^<]*</dc:creator>", "<dc:creator />", RegexOptions.None, Timeout)) });
+                break;
+            case "orphan reply":
+                Bundle(json => new Regex(@"""participant"":", RegexOptions.None, Timeout).Replace(json, @"""parent"":""ghost"",""participant"":", 1));
+                break;
             default:
                 members.Remove(Find(".pdf"));
                 break;
@@ -171,6 +189,15 @@ public class RawReadbackTests
         var zip = NineFiles.Value;
 
         Assert.Throws<InvalidDataException>(() => Read(zip[..^30]));
+
+        // Ten bytes lost from the directory while the end record survives.
+        var failure = Assert.Throws<InvalidDataException>(() => Read([.. zip[..^32], .. zip[^22..]]));
+        Assert.Contains("central directory is truncated", failure.Message, StringComparison.Ordinal);
+
+        var wrongCrc = (byte[])zip.Clone();
+        wrongCrc[(int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(zip.Length - 6)) + 16] ^= 0xFF;
+        failure = Assert.Throws<InvalidDataException>(() => Read(wrongCrc));
+        Assert.Contains("CRC mismatch", failure.Message, StringComparison.Ordinal);
         var corrupt = (byte[])zip.Clone();
         int payload = 30 + BinaryPrimitives.ReadUInt16LittleEndian(corrupt.AsSpan(26)) + BinaryPrimitives.ReadUInt16LittleEndian(corrupt.AsSpan(28));
         corrupt[payload + 20] ^= 0xFF;
@@ -194,6 +221,12 @@ public class RawReadbackTests
         counts["rsmf"] = 12;
 
         Verify(members, [.. cast.Split(',').Select(name => $"{name}@{domain}")], counts);
+
+        var items = members.Where(m => !m.Name.EndsWith('/'))
+            .SelectMany(m => RawContainerWalk.Walk(m.Name, m.Content, maxDepth: 4, maxBytes: 200_000_000))
+            .ToList();
+        Assert.Equal(2000, items.Count(i => i.Kind == "message"));
+        Assert.Equal(600, items.Count(i => i.Kind == "event"));
     }
 
     internal static byte[] Generate(string arguments, string matter = "corporate-discovery")
@@ -226,6 +259,11 @@ public class RawReadbackTests
         var stamps = new List<DateTimeOffset>();
         int end = zip.Length - 22;
         int at = (int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(end + 16));
+        if (at + BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(end + 12)) != end)
+        {
+            throw new InvalidDataException("central directory is truncated");
+        }
+
         for (int i = 0; i < BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(end + 10)); i++)
         {
             int name = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(at + 28));
@@ -287,9 +325,14 @@ public class RawReadbackTests
             {
                 case ".docx" or ".xlsx" or ".pptx":
                     CheckModified(file, "docProps/core.xml", XName.Get("modified", "http://purl.org/dc/terms/"));
+                    CheckNamed(file, "docProps/core.xml", "creator", "lastModifiedBy");
                     break;
                 case ".odt" or ".ods" or ".odp":
                     CheckModified(file, "meta.xml", XName.Get("date", "http://purl.org/dc/elements/1.1/"));
+                    CheckNamed(file, "meta.xml", "initial-creator", "creator");
+                    break;
+                case ".pdf":
+                    CheckPdfModified(file);
                     break;
                 case ".eml":
                     CheckMail(file, digests);
@@ -350,6 +393,24 @@ public class RawReadbackTests
         Check(modified == file.Modified, file.Name, $"internal modified {modified:O}, entry {file.Modified:O}");
     }
 
+    private static void CheckPdfModified(Member file)
+    {
+        var info = Regex.Match(Encoding.Latin1.GetString(file.Content), @"/ModDate \(D:(\d{14})([+-]\d\d)'(\d\d)'\)", RegexOptions.None, Timeout);
+        Check(info.Success, file.Name, "ModDate has no offset");
+        var modified = DateTimeOffset.ParseExact(
+            $"{info.Groups[1].Value}{info.Groups[2].Value}:{info.Groups[3].Value}", "yyyyMMddHHmmsszzz", System.Globalization.CultureInfo.InvariantCulture);
+        Check(modified == file.Modified, file.Name, $"internal modified {modified:O}, entry {file.Modified:O}");
+    }
+
+    private static void CheckNamed(Member file, string part, params string[] fields)
+    {
+        var elements = XDocument.Parse(Part(file.Content, part)).Descendants().ToList();
+        foreach (string field in fields)
+        {
+            Check(elements.Any(e => e.Name.LocalName == field && e.Value.Length > 0), file.Name, $"missing {field}");
+        }
+    }
+
     private static string Utf8(Member file, byte[] content)
     {
         try
@@ -365,6 +426,9 @@ public class RawReadbackTests
     private static void CheckMail(Member file, HashSet<string> digests)
     {
         var mail = Utf8(file, file.Content);
+        string root = file.Name.Split('/')[0];
+        var addressed = Regex.Matches(mail, "^(?:From|To|Cc): .*(?:\r\n[ \t].*)*", RegexOptions.Multiline, Timeout);
+        Check(addressed.Any(m => m.Value.Contains("<" + root + ">", StringComparison.Ordinal)), file.Name, $"{root} is neither from nor to");
         Check(Regex.IsMatch(mail, "^Date: .* [+-]\\d{4}\r$", RegexOptions.Multiline, Timeout), file.Name, "Date has no offset");
         foreach (Match match in Regex.Matches(mail, "Content-Disposition: attachment.*?\r\n\r\n(.*?)\r\n--", RegexOptions.Singleline, Timeout))
         {
@@ -403,6 +467,21 @@ public class RawReadbackTests
 
     private static byte[] ReplaceAscii(byte[] content, string from, string to)
         => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(content).Replace(from, to, StringComparison.Ordinal));
+
+    private static byte[] RewritePart(byte[] content, string name, Func<string, string> change)
+    {
+        var buffer = new MemoryStream();
+        buffer.Write(content);
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var text = change(Part(content, name));
+            archive.GetEntry(name)!.Delete();
+            using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+            writer.Write(text);
+        }
+
+        return buffer.ToArray();
+    }
 
     private static byte[] RewriteBundle(byte[] content, Func<string, string> change)
     {
