@@ -10,7 +10,7 @@ using Zipper.Config;
 namespace Zipper.RawCollections;
 
 /// <summary>The one validated input of both explanation and generation (ADR-0011).</summary>
-internal sealed class RawCollectionRequest
+internal sealed record RawCollectionRequest
 {
     // Everything else that Standard generation accepts has no meaning for native-file intake.
     private static readonly HashSet<string> SharedFlags = new(StringComparer.Ordinal)

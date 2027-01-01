@@ -92,6 +92,38 @@ public class RawCalendarTests
         Assert.Contains(error ?? "Gap: custodian 1 mail, 15 of 30 days observed", output, StringComparison.Ordinal);
     }
 
+    // Sent in the last second of 8 March, so the recipient's copy is delivered on 9 March.
+    [Theory]
+    [InlineData("", true)]
+    [InlineData(" --custodian-gap 2/mail:2024-03-09..2024-03-09", false)]
+    public void MidnightPair_ScoresEachCopyOnItsOwnDay(string gap, bool recipientCopy)
+    {
+        var modules = CliModules.Create();
+        Assert.True(modules.Parse($"--raw-matter corporate-discovery --count 120 --custodian-count 2 --type eml --seed 42 --start-date 2024-03-01 --end-date 2024-03-30 --output-path raw-out{gap}".Split(' ')));
+        Assert.True(RawCollectionRequest.TryCreate(modules, out var request, out var error), error);
+        var late = new DateTimeOffset(2024, 3, 8, 23, 59, 59, TimeSpan.Zero);
+        var matter = request.Matter with
+        {
+            Activities = [.. request.Matter.Activities.Select(a => a.Id == "A02" ? a with { At = late } : a)],
+        };
+        request = request with { Matter = matter };
+
+        RawStory story;
+        if (request.Gaps is { HasGaps: true })
+        {
+            Assert.True(RawCalendar.TryCreate(request, out var calendar, out error), error);
+            story = calendar.Story;
+        }
+        else
+        {
+            story = RawStory.Plan(matter, request.Owners, attachments: false);
+        }
+
+        var holders = story.Placements.Where(p => p.Item == "A02").Select(p => p.Slot.Owner).ToList();
+        Assert.Contains(1, holders);
+        Assert.Equal(recipientCopy, holders.Contains(2));
+    }
+
     private static string Header(string mail, string name)
         => Regex.Match(mail, $"^{name}: (.*(?:\r\n[ \t].*)*)", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value;
 }
