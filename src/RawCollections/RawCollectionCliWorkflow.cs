@@ -165,7 +165,7 @@ internal static class RawCollectionCliWorkflow
         Line($"Container limits: 500 messages per PST, 50 events per RSMF Bundle; planned {files.MailboxMessages} mailbox messages, {files.ChatEvents} chat events");
         Line($"Attachment rate: {request.AttachmentRate}% of eligible logical messages; physical copies {(request.AttachmentRate == 0 ? "0" : "unavailable until mail is rendered")}");
         Line($"ZIP and staging bytes: unavailable, no writer is calibrated");
-        Line($"Writers: languages with a localization pack; PDF excludes CJK, Thai and Indic scripts");
+        Line($"Writers: languages with a localization pack");
         Line($"Excluded outputs: Load File, Audit File, Bates numbers, hashes, extracted text, Answer Key");
         if (request.Gaps is { } gaps)
         {

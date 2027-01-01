@@ -93,4 +93,5 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 - #1844: 1M/1 owner passes after fix (238 s, 528 MB, 3.3 GB). #1846: docs/raw-collections/guide.md, README, help, architecture note; the three guide commands ran.
 - #1843 smoke case 9 in run-e2e-basic (.sh ran, .bat not run). #1858: docs/raw-collections/dependencies.md (size delta ~3.8 MB, licences, no vulnerabilities). Open: CI size gate needs an agreed tolerance; ship OFL text with releases.
 - Done: PPTX/ODP figures slide and speaker notes (REQ-346); python-pptx and LibreOffice read the notes. PowerPoint not checked.
-- NEXT: #1846 docs (advanced guide, contract.md, UBIQUITOUS_LANGUAGE.md).
+- Done: #1846 advanced-guide examples, contract.md, stale --explain-request writer line. UBIQUITOUS_LANGUAGE, ADR-0011 already present.
+- NEXT: gaps in #1857, #1850, #1840, #1841.

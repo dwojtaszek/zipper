@@ -15,6 +15,8 @@ The result is `intake/raw_corporate-discovery_42.zip`. Upload only that file. Th
 
 Add `--explain-request` to see the plan (counts per type and Custodian, languages, time zones, gaps) without writing anything.
 
+[Examples with a directory tree and duplicate behaviour](../advanced-guide.md#raw-collection-examples).
+
 ## Matters
 
 | Matter | What an investigator can work out |

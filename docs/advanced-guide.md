@@ -657,3 +657,65 @@ Written by `--compare-production-manifests` to `--comparison-output`. Records co
 | `--duplicate-rate` | Percentage of extra copies beyond the originals (0-100, default 0). Used with `--answer-key`. |
 | `--time-zone-spread` | Compatible with `--answer-key`: copies share the original's instant and zone; the one-second near miss still differs by one second; duplicate groups are unchanged. Without the flag, all dates stay `+00:00`. |
 | `--with-families` + non-dat format | Supported. Generates parent-child columns/relationships in CSV, Concordance, and EDRM-XML. |
+
+---
+
+## Raw Collection examples
+
+The [Raw Collection guide](raw-collections/guide.md) covers the options. This section shows what comes out. All names are fictional.
+
+### Directory tree
+
+```sh
+zipper --raw-matter corporate-discovery --count 14 --custodian-count 3 --seed 42 \
+  --types eml:6,docx:4,xlsx:2,pptx:1,pdf:1 --attachment-rate 100 --output-path intake
+```
+
+```text
+raw_corporate-discovery_42.zip
+├── maya.chen@halvard.example/
+│   ├── Documents/  (2 .docx, 1 .xlsx)
+│   └── Mail/       Brackenmoor forecast draft.eml, Re_ Brackenmoor renewal draft.eml
+├── omar.bell@halvard.example/
+│   ├── Documents/  (1 .docx, 1 .xlsx, 1 .pptx)
+│   └── Mail/       Brackenmoor forecast draft.eml, Re_ Brackenmoor renewal draft.eml
+└── priya.nair@halvard.example/
+    ├── Documents/  (1 .docx, 1 .pdf)
+    └── Mail/       Brackenmoor renewal draft.eml, Re_ Brackenmoor renewal draft.eml
+```
+
+This request is too small for the whole story, and the run names the evidence it left out.
+
+### Duplicates
+
+* **Exact duplicate.** A sent message and the received copies share one `Message-ID`. An attachment has the same bytes as the loose file it came from. Here the `.docx` attached to `Brackenmoor renewal draft.eml` equals Maya's loose `Brackenmoor renewal, Amendment No. 3.docx`. A processor that removes duplicates publishes fewer items than the ZIP holds.
+* **Near duplicate.** A revision is a new file with different content. The two renewal amendments differ only in the notice period, 90 days against 60.
+
+### One create, send, revise, approve chain
+
+Maya drafts the amendment at 12% and mails it. Omar checks the figures and sends a forecast workbook. Priya approves 8%. Later records carry the approved net of USD 92,000, while earlier copies keep the draft figure of USD 88,000.
+
+### Sizes
+
+| Request | Result |
+|---|---|
+| `--count 1` | One EML for one Custodian |
+| `--count 101 --custodian-count 101` | One file in each of 101 folders, no PST |
+| `--count 1000000 --custodian-count 1000` | 1,000 PST files (500 messages each) and 129,000 RSMF Bundles (50 events each) |
+
+Check a large request with `--explain-request` before you run it. Measured time, memory and archive size are in the [guide](raw-collections/guide.md#large-runs).
+
+### Replay
+
+Keep the Seed that the run prints. The same Seed, options and Zipper version give the same files. `--explain-request` also prints the content revision of the Raw Matter; a different revision can give different files.
+
+### When a request fails
+
+| Message is about | What to do |
+|---|---|
+| `doc`, `xls` or `ppt` | Install LibreOffice, or remove those types |
+| Existing archive | Use another `--output-path`; nothing is overwritten |
+| Not enough files for the period | Raise `--count`, shorten the period or lower the gap percentage |
+| Disk space | Free space for the whole archive |
+
+No external processing platform, desktop mail client, Windows or macOS host has opened these collections. Upload paths into a processing platform are therefore untested.
