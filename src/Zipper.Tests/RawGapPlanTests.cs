@@ -48,6 +48,23 @@ public class RawGapPlanTests
     }
 
     [Fact]
+    public void AdjacentRanges_MergeAcrossALeapDay()
+    {
+        var plan = Plan(["1:2024-02-28..2024-02-29", "1:2024-03-01..2024-03-01"], start: "2024-02-27", end: "2024-03-02");
+
+        var merged = Assert.Single(plan.Missing(1, RawSource.Mail));
+        Assert.Equal(new RawDays(new DateOnly(2024, 2, 28), new DateOnly(2024, 3, 1)), merged);
+        Assert.Equal(3, merged.Count);
+    }
+
+    [Fact]
+    public void OneDayPeriod_IsValidWithoutAGapOnly()
+    {
+        Assert.Equal(1, Plan([], start: "2025-03-01", end: "2025-03-01").Period.Count);
+        Rejected("2025-03-01", "2025-03-01", "1:2025-03-01..2025-03-01");
+    }
+
+    [Fact]
     public void Draws_ReplayForSeedAndOwner_RegardlessOfRuleOrder()
     {
         var first = Plan(["1:random=20%", "2:random=20%"]);

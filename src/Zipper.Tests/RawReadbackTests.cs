@@ -28,7 +28,7 @@ public class RawReadbackTests
     private static readonly Lazy<byte[]> NineFiles = new(() => Generate(
         "--count 9 --custodian-count 4 --attachment-rate 100 --types " + string.Join(',', NineTypes.Select(type => type + ":1"))));
 
-    private sealed record Member(string Name, DateTimeOffset Modified, byte[] Content);
+    internal sealed record Member(string Name, DateTimeOffset Modified, byte[] Content);
 
     [Fact]
     public void NineFileMix_MatchesTheHandWrittenInventory()
@@ -196,7 +196,7 @@ public class RawReadbackTests
         Verify(members, [.. cast.Split(',').Select(name => $"{name}@{domain}")], counts);
     }
 
-    private static byte[] Generate(string arguments, string matter = "corporate-discovery")
+    internal static byte[] Generate(string arguments, string matter = "corporate-discovery")
     {
         string target = $"raw-readback-{Guid.NewGuid():N}";
         try
@@ -220,7 +220,7 @@ public class RawReadbackTests
     }
 
     /// <summary>Walks the central directory and checks each CRC and UT time, which ZipArchive does not.</summary>
-    private static List<Member> Read(byte[] zip)
+    internal static List<Member> Read(byte[] zip)
     {
         using var archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read);
         var stamps = new List<DateTimeOffset>();
@@ -336,7 +336,7 @@ public class RawReadbackTests
         return archive.Entries.Select(e => e.FullName).ToHashSet(StringComparer.Ordinal);
     }
 
-    private static string Part(byte[] content, string name)
+    internal static string Part(byte[] content, string name)
     {
         using var archive = new ZipArchive(new MemoryStream(content), ZipArchiveMode.Read);
         using var reader = new StreamReader(archive.GetEntry(name)!.Open(), Encoding.UTF8);
@@ -373,7 +373,7 @@ public class RawReadbackTests
         }
     }
 
-    private static byte[] BundleZip(string envelope)
+    internal static byte[] BundleZip(string envelope)
     {
         var match = Regex.Match(envelope, "filename=\"?rsmf\\.zip.*?\r\n\r\n(.*?)\r\n--", RegexOptions.Singleline, Timeout);
         return Convert.FromBase64String(match.Groups[1].Value);

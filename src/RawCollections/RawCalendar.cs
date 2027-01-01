@@ -51,12 +51,21 @@ internal sealed class RawCalendar
         _ => RawSource.Documents,
     };
 
+    /// <param name="mustCollect">A mail record that a custodian has to hold. No matter or option requires one yet (#1850).</param>
     internal static bool TryCreate(
         RawCollectionRequest request,
         [NotNullWhen(true)] out RawCalendar? calendar,
-        [NotNullWhen(false)] out string? error)
+        [NotNullWhen(false)] out string? error,
+        (string Item, int Owner)? mustCollect = null)
     {
         var candidate = new RawCalendar(request, request.Gaps!);
+        if (mustCollect is var (item, holder) && !candidate.Collects(item, holder, "eml"))
+        {
+            calendar = null;
+            error = candidate.Blocked(item, holder);
+            return false;
+        }
+
         var story = RawStory.Plan(request.Matter, request.Owners, request.AttachmentRate > 0, candidate.Collects);
         if (!RawLanguagePlan.TryCreate(request, story, out var languages, out error))
         {
@@ -187,6 +196,15 @@ internal sealed class RawCalendar
         return earliest >= Start
             && observed < Boundary(_plan.Period.Last.AddDays(1))
             && !Missed(owner, SourceOf(type), DayOf(observed));
+    }
+
+    // Matter times never move, so a record that cannot be collected at its own time has no other placement.
+    private string Blocked(string item, int owner)
+    {
+        var activity = _request.Matter.Activities.Single(a => a.Id == item);
+        var dependents = _request.Matter.Activities.Where(a => a.ReplyTo == item).Select(a => a.Id);
+        return FormattableString.Invariant(
+            $"Custodian {owner} must collect {item} of {activity.At:yyyy-MM-dd HH:mm:ssK}, which this period and its gaps exclude. It depends on {activity.ReplyTo ?? "nothing"} and {string.Join(", ", dependents.DefaultIfEmpty("nothing"))} depends on it.");
     }
 
     private bool TryCover(int owner, [NotNullWhen(false)] out string? error)

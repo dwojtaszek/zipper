@@ -126,6 +126,21 @@ dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter 'FullyQuali
 
 Processing counts such as messages, attachments and events are never ZIP member counts.
 
+## Adding or changing a language pack
+
+A language has two kinds of file in `src/RawCollections/Packs`:
+
+- `<matter>.<language>.json`, one per Raw Matter: the same facts as the matter in that language (`documents`, `revisions`, `activities`, `routine`, `weekdays`, `labels`, `appendix`). Ids, people and times come from the matter.
+- `chat.<language>.json`, one per language: the office filler, with the same keys as `chat.en.json`.
+
+Keep amounts such as `92,000`, percentages and `{placeholders}` exactly as in English. Text is Unicode NFC. Set `review` in a matter pack to say who has read it. Then:
+
+1. `cd tests/conformance && python3 -m unittest test_raw_matter` checks shape and facts.
+2. Rebuild the PDF fonts with the command at the top of `tests/raw-pdf/build_fonts.py`. The PDF writer only has the glyphs of the packed text.
+3. Run the raw tests: `--filter 'FullyQualifiedName~Zipper.Tests.Raw'`.
+
+A script without a font face in `build_fonts.py` needs that face added first. No check can tell whether a translation reads naturally; that needs a fluent reader.
+
 ## Platform support and open risks
 
 Only Linux x64 has run the probes natively. Windows x64 and macOS arm64 are cross-published only. Script support is proved for reviewed samples, not for arbitrary text. Open risks are desktop PST acceptance, general PDF shaping, legacy Office conversion on all hosts and unmeasured attachment limits. See [the feasibility record](feasibility.md).

@@ -124,6 +124,69 @@ public class RawCalendarTests
         Assert.Equal(recipientCopy, holders.Contains(2));
     }
 
+    // Creation 5, approval 10, forward 15 and payment 18 March. Custodian 3, the approver, misses 8-12 March.
+    [Fact]
+    public void ApproverGap_OmitsOnlyTheApproversCopy()
+    {
+        var baseline = Chronology(gap: false, approvalPrerequisite: Day(5, 9), forward: Day(15, 9));
+        var treatment = Chronology(gap: true, approvalPrerequisite: Day(5, 9), forward: Day(15, 9));
+        Assert.True(RawCalendar.TryCreate(baseline, out var before, out var error), error);
+        Assert.True(RawCalendar.TryCreate(treatment, out var after, out error), error);
+
+        static List<(string Item, int Owner)> Evidence(RawCalendar calendar)
+            => [.. calendar.Story.Placements.Select(p => (p.Item, p.Slot.Owner)).Order()];
+
+        Assert.Contains(("A07", 3), Evidence(before));
+        Assert.Equal(Evidence(before).Where(copy => copy != ("A07", 3)), Evidence(after));
+        Assert.Contains(("A07", 1), Evidence(after));
+        Assert.Contains(("A09", 1), Evidence(after));
+        Assert.Contains(("P01", 1), Evidence(after));
+    }
+
+    // The prerequisite is the last second before the gap and the forward the first second after it.
+    [Fact]
+    public void RequiredApprovalInsideTheGap_IsRejectedNamingItsDependencies()
+    {
+        var prerequisite = Day(7, 23).AddMinutes(59).AddSeconds(59);
+        var baseline = Chronology(gap: false, prerequisite, Day(13, 0));
+        var treatment = Chronology(gap: true, prerequisite, Day(13, 0));
+
+        Assert.True(RawCalendar.TryCreate(baseline, out _, out var error, ("A07", 3)), error);
+        Assert.False(RawCalendar.TryCreate(treatment, out var calendar, out error, ("A07", 3)));
+
+        Assert.Null(calendar);
+        Assert.Contains("collect A07", error, StringComparison.Ordinal);
+        Assert.Contains("depends on A02 and A09 depends on it", error, StringComparison.Ordinal);
+    }
+
+    private static DateTimeOffset Day(int day, int hour) => new(2024, 3, day, hour, 0, 0, TimeSpan.Zero);
+
+    private static RawCollectionRequest Chronology(bool gap, DateTimeOffset approvalPrerequisite, DateTimeOffset forward)
+    {
+        var modules = CliModules.Create();
+        string rule = gap ? " --custodian-gap 3:2024-03-08..2024-03-12" : string.Empty;
+        Assert.True(modules.Parse($"--raw-matter corporate-discovery --count 300 --custodian-count 3 --type eml --seed 42 --start-date 2024-03-01 --end-date 2024-03-30 --output-path raw-out{rule}".Split(' ')));
+        Assert.True(RawCollectionRequest.TryCreate(modules, out var request, out var error), error);
+
+        var matter = request.Matter;
+        var payment = matter.Activities.Single(a => a.Id == "A09") with { Id = "P01", At = Day(18, 9), ReplyTo = null, Attaches = null };
+        return request with
+        {
+            Matter = matter with
+            {
+                Activities = [.. matter.Activities.Select(a => a.Id switch
+                {
+                    "A01" => a with { At = Day(5, 8) },
+                    "A02" => a with { At = approvalPrerequisite },
+                    "A07" => a with { At = Day(10, 12) },
+                    "A09" => a with { At = forward },
+                    _ => a,
+                }), payment],
+                Placement = [.. matter.Placement, "P01"],
+            },
+        };
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
