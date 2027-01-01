@@ -173,7 +173,7 @@ internal sealed class RawRenderer
         return Instant.FromDateTimeOffset(instant).InZone(RawZones.Zone(zone)).ToDateTimeOffset();
     }
 
-    private string MessageId(string item) => FormattableString.Invariant($"{_matter.Id}.{item}.{_seed}@halvard.example");
+    private string MessageId(string item) => FormattableString.Invariant($"{_matter.Id}.{item}.{_seed}@{_matter.Domain}");
 
     private ulong Key(string purpose) => RawKey.Of(FormattableString.Invariant($"raw-render|{_seed}|{_matter.Id}|{purpose}"));
 

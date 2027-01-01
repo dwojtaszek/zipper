@@ -165,7 +165,7 @@ internal static class HelpTextGenerator
                                        Closed flag set: only --overlay-sequence, --seed, --output-path.
 
             Raw Collection Options (explanation only, writers are not available yet):
-              --raw-matter <id>         Plan one matter: corporate-discovery (needs --count, --output-path)
+              --raw-matter <id>         Plan one matter: corporate-discovery, criminal-prosecution or drug-discovery
               --explain-request         Print the Raw Collection plan without writing files
               --languages <spec>        Primary language quotas, e.g. de:25%,ja:10
               --default-language <tag>  Language of the remainder (default: en)

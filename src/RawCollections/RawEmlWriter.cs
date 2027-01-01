@@ -24,7 +24,8 @@ internal static class RawEmlWriter
         var eml = new StringBuilder();
         if (recipient is not null)
         {
-            Header(eml, "Received", $"from mail.halvard.example by mx.halvard.example for <{Address(recipient.Address)}>; {Date(message.Delivered.ToOffset(receivingOffset))}");
+            string domain = recipient.Address[(recipient.Address.IndexOf('@', StringComparison.Ordinal) + 1)..];
+            Header(eml, "Received", $"from mail.{domain} by mx.{domain} for <{Address(recipient.Address)}>; {Date(message.Delivered.ToOffset(receivingOffset))}");
         }
 
         Header(eml, "From", Mailbox(message.From));

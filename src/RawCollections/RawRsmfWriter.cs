@@ -131,7 +131,7 @@ internal static class RawRsmfWriter
         var end = events[^1].Turn.Sent;
         byte[] zip = StructuredEventEmlBuilder.BuildZip(
             [("rsmf_manifest.json", Encoding.UTF8.GetBytes(manifest.ToJsonString())), .. media], end);
-        string id = FormattableString.Invariant($"{conversationId}.{begin.UtcTicks}.{custodian.Id}@halvard.example");
+        string id = FormattableString.Invariant($"{conversationId}.{begin.UtcTicks}.{custodian.Id}@{custodian.Address[(custodian.Address.IndexOf('@', StringComparison.Ordinal) + 1)..]}");
         var envelope = new RawMessage(
             id, custodian, [.. people.Where(person => person.Id != custodian.Id).DefaultIfEmpty(custodian)],
             $"{platform}: {conversationId}", FormattableString.Invariant($"{events.Count} events from {platform}."),

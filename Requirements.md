@@ -1264,3 +1264,7 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-338**: `--mixed-language-rate` adds a secondary-language passage to exactly the counted number of files, single files first, else the request fails. Copies of one item carry the same passage.
 - **REQ-339**: A PDF draws Chinese, Japanese, Korean, Thai and Indic text with glyphs shaped from the authored corpus, carries the logical text, and fails on text that was never shaped.
 - **REQ-340**: DOCX and OpenDocument files name Chinese, Japanese and Korean as East Asian languages and Thai and Indic languages as complex-script languages.
+
+### FR-63: Raw Matter library
+
+- **REQ-341**: Offer the corporate discovery, criminal prosecution and drug discovery matters. Mail addresses and headers use the chosen matter's reserved domain.

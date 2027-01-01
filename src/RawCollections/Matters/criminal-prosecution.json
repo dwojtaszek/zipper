@@ -1,0 +1,289 @@
+{
+  "matterId": "criminal-prosecution",
+  "revision": 1,
+  "language": "en",
+  "weekdays": [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday"
+  ],
+  "labels": [
+    "Item",
+    "Invoiced",
+    "Unsupported",
+    "Supported"
+  ],
+  "appendix": "Note for the file: amounts, rates and dates in this item stay as written.",
+  "review": "draft: AI-assisted, no human review yet",
+  "placement": [
+    "A11",
+    "A07",
+    "memo-r1",
+    "A02",
+    "memo-r2",
+    "register-r1",
+    "register-r2",
+    "A05",
+    "A06",
+    "A09",
+    "briefing-r1"
+  ],
+  "sources": [
+    {
+      "id": "doj-indictment-index",
+      "url": "https://www.justice.gov/sco-smith",
+      "filed": "2023",
+      "retrieved": "2027-01-01",
+      "reuse": "Department of Justice site information is in the public domain unless marked otherwise, with citation requested: https://www.justice.gov/legalpolicies",
+      "digest": null,
+      "digestGap": "Only the index page was read. No filing was downloaded, so no file was hashed.",
+      "observations": [
+        "A prosecution is published as dated filings.",
+        "An indictment can be replaced by a later superseding indictment.",
+        "Each filing is listed separately with its own date."
+      ]
+    }
+  ],
+  "people": [
+    {
+      "id": "dana",
+      "name": "Dana Reyes",
+      "role": "Lead investigator",
+      "address": "dana.reyes@orrinfield.example",
+      "zone": "America/New_York"
+    },
+    {
+      "id": "theo",
+      "name": "Theo Marsh",
+      "role": "Financial analyst",
+      "address": "theo.marsh@orrinfield.example",
+      "zone": "America/New_York"
+    },
+    {
+      "id": "ruth",
+      "name": "Ruth Adeyemi",
+      "role": "Supervising prosecutor",
+      "address": "ruth.adeyemi@orrinfield.example",
+      "zone": "Europe/London"
+    },
+    {
+      "id": "sam",
+      "name": "Sam Ilic",
+      "role": "Evidence clerk",
+      "address": "sam.ilic@orrinfield.example",
+      "zone": "America/New_York"
+    }
+  ],
+  "documents": [
+    {
+      "id": "memo",
+      "kind": "document",
+      "title": "Pellmont Paving investigator memo"
+    },
+    {
+      "id": "register",
+      "kind": "spreadsheet",
+      "title": "Pellmont evidence register and reconciliation"
+    },
+    {
+      "id": "briefing",
+      "kind": "presentation",
+      "title": "Charging review briefing"
+    }
+  ],
+  "revisions": [
+    {
+      "id": "memo-r1",
+      "document": "memo",
+      "text": "Investigator memo, Orrinfield Parks Trust file on Pellmont Paving invoice 2207 for USD 48,000. Allegation, not proven: part of the billed resurfacing was never done. Recollection: the site clerk first said the invoice was paid on 14 February and then corrected this by phone to 21 February. Established: the evidence register holds the invoice and six signed delivery tickets. DRAFT, privileged working paper."
+    },
+    {
+      "id": "memo-r2",
+      "document": "memo",
+      "text": "Investigator memo, Orrinfield Parks Trust file on Pellmont Paving invoice 2207 for USD 48,000. Allegation, not proven: part of the billed resurfacing was never done. Recollection: the site clerk first said the invoice was paid on 14 February and then corrected this by phone to 21 February. Established: the evidence register holds the invoice and five signed delivery tickets. DRAFT, privileged working paper."
+    },
+    {
+      "id": "register-r1",
+      "document": "register",
+      "figures": {
+        "currency": "USD",
+        "base": 48000,
+        "discountPercent": 50
+      },
+      "text": "Pellmont invoice 2207. Invoiced USD 48,000. Unsupported 50% (first pass). Supported USD 24,000. Status: not reviewed."
+    },
+    {
+      "id": "register-r2",
+      "document": "register",
+      "figures": {
+        "currency": "USD",
+        "base": 48000,
+        "discountPercent": 25
+      },
+      "text": "Pellmont invoice 2207. Invoiced USD 48,000. Unsupported 25% (reviewed 12 March). Supported USD 36,000. Supersedes the 50% first pass."
+    },
+    {
+      "id": "briefing-r1",
+      "document": "briefing",
+      "text": "The records support USD 36,000 of Pellmont invoice 2207, leaving 25% unsupported. The payment date on file is 21 February. No charging decision is made."
+    }
+  ],
+  "activities": [
+    {
+      "id": "A01",
+      "action": "create",
+      "actor": "dana",
+      "at": "2024-03-04T09:10:00-05:00",
+      "creates": "memo-r1"
+    },
+    {
+      "id": "A02",
+      "action": "send",
+      "actor": "dana",
+      "at": "2024-03-04T09:25:00-05:00",
+      "to": [
+        "theo"
+      ],
+      "channel": "mail",
+      "attaches": "memo-r1",
+      "subject": "Pellmont memo draft",
+      "body": "Theo, the attached memo keeps the allegation, the recollections and what is established apart. Can you reconcile the delivery tickets against the invoice before I take it to Ruth?",
+      "bodyWithoutAttachment": "Theo, my memo on Pellmont keeps the allegation, the recollections and what is established apart, and the invoice is USD 48,000. Can you reconcile the delivery tickets against it before I take it to Ruth?"
+    },
+    {
+      "id": "A03",
+      "action": "revise",
+      "actor": "theo",
+      "at": "2024-03-05T11:02:00-05:00",
+      "uses": "memo-r1",
+      "creates": "memo-r2"
+    },
+    {
+      "id": "A04",
+      "action": "create",
+      "actor": "theo",
+      "at": "2024-03-05T11:20:00-05:00",
+      "creates": "register-r1"
+    },
+    {
+      "id": "A11",
+      "action": "send",
+      "actor": "theo",
+      "at": "2024-03-05T11:35:00-05:00",
+      "to": [
+        "dana"
+      ],
+      "channel": "mail",
+      "attaches": "register-r1",
+      "subject": "Pellmont first pass reconciliation",
+      "body": "Dana, the attached register shows 50% of the invoice as unsupported, so only USD 24,000 is matched. That is a first pass without the second batch of tickets. Do not quote it as a finding.",
+      "bodyWithoutAttachment": "Dana, my register shows 50% of the invoice as unsupported, so only USD 24,000 is matched. That is a first pass without the second batch of tickets. Do not quote it as a finding."
+    },
+    {
+      "id": "A05",
+      "action": "discuss",
+      "actor": "theo",
+      "at": "2024-03-11T10:05:00-04:00",
+      "to": [
+        "dana",
+        "ruth"
+      ],
+      "channel": "chat",
+      "uses": "register-r1",
+      "body": "The site clerk phoned: payment went out on 21 February, not 14 February. I have logged it as her recollection. The 24k figure is still first pass only."
+    },
+    {
+      "id": "A06",
+      "action": "discuss",
+      "actor": "dana",
+      "at": "2024-03-11T10:12:00-04:00",
+      "to": [
+        "theo",
+        "ruth"
+      ],
+      "channel": "chat",
+      "body": "Agreed, it stays open. Nobody should say half the work was never done yet."
+    },
+    {
+      "id": "A07",
+      "action": "approve",
+      "replyTo": "A02",
+      "actor": "ruth",
+      "at": "2024-03-12T15:30:00+00:00",
+      "to": [
+        "dana",
+        "theo"
+      ],
+      "channel": "mail",
+      "subject": "Re: Pellmont memo draft",
+      "body": "Use 25% unsupported, not 50%. The records support USD 36,000 of the 48,000 invoiced. Keep the payment date of 21 February and update the register. This is not a charging decision."
+    },
+    {
+      "id": "A08",
+      "action": "revise",
+      "actor": "theo",
+      "at": "2024-03-12T13:05:00-04:00",
+      "uses": "register-r1",
+      "creates": "register-r2"
+    },
+    {
+      "id": "A09",
+      "action": "forward",
+      "actor": "theo",
+      "at": "2024-03-12T13:20:00-04:00",
+      "to": [
+        "dana"
+      ],
+      "channel": "mail",
+      "attaches": "register-r2",
+      "subject": "Register updated",
+      "body": "Attached register now shows 36k as supported. I kept the first pass in my folder so the change can be traced.",
+      "bodyWithoutAttachment": "The register now shows 36k as supported. I kept the first pass in my folder so the change can be traced."
+    },
+    {
+      "id": "A10",
+      "action": "create",
+      "actor": "dana",
+      "at": "2024-03-14T16:40:00-04:00",
+      "creates": "briefing-r1"
+    }
+  ],
+  "routine": [
+    {
+      "id": "R01",
+      "channel": "mail",
+      "subject": "Evidence room hours for {weekday}",
+      "body": "The evidence room closes early on {weekday}. Send retrieval requests to {colleague}."
+    },
+    {
+      "id": "R02",
+      "channel": "mail",
+      "subject": "Mileage claims",
+      "body": "{colleague}, one mileage slip is missing from last week. Could you look when you have a minute?"
+    },
+    {
+      "id": "R03",
+      "channel": "chat",
+      "body": "Running ten minutes late for the {weekday} case meeting."
+    },
+    {
+      "id": "R04",
+      "channel": "chat",
+      "body": "Is the interview room with the recorder free on {weekday}?"
+    },
+    {
+      "id": "R05",
+      "channel": "mail",
+      "subject": "Harlow Signs file",
+      "body": "The Harlow Signs file closed with 50% of that invoice unsupported, so nothing more to do there. This is separate from Pellmont."
+    },
+    {
+      "id": "R06",
+      "channel": "mail",
+      "subject": "Duty cover",
+      "body": "I will be away on {weekday}. {colleague} has the duty phone."
+    }
+  ]
+}

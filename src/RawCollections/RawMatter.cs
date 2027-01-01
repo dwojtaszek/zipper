@@ -53,6 +53,9 @@ internal sealed record RawMatter(
         "Walsh", "Yilmaz", "Zielinski",
     ];
 
+    /// <summary>The reserved mail domain of the cast.</summary>
+    internal string Domain => People[0].Address[(People[0].Address.IndexOf('@', StringComparison.Ordinal) + 1)..];
+
     /// <summary>The person behind a Custodian Root. Roots beyond the authored cast get a fixed, distinct name.</summary>
     internal RawPerson Person(int owner)
     {
@@ -67,7 +70,7 @@ internal sealed record RawMatter(
         return new RawPerson(
             FormattableString.Invariant($"custodian-{owner}"),
             $"{first} {last}",
-            FormattableString.Invariant($"{first}.{last}.{owner}@halvard.example").ToLowerInvariant(),
+            FormattableString.Invariant($"{first}.{last}.{owner}@{Domain}").ToLowerInvariant(),
             People[(owner - 1) % People.Count].Zone);
     }
 

@@ -12,6 +12,7 @@
     { "revision": "forecast-r1", "copies": ["maya loose file", "omar sent attachment of A11", "maya received attachment of A11"] }
   ],
   "nearDuplicates": [["renewal-r1", "renewal-r2"]],
+  "nearDuplicateChange": ["90 days", "60 days"],
   "nearDuplicateDifference": "Notice period 90 days in r1 and 60 days in r2.",
   "distractors": ["R05", "renewal-r2"],
   "secondaryLanguages": []

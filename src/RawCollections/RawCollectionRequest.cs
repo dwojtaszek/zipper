@@ -63,7 +63,7 @@ internal sealed class RawCollectionRequest
         }
         catch (ArgumentException)
         {
-            error = $"Unknown --raw-matter '{raw.Value("--raw-matter")}'. Supported: corporate-discovery.";
+            error = $"Unknown --raw-matter '{raw.Value("--raw-matter")}'. Supported: corporate-discovery, criminal-prosecution, drug-discovery.";
             return false;
         }
 

@@ -128,10 +128,14 @@ def validate_pack(matter, pack):
             raise ValueError(f"missing {key}")
 
 
+def load_matter(matter_id):
+    path = ROOT / f"src/RawCollections/Matters/{matter_id}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 class RawMatterTests(unittest.TestCase):
     def setUp(self):
-        path = ROOT / "src/RawCollections/Matters/corporate-discovery.json"
-        self.matter = json.loads(path.read_text(encoding="utf-8"))
+        self.matter = load_matter("corporate-discovery")
 
     def test_every_matter_is_valid(self):
         self.assertTrue(MATTERS)
@@ -147,31 +151,38 @@ class RawMatterTests(unittest.TestCase):
         for path in packs:
             with self.subTest(pack=path.stem):
                 pack = json.loads(path.read_text(encoding="utf-8"))
-                validate_pack(self.matter, pack)
-                self.assertEqual(path.stem, f"corporate-discovery.{pack['language']}")
+                matter_id = path.stem.rsplit(".", 1)[0]
+                validate_pack(load_matter(matter_id), pack)
+                self.assertEqual(path.stem, f"{matter_id}.{pack['language']}")
 
-        changed = json.loads(packs[0].read_text(encoding="utf-8"))
+        path = ROOT / "src/RawCollections/Packs/corporate-discovery.de.json"
+        changed = json.loads(path.read_text(encoding="utf-8"))
         changed["revisions"]["deck-r1"] = changed["revisions"]["deck-r1"].replace(
             "8%", "9%"
         )
         with self.assertRaisesRegex(ValueError, "changes a fact"):
             validate_pack(self.matter, changed)
 
-    def test_sealed_key_agrees_with_the_library(self):
-        path = ROOT / "tests/raw-collections/corporate-discovery.expected.json"
+    def test_sealed_keys_agree_with_the_library(self):
+        for path in MATTERS:
+            with self.subTest(matter=path.stem):
+                self.check_key(load_matter(path.stem))
+
+    def check_key(self, matter):
+        path = ROOT / f"tests/raw-collections/{matter['matterId']}.expected.json"
         key = json.loads(path.read_text(encoding="utf-8"))
         answer = key["answer"]
         for rate, net in (("draftRate", "draftNet"), ("approvedRate", "approvedNet")):
             self.assertEqual(answer[net], answer["base"] * (100 - answer[rate]) // 100)
-        self.assertEqual(key["timeline"], [a["id"] for a in self.matter["activities"]])
-        revisions = {r["id"]: r["text"] for r in self.matter["revisions"]}
-        activities = {a["id"]: a for a in self.matter["activities"]}
+        self.assertEqual(key["timeline"], [a["id"] for a in matter["activities"]])
+        revisions = {r["id"]: r["text"] for r in matter["revisions"]}
+        activities = {a["id"]: a for a in matter["activities"]}
         self.assertEqual(3, len(key["proof"]))
         for name in key["proof"]:
             text = revisions.get(name) or activities[name]["body"]
             self.assertIn(f"{answer['approvedNet']:,}", text)
         first, second = (revisions[n] for n in key["nearDuplicates"][0])
-        self.assertEqual(first.replace("90 days", "60 days"), second)
+        self.assertEqual(first.replace(*key["nearDuplicateChange"]), second)
 
     def test_defects_are_rejected(self):
         def broken(change):

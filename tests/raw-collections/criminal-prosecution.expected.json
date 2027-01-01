@@ -1,0 +1,67 @@
+{
+  "matterId": "criminal-prosecution",
+  "revision": 1,
+  "question": "What share of Pellmont invoice 2207 do the records leave unsupported, and what supported amount should the file show?",
+  "competingExplanation": "The first pass was right and half of the invoiced work was never done.",
+  "distinguishingObservation": "Ruth's review names 25% and rejects 50%, and later records use 36,000.",
+  "answer": {
+    "base": 48000,
+    "draftRate": 50,
+    "draftNet": 24000,
+    "approvedRate": 25,
+    "approvedNet": 36000,
+    "currency": "USD"
+  },
+  "proof": [
+    "A07",
+    "register-r2",
+    "briefing-r1"
+  ],
+  "timeline": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "A11",
+    "A05",
+    "A06",
+    "A07",
+    "A08",
+    "A09",
+    "A10"
+  ],
+  "exactDuplicates": [
+    {
+      "revision": "memo-r1",
+      "copies": [
+        "dana loose file",
+        "dana sent attachment of A02",
+        "theo received attachment of A02"
+      ]
+    },
+    {
+      "revision": "register-r1",
+      "copies": [
+        "dana loose file",
+        "theo sent attachment of A11",
+        "dana received attachment of A11"
+      ]
+    }
+  ],
+  "nearDuplicates": [
+    [
+      "memo-r1",
+      "memo-r2"
+    ]
+  ],
+  "nearDuplicateChange": [
+    "six signed",
+    "five signed"
+  ],
+  "nearDuplicateDifference": "Six signed delivery tickets in r1 and five in r2.",
+  "distractors": [
+    "R05",
+    "memo-r2"
+  ],
+  "secondaryLanguages": []
+}

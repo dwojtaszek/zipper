@@ -1,0 +1,290 @@
+{
+  "matterId": "drug-discovery",
+  "revision": 1,
+  "language": "en",
+  "weekdays": [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday"
+  ],
+  "labels": [
+    "Item",
+    "Budget",
+    "Deferred",
+    "Released"
+  ],
+  "appendix": "Note for the file: amounts, rates and dates in this item stay as written.",
+  "review": "draft: AI-assisted, no human review yet",
+  "placement": [
+    "A11",
+    "A07",
+    "minutes-r1",
+    "A02",
+    "minutes-r2",
+    "budget-r1",
+    "budget-r2",
+    "A05",
+    "A06",
+    "A09",
+    "portfolio-r1"
+  ],
+  "sources": [
+    {
+      "id": "ctgov-record",
+      "url": "https://clinicaltrials.gov/api/v2/studies/NCT04368728",
+      "filed": "2020",
+      "retrieved": "2027-01-01",
+      "reuse": "ClinicalTrials.gov data is free to use with attribution and a statement of changes: https://clinicaltrials.gov/about-site/terms-conditions. No text was copied.",
+      "digest": null,
+      "digestGap": "The record is a live API response that the registry can change, so it was not hashed.",
+      "observations": [
+        "A study record keeps identification and status as separate modules.",
+        "Status dates mark milestones such as start and completion.",
+        "The sponsor is named in the record.",
+        "Study design records how dose candidates were compared and selected."
+      ]
+    }
+  ],
+  "people": [
+    {
+      "id": "nora",
+      "name": "Nora Lindqvist",
+      "role": "Project leader",
+      "address": "nora.lindqvist@veltrane.example",
+      "zone": "America/New_York"
+    },
+    {
+      "id": "ivan",
+      "name": "Ivan Rao",
+      "role": "Portfolio analyst",
+      "address": "ivan.rao@veltrane.example",
+      "zone": "America/New_York"
+    },
+    {
+      "id": "helen",
+      "name": "Helen Duarte",
+      "role": "Head of research",
+      "address": "helen.duarte@veltrane.example",
+      "zone": "Europe/London"
+    },
+    {
+      "id": "kofi",
+      "name": "Kofi Mensah",
+      "role": "Project coordinator",
+      "address": "kofi.mensah@veltrane.example",
+      "zone": "America/New_York"
+    }
+  ],
+  "documents": [
+    {
+      "id": "minutes",
+      "kind": "document",
+      "title": "VT-214 candidate selection minutes"
+    },
+    {
+      "id": "budget",
+      "kind": "spreadsheet",
+      "title": "VT-214 milestone budget"
+    },
+    {
+      "id": "portfolio",
+      "kind": "presentation",
+      "title": "Portfolio decision deck"
+    }
+  ],
+  "revisions": [
+    {
+      "id": "minutes-r1",
+      "document": "minutes",
+      "text": "Candidate selection minutes, Veltrane Therapeutics. The committee compared compounds VT-214 and VT-187 and chose VT-214 as the development candidate. The next milestone budget is USD 250,000. The safety pharmacology review is late and is now expected on 19 April. DRAFT minutes for comment."
+    },
+    {
+      "id": "minutes-r2",
+      "document": "minutes",
+      "text": "Candidate selection minutes, Veltrane Therapeutics. The committee compared compounds VT-214 and VT-187 and chose VT-214 as the development candidate. The next milestone budget is USD 250,000. The safety pharmacology review is late and is now expected on 26 April. DRAFT minutes for comment."
+    },
+    {
+      "id": "budget-r1",
+      "document": "budget",
+      "figures": {
+        "currency": "USD",
+        "base": 250000,
+        "discountPercent": 40
+      },
+      "text": "VT-214 milestone. Budget USD 250,000. Deferred 40% (proposal). Released USD 150,000. Status: not decided."
+    },
+    {
+      "id": "budget-r2",
+      "document": "budget",
+      "figures": {
+        "currency": "USD",
+        "base": 250000,
+        "discountPercent": 20
+      },
+      "text": "VT-214 milestone. Budget USD 250,000. Deferred 20% (decided 12 March). Released USD 200,000. Supersedes the 40% proposal."
+    },
+    {
+      "id": "portfolio-r1",
+      "document": "portfolio",
+      "text": "VT-214 proceeds. USD 200,000 is released now and 20% waits for the safety pharmacology review, expected on 19 April."
+    }
+  ],
+  "activities": [
+    {
+      "id": "A01",
+      "action": "create",
+      "actor": "nora",
+      "at": "2024-03-04T09:10:00-05:00",
+      "creates": "minutes-r1"
+    },
+    {
+      "id": "A02",
+      "action": "send",
+      "actor": "nora",
+      "at": "2024-03-04T09:25:00-05:00",
+      "to": [
+        "ivan"
+      ],
+      "channel": "mail",
+      "attaches": "minutes-r1",
+      "subject": "VT-214 selection minutes draft",
+      "body": "Ivan, the attached minutes record why we chose VT-214. Can you show what the late safety review does to the milestone budget before I take it to Helen?",
+      "bodyWithoutAttachment": "Ivan, my draft minutes record why we chose VT-214, with a milestone budget of USD 250,000. Can you show what the late safety review does to that budget before I take it to Helen?"
+    },
+    {
+      "id": "A03",
+      "action": "revise",
+      "actor": "ivan",
+      "at": "2024-03-05T11:02:00-05:00",
+      "uses": "minutes-r1",
+      "creates": "minutes-r2"
+    },
+    {
+      "id": "A04",
+      "action": "create",
+      "actor": "ivan",
+      "at": "2024-03-05T11:20:00-05:00",
+      "creates": "budget-r1"
+    },
+    {
+      "id": "A11",
+      "action": "send",
+      "actor": "ivan",
+      "at": "2024-03-05T11:35:00-05:00",
+      "to": [
+        "nora"
+      ],
+      "channel": "mail",
+      "attaches": "budget-r1",
+      "subject": "VT-214 budget proposal",
+      "body": "Nora, the attached budget defers 40% until the safety review is in, so only USD 150,000 would be released now. It is my proposal, not a decision.",
+      "bodyWithoutAttachment": "Nora, my budget defers 40% until the safety review is in, so only USD 150,000 would be released now. It is my proposal, not a decision."
+    },
+    {
+      "id": "A05",
+      "action": "discuss",
+      "actor": "ivan",
+      "at": "2024-03-11T10:05:00-04:00",
+      "to": [
+        "nora",
+        "helen"
+      ],
+      "channel": "chat",
+      "uses": "budget-r1",
+      "body": "The 150k in the sheet is only my cautious case. The review is late because the contract lab rescheduled, not because of a finding."
+    },
+    {
+      "id": "A06",
+      "action": "discuss",
+      "actor": "nora",
+      "at": "2024-03-11T10:12:00-04:00",
+      "to": [
+        "ivan",
+        "helen"
+      ],
+      "channel": "chat",
+      "body": "Agreed it is open. A late report is not a bad report, so 40 may be more than we need."
+    },
+    {
+      "id": "A07",
+      "action": "approve",
+      "replyTo": "A02",
+      "actor": "helen",
+      "at": "2024-03-12T15:30:00+00:00",
+      "to": [
+        "nora",
+        "ivan"
+      ],
+      "channel": "mail",
+      "subject": "Re: VT-214 selection minutes draft",
+      "body": "Defer 20%, not 40%. Release USD 200,000 of the 250,000 budget now. Keep the review date of 19 April and please update the budget."
+    },
+    {
+      "id": "A08",
+      "action": "revise",
+      "actor": "ivan",
+      "at": "2024-03-12T13:05:00-04:00",
+      "uses": "budget-r1",
+      "creates": "budget-r2"
+    },
+    {
+      "id": "A09",
+      "action": "forward",
+      "actor": "ivan",
+      "at": "2024-03-12T13:20:00-04:00",
+      "to": [
+        "nora"
+      ],
+      "channel": "mail",
+      "attaches": "budget-r2",
+      "subject": "Budget updated",
+      "body": "Attached budget now releases 200k. I left the proposal version in my folder so the change is traceable.",
+      "bodyWithoutAttachment": "The budget now releases 200k. I left the proposal version in my folder so the change is traceable."
+    },
+    {
+      "id": "A10",
+      "action": "create",
+      "actor": "nora",
+      "at": "2024-03-14T16:40:00-04:00",
+      "creates": "portfolio-r1"
+    }
+  ],
+  "routine": [
+    {
+      "id": "R01",
+      "channel": "mail",
+      "subject": "Lab booking for {weekday}",
+      "body": "The plate reader is fully booked on {weekday}. Send late requests to {colleague}."
+    },
+    {
+      "id": "R02",
+      "channel": "mail",
+      "subject": "Conference receipts",
+      "body": "{colleague}, I am missing one conference receipt. Could you look when you have a minute?"
+    },
+    {
+      "id": "R03",
+      "channel": "chat",
+      "body": "Running ten minutes late for the {weekday} stand-up."
+    },
+    {
+      "id": "R04",
+      "channel": "chat",
+      "body": "Is the seminar room free on {weekday}?"
+    },
+    {
+      "id": "R05",
+      "channel": "mail",
+      "subject": "VT-187 backup budget",
+      "body": "The VT-187 backup line had 40% deferred last quarter and that is closed. This is separate from VT-214."
+    },
+    {
+      "id": "R06",
+      "channel": "mail",
+      "subject": "Holiday cover",
+      "body": "I will be away on {weekday}. {colleague} has the study contacts."
+    }
+  ]
+}

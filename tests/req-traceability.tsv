@@ -1295,3 +1295,4 @@ REQ-337	unit	RawLanguageTests.LooseFiles_MeetExactLanguageAndMixedCounts	Exact p
 REQ-338	unit	RawLanguageTests.LooseFiles_MeetExactLanguageAndMixedCounts	Mixed language count
 REQ-339	unit	RawLanguageTests.EverySupportedLanguage_HasAPack_ThatPdfCanDraw	Shaped PDF text
 REQ-340	unit	RawOfficeWriterTests.Languages_GoInTheScriptSpecificSlot	Script-specific language attributes
+REQ-341	unit	RawCorporateFixtureTests.OtherMatters_HoldTheirOwnFiguresAndMailDomain	Every matter generates with its own figures and domain

@@ -1,0 +1,67 @@
+{
+  "matterId": "drug-discovery",
+  "revision": 1,
+  "question": "What share of the VT-214 milestone budget was deferred after the delayed review, and what amount was released?",
+  "competingExplanation": "The 40% proposal in the first budget was the decision.",
+  "distinguishingObservation": "Helen's decision names 20% and rejects 40%, and later records use 200,000.",
+  "answer": {
+    "base": 250000,
+    "draftRate": 40,
+    "draftNet": 150000,
+    "approvedRate": 20,
+    "approvedNet": 200000,
+    "currency": "USD"
+  },
+  "proof": [
+    "A07",
+    "budget-r2",
+    "portfolio-r1"
+  ],
+  "timeline": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "A11",
+    "A05",
+    "A06",
+    "A07",
+    "A08",
+    "A09",
+    "A10"
+  ],
+  "exactDuplicates": [
+    {
+      "revision": "minutes-r1",
+      "copies": [
+        "nora loose file",
+        "nora sent attachment of A02",
+        "ivan received attachment of A02"
+      ]
+    },
+    {
+      "revision": "budget-r1",
+      "copies": [
+        "nora loose file",
+        "ivan sent attachment of A11",
+        "nora received attachment of A11"
+      ]
+    }
+  ],
+  "nearDuplicates": [
+    [
+      "minutes-r1",
+      "minutes-r2"
+    ]
+  ],
+  "nearDuplicateChange": [
+    "19 April",
+    "26 April"
+  ],
+  "nearDuplicateDifference": "Review expected 19 April in r1 and 26 April in r2.",
+  "distractors": [
+    "R05",
+    "minutes-r2"
+  ],
+  "secondaryLanguages": []
+}
