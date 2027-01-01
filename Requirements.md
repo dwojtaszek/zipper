@@ -1250,3 +1250,4 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 
 - **REQ-331**: Generate `raw_<matter>_<seed>.zip` with exactly the requested Loose Files under each Custodian Root, authored evidence in the slots the story plan chose and routine records elsewhere. The same request and Seed replay byte for byte. PST is planned by default (REQ-295).
 - **REQ-332**: Until such content exists, a request for a language other than English, mixed language, a date range or custodian gaps fails before any output.
+- **REQ-333**: Mail whose attachment can have no loose copy in the request yields its slot to evidence that stays whole. A loose revision goes to its creator, else to someone it was shared with, whatever the attachment rate. Two custodians with one EML and one XLSX each hold the draft workbook, its sent and received attachments with equal bytes, and the edited workbook.

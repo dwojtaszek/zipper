@@ -3,7 +3,7 @@
   "revision": 1,
   "language": "en",
   "review": "draft: AI-assisted, no human review yet",
-  "placement": ["A07", "renewal-r1", "A02", "renewal-r2", "forecast-r2", "forecast-r1", "A05", "A06", "A09", "deck-r1"],
+  "placement": ["A11", "A07", "renewal-r1", "A02", "renewal-r2", "forecast-r2", "forecast-r1", "A05", "A06", "A09", "deck-r1"],
   "sources": [
     {
       "id": "edgar-msa-renewal",
@@ -76,6 +76,12 @@
     },
     {
       "id": "A04", "action": "create", "actor": "omar", "at": "2024-03-05T11:20:00-05:00", "creates": "forecast-r1"
+    },
+    {
+      "id": "A11", "action": "send", "actor": "omar", "at": "2024-03-05T11:35:00-05:00", "to": ["maya"], "channel": "mail", "attaches": "forecast-r1",
+      "subject": "Brackenmoor forecast draft",
+      "body": "Maya, the attached forecast uses your 12% draft figure, so the net shows USD 88,000. Treat it as a working number until Priya decides.",
+      "bodyWithoutAttachment": "Maya, my forecast uses your 12% draft figure, so the net shows USD 88,000. Treat it as a working number until Priya decides."
     },
     {
       "id": "A05", "action": "discuss", "actor": "omar", "at": "2024-03-11T10:05:00-04:00", "to": ["maya", "priya"], "channel": "chat", "uses": "forecast-r1",

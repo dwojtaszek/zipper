@@ -42,14 +42,18 @@ internal sealed class RawStory
         var placements = new List<RawPlacement>();
         var omitted = new List<string>();
 
-        foreach (string item in matter.Placement)
+        // Mail whose enclosure can have no loose copy here yields its slot to evidence that stays whole.
+        var ordered = matter.Placement.OrderBy(item => activities.GetValueOrDefault(item)?.Attaches is { } enclosure
+            && !owners.Any(owner => TypesByKind[matter.Revisions[enclosure].Kind].Any(type => owner.GetValueOrDefault(type) > 0)));
+
+        foreach (string item in ordered)
         {
             bool any = false;
             if (matter.Revisions.TryGetValue(item, out var revision))
             {
-                // One loose copy, with the creator if possible, else with someone who received it.
+                // One loose copy, with the creator if possible, else with someone it was shared with.
                 var holders = matter.Activities.Where(a => a.Creates == item).Select(a => a.Actor)
-                    .Concat(matter.Activities.Where(a => attachments && a.Attaches == item).SelectMany(a => a.To));
+                    .Concat(matter.Activities.Where(a => a.Attaches == item).SelectMany(a => a.To));
                 any = holders.Any(person => TryPlace(person, revision.Kind, null));
             }
             else
