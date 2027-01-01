@@ -1,0 +1,17 @@
+{
+  "matterId": "corporate-discovery",
+  "revision": 1,
+  "question": "What discount was approved for the Brackenmoor renewal, and what net annual charge should the records show?",
+  "competingExplanation": "The 12% draft that went round by mail was the agreed discount.",
+  "distinguishingObservation": "Priya's approval names 8% and rejects 12%, and later records use 92,000.",
+  "answer": { "base": 100000, "draftRate": 12, "draftNet": 88000, "approvedRate": 8, "approvedNet": 92000, "currency": "USD" },
+  "proof": ["A07", "forecast-r2", "deck-r1"],
+  "timeline": ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"],
+  "exactDuplicates": [
+    { "revision": "renewal-r1", "copies": ["maya loose file", "maya sent attachment of A02", "omar received attachment of A02"] }
+  ],
+  "nearDuplicates": [["renewal-r1", "renewal-r2"]],
+  "nearDuplicateDifference": "Notice period 90 days in r1 and 60 days in r2.",
+  "distractors": ["R05", "renewal-r2"],
+  "secondaryLanguages": []
+}

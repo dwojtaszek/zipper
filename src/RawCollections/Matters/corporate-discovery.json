@@ -1,0 +1,111 @@
+{
+  "matterId": "corporate-discovery",
+  "revision": 1,
+  "language": "en",
+  "review": "draft: AI-assisted, no human review yet",
+  "sources": [
+    {
+      "id": "edgar-msa-renewal",
+      "url": "https://www.sec.gov/Archives/edgar/data/909494/000143774925015557/ex_810665.htm",
+      "filed": "2025",
+      "retrieved": "2027-01-01",
+      "reuse": "SEC states that EDGAR public filing content is free to access and reuse: https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "digest": null,
+      "digestGap": "SEC refuses scripted download without a contact address, so the original bytes were not hashed.",
+      "observations": [
+        "A renewal is a numbered amendment that recites the agreement and each earlier amendment with its effective date.",
+        "Changed clauses are replaced whole and pricing sits in a separate schedule.",
+        "The signature dates can differ from the effective date.",
+        "Renewal terms carry a written notice period."
+      ]
+    }
+  ],
+  "people": [
+    { "id": "maya", "name": "Maya Chen", "role": "Account lead", "address": "maya.chen@halvard.example", "zone": "America/New_York" },
+    { "id": "omar", "name": "Omar Bell", "role": "Finance analyst", "address": "omar.bell@halvard.example", "zone": "America/New_York" },
+    { "id": "priya", "name": "Priya Nair", "role": "Commercial director", "address": "priya.nair@halvard.example", "zone": "Europe/London" },
+    { "id": "lena", "name": "Lena Ortiz", "role": "Operations coordinator", "address": "lena.ortiz@halvard.example", "zone": "America/New_York" }
+  ],
+  "documents": [
+    { "id": "renewal", "kind": "document", "title": "Brackenmoor renewal, Amendment No. 3" },
+    { "id": "forecast", "kind": "spreadsheet", "title": "Brackenmoor renewal forecast" },
+    { "id": "deck", "kind": "presentation", "title": "Commercial review: renewals" }
+  ],
+  "revisions": [
+    {
+      "id": "renewal-r1",
+      "document": "renewal",
+      "text": "Amendment No. 3 to the Freight Services Agreement between Halvard Freight and Brackenmoor Logistics. Amendments No. 1 and No. 2 remain in force except as changed here. The annual base charge is USD 100,000. A renewal discount of 12% applies, giving a net annual charge of USD 88,000. Either party may end the renewal term with 90 days' written notice. DRAFT for internal review."
+    },
+    {
+      "id": "renewal-r2",
+      "document": "renewal",
+      "text": "Amendment No. 3 to the Freight Services Agreement between Halvard Freight and Brackenmoor Logistics. Amendments No. 1 and No. 2 remain in force except as changed here. The annual base charge is USD 100,000. A renewal discount of 12% applies, giving a net annual charge of USD 88,000. Either party may end the renewal term with 60 days' written notice. DRAFT for internal review."
+    },
+    {
+      "id": "forecast-r1",
+      "document": "forecast",
+      "text": "Brackenmoor renewal. Base USD 100,000. Discount 12% (draft). Net USD 88,000. Status: not approved."
+    },
+    {
+      "id": "forecast-r2",
+      "document": "forecast",
+      "text": "Brackenmoor renewal. Base USD 100,000. Discount 8% (approved 12 March). Net USD 92,000. Supersedes the 12% draft figure."
+    },
+    {
+      "id": "deck-r1",
+      "document": "deck",
+      "text": "Brackenmoor renews at a net annual charge of USD 92,000 after an 8% discount. Notice period stays at 90 days."
+    }
+  ],
+  "activities": [
+    {
+      "id": "A01", "action": "create", "actor": "maya", "at": "2024-03-04T09:10:00-05:00", "creates": "renewal-r1"
+    },
+    {
+      "id": "A02", "action": "send", "actor": "maya", "at": "2024-03-04T09:25:00-05:00", "to": ["omar"], "channel": "mail", "attaches": "renewal-r1",
+      "subject": "Brackenmoor renewal draft",
+      "body": "Omar, the attached draft carries 12% so that we can see the downside. It is not approved. Can you check the net against your model before I take it to Priya?",
+      "bodyWithoutAttachment": "Omar, my draft of the Brackenmoor renewal carries 12% so that we can see the downside, which puts the net at USD 88,000. It is not approved. Can you check that against your model before I take it to Priya?"
+    },
+    {
+      "id": "A03", "action": "revise", "actor": "omar", "at": "2024-03-05T11:02:00-05:00", "uses": "renewal-r1", "creates": "renewal-r2"
+    },
+    {
+      "id": "A04", "action": "create", "actor": "omar", "at": "2024-03-05T11:20:00-05:00", "creates": "forecast-r1"
+    },
+    {
+      "id": "A05", "action": "discuss", "actor": "omar", "at": "2024-03-11T10:05:00-04:00", "to": ["maya", "priya"], "channel": "chat", "uses": "forecast-r1",
+      "body": "I have 88k in the forecast only as a placeholder. Renewals above 8% need a written reason and I have not seen one for Brackenmoor."
+    },
+    {
+      "id": "A06", "action": "discuss", "actor": "maya", "at": "2024-03-11T10:12:00-04:00", "to": ["omar", "priya"], "channel": "chat",
+      "body": "Agreed it is open. 12 was my opening draft, not an offer to them."
+    },
+    {
+      "id": "A07", "action": "approve", "actor": "priya", "at": "2024-03-12T15:30:00+00:00", "to": ["maya", "omar"], "channel": "mail",
+      "subject": "Re: Brackenmoor renewal draft",
+      "body": "Approved at 8%, not 12%. That is USD 92,000 a year on the 100,000 base. Keep the 90 day notice period and please update the forecast."
+    },
+    {
+      "id": "A08", "action": "revise", "actor": "omar", "at": "2024-03-12T13:05:00-04:00", "uses": "forecast-r1", "creates": "forecast-r2"
+    },
+    {
+      "id": "A09", "action": "forward", "actor": "omar", "at": "2024-03-12T13:20:00-04:00", "to": ["maya"], "channel": "mail", "attaches": "forecast-r2",
+      "subject": "Forecast updated",
+      "body": "Attached forecast now shows 92k. I left the old version in my folder so the change is traceable.",
+      "bodyWithoutAttachment": "The forecast now shows 92k. I left the old version in my folder so the change is traceable."
+    },
+    {
+      "id": "A10", "action": "create", "actor": "maya", "at": "2024-03-14T16:40:00-04:00", "creates": "deck-r1"
+    }
+  ],
+  "routine": [
+    { "id": "R01", "channel": "mail", "subject": "Dock schedule for {weekday}", "body": "The {weekday} loading slots are full after two. Send late bookings to {colleague}." },
+    { "id": "R02", "channel": "mail", "subject": "Expense receipts", "body": "{colleague}, I am missing one receipt from last week. Could you look when you have a minute?" },
+    { "id": "R03", "channel": "chat", "body": "Running ten minutes late for the {weekday} stand-up." },
+    { "id": "R04", "channel": "chat", "body": "Is the meeting room with the screen free on {weekday}?" },
+    { "id": "R05", "channel": "mail", "subject": "Kestrel Foods renewal", "body": "Kestrel signed at 12% with the written reason on file, so nothing to chase there. This is separate from Brackenmoor." },
+    { "id": "R06", "channel": "mail", "subject": "Holiday cover", "body": "I will be away on {weekday}. {colleague} has my carrier contacts." }
+  ]
+}
