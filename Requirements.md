@@ -1160,3 +1160,14 @@ The malformed Case Key `manifest-record-digest-mismatch` shall contain Stored te
 - **REQ-267**: Verify DAT family ranges and immediate parents against the containers, retry synthetic passwords offline, and reconcile each exception and the post-retry document count.
 - **REQ-268**: The genai suite publishes four deterministic GenAI conformance Case Keys (`genai-copilot-citation-family`, `genai-chatgpt-enterprise-connectors`, `genai-loop-raw-vs-html`, `genai-privilege-spillage-purge-10-cap`) reusing `StructuredEventEmlBuilder`.
 - **REQ-269**: Link AI prompts/responses to grounding files via `AI_ITEM_CLASS`, `AI_PROMPT_ID`, `AI_CITED_DOCIDS`, and `AI_APP_NAME` metadata, verifying item classes, citation integrity, and >10-item per-mailbox spillage claims offline via `verify-conformance.py`.
+
+## 30. Raw Collections
+
+### FR-46: Raw Collection file planning
+
+These rules cover planning before rendering. The Raw Collection CLI and writers have separate delivery gates in [#1831](https://github.com/dwojtaszek/zipper/issues/1831).
+
+- **REQ-294**: Accept 1–1,000,000 Loose Files and independently 1–1,000 Custodian Roots, defaulting to one root. The folders shorthand accepts 1–100 and must agree with an explicit custodian count. Report max(0, roots − files) empty roots without increasing the Loose File count.
+- **REQ-295**: Without an explicit type selection, reserve zero PSTs until PST support is available, then reserve min(roots, floor((files + 500) / 1000)). Allocate the remainder by largest remainder with weights EML 200, DOCX 200, XLSX 120, PPTX 60, PDF 200, ODT 40, ODS 30, ODP 20 and RSMF 129. Resolve ties in that order. Never select legacy binary Office formats by default.
+- **REQ-296**: Accept either one available raw type or a weighted mix using the shared ratio grammar. Reject incompatible selections, unknown and unavailable types, JPG, TIFF, duplicate names and invalid weights. Preserve Standard type validation. Explicit mixes override default PST limits and flag more PSTs than owners.
+- **REQ-297**: Count each PST and RSMF Bundle as one Loose File. Calculate physical mailbox messages at 500 per PST and chat events at 50 per RSMF Bundle using checked 64-bit arithmetic. Keep these totals separate from Loose Files and downstream processing results.

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Zipper.Config;
 
 /// <summary>
@@ -10,20 +12,29 @@ public static class FileTypeRatioParser
     internal const long MaxWeight = 1_000_000;
 
     public static bool TryParse(string? input, out IReadOnlyList<FileTypeRatio> ratios, out string? error)
+        => TryParse(input, null, out ratios, out error);
+
+    internal static bool TryParse(
+        string? input,
+        IReadOnlyList<string>? supported,
+        out IReadOnlyList<FileTypeRatio> ratios,
+        [NotNullWhen(false)] out string? error)
     {
         ratios = Array.Empty<FileTypeRatio>();
         error = null;
 
         if (string.IsNullOrWhiteSpace(input))
         {
-            error = "--types requires a value (e.g., \"pdf:50,eml:30,tiff:20\").";
+            error = supported is null
+                ? "--types requires a value (e.g., \"pdf:50,eml:30,tiff:20\")."
+                : "--types requires a value (e.g., pdf:50,eml:50).";
             return false;
         }
 
         var parsed = new List<FileTypeRatio>();
         foreach (var rawEntry in input.Split(','))
         {
-            if (!TryParseEntry(rawEntry, parsed, out error))
+            if (!TryParseEntry(rawEntry, supported, parsed, out error))
             {
                 return false;
             }
@@ -33,7 +44,7 @@ public static class FileTypeRatioParser
         return true;
     }
 
-    private static bool TryParseEntry(string rawEntry, List<FileTypeRatio> parsed, out string? error)
+    private static bool TryParseEntry(string rawEntry, IReadOnlyList<string>? supported, List<FileTypeRatio> parsed, [NotNullWhen(false)] out string? error)
     {
         error = null;
         var entry = rawEntry.Trim();
@@ -59,9 +70,11 @@ public static class FileTypeRatioParser
             return false;
         }
 
-        if (!FileGeneratorFactory.IsKnownType(type))
+        if (supported is null ? !FileGeneratorFactory.IsKnownType(type) : !supported.Contains(type, StringComparer.Ordinal))
         {
-            error = $"Unsupported file type '{type}' in --types. Supported types: pdf, jpg, tiff, eml, docx, xlsx.";
+            error = supported is null
+                ? $"Unsupported file type '{type}' in --types. Supported types: pdf, jpg, tiff, eml, docx, xlsx."
+                : $"Unsupported raw file type '{type}' in --types. Supported types: {string.Join(", ", supported)}.";
             return false;
         }
 

@@ -7,6 +7,27 @@ namespace Zipper.Tests;
 public class CliModuleSetTests
 {
     [Fact]
+    public void RawCollectionContract_CoversEachRegisteredOptionExactlyOnce()
+    {
+        string path = Path.Combine(RepoRootFinder.Find(), "docs", "raw-collections", "contract.md");
+        var rows = File.ReadLines(path)
+            .Where(line => line.StartsWith("| ", StringComparison.Ordinal) && line.Contains("| --", StringComparison.Ordinal))
+            .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
+            .ToArray();
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(6, row.Length);
+            Assert.NotEmpty(row[1]);
+            Assert.True(row[3] is "applies" or "scoped" or "error" or "warning", row[1]);
+            Assert.NotEmpty(row[4]);
+        });
+
+        var registered = CliModules.Create().All.SelectMany(module => module.OwnedFlags);
+        var documented = rows.SelectMany(row => row[2].Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(registered.Order(StringComparer.Ordinal), documented.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void Parse_RequiredArgs_ParsesCorrectly()
     {
         var modules = CliModules.Create();

@@ -1214,3 +1214,13 @@ REQ-292	unit	RealRedactionTests.RealRedaction_RemovesSecrets_NoSurvivingSecretsI
 REQ-292	unit	RealRedactionTests.RealRedaction_SameSeed_DeterministicBytes	Real redaction is deterministic for a fixed Seed
 REQ-292	unit	RealRedactionTests.RealRedaction_FlagValidation_RequiresParentFlags	--real-redaction and --plant-redaction-leaks validate required parent flags
 REQ-293	unit	RealRedactionTests.PlantedRedactionLeaks_AllThreeKindsDetected_AndCleanDocsClean	Planted redaction leaks emit all 3 leak kinds with external sidecar and clean non-leaked docs
+REQ-294	unit	RawFilePlanTests.InvalidBounds_ReturnDiagnosticBeforePlanning	FR-46 file and owner bounds and folders conflicts
+REQ-294	unit	RawFilePlanTests.Defaults_ReserveMailboxesAtHalfThousandsAndKeepEmptyRoots	FR-46 empty Custodian Roots
+REQ-295	unit	RawFilePlanTests.CoreOnly_OmitsPstAndBreaksTiesInDeclaredOrder	M1 exact tie order before PST availability
+REQ-295	unit	RawFilePlanTests.MillionFiles_HaveExactDefaultAndExpansionCounts	M2 default allocation at both owner limits
+REQ-295	unit	RawFilePlanPropertyTests.Defaults_AllValidSizes_ShouldConserveLooseFilesAndRespectMailboxCap	Conservation and independent half-up rounding oracle
+REQ-296	unit	RawFilePlanTests.ExplicitMix_UsesOnlyRequestedTypesAndCanExceedOwnerCount	Raw-only type vocabulary and explicit PST override
+REQ-296	unit	RawFilePlanTests.UnavailableNames_FailForSingleAndMixedTypes	Equivalent single and mixed name checks
+REQ-296	unit	RawFilePlanTests.InvalidSelections_DoNotFallBackToDefaults	Reject conflicting flags, duplicate types and invalid weights
+REQ-297	unit	RawFilePlanTests.LegacyExample_PreservesLooseAndExpandedTotals	M3 56 files with 2000 messages and 600 events
+REQ-297	unit	RawFilePlanTests.MillionFiles_HaveExactDefaultAndExpansionCounts	M4 arithmetic without rendering

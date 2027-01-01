@@ -1,0 +1,58 @@
+# Raw Collection request contract
+
+This is the implementation contract for [#1832](https://github.com/dwojtaszek/zipper/issues/1832). Only FR-46 planning is implemented. The options below are acceptance inputs for future CLI tests.
+
+## Dispatch and diagnostics
+
+1. Reject combinations of raw-only arguments with `--benchmark`, `--zip-workload`, `--chaos-list` or any Bisect option in either order. Never start the other command or its target. Preserve all existing standalone conflicts, including explanation versus comparison.
+2. Respect [ADR-0011](../adr/ADR-0011-raw-collection-dispatch.md) and REQ-179. With the comparison trigger, consume registered generation flags without validating their values. Preserve strict comparison, Archive Test, Overlay Sequence and Shape Capture validation. Unknown flags still fail. Compare both argument orders against comparison alone, including missing and invalid values.
+3. Otherwise route a Raw Matter before the ordinary pipeline. Reject raw-exclusive flags without the selector. Direct calls into either ordinary builder reject raw arguments even with the selector. A failed request names the offending flag and reason, exits nonzero and leaves destinations unchanged.
+4. Explain the validated plan without invoking writers or creating files. Distinguish exact counts from estimates for physical attachments, ZIP bytes and peak staging space. Cite the calibration revision and label unavailable estimates. Echo the effective Seed, including automatically chosen values, outside the ZIP.
+
+## Registered option matrix
+
+Each case below applies to every option in its row, including aliases. The final column gives the required observation or diagnostic. An error is evaluated when raw generation owns dispatch. Test each rejected option against an otherwise valid seeded request and a pre-existing sentinel. The case names are planned CLI checks. The inventory test only checks alignment with registered flags.
+
+| Case | Options | Decision | Check |
+|---|---|---|---|
+| single | --type | applies | One supported type only. Reject together with a mix. |
+| mix | --types | applies | Allocate exact weighted counts. Warn when explicitly requested PSTs exceed owners. Reject unavailable writers and nonpositive or duplicate weights. |
+| count | --count | applies | Accept 1 through 1,000,000 Loose Files. Reject adjacent values. |
+| roots | --folders --custodian-count | applies | Require equality when both appear. Reject shorthand above 100 and owners above 1,000. Default to one owner. Warn about empty roots. |
+| placement | --distribution | applies | Proportional, Gaussian and exponential allocation preserve every active owner and stratify file types. |
+| location | --output-path | applies | Publish one ZIP safely. Reject unsafe paths or overwrite before rendering. |
+| compression | --compression | applies | Accept store, deflate and bzip2. Reject deflate64. |
+| replay | --seed | applies | Same Seed and revision preserve evidence across worker counts. A changed Seed changes the matter without changing counts. |
+| explain | --explain-request | applies | Compare planned counts with readback. Require no filesystem changes during explanation. |
+| threading | --with-threading --with-email-threading --thread-realism | scoped | Apply to EML and PST only. Require threading for default or forks realism. Do not invent messages to satisfy a fork. |
+| attachments | --attachment-rate | scoped | Decide once per eligible logical email. Compare both copies at zero and 100 percent. |
+| mime | --mime-realism --email-mime-realism --with-mime-realism | scoped | RFC-compliant presets affect EML only. Boolean alias selects standard. Reject non-rfc. Warn without EML. |
+| padding | --target-zip-size | error | Padding corrupts structured evidence. Use count and mix. |
+| dates | --time-zone-spread | error | Use the raw display zone distribution. |
+| metadata | --with-metadata --with-collection-metadata --with-families --column-profile --date-format --duplicate-rate --empty-percentage --round-trip-identity --record-indexes --with-text --answer-key | error | Raw intake excludes derived rows, extracted files and answer material. |
+| load | --encoding --include-load-file --load-file-format --load-file-formats --loadfile-format --loadfile-only | error | Load File options have no output in raw intake. |
+| delimiter | --col-delim --dat-delimiters --delimiter-column --delimiter-newline --delimiter-quote --eol --multi-delim --nested-delim --newline-delim --quote-delim | error | Delimiters require a Load File. |
+| bates | --bates-digits --bates-page-suffix --bates-prefix --bates-start | error | Raw evidence has no Bates numbering. |
+| hashes | --hash-algorithms --hash-mode | error | Hash columns are outside raw intake. |
+| tiff | --realistic-tiff --tiff-byte-order --tiff-compression --tiff-pages --tiff-realism --with-tiff-realism | error | No TIFF writer in this workflow. |
+| chaos | --chaos-amount --chaos-cluster --chaos-mode --chaos-scenario --chaos-types | error | Chaos and its sidecars are unavailable. |
+| production | --esi-protocol --esi-protocol-file --plant-redaction-leaks --prior-manifest --production-id --production-set --production-zip --real-redaction --redacted-production --rolling-bates-mode --rolling-count --source-path-mode --supplemental-gap-policy --supplemental-production --volume-size --withheld-native-policy | error | Production Set options require a separate request. |
+| import | --directory-template --input-csv | error | A Raw Matter supplies its own activities. |
+| archive | --archive-test-cases --archive-test-suite | error | Archive Test is standalone. |
+| overlay | --overlay-sequence | error | Overlay Sequence is standalone. |
+| shape | --capture-shape --regenerate-from-shape --shape-output --shape-reviewed | error | Shape Capture and regeneration are standalone. |
+| compare | --compare-production-manifests --comparison-mode --comparison-output | scoped | Comparison owns dispatch with its trigger. Reject comparison modifiers alone. |
+
+## Raw-exclusive options planned for #1835
+
+- `--raw-matter corporate-discovery` selects the first matter. Add `criminal-prosecution` and `drug-discovery` in M2. One ZIP contains the selected matter. Create, revise, send, forward, discuss and approve activities determine what each participant knows. Earlier copies retain their original bytes. External correspondents create no additional Custodian Roots.
+- `--languages` allocates fixed counts and percentages of all Loose Files. Validate canonical tags and unrounded totals first. Merge any implicit remainder with the explicit `--default-language` quota (English by default) before largest-remainder rounding. `--mixed-language-rate` selects floor(eligible × rate / 100 + 0.5) files once. Positive rates require at least two allocated primary languages.
+- `--timezone` sets the reporting calendar and fallback (UTC by default). `--timezones` assigns display zones across custodians by quota or auto. Preserve the instant and use pinned zone data. No host-local fallback.
+- `--start-date` and `--end-date` take paired inclusive YYYY-MM-DD values. Resolve civil midnights independently. Without dates retain seeded chronology. Repeat `--custodian-gap OWNER[/SOURCE]:PATTERN` with a one-based active owner or all, optional mail, chat or documents scope, and an inclusive interval, random percentage or block percentage. Round days half up. Require at least one affected and one remaining day for percentage gaps. Resolve conflicts before sampling. Reject insufficient permitted activity before rendering.
+- `--expected-gap-report` requires the date pair and a safe location outside intake. Reject destination aliases and never overwrite unrelated files.
+
+## Hand checks
+
+For 56 files with PST, ODT, ODS, ODP, DOC, DOCX, PDF, PPT, PPTX, XLS and XLSX each weighted one and RSMF weighted three, each share is four files. Four PSTs hold 2,000 messages and 12 bundles hold 600 events. Embedded records do not consume additional slots. With German 25%, Japanese 15% and Simplified Chinese 10%, the primary counts are 14, 8 and 6 plus 28 English. A 25% mixed rate gives 14 if all are eligible. With four files, one fixed and another language at 80%, reject 4.2 before rounding.
+
+At one million files with PST enabled, 1,000 owners reserve 1,000 mailboxes. The other 999,000 slots give exactly 1,000 times each REQ-295 weight. One owner reserves one mailbox and gives 1,001 times each weight. The counts describe planned inputs. Processor expansion, deduplication and indexing require independent observation.

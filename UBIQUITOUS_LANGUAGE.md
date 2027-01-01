@@ -4,6 +4,11 @@
 
 | Term | Definition | Aliases to avoid |
 |------|-----------|-----------------|
+| **Raw Collection** | One synthetic, unprocessed intake ZIP organized by Custodian Root. Independent expectations stay outside the delivery. | Production Set |
+| **Raw Matter** | The fictional people, activities, revisions and decisions that explain the evidence in a Raw Collection. | File Type mix |
+| **Loose File** | A non-directory ZIP member counted once toward the requested Raw Collection size. Embedded copies do not increase that count. | Processed item |
+| **Container File** | A Loose File such as a PST or RSMF Bundle whose contents a processor can expand. | Custodian Root |
+| **Custodian Root** | The top-level directory assigned to one custodian, even when it contains no Loose Files. | File count |
 | **Conformance Fixture** | A deterministic artifact directory and sibling Expectation File sharing a `cfc-` Fixture ID. Its claims describe independently verifiable artifact properties. | Archive Test Fixture |
 | **Conformance Suite** | A named group of Conformance Fixtures selected by `--conformance-suite`, optionally narrowed by Case Key. | Generation Mode |
 | **Password Bank** | A UTF-8 `passwords.txt` artifact (one synthetic password per LF-terminated line, or empty) published with a `containers` **Conformance Fixture** so verifiers can retry encrypted container members offline and classify outcomes (`resolved`, `wrong-case`, `omitted`, `corrupt`). | Password list, wordlist, credential file |

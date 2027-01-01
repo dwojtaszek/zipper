@@ -37,7 +37,9 @@ Source-Driven Generation has exactly one semantic seam: `SourceRecordIntake` (in
 
 ## Raw Collection
 
-*Proposed for future implementation, pending maintainer approval.*
+[ADR-0011](adr/ADR-0011-raw-collection-dispatch.md) records the approved standalone dispatch boundary. `RawFilePlan` uses `FileTypePlan` for exact allocation without creating a generation request or opening an output. CLI integration remains pending. The [request contract](raw-collections/contract.md) maps registered options and planned checks.
+
+*Proposed evidence principle, pending maintainer approval.*
 
 Raw Collections must preserve the evidence relationships and processing boundaries of unprocessed source material. Information that an eDiscovery processor is expected to discover must remain discoverable from the delivered evidence. Independent verification data must remain outside the collection.
 

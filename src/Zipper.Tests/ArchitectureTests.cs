@@ -150,6 +150,19 @@ public sealed class ArchitectureTests
         AssertArch(sealedResult, "All IGenerationMode implementations must be sealed");
     }
 
+    [Fact]
+    public void RawCollections_ShouldRemainIndependentOfLoadFilesAndGenerationRequests()
+    {
+        var result = Types.InAssembly(ProductionAssembly)
+            .That()
+            .ResideInNamespaceMatching(@"^Zipper\.RawCollections(\.|$)")
+            .ShouldNot()
+            .HaveDependencyOnAny("Zipper.LoadFiles", typeof(FileGenerationRequest).FullName!)
+            .GetResult();
+
+        AssertArch(result, "Raw Collections have their own request and publication boundary (ADR-0011)");
+    }
+
     // --- ADR-0008: Archive Test Isolation ---
 
     [Fact]
