@@ -1,0 +1,81 @@
+{
+  "language": "fr",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Compte rendu de sélection du candidat VT-214",
+    "budget": "Budget du jalon VT-214",
+    "portfolio": "Présentation des décisions de portefeuille"
+  },
+  "revisions": {
+    "minutes-r1": "Compte rendu de sélection du candidat, Veltrane Therapeutics. Le comité a comparé les composés VT-214 et VT-187 et a retenu VT-214 comme candidat au développement. Le budget du prochain jalon est de USD 250,000. La revue de pharmacologie de sécurité a du retard et elle est désormais attendue le 19 avril. PROJET de compte rendu soumis aux commentaires.",
+    "minutes-r2": "Compte rendu de sélection du candidat, Veltrane Therapeutics. Le comité a comparé les composés VT-214 et VT-187 et a retenu VT-214 comme candidat au développement. Le budget du prochain jalon est de USD 250,000. La revue de pharmacologie de sécurité a du retard et elle est désormais attendue le 26 avril. PROJET de compte rendu soumis aux commentaires.",
+    "budget-r1": "Jalon VT-214. Budget USD 250,000. Différé 40% (proposition). Débloqué USD 150,000. Statut : non décidé.",
+    "budget-r2": "Jalon VT-214. Budget USD 250,000. Différé 20% (décidé le 12 mars). Débloqué USD 200,000. Remplace la proposition à 40%.",
+    "portfolio-r1": "VT-214 se poursuit. USD 200,000 sont débloqués maintenant et 20% attendent la revue de pharmacologie de sécurité, prévue le 19 avril."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Projet de compte rendu de sélection VT-214",
+      "body": "Ivan, le compte rendu joint explique pourquoi nous avons choisi VT-214. Peux-tu montrer l'effet du retard de la revue de sécurité sur le budget du jalon avant que je le présente à Helen ?",
+      "bodyWithoutAttachment": "Ivan, mon projet de compte rendu explique pourquoi nous avons choisi VT-214, avec un budget de jalon de USD 250,000. Peux-tu montrer l'effet du retard de la revue de sécurité sur ce budget avant que je le présente à Helen ?"
+    },
+    "A11": {
+      "subject": "Proposition de budget VT-214",
+      "body": "Nora, le budget joint diffère 40% jusqu'à réception de la revue de sécurité, seuls USD 150,000 seraient donc débloqués maintenant. C'est ma proposition, pas une décision.",
+      "bodyWithoutAttachment": "Nora, mon budget diffère 40% jusqu'à réception de la revue de sécurité, seuls USD 150,000 seraient donc débloqués maintenant. C'est ma proposition, pas une décision."
+    },
+    "A05": {
+      "body": "Les 150k de la feuille ne sont que mon scénario prudent. La revue a du retard parce que le laboratoire sous contrat a changé son calendrier, pas à cause d'un résultat."
+    },
+    "A06": {
+      "body": "D'accord, la question reste ouverte. Un rapport en retard n'est pas un mauvais rapport, donc 40 est peut-être plus que nécessaire."
+    },
+    "A07": {
+      "subject": "RE : Projet de compte rendu de sélection VT-214",
+      "body": "Différez 20%, pas 40%. Débloquez maintenant USD 200,000 sur le budget de 250,000. Gardez la date de revue du 19 avril et merci de mettre le budget à jour."
+    },
+    "A09": {
+      "subject": "Budget mis à jour",
+      "body": "Le budget joint débloque maintenant 200k. J'ai laissé la version de la proposition dans mon dossier pour que le changement reste traçable.",
+      "bodyWithoutAttachment": "Le budget débloque maintenant 200k. J'ai laissé la version de la proposition dans mon dossier pour que le changement reste traçable."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Réservations du laboratoire du {weekday}",
+      "body": "Le lecteur de plaques est complet {weekday}. Envoyez les demandes tardives à {colleague}."
+    },
+    "R02": {
+      "subject": "Reçus de conférence",
+      "body": "{colleague}, il me manque un reçu de conférence. Peux-tu regarder quand tu as un instant ?"
+    },
+    "R03": {
+      "body": "J'aurai dix minutes de retard à la réunion debout de {weekday}."
+    },
+    "R04": {
+      "body": "La salle de séminaire est-elle libre {weekday} ?"
+    },
+    "R05": {
+      "subject": "Budget de secours VT-187",
+      "body": "La ligne de secours VT-187 a eu 40% différés au trimestre dernier et c'est clos. C'est sans rapport avec VT-214."
+    },
+    "R06": {
+      "subject": "Relais pendant mon congé",
+      "body": "Je serai absent {weekday}. {colleague} a les contacts de l'étude."
+    }
+  },
+  "weekdays": [
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi"
+  ],
+  "labels": [
+    "Poste",
+    "Budget",
+    "Différé",
+    "Débloqué"
+  ],
+  "appendix": "Note au dossier : les montants, taux et dates de cet élément restent tels qu'ils sont écrits."
+}

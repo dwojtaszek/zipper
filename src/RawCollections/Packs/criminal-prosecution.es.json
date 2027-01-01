@@ -1,0 +1,81 @@
+{
+  "language": "es",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Informe de la investigadora sobre Pellmont Paving",
+    "register": "Registro de pruebas y conciliación de Pellmont",
+    "briefing": "Sesión informativa sobre la revisión de cargos"
+  },
+  "revisions": {
+    "memo-r1": "Informe de la investigadora, expediente de Orrinfield Parks Trust sobre la factura 2207 de Pellmont Paving por USD 48,000. Acusación, no probada: parte del reasfaltado facturado nunca se hizo. Recuerdo: la administrativa de la obra dijo primero que la factura se pagó el 14 de febrero y después lo corrigió por teléfono al 21 de febrero. Acreditado: el registro de pruebas contiene la factura y seis albaranes de entrega firmados. BORRADOR, documento de trabajo confidencial.",
+    "memo-r2": "Informe de la investigadora, expediente de Orrinfield Parks Trust sobre la factura 2207 de Pellmont Paving por USD 48,000. Acusación, no probada: parte del reasfaltado facturado nunca se hizo. Recuerdo: la administrativa de la obra dijo primero que la factura se pagó el 14 de febrero y después lo corrigió por teléfono al 21 de febrero. Acreditado: el registro de pruebas contiene la factura y cinco albaranes de entrega firmados. BORRADOR, documento de trabajo confidencial.",
+    "register-r1": "Factura Pellmont 2207. Facturado USD 48,000. Sin respaldo 50% (primera pasada). Respaldado USD 24,000. Estado: sin revisar.",
+    "register-r2": "Factura Pellmont 2207. Facturado USD 48,000. Sin respaldo 25% (revisado el 12 de marzo). Respaldado USD 36,000. Sustituye a la primera pasada del 50%.",
+    "briefing-r1": "Los registros respaldan USD 36,000 de la factura 2207 de Pellmont, lo que deja un 25% sin respaldo. La fecha de pago que consta es el 21 de febrero. No se ha tomado ninguna decisión sobre cargos."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Borrador del informe Pellmont",
+      "body": "Theo, el informe adjunto mantiene separados la acusación, los recuerdos y lo acreditado. ¿Puedes conciliar los albaranes de entrega con la factura antes de que se lo lleve a Ruth?",
+      "bodyWithoutAttachment": "Theo, mi informe sobre Pellmont mantiene separados la acusación, los recuerdos y lo acreditado, y la factura es de USD 48,000. ¿Puedes conciliar los albaranes de entrega con ella antes de que se lo lleve a Ruth?"
+    },
+    "A11": {
+      "subject": "Primera conciliación de Pellmont",
+      "body": "Dana, el registro adjunto muestra un 50% de la factura sin respaldo, así que solo cuadran USD 24,000. Es una primera pasada sin el segundo lote de albaranes. No la cites como conclusión.",
+      "bodyWithoutAttachment": "Dana, mi registro muestra un 50% de la factura sin respaldo, así que solo cuadran USD 24,000. Es una primera pasada sin el segundo lote de albaranes. No la cites como conclusión."
+    },
+    "A05": {
+      "body": "Ha llamado la administrativa de la obra: el pago salió el 21 de febrero, no el 14 de febrero. Lo he anotado como recuerdo suyo. La cifra de 24k sigue siendo solo de la primera pasada."
+    },
+    "A06": {
+      "body": "De acuerdo, queda abierto. Que nadie diga todavía que la mitad del trabajo nunca se hizo."
+    },
+    "A07": {
+      "subject": "RE: Borrador del informe Pellmont",
+      "body": "Usad un 25% sin respaldo, no un 50%. Los registros respaldan USD 36,000 de los 48,000 facturados. Mantened la fecha de pago del 21 de febrero y actualizad el registro. Esto no es una decisión sobre cargos."
+    },
+    "A09": {
+      "subject": "Registro actualizado",
+      "body": "El registro adjunto muestra ahora 36k como respaldados. He guardado la primera pasada en mi carpeta para que se pueda seguir el cambio.",
+      "bodyWithoutAttachment": "El registro muestra ahora 36k como respaldados. He guardado la primera pasada en mi carpeta para que se pueda seguir el cambio."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Horario del depósito de pruebas del {weekday}",
+      "body": "El depósito de pruebas cierra antes el {weekday}. Envía las solicitudes de retirada a {colleague}."
+    },
+    "R02": {
+      "subject": "Gastos de kilometraje",
+      "body": "{colleague}, falta un justificante de kilometraje de la semana pasada. ¿Puedes mirarlo cuando tengas un minuto?"
+    },
+    "R03": {
+      "body": "Llegaré diez minutos tarde a la reunión del caso del {weekday}."
+    },
+    "R04": {
+      "body": "¿Está libre el {weekday} la sala de interrogatorios que tiene grabadora?"
+    },
+    "R05": {
+      "subject": "Expediente Harlow Signs",
+      "body": "El expediente Harlow Signs se cerró con un 50% de aquella factura sin respaldo, así que ahí no queda nada por hacer. No tiene que ver con Pellmont."
+    },
+    "R06": {
+      "subject": "Cobertura de guardia",
+      "body": "Estaré fuera el {weekday}. {colleague} tendrá el teléfono de guardia."
+    }
+  },
+  "weekdays": [
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes"
+  ],
+  "labels": [
+    "Partida",
+    "Facturado",
+    "Sin respaldo",
+    "Respaldado"
+  ],
+  "appendix": "Nota para el expediente: los importes, porcentajes y fechas de este elemento se mantienen tal como están escritos."
+}

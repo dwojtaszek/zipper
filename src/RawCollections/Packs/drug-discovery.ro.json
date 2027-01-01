@@ -1,0 +1,81 @@
+{
+  "language": "ro",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Proces-verbal de selecție a candidatului VT-214",
+    "budget": "Bugetul etapei VT-214",
+    "portfolio": "Prezentare pentru decizia de portofoliu"
+  },
+  "revisions": {
+    "minutes-r1": "Proces-verbal de selecție a candidatului, Veltrane Therapeutics. Comitetul a comparat compușii VT-214 și VT-187 și a ales VT-214 drept candidat pentru dezvoltare. Bugetul pentru următoarea etapă este USD 250,000. Evaluarea de farmacologie de siguranță întârzie și este acum așteptată la 19 aprilie. PROIECT de proces-verbal pentru observații.",
+    "minutes-r2": "Proces-verbal de selecție a candidatului, Veltrane Therapeutics. Comitetul a comparat compușii VT-214 și VT-187 și a ales VT-214 drept candidat pentru dezvoltare. Bugetul pentru următoarea etapă este USD 250,000. Evaluarea de farmacologie de siguranță întârzie și este acum așteptată la 26 aprilie. PROIECT de proces-verbal pentru observații.",
+    "budget-r1": "Etapa VT-214. Buget USD 250,000. Amânat 40% (propunere). Eliberat USD 150,000. Stare: nedecis.",
+    "budget-r2": "Etapa VT-214. Buget USD 250,000. Amânat 20% (decis la 12 martie). Eliberat USD 200,000. Înlocuiește propunerea de 40%.",
+    "portfolio-r1": "VT-214 merge mai departe. USD 200,000 se eliberează acum, iar 20% așteaptă evaluarea de farmacologie de siguranță, prevăzută la 19 aprilie."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Proiect de proces-verbal de selecție VT-214",
+      "body": "Ivan, procesul-verbal atașat consemnează de ce am ales VT-214. Poți arăta ce efect are întârzierea evaluării de siguranță asupra bugetului etapei înainte să i-l duc lui Helen?",
+      "bodyWithoutAttachment": "Ivan, proiectul meu de proces-verbal consemnează de ce am ales VT-214, cu un buget al etapei de USD 250,000. Poți arăta ce efect are întârzierea evaluării de siguranță asupra acestui buget înainte să i-l duc lui Helen?"
+    },
+    "A11": {
+      "subject": "Propunere de buget VT-214",
+      "body": "Nora, bugetul atașat amână 40% până sosește evaluarea de siguranță, deci acum s-ar elibera doar USD 150,000. Este propunerea mea, nu o decizie.",
+      "bodyWithoutAttachment": "Nora, bugetul meu amână 40% până sosește evaluarea de siguranță, deci acum s-ar elibera doar USD 150,000. Este propunerea mea, nu o decizie."
+    },
+    "A05": {
+      "body": "Cei 150k din foaie sunt doar varianta mea prudentă. Evaluarea întârzie pentru că laboratorul contractat a reprogramat, nu din cauza vreunei constatări."
+    },
+    "A06": {
+      "body": "De acord, rămâne deschis. Un raport întârziat nu e un raport prost, deci 40 ar putea fi mai mult decât ne trebuie."
+    },
+    "A07": {
+      "subject": "Re: Proiect de proces-verbal de selecție VT-214",
+      "body": "Amânați 20%, nu 40%. Eliberați acum USD 200,000 din bugetul de 250,000. Păstrați data evaluării de 19 aprilie și vă rog să actualizați bugetul."
+    },
+    "A09": {
+      "subject": "Buget actualizat",
+      "body": "Bugetul atașat eliberează acum 200k. Am lăsat versiunea cu propunerea în dosarul meu, ca modificarea să poată fi urmărită.",
+      "bodyWithoutAttachment": "Bugetul eliberează acum 200k. Am lăsat versiunea cu propunerea în dosarul meu, ca modificarea să poată fi urmărită."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Rezervări în laborator de {weekday}",
+      "body": "Cititorul de plăci este complet rezervat {weekday}. Trimiteți cererile târzii către {colleague}."
+    },
+    "R02": {
+      "subject": "Bonuri de la conferință",
+      "body": "{colleague}, îmi lipsește un bon de la conferință. Te poți uita când ai un minut?"
+    },
+    "R03": {
+      "body": "Întârzii zece minute la ședința scurtă de {weekday}."
+    },
+    "R04": {
+      "body": "Este liberă {weekday} sala de seminar?"
+    },
+    "R05": {
+      "subject": "Bugetul de rezervă VT-187",
+      "body": "Linia de rezervă VT-187 a avut 40% amânat trimestrul trecut și subiectul e închis. Nu are legătură cu VT-214."
+    },
+    "R06": {
+      "subject": "Înlocuire în concediu",
+      "body": "{weekday} lipsesc. Contactele studiului le are {colleague}."
+    }
+  },
+  "weekdays": [
+    "luni",
+    "marți",
+    "miercuri",
+    "joi",
+    "vineri"
+  ],
+  "labels": [
+    "Element",
+    "Buget",
+    "Amânat",
+    "Eliberat"
+  ],
+  "appendix": "Notă la dosar: sumele, procentele și datele din acest element rămân așa cum sunt scrise."
+}

@@ -1,0 +1,81 @@
+{
+  "language": "fi",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "VT-214-kandidaatin valintapöytäkirja",
+    "budget": "VT-214-virstanpylvään budjetti",
+    "portfolio": "Salkkupäätösten esitys"
+  },
+  "revisions": {
+    "minutes-r1": "Kandidaatin valintapöytäkirja, Veltrane Therapeutics. Toimikunta vertasi yhdisteitä VT-214 ja VT-187 ja valitsi kehityskandidaatiksi VT-214:n. Seuraavan virstanpylvään budjetti on USD 250,000. Turvallisuusfarmakologinen arviointi on myöhässä, ja sitä odotetaan nyt 19. huhtikuuta. Pöytäkirjan LUONNOS kommentoitavaksi.",
+    "minutes-r2": "Kandidaatin valintapöytäkirja, Veltrane Therapeutics. Toimikunta vertasi yhdisteitä VT-214 ja VT-187 ja valitsi kehityskandidaatiksi VT-214:n. Seuraavan virstanpylvään budjetti on USD 250,000. Turvallisuusfarmakologinen arviointi on myöhässä, ja sitä odotetaan nyt 26. huhtikuuta. Pöytäkirjan LUONNOS kommentoitavaksi.",
+    "budget-r1": "VT-214-virstanpylväs. Budjetti USD 250,000. Lykätään 40% (ehdotus). Vapautetaan USD 150,000. Tila: ei päätetty.",
+    "budget-r2": "VT-214-virstanpylväs. Budjetti USD 250,000. Lykätään 20% (päätetty 12. maaliskuuta). Vapautetaan USD 200,000. Korvaa ehdotuksen, jossa osuus oli 40%.",
+    "portfolio-r1": "VT-214 etenee. Nyt vapautetaan USD 200,000, ja 20% odottaa turvallisuusfarmakologista arviointia, jonka on määrä valmistua 19. huhtikuuta."
+  },
+  "activities": {
+    "A02": {
+      "subject": "VT-214:n valintapöytäkirjan luonnos",
+      "body": "Ivan, liitteenä olevaan pöytäkirjaan on kirjattu, miksi valitsimme VT-214:n. Voitko näyttää, mitä turvallisuusarvioinnin myöhästyminen tekee virstanpylvään budjetille, ennen kuin vien asian Helenille?",
+      "bodyWithoutAttachment": "Ivan, pöytäkirjaluonnokseeni on kirjattu, miksi valitsimme VT-214:n, ja virstanpylvään budjetti on USD 250,000. Voitko näyttää, mitä turvallisuusarvioinnin myöhästyminen tekee sille budjetille, ennen kuin vien asian Helenille?"
+    },
+    "A11": {
+      "subject": "VT-214:n budjettiehdotus",
+      "body": "Nora, liitteenä olevassa budjetissa lykätään 40% siihen asti, että turvallisuusarviointi on saatu, joten nyt vapautettaisiin vain USD 150,000. Tämä on ehdotukseni, ei päätös.",
+      "bodyWithoutAttachment": "Nora, budjetissani lykätään 40% siihen asti, että turvallisuusarviointi on saatu, joten nyt vapautettaisiin vain USD 150,000. Tämä on ehdotukseni, ei päätös."
+    },
+    "A05": {
+      "body": "Taulukon 150k on vain varovainen skenaarioni. Arviointi myöhästyy, koska sopimuslaboratorio muutti aikatauluaan, ei minkään löydöksen takia."
+    },
+    "A06": {
+      "body": "Samaa mieltä, että asia on auki. Myöhäinen raportti ei ole huono raportti, joten 40 voi olla enemmän kuin tarvitsemme."
+    },
+    "A07": {
+      "subject": "VS: VT-214:n valintapöytäkirjan luonnos",
+      "body": "Lykätkää 20%, ei 40%. Vapauttakaa nyt USD 200,000 budjetista, jonka suuruus on 250,000. Pitäkää arvioinnin päivämääränä 19. huhtikuuta ja päivittäkää budjetti."
+    },
+    "A09": {
+      "subject": "Budjetti päivitetty",
+      "body": "Liitteenä olevassa budjetissa vapautetaan nyt 200k. Jätin ehdotusversion omaan kansiooni, jotta muutos on jäljitettävissä.",
+      "bodyWithoutAttachment": "Budjetissa vapautetaan nyt 200k. Jätin ehdotusversion omaan kansiooni, jotta muutos on jäljitettävissä."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Laboratoriovaraukset: {weekday}",
+      "body": "Levylukija on varattu täyteen ({weekday}). Myöhäiset pyynnöt ottaa vastaan {colleague}."
+    },
+    "R02": {
+      "subject": "Konferenssin kuitit",
+      "body": "{colleague}, minulta puuttuu yksi konferenssikuitti. Ehtisitkö katsoa, kun sinulla on hetki?"
+    },
+    "R03": {
+      "body": "Myöhästyn kymmenen minuuttia pikapalaverista ({weekday})."
+    },
+    "R04": {
+      "body": "Onko seminaarihuone vapaa ({weekday})?"
+    },
+    "R05": {
+      "subject": "VT-187:n varabudjetti",
+      "body": "VT-187:n varalinjasta lykättiin viime vuosineljänneksellä 40%, ja se asia on loppuun käsitelty. Tämä ei liity VT-214:ään."
+    },
+    "R06": {
+      "subject": "Loman sijaistus",
+      "body": "Olen poissa ({weekday}). Tutkimuksen yhteystiedot ovat tällä henkilöllä: {colleague}."
+    }
+  },
+  "weekdays": [
+    "maanantai",
+    "tiistai",
+    "keskiviikko",
+    "torstai",
+    "perjantai"
+  ],
+  "labels": [
+    "Erä",
+    "Budjetti",
+    "Lykätty",
+    "Vapautettu"
+  ],
+  "appendix": "Huomautus asiakirjoihin: tämän kohdan summat, prosentit ja päivämäärät pysyvät kirjoitetussa muodossa."
+}

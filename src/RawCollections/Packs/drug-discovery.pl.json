@@ -1,0 +1,81 @@
+{
+  "language": "pl",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Protokół wyboru kandydata VT-214",
+    "budget": "Budżet kamienia milowego VT-214",
+    "portfolio": "Prezentacja decyzji portfelowej"
+  },
+  "revisions": {
+    "minutes-r1": "Protokół wyboru kandydata, Veltrane Therapeutics. Komisja porównała związki VT-214 i VT-187 i wybrała VT-214 jako kandydata do rozwoju. Budżet następnego kamienia milowego wynosi USD 250,000. Przegląd farmakologii bezpieczeństwa jest opóźniony i spodziewany teraz 19 kwietnia. PROJEKT protokołu do uwag.",
+    "minutes-r2": "Protokół wyboru kandydata, Veltrane Therapeutics. Komisja porównała związki VT-214 i VT-187 i wybrała VT-214 jako kandydata do rozwoju. Budżet następnego kamienia milowego wynosi USD 250,000. Przegląd farmakologii bezpieczeństwa jest opóźniony i spodziewany teraz 26 kwietnia. PROJEKT protokołu do uwag.",
+    "budget-r1": "Kamień milowy VT-214. Budżet USD 250,000. Odroczone 40% (propozycja). Uruchomione USD 150,000. Status: nierozstrzygnięte.",
+    "budget-r2": "Kamień milowy VT-214. Budżet USD 250,000. Odroczone 20% (zdecydowano 12 marca). Uruchomione USD 200,000. Zastępuje propozycję 40%.",
+    "portfolio-r1": "VT-214 idzie dalej. USD 200,000 uruchamiamy teraz, a 20% czeka na przegląd farmakologii bezpieczeństwa, spodziewany 19 kwietnia."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Projekt protokołu wyboru VT-214",
+      "body": "Ivan, załączony protokół zapisuje, dlaczego wybraliśmy VT-214. Czy możesz pokazać, jak opóźniony przegląd bezpieczeństwa wpływa na budżet kamienia milowego, zanim zaniosę to Helen?",
+      "bodyWithoutAttachment": "Ivan, mój projekt protokołu zapisuje, dlaczego wybraliśmy VT-214, z budżetem kamienia milowego USD 250,000. Czy możesz pokazać, jak opóźniony przegląd bezpieczeństwa wpływa na ten budżet, zanim zaniosę to Helen?"
+    },
+    "A11": {
+      "subject": "Propozycja budżetu VT-214",
+      "body": "Nora, załączony budżet odracza 40% do czasu przeglądu bezpieczeństwa, więc teraz uruchomilibyśmy tylko USD 150,000. To moja propozycja, nie decyzja.",
+      "bodyWithoutAttachment": "Nora, mój budżet odracza 40% do czasu przeglądu bezpieczeństwa, więc teraz uruchomilibyśmy tylko USD 150,000. To moja propozycja, nie decyzja."
+    },
+    "A05": {
+      "body": "Kwota 150k w arkuszu to tylko mój ostrożny wariant. Przegląd się opóźnia, bo laboratorium kontraktowe zmieniło termin, a nie z powodu jakiegoś wyniku."
+    },
+    "A06": {
+      "body": "Zgoda, sprawa jest otwarta. Spóźniony raport to nie zły raport, więc 40 to może więcej, niż potrzeba."
+    },
+    "A07": {
+      "subject": "Odp.: Projekt protokołu wyboru VT-214",
+      "body": "Odroczcie 20%, nie 40%. Uruchomcie teraz USD 200,000 z budżetu 250,000. Zachowajcie datę przeglądu 19 kwietnia i zaktualizujcie, proszę, budżet."
+    },
+    "A09": {
+      "subject": "Budżet zaktualizowany",
+      "body": "Załączony budżet uruchamia teraz 200k. Wersję z propozycją zostawiłem w swoim folderze, żeby zmianę dało się prześledzić.",
+      "bodyWithoutAttachment": "Budżet uruchamia teraz 200k. Wersję z propozycją zostawiłem w swoim folderze, żeby zmianę dało się prześledzić."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Rezerwacje w laboratorium ({weekday})",
+      "body": "Czytnik płytek jest w całości zarezerwowany ({weekday}). Późne prośby wysyłajcie do: {colleague}."
+    },
+    "R02": {
+      "subject": "Rachunki z konferencji",
+      "body": "{colleague}, brakuje mi jednego rachunku z konferencji. Zajrzysz w wolnej chwili?"
+    },
+    "R03": {
+      "body": "Spóźnię się dziesięć minut na krótkie spotkanie ({weekday})."
+    },
+    "R04": {
+      "body": "Czy sala seminaryjna jest wolna ({weekday})?"
+    },
+    "R05": {
+      "subject": "Budżet rezerwowy VT-187",
+      "body": "W rezerwowej linii VT-187 w zeszłym kwartale odroczono 40% i sprawa jest zamknięta. To odrębna rzecz od VT-214."
+    },
+    "R06": {
+      "subject": "Zastępstwo urlopowe",
+      "body": "Nie będzie mnie ({weekday}). Kontakty do badania ma {colleague}."
+    }
+  },
+  "weekdays": [
+    "poniedziałek",
+    "wtorek",
+    "środa",
+    "czwartek",
+    "piątek"
+  ],
+  "labels": [
+    "Pozycja",
+    "Budżet",
+    "Odroczone",
+    "Uruchomione"
+  ],
+  "appendix": "Notatka do akt: kwoty, stawki i daty w tym dokumencie pozostają takie, jak zapisano."
+}

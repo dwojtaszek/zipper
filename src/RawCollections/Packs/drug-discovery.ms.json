@@ -1,0 +1,81 @@
+{
+  "language": "ms",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Minit pemilihan calon VT-214",
+    "budget": "Bajet pencapaian VT-214",
+    "portfolio": "Slaid keputusan portfolio"
+  },
+  "revisions": {
+    "minutes-r1": "Minit pemilihan calon, Veltrane Therapeutics. Jawatankuasa membandingkan sebatian VT-214 dan VT-187 lalu memilih VT-214 sebagai calon pembangunan. Bajet pencapaian seterusnya ialah USD 250,000. Kajian farmakologi keselamatan lewat dan kini dijangka pada 19 April. DRAF minit untuk ulasan.",
+    "minutes-r2": "Minit pemilihan calon, Veltrane Therapeutics. Jawatankuasa membandingkan sebatian VT-214 dan VT-187 lalu memilih VT-214 sebagai calon pembangunan. Bajet pencapaian seterusnya ialah USD 250,000. Kajian farmakologi keselamatan lewat dan kini dijangka pada 26 April. DRAF minit untuk ulasan.",
+    "budget-r1": "Pencapaian VT-214. Bajet USD 250,000. Ditangguhkan 40% (cadangan). Dilepaskan USD 150,000. Status: belum diputuskan.",
+    "budget-r2": "Pencapaian VT-214. Bajet USD 250,000. Ditangguhkan 20% (diputuskan 12 Mac). Dilepaskan USD 200,000. Menggantikan cadangan 40%.",
+    "portfolio-r1": "VT-214 diteruskan. USD 200,000 dilepaskan sekarang dan 20% menunggu kajian farmakologi keselamatan, dijangka pada 19 April."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Draf minit pemilihan VT-214",
+      "body": "Ivan, minit yang dilampirkan merekodkan sebab kita memilih VT-214. Boleh awak tunjukkan kesan kajian keselamatan yang lewat terhadap bajet pencapaian sebelum saya bawa kepada Helen?",
+      "bodyWithoutAttachment": "Ivan, draf minit saya merekodkan sebab kita memilih VT-214, dengan bajet pencapaian USD 250,000. Boleh awak tunjukkan kesan kajian keselamatan yang lewat terhadap bajet itu sebelum saya bawa kepada Helen?"
+    },
+    "A11": {
+      "subject": "Cadangan bajet VT-214",
+      "body": "Nora, bajet yang dilampirkan menangguhkan 40% sehingga kajian keselamatan diterima, jadi hanya USD 150,000 akan dilepaskan sekarang. Ini cadangan saya, bukan keputusan.",
+      "bodyWithoutAttachment": "Nora, bajet saya menangguhkan 40% sehingga kajian keselamatan diterima, jadi hanya USD 150,000 akan dilepaskan sekarang. Ini cadangan saya, bukan keputusan."
+    },
+    "A05": {
+      "body": "Angka 150k dalam helaian itu hanya senario berhati-hati saya. Kajian lewat kerana makmal kontrak menjadualkan semula, bukan kerana sesuatu penemuan."
+    },
+    "A06": {
+      "body": "Setuju, perkara ini masih terbuka. Laporan lewat bukan bermakna laporan buruk, jadi 40 mungkin lebih daripada yang perlu."
+    },
+    "A07": {
+      "subject": "Balas: Draf minit pemilihan VT-214",
+      "body": "Tangguhkan 20%, bukan 40%. Lepaskan USD 200,000 daripada bajet 250,000 sekarang. Kekalkan tarikh kajian 19 April dan tolong kemas kini bajet."
+    },
+    "A09": {
+      "subject": "Bajet dikemas kini",
+      "body": "Bajet yang dilampirkan kini melepaskan 200k. Versi cadangan saya tinggalkan dalam folder saya supaya perubahan boleh dikesan.",
+      "bodyWithoutAttachment": "Bajet kini melepaskan 200k. Versi cadangan saya tinggalkan dalam folder saya supaya perubahan boleh dikesan."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Tempahan makmal untuk hari {weekday}",
+      "body": "Pembaca plat sudah penuh ditempah pada hari {weekday}. Hantar permintaan lewat kepada {colleague}."
+    },
+    "R02": {
+      "subject": "Resit persidangan",
+      "body": "{colleague}, saya kurang satu resit persidangan. Boleh tengok bila ada masa?"
+    },
+    "R03": {
+      "body": "Saya lewat sepuluh minit untuk taklimat berdiri hari {weekday}."
+    },
+    "R04": {
+      "body": "Adakah bilik seminar kosong pada hari {weekday}?"
+    },
+    "R05": {
+      "subject": "Bajet sandaran VT-187",
+      "body": "Baris sandaran VT-187 telah ditangguhkan 40% pada suku lepas dan hal itu sudah selesai. Ini berasingan daripada VT-214."
+    },
+    "R06": {
+      "subject": "Pengganti semasa cuti",
+      "body": "Saya tiada pada hari {weekday}. Senarai hubungan kajian ada pada {colleague}."
+    }
+  },
+  "weekdays": [
+    "Isnin",
+    "Selasa",
+    "Rabu",
+    "Khamis",
+    "Jumaat"
+  ],
+  "labels": [
+    "Perkara",
+    "Bajet",
+    "Ditangguhkan",
+    "Dilepaskan"
+  ],
+  "appendix": "Nota fail: jumlah, kadar dan tarikh dalam bahan ini terpakai seperti yang ditulis."
+}

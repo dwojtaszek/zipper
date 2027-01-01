@@ -1,0 +1,81 @@
+{
+  "language": "da",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Efterforskernotat om Pellmont Paving",
+    "register": "Bevisregister og afstemning for Pellmont",
+    "briefing": "Oplæg til tiltalevurdering"
+  },
+  "revisions": {
+    "memo-r1": "Efterforskernotat, Orrinfield Parks Trusts sag om Pellmont Pavings faktura 2207 på USD 48,000. Påstand, ikke bevist: en del af den fakturerede nyasfaltering blev aldrig udført. Erindring: pladsens kontorassistent sagde først, at fakturaen blev betalt den 14. februar, og rettede det derefter i telefonen til den 21. februar. Fastslået: bevisregistret indeholder fakturaen og seks underskrevne følgesedler. UDKAST, fortroligt arbejdsdokument.",
+    "memo-r2": "Efterforskernotat, Orrinfield Parks Trusts sag om Pellmont Pavings faktura 2207 på USD 48,000. Påstand, ikke bevist: en del af den fakturerede nyasfaltering blev aldrig udført. Erindring: pladsens kontorassistent sagde først, at fakturaen blev betalt den 14. februar, og rettede det derefter i telefonen til den 21. februar. Fastslået: bevisregistret indeholder fakturaen og fem underskrevne følgesedler. UDKAST, fortroligt arbejdsdokument.",
+    "register-r1": "Pellmont faktura 2207. Faktureret USD 48,000. Ikke dokumenteret 50% (første gennemgang). Dokumenteret USD 24,000. Status: ikke gennemgået.",
+    "register-r2": "Pellmont faktura 2207. Faktureret USD 48,000. Ikke dokumenteret 25% (gennemgået 12. marts). Dokumenteret USD 36,000. Erstatter første gennemgang med 50%.",
+    "briefing-r1": "Bilagene dokumenterer USD 36,000 af Pellmont faktura 2207, så 25% er ikke dokumenteret. Betalingsdatoen i sagen er den 21. februar. Der træffes ingen afgørelse om tiltale."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Udkast til Pellmont-notat",
+      "body": "Theo, det vedhæftede notat holder påstanden, erindringerne og det fastslåede adskilt. Kan du afstemme følgesedlerne med fakturaen, før jeg går til Ruth med det?",
+      "bodyWithoutAttachment": "Theo, mit notat om Pellmont holder påstanden, erindringerne og det fastslåede adskilt, og fakturaen er på USD 48,000. Kan du afstemme følgesedlerne med den, før jeg går til Ruth med det?"
+    },
+    "A11": {
+      "subject": "Første afstemning for Pellmont",
+      "body": "Dana, det vedhæftede register viser 50% af fakturaen som ikke dokumenteret, så kun USD 24,000 er matchet. Det er en første gennemgang uden den anden bunke følgesedler. Citer det ikke som et resultat.",
+      "bodyWithoutAttachment": "Dana, mit register viser 50% af fakturaen som ikke dokumenteret, så kun USD 24,000 er matchet. Det er en første gennemgang uden den anden bunke følgesedler. Citer det ikke som et resultat."
+    },
+    "A05": {
+      "body": "Kontorassistenten på pladsen har ringet: betalingen gik den 21. februar, ikke den 14. februar. Jeg har noteret det som hendes erindring. Tallet 24k er stadig kun fra første gennemgang."
+    },
+    "A06": {
+      "body": "Enig, det er stadig åbent. Ingen bør endnu sige, at halvdelen af arbejdet aldrig blev udført."
+    },
+    "A07": {
+      "subject": "SV: Udkast til Pellmont-notat",
+      "body": "Brug 25% ikke dokumenteret, ikke 50%. Bilagene dokumenterer USD 36,000 af de fakturerede 48,000. Behold betalingsdatoen den 21. februar, og opdater registret. Det er ikke en afgørelse om tiltale."
+    },
+    "A09": {
+      "subject": "Registret er opdateret",
+      "body": "Det vedhæftede register viser nu 36k som dokumenteret. Jeg har gemt første gennemgang i min mappe, så ændringen kan spores.",
+      "bodyWithoutAttachment": "Registret viser nu 36k som dokumenteret. Jeg har gemt første gennemgang i min mappe, så ændringen kan spores."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Bevisrummets åbningstid {weekday}",
+      "body": "Bevisrummet lukker tidligt {weekday}. Send anmodninger om udlevering til {colleague}."
+    },
+    "R02": {
+      "subject": "Kørselsgodtgørelse",
+      "body": "{colleague}, der mangler en kørselsseddel fra sidste uge. Kan du kigge på det, når du har et øjeblik?"
+    },
+    "R03": {
+      "body": "Jeg kommer ti minutter for sent til sagsmødet {weekday}."
+    },
+    "R04": {
+      "body": "Er afhøringslokalet med optageren ledigt {weekday}?"
+    },
+    "R05": {
+      "subject": "Sagen om Harlow Signs",
+      "body": "Sagen om Harlow Signs blev lukket med 50% af den faktura ikke dokumenteret, så der er ikke mere at gøre dér. Det har intet med Pellmont at gøre."
+    },
+    "R06": {
+      "subject": "Vagtdækning",
+      "body": "Jeg er væk {weekday}. {colleague} har vagttelefonen."
+    }
+  },
+  "weekdays": [
+    "mandag",
+    "tirsdag",
+    "onsdag",
+    "torsdag",
+    "fredag"
+  ],
+  "labels": [
+    "Post",
+    "Faktureret",
+    "Ikke dokumenteret",
+    "Dokumenteret"
+  ],
+  "appendix": "Sagsnotat: beløb, satser og datoer i dette materiale står ved magt, som de er skrevet."
+}

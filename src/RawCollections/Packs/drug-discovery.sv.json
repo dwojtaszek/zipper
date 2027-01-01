@@ -1,0 +1,81 @@
+{
+  "language": "sv",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Protokoll från kandidatvalet av VT-214",
+    "budget": "Milstolpsbudget för VT-214",
+    "portfolio": "Beslutsunderlag för portföljen"
+  },
+  "revisions": {
+    "minutes-r1": "Protokoll från kandidatvalet, Veltrane Therapeutics. Kommittén jämförde substanserna VT-214 och VT-187 och valde VT-214 som utvecklingskandidat. Budgeten för nästa milstolpe är USD 250,000. Granskningen av säkerhetsfarmakologin är försenad och väntas nu den 19 april. UTKAST till protokoll för synpunkter.",
+    "minutes-r2": "Protokoll från kandidatvalet, Veltrane Therapeutics. Kommittén jämförde substanserna VT-214 och VT-187 och valde VT-214 som utvecklingskandidat. Budgeten för nästa milstolpe är USD 250,000. Granskningen av säkerhetsfarmakologin är försenad och väntas nu den 26 april. UTKAST till protokoll för synpunkter.",
+    "budget-r1": "Milstolpe för VT-214. Budget USD 250,000. Uppskjutet 40% (förslag). Frisläppt USD 150,000. Status: inte beslutat.",
+    "budget-r2": "Milstolpe för VT-214. Budget USD 250,000. Uppskjutet 20% (beslutat 12 mars). Frisläppt USD 200,000. Ersätter förslaget på 40%.",
+    "portfolio-r1": "VT-214 går vidare. USD 200,000 frisläpps nu och 20% väntar på granskningen av säkerhetsfarmakologin, som väntas den 19 april."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Utkast till protokoll från valet av VT-214",
+      "body": "Ivan, i det bifogade protokollet står varför vi valde VT-214. Kan du visa vad den försenade säkerhetsgranskningen gör med milstolpsbudgeten innan jag tar det till Helen?",
+      "bodyWithoutAttachment": "Ivan, i mitt protokollutkast står varför vi valde VT-214, med en milstolpsbudget på USD 250,000. Kan du visa vad den försenade säkerhetsgranskningen gör med den budgeten innan jag tar det till Helen?"
+    },
+    "A11": {
+      "subject": "Budgetförslag för VT-214",
+      "body": "Nora, den bifogade budgeten skjuter upp 40% tills säkerhetsgranskningen är inne, så bara USD 150,000 skulle frisläppas nu. Det är mitt förslag, inte ett beslut.",
+      "bodyWithoutAttachment": "Nora, min budget skjuter upp 40% tills säkerhetsgranskningen är inne, så bara USD 150,000 skulle frisläppas nu. Det är mitt förslag, inte ett beslut."
+    },
+    "A05": {
+      "body": "Beloppet 150k i arket är bara mitt försiktiga scenario. Granskningen är försenad för att kontraktslaboratoriet har bokat om, inte på grund av något fynd."
+    },
+    "A06": {
+      "body": "Överens om att det är öppet. En sen rapport är inte en dålig rapport, så 40 kan vara mer än vi behöver."
+    },
+    "A07": {
+      "subject": "Re: Utkast till protokoll från valet av VT-214",
+      "body": "Skjut upp 20%, inte 40%. Frisläpp USD 200,000 av budgeten på 250,000 nu. Behåll granskningsdatumet 19 april och uppdatera budgeten, tack."
+    },
+    "A09": {
+      "subject": "Budgeten uppdaterad",
+      "body": "Den bifogade budgeten frisläpper nu 200k. Jag har kvar förslagsversionen i min mapp så att ändringen går att spåra.",
+      "bodyWithoutAttachment": "Budgeten frisläpper nu 200k. Jag har kvar förslagsversionen i min mapp så att ändringen går att spåra."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Labbbokning på {weekday}",
+      "body": "Plattläsaren är fullbokad på {weekday}. Skicka sena önskemål till {colleague}."
+    },
+    "R02": {
+      "subject": "Kvitton från konferensen",
+      "body": "{colleague}, jag saknar ett kvitto från konferensen. Kan du titta när du har en minut?"
+    },
+    "R03": {
+      "body": "Jag blir tio minuter sen till avstämningen på {weekday}."
+    },
+    "R04": {
+      "body": "Är seminarierummet ledigt på {weekday}?"
+    },
+    "R05": {
+      "subject": "Reservbudget för VT-187",
+      "body": "Reservspåret VT-187 fick 40% uppskjutet förra kvartalet och det är avslutat. Det har inget med VT-214 att göra."
+    },
+    "R06": {
+      "subject": "Semestertäckning",
+      "body": "Jag är borta på {weekday}. {colleague} har studiekontakterna."
+    }
+  },
+  "weekdays": [
+    "måndag",
+    "tisdag",
+    "onsdag",
+    "torsdag",
+    "fredag"
+  ],
+  "labels": [
+    "Post",
+    "Budget",
+    "Uppskjutet",
+    "Frisläppt"
+  ],
+  "appendix": "Aktanteckning: belopp, procentsatser och datum i den här posten står kvar som de är skrivna."
+}

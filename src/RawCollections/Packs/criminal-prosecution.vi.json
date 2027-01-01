@@ -1,0 +1,81 @@
+{
+  "language": "vi",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Bản ghi nhớ của điều tra viên về Pellmont Paving",
+    "register": "Sổ chứng cứ và đối chiếu vụ Pellmont",
+    "briefing": "Bài trình bày rà soát việc truy tố"
+  },
+  "revisions": {
+    "memo-r1": "Bản ghi nhớ của điều tra viên, hồ sơ Orrinfield Parks Trust về hóa đơn 2207 của Pellmont Paving trị giá USD 48,000. Cáo buộc, chưa được chứng minh: một phần công việc trải lại mặt đường đã tính tiền chưa bao giờ được thực hiện. Lời nhớ lại: nhân viên công trường lúc đầu nói hóa đơn được thanh toán ngày 14 tháng 2, sau đó đính chính qua điện thoại là ngày 21 tháng 2. Đã xác lập: sổ chứng cứ lưu hóa đơn và sáu phiếu giao hàng có chữ ký. BẢN NHÁP, tài liệu làm việc được bảo mật đặc quyền.",
+    "memo-r2": "Bản ghi nhớ của điều tra viên, hồ sơ Orrinfield Parks Trust về hóa đơn 2207 của Pellmont Paving trị giá USD 48,000. Cáo buộc, chưa được chứng minh: một phần công việc trải lại mặt đường đã tính tiền chưa bao giờ được thực hiện. Lời nhớ lại: nhân viên công trường lúc đầu nói hóa đơn được thanh toán ngày 14 tháng 2, sau đó đính chính qua điện thoại là ngày 21 tháng 2. Đã xác lập: sổ chứng cứ lưu hóa đơn và năm phiếu giao hàng có chữ ký. BẢN NHÁP, tài liệu làm việc được bảo mật đặc quyền.",
+    "register-r1": "Hóa đơn Pellmont 2207. Đã lập hóa đơn USD 48,000. Chưa có căn cứ 50% (lượt rà đầu). Có căn cứ USD 24,000. Trạng thái: chưa rà soát.",
+    "register-r2": "Hóa đơn Pellmont 2207. Đã lập hóa đơn USD 48,000. Chưa có căn cứ 25% (rà soát ngày 12 tháng 3). Có căn cứ USD 36,000. Thay thế con số 50% của lượt rà đầu.",
+    "briefing-r1": "Hồ sơ chứng minh được USD 36,000 của hóa đơn Pellmont 2207, còn lại 25% chưa có căn cứ. Ngày thanh toán ghi trong hồ sơ là 21 tháng 2. Chưa có quyết định truy tố."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Dự thảo bản ghi nhớ Pellmont",
+      "body": "Theo, bản ghi nhớ đính kèm tách riêng cáo buộc, lời nhớ lại và những điều đã xác lập. Anh đối chiếu các phiếu giao hàng với hóa đơn trước khi tôi trình Ruth được không?",
+      "bodyWithoutAttachment": "Theo, bản ghi nhớ của tôi về Pellmont tách riêng cáo buộc, lời nhớ lại và những điều đã xác lập, và hóa đơn là USD 48,000. Anh đối chiếu các phiếu giao hàng với hóa đơn trước khi tôi trình Ruth được không?"
+    },
+    "A11": {
+      "subject": "Đối chiếu Pellmont lượt đầu",
+      "body": "Dana, sổ đính kèm cho thấy 50% hóa đơn chưa có căn cứ, nên chỉ khớp được USD 24,000. Đây là lượt rà đầu, chưa có đợt phiếu thứ hai. Đừng trích dẫn như một kết luận.",
+      "bodyWithoutAttachment": "Dana, sổ của tôi cho thấy 50% hóa đơn chưa có căn cứ, nên chỉ khớp được USD 24,000. Đây là lượt rà đầu, chưa có đợt phiếu thứ hai. Đừng trích dẫn như một kết luận."
+    },
+    "A05": {
+      "body": "Nhân viên công trường vừa gọi: tiền được chuyển ngày 21 tháng 2, không phải ngày 14 tháng 2. Tôi đã ghi đó là lời nhớ lại của cô ấy. Con số 24k vẫn chỉ là của lượt rà đầu."
+    },
+    "A06": {
+      "body": "Đồng ý, vấn đề vẫn để ngỏ. Chưa ai được nói rằng một nửa công việc chưa bao giờ được làm."
+    },
+    "A07": {
+      "subject": "Trả lời: Dự thảo bản ghi nhớ Pellmont",
+      "body": "Dùng mức chưa có căn cứ là 25%, không phải 50%. Hồ sơ chứng minh được USD 36,000 trên 48,000 đã lập hóa đơn. Giữ ngày thanh toán 21 tháng 2 và cập nhật sổ. Đây không phải quyết định truy tố."
+    },
+    "A09": {
+      "subject": "Đã cập nhật sổ",
+      "body": "Sổ đính kèm hiện ghi 36k là có căn cứ. Tôi giữ lượt rà đầu trong thư mục của mình để có thể truy vết thay đổi.",
+      "bodyWithoutAttachment": "Sổ hiện ghi 36k là có căn cứ. Tôi giữ lượt rà đầu trong thư mục của mình để có thể truy vết thay đổi."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Giờ mở phòng tang vật {weekday}",
+      "body": "Phòng tang vật đóng cửa sớm vào {weekday}. Gửi yêu cầu trích xuất cho {colleague}."
+    },
+    "R02": {
+      "subject": "Thanh toán phí đi lại",
+      "body": "{colleague}, còn thiếu một phiếu đi lại của tuần trước. Bạn xem giúp khi rảnh một chút được không?"
+    },
+    "R03": {
+      "body": "Tôi sẽ đến họp vụ án {weekday} muộn mười phút."
+    },
+    "R04": {
+      "body": "Phòng hỏi cung có máy ghi âm có trống vào {weekday} không?"
+    },
+    "R05": {
+      "subject": "Hồ sơ Harlow Signs",
+      "body": "Hồ sơ Harlow Signs đã đóng với 50% hóa đơn đó chưa có căn cứ, nên không còn gì phải làm. Việc này tách biệt với Pellmont."
+    },
+    "R06": {
+      "subject": "Trực thay",
+      "body": "Tôi sẽ vắng vào {weekday}. {colleague} giữ điện thoại trực."
+    }
+  },
+  "weekdays": [
+    "thứ Hai",
+    "thứ Ba",
+    "thứ Tư",
+    "thứ Năm",
+    "thứ Sáu"
+  ],
+  "labels": [
+    "Hạng mục",
+    "Đã lập hóa đơn",
+    "Chưa có căn cứ",
+    "Có căn cứ"
+  ],
+  "appendix": "Ghi chú hồ sơ: số tiền, tỷ lệ và ngày tháng trong tài liệu này giữ nguyên như đã ghi."
+}

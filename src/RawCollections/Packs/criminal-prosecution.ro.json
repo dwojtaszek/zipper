@@ -1,0 +1,81 @@
+{
+  "language": "ro",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Nota anchetatorului privind Pellmont Paving",
+    "register": "Registrul probelor și reconcilierea Pellmont",
+    "briefing": "Prezentare pentru analiza punerii sub acuzare"
+  },
+  "revisions": {
+    "memo-r1": "Nota anchetatorului, dosarul Orrinfield Parks Trust privind factura Pellmont Paving nr. 2207 în valoare de USD 48,000. Acuzație nedovedită: o parte din reasfaltarea facturată nu a fost executată niciodată. Amintire: funcționara de șantier a spus mai întâi că factura a fost plătită la 14 februarie, apoi a corectat telefonic la 21 februarie. Stabilit: registrul probelor conține factura și șase bonuri de livrare semnate. PROIECT, document de lucru confidențial.",
+    "memo-r2": "Nota anchetatorului, dosarul Orrinfield Parks Trust privind factura Pellmont Paving nr. 2207 în valoare de USD 48,000. Acuzație nedovedită: o parte din reasfaltarea facturată nu a fost executată niciodată. Amintire: funcționara de șantier a spus mai întâi că factura a fost plătită la 14 februarie, apoi a corectat telefonic la 21 februarie. Stabilit: registrul probelor conține factura și cinci bonuri de livrare semnate. PROIECT, document de lucru confidențial.",
+    "register-r1": "Factura Pellmont 2207. Facturat USD 48,000. Nejustificat 50% (prima verificare). Justificat USD 24,000. Stare: neverificat.",
+    "register-r2": "Factura Pellmont 2207. Facturat USD 48,000. Nejustificat 25% (verificat la 12 martie). Justificat USD 36,000. Înlocuiește prima verificare de 50%.",
+    "briefing-r1": "Documentele susțin USD 36,000 din factura Pellmont 2207, rămânând 25% nejustificat. Data plății din dosar este 21 februarie. Nu se ia nicio decizie privind punerea sub acuzare."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Proiect de notă Pellmont",
+      "body": "Theo, nota atașată ține separat acuzația, amintirile și ce este stabilit. Poți reconcilia bonurile de livrare cu factura înainte să i-o duc lui Ruth?",
+      "bodyWithoutAttachment": "Theo, nota mea despre Pellmont ține separat acuzația, amintirile și ce este stabilit, iar factura este de USD 48,000. Poți reconcilia bonurile de livrare cu ea înainte să i-o duc lui Ruth?"
+    },
+    "A11": {
+      "subject": "Prima reconciliere Pellmont",
+      "body": "Dana, registrul atașat arată 50% din factură ca nejustificat, deci doar USD 24,000 se potrivesc. Este o primă verificare, fără al doilea lot de bonuri. Nu o cita ca pe o constatare.",
+      "bodyWithoutAttachment": "Dana, registrul meu arată 50% din factură ca nejustificat, deci doar USD 24,000 se potrivesc. Este o primă verificare, fără al doilea lot de bonuri. Nu o cita ca pe o constatare."
+    },
+    "A05": {
+      "body": "A sunat funcționara de șantier: plata a plecat la 21 februarie, nu la 14 februarie. Am consemnat-o ca amintirea ei. Cifra de 24k este în continuare doar din prima verificare."
+    },
+    "A06": {
+      "body": "De acord, rămâne deschis. Deocamdată nimeni nu ar trebui să spună că jumătate din lucrare nu a fost făcută."
+    },
+    "A07": {
+      "subject": "Re: Proiect de notă Pellmont",
+      "body": "Folosiți 25% nejustificat, nu 50%. Documentele susțin USD 36,000 din cei 48,000 facturați. Păstrați data plății de 21 februarie și actualizați registrul. Aceasta nu este o decizie de punere sub acuzare."
+    },
+    "A09": {
+      "subject": "Registru actualizat",
+      "body": "Registrul atașat arată acum 36k ca justificat. Am păstrat prima verificare în dosarul meu, ca modificarea să poată fi urmărită.",
+      "bodyWithoutAttachment": "Registrul arată acum 36k ca justificat. Am păstrat prima verificare în dosarul meu, ca modificarea să poată fi urmărită."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Programul camerei de probe de {weekday}",
+      "body": "Camera de probe se închide devreme {weekday}. Trimiteți cererile de ridicare către {colleague}."
+    },
+    "R02": {
+      "subject": "Deconturi de kilometraj",
+      "body": "{colleague}, lipsește o foaie de kilometraj de săptămâna trecută. Te poți uita când ai un minut?"
+    },
+    "R03": {
+      "body": "Întârzii zece minute la ședința de caz de {weekday}."
+    },
+    "R04": {
+      "body": "Este liberă {weekday} camera de audieri cu reportofon?"
+    },
+    "R05": {
+      "subject": "Dosarul Harlow Signs",
+      "body": "Dosarul Harlow Signs s-a închis cu 50% din acea factură nejustificat, deci nu mai e nimic de făcut acolo. Nu are legătură cu Pellmont."
+    },
+    "R06": {
+      "subject": "Permanență",
+      "body": "{weekday} lipsesc. Telefonul de serviciu este la {colleague}."
+    }
+  },
+  "weekdays": [
+    "luni",
+    "marți",
+    "miercuri",
+    "joi",
+    "vineri"
+  ],
+  "labels": [
+    "Element",
+    "Facturat",
+    "Nejustificat",
+    "Justificat"
+  ],
+  "appendix": "Notă la dosar: sumele, procentele și datele din acest element rămân așa cum sunt scrise."
+}

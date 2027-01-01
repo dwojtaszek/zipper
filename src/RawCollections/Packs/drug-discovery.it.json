@@ -1,0 +1,70 @@
+{
+  "language": "it",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Verbale di selezione del candidato VT-214",
+    "budget": "Budget di milestone VT-214",
+    "portfolio": "Presentazione per la decisione di portafoglio"
+  },
+  "revisions": {
+    "minutes-r1": "Verbale di selezione del candidato, Veltrane Therapeutics. Il comitato ha confrontato i composti VT-214 e VT-187 e ha scelto VT-214 come candidato allo sviluppo. Il budget della prossima milestone è di USD 250,000. La valutazione di safety pharmacology è in ritardo ed è ora attesa per il 19 aprile. BOZZA di verbale per commenti.",
+    "minutes-r2": "Verbale di selezione del candidato, Veltrane Therapeutics. Il comitato ha confrontato i composti VT-214 e VT-187 e ha scelto VT-214 come candidato allo sviluppo. Il budget della prossima milestone è di USD 250,000. La valutazione di safety pharmacology è in ritardo ed è ora attesa per il 26 aprile. BOZZA di verbale per commenti.",
+    "budget-r1": "Milestone VT-214. Budget USD 250,000. Differito 40% (proposta). Erogato USD 150,000. Stato: non deciso.",
+    "budget-r2": "Milestone VT-214. Budget USD 250,000. Differito 20% (deciso il 12 marzo). Erogato USD 200,000. Sostituisce la proposta del 40%.",
+    "portfolio-r1": "VT-214 va avanti. USD 200,000 vengono erogati ora e il 20% attende la valutazione di safety pharmacology, prevista per il 19 aprile."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Bozza del verbale di selezione VT-214",
+      "body": "Ivan, il verbale allegato spiega perché abbiamo scelto VT-214. Puoi mostrare che effetto ha il ritardo della valutazione di sicurezza sul budget di milestone, prima che lo porti a Helen?",
+      "bodyWithoutAttachment": "Ivan, la mia bozza di verbale spiega perché abbiamo scelto VT-214, con un budget di milestone di USD 250,000. Puoi mostrare che effetto ha il ritardo della valutazione di sicurezza su quel budget, prima che lo porti a Helen?"
+    },
+    "A11": {
+      "subject": "Proposta di budget VT-214",
+      "body": "Nora, il budget allegato differisce il 40% finché non arriva la valutazione di sicurezza, quindi ora verrebbero erogati solo USD 150,000. È una mia proposta, non una decisione.",
+      "bodyWithoutAttachment": "Nora, il mio budget differisce il 40% finché non arriva la valutazione di sicurezza, quindi ora verrebbero erogati solo USD 150,000. È una mia proposta, non una decisione."
+    },
+    "A05": {
+      "body": "I 150k nel foglio sono solo il mio scenario prudente. La valutazione è in ritardo perché il laboratorio a contratto ha riprogrammato, non per un risultato emerso."
+    },
+    "A06": {
+      "body": "D'accordo, è ancora aperto. Un report in ritardo non è un report negativo, quindi 40 potrebbe essere più del necessario."
+    },
+    "A07": {
+      "subject": "R: Bozza del verbale di selezione VT-214",
+      "body": "Differite il 20%, non il 40%. Erogate ora USD 200,000 del budget di 250,000. Mantenete la data della valutazione al 19 aprile e aggiornate il budget, per favore."
+    },
+    "A09": {
+      "subject": "Budget aggiornato",
+      "body": "Il budget allegato ora eroga 200k. Ho lasciato la versione della proposta nella mia cartella, così la modifica resta tracciabile.",
+      "bodyWithoutAttachment": "Il budget ora eroga 200k. Ho lasciato la versione della proposta nella mia cartella, così la modifica resta tracciabile."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Prenotazione del laboratorio per {weekday}",
+      "body": "Il lettore di piastre è tutto prenotato {weekday}. Le richieste tardive vanno a {colleague}."
+    },
+    "R02": {
+      "subject": "Ricevute del congresso",
+      "body": "{colleague}, mi manca una ricevuta del congresso. Ci dai un'occhiata quando hai un minuto?"
+    },
+    "R03": {
+      "body": "Arrivo con dieci minuti di ritardo allo stand-up di {weekday}."
+    },
+    "R04": {
+      "body": "La sala seminari è libera {weekday}?"
+    },
+    "R05": {
+      "subject": "Budget di riserva VT-187",
+      "body": "La linea di riserva VT-187 aveva il 40% differito lo scorso trimestre ed è chiusa. Non c'entra con VT-214."
+    },
+    "R06": {
+      "subject": "Copertura ferie",
+      "body": "{weekday} non ci sono. I contatti dello studio li ha {colleague}."
+    }
+  },
+  "weekdays": ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì"],
+  "labels": ["Voce", "Budget", "Differito", "Erogato"],
+  "appendix": "Nota per il fascicolo: importi, percentuali e date di questo elemento restano come scritti."
+}

@@ -1,0 +1,81 @@
+{
+  "language": "de",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Protokoll zur Kandidatenauswahl VT-214",
+    "budget": "Meilensteinbudget VT-214",
+    "portfolio": "Vorlage zur Portfolioentscheidung"
+  },
+  "revisions": {
+    "minutes-r1": "Protokoll der Kandidatenauswahl, Veltrane Therapeutics. Das Gremium verglich die Substanzen VT-214 und VT-187 und wählte VT-214 als Entwicklungskandidaten. Das Budget für den nächsten Meilenstein beträgt USD 250,000. Die Bewertung der Sicherheitspharmakologie ist verspätet und wird nun am 19. April erwartet. ENTWURF des Protokolls zur Kommentierung.",
+    "minutes-r2": "Protokoll der Kandidatenauswahl, Veltrane Therapeutics. Das Gremium verglich die Substanzen VT-214 und VT-187 und wählte VT-214 als Entwicklungskandidaten. Das Budget für den nächsten Meilenstein beträgt USD 250,000. Die Bewertung der Sicherheitspharmakologie ist verspätet und wird nun am 26. April erwartet. ENTWURF des Protokolls zur Kommentierung.",
+    "budget-r1": "Meilenstein VT-214. Budget USD 250,000. Zurückgestellt 40% (Vorschlag). Freigegeben USD 150,000. Status: nicht entschieden.",
+    "budget-r2": "Meilenstein VT-214. Budget USD 250,000. Zurückgestellt 20% (entschieden am 12. März). Freigegeben USD 200,000. Ersetzt den Vorschlag von 40%.",
+    "portfolio-r1": "VT-214 wird fortgeführt. USD 200,000 werden jetzt freigegeben, und 20% warten auf die Bewertung der Sicherheitspharmakologie, die am 19. April erwartet wird."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Entwurf des Protokolls zur Auswahl von VT-214",
+      "body": "Ivan, das angehängte Protokoll hält fest, warum wir VT-214 gewählt haben. Kannst du zeigen, was die verspätete Sicherheitsbewertung für das Meilensteinbudget bedeutet, bevor ich damit zu Helen gehe?",
+      "bodyWithoutAttachment": "Ivan, mein Protokollentwurf hält fest, warum wir VT-214 gewählt haben, mit einem Meilensteinbudget von USD 250,000. Kannst du zeigen, was die verspätete Sicherheitsbewertung für dieses Budget bedeutet, bevor ich damit zu Helen gehe?"
+    },
+    "A11": {
+      "subject": "Budgetvorschlag VT-214",
+      "body": "Nora, das angehängte Budget stellt 40% zurück, bis die Sicherheitsbewertung vorliegt, also würden jetzt nur USD 150,000 freigegeben. Das ist mein Vorschlag, keine Entscheidung.",
+      "bodyWithoutAttachment": "Nora, mein Budget stellt 40% zurück, bis die Sicherheitsbewertung vorliegt, also würden jetzt nur USD 150,000 freigegeben. Das ist mein Vorschlag, keine Entscheidung."
+    },
+    "A05": {
+      "body": "Die 150k in der Tabelle sind nur mein vorsichtiger Fall. Die Bewertung verzögert sich, weil das Auftragslabor den Termin verschoben hat, nicht wegen eines Befunds."
+    },
+    "A06": {
+      "body": "Einverstanden, das ist offen. Ein verspäteter Bericht ist kein schlechter Bericht, also sind 40 vielleicht mehr als nötig."
+    },
+    "A07": {
+      "subject": "AW: Entwurf des Protokolls zur Auswahl von VT-214",
+      "body": "Stellt 20% zurück, nicht 40%. Gebt jetzt USD 200,000 des Budgets von 250,000 frei. Behaltet den Bewertungstermin am 19. April bei und aktualisiert bitte das Budget."
+    },
+    "A09": {
+      "subject": "Budget aktualisiert",
+      "body": "Das angehängte Budget gibt jetzt 200k frei. Die Vorschlagsfassung liegt noch in meinem Ordner, damit die Änderung nachvollziehbar ist.",
+      "bodyWithoutAttachment": "Das Budget gibt jetzt 200k frei. Die Vorschlagsfassung liegt noch in meinem Ordner, damit die Änderung nachvollziehbar ist."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Laborbuchung für {weekday}",
+      "body": "Der Plattenleser ist am {weekday} ausgebucht. Späte Anfragen bitte an {colleague}."
+    },
+    "R02": {
+      "subject": "Konferenzbelege",
+      "body": "{colleague}, mir fehlt ein Konferenzbeleg. Kannst du bei Gelegenheit nachsehen?"
+    },
+    "R03": {
+      "body": "Ich komme zehn Minuten zu spät zum Stand-up am {weekday}."
+    },
+    "R04": {
+      "body": "Ist der Seminarraum am {weekday} frei?"
+    },
+    "R05": {
+      "subject": "Reservebudget VT-187",
+      "body": "Bei der Reservelinie VT-187 wurden im letzten Quartal 40% zurückgestellt, und das ist abgeschlossen. Das hat nichts mit VT-214 zu tun."
+    },
+    "R06": {
+      "subject": "Urlaubsvertretung",
+      "body": "Ich bin am {weekday} nicht da. {colleague} hat die Studienkontakte."
+    }
+  },
+  "weekdays": [
+    "Montag",
+    "Dienstag",
+    "Mittwoch",
+    "Donnerstag",
+    "Freitag"
+  ],
+  "labels": [
+    "Posten",
+    "Budget",
+    "Zurückgestellt",
+    "Freigegeben"
+  ],
+  "appendix": "Hinweis zur Akte: Beträge, Sätze und Daten in diesem Dokument bleiben wie angegeben."
+}

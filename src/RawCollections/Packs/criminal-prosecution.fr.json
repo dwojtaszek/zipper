@@ -1,0 +1,81 @@
+{
+  "language": "fr",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Note de l'enquêtrice sur Pellmont Paving",
+    "register": "Registre des pièces et rapprochement Pellmont",
+    "briefing": "Point sur l'examen des poursuites"
+  },
+  "revisions": {
+    "memo-r1": "Note de l'enquêtrice, dossier d'Orrinfield Parks Trust sur la facture 2207 de Pellmont Paving d'un montant de USD 48,000. Allégation, non prouvée : une partie du resurfaçage facturé n'a jamais été réalisée. Souvenir : la secrétaire de chantier a d'abord dit que la facture avait été payée le 14 février, puis a corrigé par téléphone en indiquant le 21 février. Établi : le registre des pièces contient la facture et six bons de livraison signés. PROJET, document de travail confidentiel.",
+    "memo-r2": "Note de l'enquêtrice, dossier d'Orrinfield Parks Trust sur la facture 2207 de Pellmont Paving d'un montant de USD 48,000. Allégation, non prouvée : une partie du resurfaçage facturé n'a jamais été réalisée. Souvenir : la secrétaire de chantier a d'abord dit que la facture avait été payée le 14 février, puis a corrigé par téléphone en indiquant le 21 février. Établi : le registre des pièces contient la facture et cinq bons de livraison signés. PROJET, document de travail confidentiel.",
+    "register-r1": "Facture Pellmont 2207. Facturé USD 48,000. Non justifié 50% (premier passage). Justifié USD 24,000. Statut : non revu.",
+    "register-r2": "Facture Pellmont 2207. Facturé USD 48,000. Non justifié 25% (revu le 12 mars). Justifié USD 36,000. Remplace le premier passage à 50%.",
+    "briefing-r1": "Les pièces justifient USD 36,000 de la facture Pellmont 2207, ce qui laisse 25% non justifiés. La date de paiement au dossier est le 21 février. Aucune décision de poursuite n'est prise."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Projet de note Pellmont",
+      "body": "Theo, la note jointe distingue l'allégation, les souvenirs et ce qui est établi. Peux-tu rapprocher les bons de livraison de la facture avant que je la porte à Ruth ?",
+      "bodyWithoutAttachment": "Theo, ma note sur Pellmont distingue l'allégation, les souvenirs et ce qui est établi, et la facture est de USD 48,000. Peux-tu rapprocher les bons de livraison de celle-ci avant que je porte le dossier à Ruth ?"
+    },
+    "A11": {
+      "subject": "Premier rapprochement Pellmont",
+      "body": "Dana, le registre joint fait apparaître 50% de la facture comme non justifiés, seuls USD 24,000 sont donc rapprochés. C'est un premier passage sans le second lot de bons. Ne le cite pas comme une conclusion.",
+      "bodyWithoutAttachment": "Dana, mon registre fait apparaître 50% de la facture comme non justifiés, seuls USD 24,000 sont donc rapprochés. C'est un premier passage sans le second lot de bons. Ne le cite pas comme une conclusion."
+    },
+    "A05": {
+      "body": "La secrétaire de chantier a téléphoné : le paiement est parti le 21 février, pas le 14 février. Je l'ai consigné comme son souvenir. Le chiffre de 24k reste issu du seul premier passage."
+    },
+    "A06": {
+      "body": "D'accord, la question reste ouverte. Personne ne doit encore dire que la moitié des travaux n'a jamais été faite."
+    },
+    "A07": {
+      "subject": "RE : Projet de note Pellmont",
+      "body": "Retenez 25% non justifiés, pas 50%. Les pièces justifient USD 36,000 sur les 48,000 facturés. Gardez la date de paiement du 21 février et mettez le registre à jour. Ce n'est pas une décision de poursuite."
+    },
+    "A09": {
+      "subject": "Registre mis à jour",
+      "body": "Le registre joint affiche maintenant 36k comme justifiés. J'ai gardé le premier passage dans mon dossier pour que le changement puisse être retracé.",
+      "bodyWithoutAttachment": "Le registre affiche maintenant 36k comme justifiés. J'ai gardé le premier passage dans mon dossier pour que le changement puisse être retracé."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Horaires de la salle des scellés du {weekday}",
+      "body": "La salle des scellés ferme plus tôt {weekday}. Envoyez les demandes de retrait à {colleague}."
+    },
+    "R02": {
+      "subject": "Frais kilométriques",
+      "body": "{colleague}, il manque un justificatif kilométrique de la semaine dernière. Peux-tu regarder quand tu as un instant ?"
+    },
+    "R03": {
+      "body": "J'aurai dix minutes de retard à la réunion sur le dossier de {weekday}."
+    },
+    "R04": {
+      "body": "La salle d'audition avec l'enregistreur est-elle libre {weekday} ?"
+    },
+    "R05": {
+      "subject": "Dossier Harlow Signs",
+      "body": "Le dossier Harlow Signs a été clos avec 50% de cette facture non justifiés, il n'y a donc plus rien à y faire. C'est sans rapport avec Pellmont."
+    },
+    "R06": {
+      "subject": "Astreinte",
+      "body": "Je serai absent {weekday}. {colleague} a le téléphone d'astreinte."
+    }
+  },
+  "weekdays": [
+    "lundi",
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi"
+  ],
+  "labels": [
+    "Poste",
+    "Facturé",
+    "Non justifié",
+    "Justifié"
+  ],
+  "appendix": "Note au dossier : les montants, taux et dates de cet élément restent tels qu'ils sont écrits."
+}

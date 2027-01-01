@@ -1,0 +1,81 @@
+{
+  "language": "pt",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Memorando do investigador sobre a Pellmont Paving",
+    "register": "Registo de provas e reconciliação da Pellmont",
+    "briefing": "Apresentação sobre a análise da acusação"
+  },
+  "revisions": {
+    "memo-r1": "Memorando do investigador, processo da Orrinfield Parks Trust sobre a fatura 2207 da Pellmont Paving, no valor de USD 48,000. Alegação, não provada: parte da repavimentação faturada nunca foi executada. Recordação: a funcionária administrativa da obra disse primeiro que a fatura foi paga a 14 de fevereiro e depois corrigiu por telefone para 21 de fevereiro. Apurado: o registo de provas contém a fatura e seis guias de entrega assinadas. RASCUNHO, documento de trabalho sob sigilo.",
+    "memo-r2": "Memorando do investigador, processo da Orrinfield Parks Trust sobre a fatura 2207 da Pellmont Paving, no valor de USD 48,000. Alegação, não provada: parte da repavimentação faturada nunca foi executada. Recordação: a funcionária administrativa da obra disse primeiro que a fatura foi paga a 14 de fevereiro e depois corrigiu por telefone para 21 de fevereiro. Apurado: o registo de provas contém a fatura e cinco guias de entrega assinadas. RASCUNHO, documento de trabalho sob sigilo.",
+    "register-r1": "Fatura Pellmont 2207. Faturado USD 48,000. Sem suporte 50% (primeira análise). Com suporte USD 24,000. Estado: não revisto.",
+    "register-r2": "Fatura Pellmont 2207. Faturado USD 48,000. Sem suporte 25% (revisto a 12 de março). Com suporte USD 36,000. Substitui a primeira análise de 50%.",
+    "briefing-r1": "Os registos sustentam USD 36,000 da fatura 2207 da Pellmont, ficando 25% sem suporte. A data de pagamento no processo é 21 de fevereiro. Não há qualquer decisão de acusação."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Rascunho do memorando Pellmont",
+      "body": "Theo, o memorando em anexo separa a alegação, as recordações e o que está apurado. Podes reconciliar as guias de entrega com a fatura antes de eu o levar à Ruth?",
+      "bodyWithoutAttachment": "Theo, o meu memorando sobre a Pellmont separa a alegação, as recordações e o que está apurado, e a fatura é de USD 48,000. Podes reconciliar as guias de entrega com ela antes de eu o levar à Ruth?"
+    },
+    "A11": {
+      "subject": "Reconciliação Pellmont, primeira análise",
+      "body": "Dana, o registo em anexo mostra 50% da fatura sem suporte, pelo que só USD 24,000 estão conferidos. É uma primeira análise sem o segundo lote de guias. Não o cites como conclusão.",
+      "bodyWithoutAttachment": "Dana, o meu registo mostra 50% da fatura sem suporte, pelo que só USD 24,000 estão conferidos. É uma primeira análise sem o segundo lote de guias. Não o cites como conclusão."
+    },
+    "A05": {
+      "body": "A funcionária da obra telefonou: o pagamento saiu a 21 de fevereiro, não a 14 de fevereiro. Registei-o como recordação dela. O valor de 24k continua a ser apenas da primeira análise."
+    },
+    "A06": {
+      "body": "De acordo, continua em aberto. Ninguém deve dizer ainda que metade do trabalho nunca foi feita."
+    },
+    "A07": {
+      "subject": "RE: Rascunho do memorando Pellmont",
+      "body": "Usem 25% sem suporte, não 50%. Os registos sustentam USD 36,000 dos 48,000 faturados. Mantenham a data de pagamento de 21 de fevereiro e atualizem o registo. Isto não é uma decisão de acusação."
+    },
+    "A09": {
+      "subject": "Registo atualizado",
+      "body": "O registo em anexo mostra agora 36k com suporte. Guardei a primeira análise na minha pasta para a alteração ficar rastreável.",
+      "bodyWithoutAttachment": "O registo mostra agora 36k com suporte. Guardei a primeira análise na minha pasta para a alteração ficar rastreável."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Horário da sala de provas: {weekday}",
+      "body": "A sala de provas fecha mais cedo na {weekday}. Enviem os pedidos de levantamento para {colleague}."
+    },
+    "R02": {
+      "subject": "Despesas de deslocação",
+      "body": "{colleague}, falta um talão de quilómetros da semana passada. Podes ver quando tiveres um minuto?"
+    },
+    "R03": {
+      "body": "Vou chegar dez minutos depois à reunião do caso de {weekday}."
+    },
+    "R04": {
+      "body": "A sala de entrevistas com o gravador está livre na {weekday}?"
+    },
+    "R05": {
+      "subject": "Processo Harlow Signs",
+      "body": "O processo Harlow Signs foi encerrado com 50% dessa fatura sem suporte, por isso não há mais nada a fazer. Não tem relação com a Pellmont."
+    },
+    "R06": {
+      "subject": "Cobertura do piquete",
+      "body": "Não estarei na {weekday}. {colleague} fica com o telefone de piquete."
+    }
+  },
+  "weekdays": [
+    "segunda-feira",
+    "terça-feira",
+    "quarta-feira",
+    "quinta-feira",
+    "sexta-feira"
+  ],
+  "labels": [
+    "Item",
+    "Faturado",
+    "Sem suporte",
+    "Com suporte"
+  ],
+  "appendix": "Nota para o processo: os montantes, taxas e datas deste elemento mantêm-se como estão escritos."
+}

@@ -1,0 +1,81 @@
+{
+  "language": "nl",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Notulen kandidaatselectie VT-214",
+    "budget": "Mijlpaalbudget VT-214",
+    "portfolio": "Presentatie portfoliobesluit"
+  },
+  "revisions": {
+    "minutes-r1": "Notulen kandidaatselectie, Veltrane Therapeutics. De commissie vergeleek de verbindingen VT-214 en VT-187 en koos VT-214 als ontwikkelingskandidaat. Het volgende mijlpaalbudget is USD 250,000. Het veiligheidsfarmacologisch onderzoek loopt achter en wordt nu op 19 april verwacht. CONCEPTnotulen ter becommentariëring.",
+    "minutes-r2": "Notulen kandidaatselectie, Veltrane Therapeutics. De commissie vergeleek de verbindingen VT-214 en VT-187 en koos VT-214 als ontwikkelingskandidaat. Het volgende mijlpaalbudget is USD 250,000. Het veiligheidsfarmacologisch onderzoek loopt achter en wordt nu op 26 april verwacht. CONCEPTnotulen ter becommentariëring.",
+    "budget-r1": "Mijlpaal VT-214. Budget USD 250,000. Uitgesteld 40% (voorstel). Vrijgegeven USD 150,000. Status: niet besloten.",
+    "budget-r2": "Mijlpaal VT-214. Budget USD 250,000. Uitgesteld 20% (besloten op 12 maart). Vrijgegeven USD 200,000. Vervangt het voorstel van 40%.",
+    "portfolio-r1": "VT-214 gaat door. USD 200,000 wordt nu vrijgegeven en 20% wacht op het veiligheidsfarmacologisch onderzoek, verwacht op 19 april."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Conceptnotulen selectie VT-214",
+      "body": "Ivan, de bijgevoegde notulen leggen vast waarom we VT-214 hebben gekozen. Kun je laten zien wat het vertraagde veiligheidsonderzoek met het mijlpaalbudget doet voordat ik het aan Helen voorleg?",
+      "bodyWithoutAttachment": "Ivan, mijn conceptnotulen leggen vast waarom we VT-214 hebben gekozen, met een mijlpaalbudget van USD 250,000. Kun je laten zien wat het vertraagde veiligheidsonderzoek met dat budget doet voordat ik het aan Helen voorleg?"
+    },
+    "A11": {
+      "subject": "Budgetvoorstel VT-214",
+      "body": "Nora, het bijgevoegde budget stelt 40% uit tot het veiligheidsonderzoek binnen is, dus nu zou maar USD 150,000 worden vrijgegeven. Het is mijn voorstel, geen besluit.",
+      "bodyWithoutAttachment": "Nora, mijn budget stelt 40% uit tot het veiligheidsonderzoek binnen is, dus nu zou maar USD 150,000 worden vrijgegeven. Het is mijn voorstel, geen besluit."
+    },
+    "A05": {
+      "body": "De 150k in het werkblad is alleen mijn voorzichtige scenario. Het onderzoek is vertraagd omdat het contractlab heeft verzet, niet vanwege een bevinding."
+    },
+    "A06": {
+      "body": "Akkoord, het staat nog open. Een laat rapport is geen slecht rapport, dus 40 is misschien meer dan nodig."
+    },
+    "A07": {
+      "subject": "Antw.: Conceptnotulen selectie VT-214",
+      "body": "Stel 20% uit, niet 40%. Geef nu USD 200,000 van het budget van 250,000 vrij. Houd de onderzoeksdatum van 19 april aan en werk het budget bij."
+    },
+    "A09": {
+      "subject": "Budget bijgewerkt",
+      "body": "Het bijgevoegde budget geeft nu 200k vrij. Het voorstel staat nog in mijn map, zodat de wijziging te volgen is.",
+      "bodyWithoutAttachment": "Het budget geeft nu 200k vrij. Het voorstel staat nog in mijn map, zodat de wijziging te volgen is."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Labreservering voor {weekday}",
+      "body": "De plaatlezer is {weekday} volgeboekt. Stuur late aanvragen naar {colleague}."
+    },
+    "R02": {
+      "subject": "Congresbonnen",
+      "body": "{colleague}, ik mis een bon van het congres. Kun je even kijken als je tijd hebt?"
+    },
+    "R03": {
+      "body": "Ik ben {weekday} tien minuten te laat bij de stand-up."
+    },
+    "R04": {
+      "body": "Is de seminarruimte {weekday} vrij?"
+    },
+    "R05": {
+      "subject": "Reservebudget VT-187",
+      "body": "Op de reservelijn VT-187 is vorig kwartaal 40% uitgesteld en dat is afgerond. Dit staat los van VT-214."
+    },
+    "R06": {
+      "subject": "Vervanging bij verlof",
+      "body": "Ik ben {weekday} weg. {colleague} heeft de contacten van de studie."
+    }
+  },
+  "weekdays": [
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag"
+  ],
+  "labels": [
+    "Post",
+    "Budget",
+    "Uitgesteld",
+    "Vrijgegeven"
+  ],
+  "appendix": "Dossiernotitie: bedragen, percentages en datums in dit stuk blijven zoals ze zijn geschreven."
+}

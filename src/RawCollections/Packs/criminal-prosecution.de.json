@@ -1,0 +1,81 @@
+{
+  "language": "de",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Ermittlervermerk zu Pellmont Paving",
+    "register": "Beweismittelverzeichnis und Abstimmung Pellmont",
+    "briefing": "Vorlage zur Anklageprüfung"
+  },
+  "revisions": {
+    "memo-r1": "Ermittlervermerk, Akte des Orrinfield Parks Trust zur Rechnung 2207 von Pellmont Paving über USD 48,000. Vorwurf, nicht bewiesen: Ein Teil der abgerechneten Deckenerneuerung wurde nie ausgeführt. Erinnerung: Die Sachbearbeiterin der Baustelle sagte zunächst, die Rechnung sei am 14. Februar bezahlt worden, und berichtigte dies dann telefonisch auf den 21. Februar. Gesichert: Das Beweismittelverzeichnis enthält die Rechnung und sechs unterschriebene Lieferscheine. ENTWURF, vertrauliches Arbeitspapier.",
+    "memo-r2": "Ermittlervermerk, Akte des Orrinfield Parks Trust zur Rechnung 2207 von Pellmont Paving über USD 48,000. Vorwurf, nicht bewiesen: Ein Teil der abgerechneten Deckenerneuerung wurde nie ausgeführt. Erinnerung: Die Sachbearbeiterin der Baustelle sagte zunächst, die Rechnung sei am 14. Februar bezahlt worden, und berichtigte dies dann telefonisch auf den 21. Februar. Gesichert: Das Beweismittelverzeichnis enthält die Rechnung und fünf unterschriebene Lieferscheine. ENTWURF, vertrauliches Arbeitspapier.",
+    "register-r1": "Pellmont-Rechnung 2207. Berechnet USD 48,000. Nicht belegt 50% (erster Durchgang). Belegt USD 24,000. Status: nicht geprüft.",
+    "register-r2": "Pellmont-Rechnung 2207. Berechnet USD 48,000. Nicht belegt 25% (geprüft am 12. März). Belegt USD 36,000. Ersetzt den ersten Durchgang mit 50%.",
+    "briefing-r1": "Die Unterlagen belegen USD 36,000 der Pellmont-Rechnung 2207, 25% bleiben unbelegt. Das Zahlungsdatum laut Akte ist der 21. Februar. Über eine Anklage wird nicht entschieden."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Entwurf des Vermerks zu Pellmont",
+      "body": "Theo, der angehängte Vermerk hält Vorwurf, Erinnerungen und Gesichertes auseinander. Kannst du die Lieferscheine mit der Rechnung abgleichen, bevor ich damit zu Ruth gehe?",
+      "bodyWithoutAttachment": "Theo, mein Vermerk zu Pellmont hält Vorwurf, Erinnerungen und Gesichertes auseinander, und die Rechnung lautet auf USD 48,000. Kannst du die Lieferscheine damit abgleichen, bevor ich damit zu Ruth gehe?"
+    },
+    "A11": {
+      "subject": "Erste Abstimmung Pellmont",
+      "body": "Dana, das angehängte Verzeichnis weist 50% der Rechnung als nicht belegt aus, zugeordnet sind also nur USD 24,000. Das ist ein erster Durchgang ohne den zweiten Stapel Lieferscheine. Zitiere das nicht als Ergebnis.",
+      "bodyWithoutAttachment": "Dana, mein Verzeichnis weist 50% der Rechnung als nicht belegt aus, zugeordnet sind also nur USD 24,000. Das ist ein erster Durchgang ohne den zweiten Stapel Lieferscheine. Zitiere das nicht als Ergebnis."
+    },
+    "A05": {
+      "body": "Die Sachbearbeiterin der Baustelle hat angerufen: Die Zahlung ging am 21. Februar raus, nicht am 14. Februar. Ich habe das als ihre Erinnerung vermerkt. Die Zahl 24k stammt weiterhin nur aus dem ersten Durchgang."
+    },
+    "A06": {
+      "body": "Einverstanden, das bleibt offen. Noch sollte niemand sagen, die Hälfte der Arbeiten sei nie ausgeführt worden."
+    },
+    "A07": {
+      "subject": "AW: Entwurf des Vermerks zu Pellmont",
+      "body": "Nehmt 25% nicht belegt, nicht 50%. Die Unterlagen belegen USD 36,000 der berechneten 48,000. Behaltet das Zahlungsdatum 21. Februar bei und aktualisiert das Verzeichnis. Das ist keine Entscheidung über eine Anklage."
+    },
+    "A09": {
+      "subject": "Verzeichnis aktualisiert",
+      "body": "Das angehängte Verzeichnis zeigt jetzt 36k als belegt. Den ersten Durchgang habe ich in meinem Ordner behalten, damit die Änderung nachvollziehbar ist.",
+      "bodyWithoutAttachment": "Das Verzeichnis zeigt jetzt 36k als belegt. Den ersten Durchgang habe ich in meinem Ordner behalten, damit die Änderung nachvollziehbar ist."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Öffnungszeiten der Asservatenkammer am {weekday}",
+      "body": "Die Asservatenkammer schließt am {weekday} früher. Anfragen zur Ausgabe bitte an {colleague}."
+    },
+    "R02": {
+      "subject": "Fahrtkostenabrechnung",
+      "body": "{colleague}, von letzter Woche fehlt ein Fahrtkostenbeleg. Kannst du bei Gelegenheit nachsehen?"
+    },
+    "R03": {
+      "body": "Ich komme zehn Minuten zu spät zur Fallbesprechung am {weekday}."
+    },
+    "R04": {
+      "body": "Ist der Vernehmungsraum mit dem Aufnahmegerät am {weekday} frei?"
+    },
+    "R05": {
+      "subject": "Akte Harlow Signs",
+      "body": "Die Akte Harlow Signs wurde mit 50% jener Rechnung als nicht belegt geschlossen, dort ist nichts mehr zu tun. Das hat nichts mit Pellmont zu tun."
+    },
+    "R06": {
+      "subject": "Bereitschaftsvertretung",
+      "body": "Ich bin am {weekday} nicht da. {colleague} hat das Bereitschaftstelefon."
+    }
+  },
+  "weekdays": [
+    "Montag",
+    "Dienstag",
+    "Mittwoch",
+    "Donnerstag",
+    "Freitag"
+  ],
+  "labels": [
+    "Posten",
+    "Berechnet",
+    "Nicht belegt",
+    "Belegt"
+  ],
+  "appendix": "Hinweis zur Akte: Beträge, Sätze und Daten in diesem Dokument bleiben wie angegeben."
+}

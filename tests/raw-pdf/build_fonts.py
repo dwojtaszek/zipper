@@ -47,14 +47,15 @@ def strings(node):
             yield from strings(value)
 
 
-def runs(pack, latin):
+def runs(packs, latin):
     """The words, or parts of words, that the Latin font cannot draw."""
-    for text in strings(pack):
-        for weekday in pack["weekdays"]:
-            for word in text.replace("{weekday}", weekday).split():
-                for is_latin, part in groupby(word, lambda c: ord(c) in latin):
-                    if not is_latin:
-                        yield "".join(part)
+    for pack in packs:
+        for text in strings(pack):
+            for weekday in pack["weekdays"]:
+                for word in text.replace("{weekday}", weekday).split():
+                    for is_latin, part in groupby(word, lambda c: ord(c) in latin):
+                        if not is_latin:
+                            yield "".join(part)
 
 
 def pieces(tag, run):
@@ -99,15 +100,16 @@ def main(noto, cjk):
     latin = set(TTFont(FONTS / "NotoSans-LGC.ttf").getBestCmap())
     table, sources = {}, []
     for tag, (face, script) in FACES.items():
-        pack = json.loads(
-            (PACKS / f"corporate-discovery.{tag}.json").read_text("utf-8")
-        )
+        packs = [
+            json.loads(path.read_text("utf-8"))
+            for path in sorted(PACKS.glob(f"*.{tag}.json"))
+        ]
         path, source = load(face, noto, cjk)
         buffer = io.BytesIO()
         source.save(buffer)
         data = buffer.getvalue()
         if "CFF " in source:
-            wanted = {c for run in runs(pack, latin) for c in run}
+            wanted = {c for run in runs(packs, latin) for c in run}
             options = subset.Options(layout_features=["*"])
             subsetter = subset.Subsetter(options)
             subsetter.populate(unicodes=[ord(c) for c in wanted])
@@ -122,7 +124,7 @@ def main(noto, cjk):
             run: [
                 [piece, shape(shaper, tag, script, piece)] for piece in pieces(tag, run)
             ]
-            for run in sorted(set(runs(pack, latin)))
+            for run in sorted(set(runs(packs, latin)))
         }
         table[tag] = shaped
 

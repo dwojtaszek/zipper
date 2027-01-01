@@ -1,0 +1,70 @@
+{
+  "language": "hu",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "VT-214 – jelöltkiválasztási jegyzőkönyv",
+    "budget": "VT-214 – mérföldkő-költségvetés",
+    "portfolio": "Portfóliódöntési prezentáció"
+  },
+  "revisions": {
+    "minutes-r1": "Jelöltkiválasztási jegyzőkönyv, Veltrane Therapeutics. A bizottság összehasonlította a VT-214 és a VT-187 vegyületet, és a VT-214 vegyületet választotta fejlesztési jelöltnek. A következő mérföldkő költségvetése USD 250,000. A biztonságfarmakológiai értékelés késik, most április 19-re várható. TERVEZET, észrevételezésre.",
+    "minutes-r2": "Jelöltkiválasztási jegyzőkönyv, Veltrane Therapeutics. A bizottság összehasonlította a VT-214 és a VT-187 vegyületet, és a VT-214 vegyületet választotta fejlesztési jelöltnek. A következő mérföldkő költségvetése USD 250,000. A biztonságfarmakológiai értékelés késik, most április 26-ra várható. TERVEZET, észrevételezésre.",
+    "budget-r1": "VT-214 mérföldkő. Költségvetés USD 250,000. Visszatartva 40% (javaslat). Felszabadítva USD 150,000. Állapot: nincs döntés.",
+    "budget-r2": "VT-214 mérföldkő. Költségvetés USD 250,000. Visszatartva 20% (döntés: március 12.). Felszabadítva USD 200,000. A 40% szerinti javaslatot váltja fel.",
+    "portfolio-r1": "A VT-214 továbblép. USD 200,000 most felszabadul, 20% pedig a biztonságfarmakológiai értékelésre vár, amely április 19-re várható."
+  },
+  "activities": {
+    "A02": {
+      "subject": "VT-214 kiválasztási jegyzőkönyv – tervezet",
+      "body": "Ivan, a csatolt jegyzőkönyv rögzíti, miért a VT-214 mellett döntöttünk. Meg tudnád mutatni, mit jelent a késő biztonsági értékelés a mérföldkő-költségvetésre nézve, mielőtt Helen elé viszem?",
+      "bodyWithoutAttachment": "Ivan, a jegyzőkönyv-tervezetem rögzíti, miért a VT-214 mellett döntöttünk, USD 250,000 mérföldkő-költségvetéssel. Meg tudnád mutatni, mit jelent a késő biztonsági értékelés erre a költségvetésre nézve, mielőtt Helen elé viszem?"
+    },
+    "A11": {
+      "subject": "VT-214 költségvetési javaslat",
+      "body": "Nora, a csatolt költségvetés 40% részt visszatart, amíg a biztonsági értékelés meg nem érkezik, így most csak USD 150,000 szabadulna fel. Ez az én javaslatom, nem döntés.",
+      "bodyWithoutAttachment": "Nora, a költségvetésem 40% részt visszatart, amíg a biztonsági értékelés meg nem érkezik, így most csak USD 150,000 szabadulna fel. Ez az én javaslatom, nem döntés."
+    },
+    "A05": {
+      "body": "A táblázatban szereplő 150k csak az óvatos forgatókönyvem. Az értékelés azért késik, mert a szerződéses labor átütemezte, nem valamilyen lelet miatt."
+    },
+    "A06": {
+      "body": "Egyetértek, ez még nyitott. A késő jelentés nem rossz jelentés, úgyhogy a 40 talán több a szükségesnél."
+    },
+    "A07": {
+      "subject": "Vá: VT-214 kiválasztási jegyzőkönyv – tervezet",
+      "body": "20% legyen a visszatartás, ne 40%. A 250,000 költségvetésből most USD 200,000 szabaduljon fel. Az értékelés április 19-i dátuma maradjon, és kérlek, frissítsétek a költségvetést."
+    },
+    "A09": {
+      "subject": "Frissült a költségvetés",
+      "body": "A csatolt költségvetés most 200k összeget szabadít fel. A javaslat változata a mappámban maradt, hogy a módosítás visszakövethető legyen.",
+      "bodyWithoutAttachment": "A költségvetés most 200k összeget szabadít fel. A javaslat változata a mappámban maradt, hogy a módosítás visszakövethető legyen."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Laborfoglalás: {weekday}",
+      "body": "A lemezleolvasó teljesen foglalt ({weekday}). A késői igényeket ide küldjétek: {colleague}."
+    },
+    "R02": {
+      "subject": "Konferenciás bizonylatok",
+      "body": "{colleague}, hiányzik egy konferenciás nyugtám. Ránéznél, ha lesz egy perced?"
+    },
+    "R03": {
+      "body": "Tíz percet kések az állómegbeszélésről ({weekday})."
+    },
+    "R04": {
+      "body": "Szabad a szemináriumi terem ({weekday})?"
+    },
+    "R05": {
+      "subject": "VT-187 tartalékkeret",
+      "body": "A VT-187 tartaléksoron az előző negyedévben 40% volt visszatartva, és az le van zárva. Ennek nincs köze a VT-214-hez."
+    },
+    "R06": {
+      "subject": "Helyettesítés szabadság alatt",
+      "body": "Nem leszek bent ({weekday}). A vizsgálati kapcsolattartók listája itt van: {colleague}."
+    }
+  },
+  "weekdays": ["hétfő", "kedd", "szerda", "csütörtök", "péntek"],
+  "labels": ["Tétel", "Költségvetés", "Visszatartva", "Felszabadítva"],
+  "appendix": "Irattári megjegyzés: az ebben az anyagban szereplő összegek, mértékek és dátumok a leírtak szerint érvényesek."
+}

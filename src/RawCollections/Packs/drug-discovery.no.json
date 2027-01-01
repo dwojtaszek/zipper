@@ -1,0 +1,81 @@
+{
+  "language": "no",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Referat fra valg av kandidat VT-214",
+    "budget": "Milepælsbudsjett for VT-214",
+    "portfolio": "Presentasjon for porteføljebeslutning"
+  },
+  "revisions": {
+    "minutes-r1": "Referat fra kandidatvalg, Veltrane Therapeutics. Komiteen sammenlignet forbindelsene VT-214 og VT-187 og valgte VT-214 som utviklingskandidat. Neste milepælsbudsjett er USD 250,000. Gjennomgangen av sikkerhetsfarmakologien er forsinket og ventes nå 19. april. UTKAST til referat for kommentarer.",
+    "minutes-r2": "Referat fra kandidatvalg, Veltrane Therapeutics. Komiteen sammenlignet forbindelsene VT-214 og VT-187 og valgte VT-214 som utviklingskandidat. Neste milepælsbudsjett er USD 250,000. Gjennomgangen av sikkerhetsfarmakologien er forsinket og ventes nå 26. april. UTKAST til referat for kommentarer.",
+    "budget-r1": "Milepæl VT-214. Budsjett USD 250,000. Utsatt 40% (forslag). Frigitt USD 150,000. Status: ikke besluttet.",
+    "budget-r2": "Milepæl VT-214. Budsjett USD 250,000. Utsatt 20% (besluttet 12. mars). Frigitt USD 200,000. Erstatter forslaget på 40%.",
+    "portfolio-r1": "VT-214 går videre. USD 200,000 frigis nå, og 20% venter på gjennomgangen av sikkerhetsfarmakologien, ventet 19. april."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Utkast til referat fra valget av VT-214",
+      "body": "Ivan, det vedlagte referatet dokumenterer hvorfor vi valgte VT-214. Kan du vise hva den forsinkede sikkerhetsgjennomgangen gjør med milepælsbudsjettet før jeg tar det til Helen?",
+      "bodyWithoutAttachment": "Ivan, referatutkastet mitt dokumenterer hvorfor vi valgte VT-214, med et milepælsbudsjett på USD 250,000. Kan du vise hva den forsinkede sikkerhetsgjennomgangen gjør med det budsjettet før jeg tar det til Helen?"
+    },
+    "A11": {
+      "subject": "Budsjettforslag VT-214",
+      "body": "Nora, det vedlagte budsjettet utsetter 40% til sikkerhetsgjennomgangen foreligger, så bare USD 150,000 ville bli frigitt nå. Det er mitt forslag, ikke en beslutning.",
+      "bodyWithoutAttachment": "Nora, budsjettet mitt utsetter 40% til sikkerhetsgjennomgangen foreligger, så bare USD 150,000 ville bli frigitt nå. Det er mitt forslag, ikke en beslutning."
+    },
+    "A05": {
+      "body": "Tallet 150k i arket er bare mitt forsiktige scenario. Gjennomgangen er forsinket fordi kontraktslaboratoriet flyttet tidspunktet, ikke på grunn av et funn."
+    },
+    "A06": {
+      "body": "Enig, det er åpent. En sen rapport er ikke en dårlig rapport, så 40 kan være mer enn vi trenger."
+    },
+    "A07": {
+      "subject": "SV: Utkast til referat fra valget av VT-214",
+      "body": "Utsett 20%, ikke 40%. Frigi USD 200,000 av budsjettet på 250,000 nå. Behold gjennomgangsdatoen 19. april, og oppdater budsjettet."
+    },
+    "A09": {
+      "subject": "Budsjettet er oppdatert",
+      "body": "Det vedlagte budsjettet frigir nå 200k. Forslagsversjonen ligger fortsatt i mappen min, så endringen kan spores.",
+      "bodyWithoutAttachment": "Budsjettet frigir nå 200k. Forslagsversjonen ligger fortsatt i mappen min, så endringen kan spores."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Labbooking for {weekday}",
+      "body": "Plateleseren er fullbooket {weekday}. Send sene forespørsler til {colleague}."
+    },
+    "R02": {
+      "subject": "Konferansekvitteringer",
+      "body": "{colleague}, jeg mangler en kvittering fra konferansen. Kan du se når du har et øyeblikk?"
+    },
+    "R03": {
+      "body": "Jeg blir ti minutter forsinket til statusmøtet {weekday}."
+    },
+    "R04": {
+      "body": "Er seminarrommet ledig {weekday}?"
+    },
+    "R05": {
+      "subject": "Reservebudsjett VT-187",
+      "body": "Reservelinjen VT-187 fikk 40% utsatt forrige kvartal, og den saken er avsluttet. Dette har ikke noe med VT-214 å gjøre."
+    },
+    "R06": {
+      "subject": "Vikar ved ferie",
+      "body": "Jeg er borte {weekday}. {colleague} har studiekontaktene."
+    }
+  },
+  "weekdays": [
+    "mandag",
+    "tirsdag",
+    "onsdag",
+    "torsdag",
+    "fredag"
+  ],
+  "labels": [
+    "Post",
+    "Budsjett",
+    "Utsatt",
+    "Frigitt"
+  ],
+  "appendix": "Saksnotat: beløp, satser og datoer i dette materialet gjelder slik de står skrevet."
+}

@@ -1,0 +1,81 @@
+{
+  "language": "vi",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Biên bản chọn ứng viên VT-214",
+    "budget": "Ngân sách mốc tiến độ VT-214",
+    "portfolio": "Bài trình bày quyết định danh mục"
+  },
+  "revisions": {
+    "minutes-r1": "Biên bản chọn ứng viên, Veltrane Therapeutics. Hội đồng so sánh hai hợp chất VT-214 và VT-187 và chọn VT-214 làm ứng viên phát triển. Ngân sách mốc tiếp theo là USD 250,000. Đánh giá dược lý an toàn bị trễ và hiện dự kiến vào ngày 19 tháng 4. Biên bản DỰ THẢO để góp ý.",
+    "minutes-r2": "Biên bản chọn ứng viên, Veltrane Therapeutics. Hội đồng so sánh hai hợp chất VT-214 và VT-187 và chọn VT-214 làm ứng viên phát triển. Ngân sách mốc tiếp theo là USD 250,000. Đánh giá dược lý an toàn bị trễ và hiện dự kiến vào ngày 26 tháng 4. Biên bản DỰ THẢO để góp ý.",
+    "budget-r1": "Mốc VT-214. Ngân sách USD 250,000. Hoãn 40% (đề xuất). Giải ngân USD 150,000. Trạng thái: chưa quyết định.",
+    "budget-r2": "Mốc VT-214. Ngân sách USD 250,000. Hoãn 20% (quyết định ngày 12 tháng 3). Giải ngân USD 200,000. Thay thế đề xuất 40%.",
+    "portfolio-r1": "VT-214 được tiến hành. USD 200,000 được giải ngân ngay và 20% chờ đánh giá dược lý an toàn, dự kiến ngày 19 tháng 4."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Dự thảo biên bản chọn VT-214",
+      "body": "Ivan, biên bản đính kèm ghi lý do chúng ta chọn VT-214. Anh cho thấy việc đánh giá an toàn bị trễ ảnh hưởng thế nào đến ngân sách mốc trước khi tôi trình Helen được không?",
+      "bodyWithoutAttachment": "Ivan, biên bản dự thảo của tôi ghi lý do chúng ta chọn VT-214, với ngân sách mốc là USD 250,000. Anh cho thấy việc đánh giá an toàn bị trễ ảnh hưởng thế nào đến ngân sách đó trước khi tôi trình Helen được không?"
+    },
+    "A11": {
+      "subject": "Đề xuất ngân sách VT-214",
+      "body": "Nora, ngân sách đính kèm hoãn 40% cho đến khi có đánh giá an toàn, nên hiện chỉ giải ngân USD 150,000. Đó là đề xuất của tôi, chưa phải quyết định.",
+      "bodyWithoutAttachment": "Nora, ngân sách của tôi hoãn 40% cho đến khi có đánh giá an toàn, nên hiện chỉ giải ngân USD 150,000. Đó là đề xuất của tôi, chưa phải quyết định."
+    },
+    "A05": {
+      "body": "Con số 150k trong bảng chỉ là phương án thận trọng của tôi. Đánh giá bị trễ vì phòng thí nghiệm hợp đồng dời lịch, không phải vì có phát hiện gì."
+    },
+    "A06": {
+      "body": "Đồng ý là còn để ngỏ. Báo cáo muộn không phải báo cáo xấu, nên 40 có thể nhiều hơn mức cần thiết."
+    },
+    "A07": {
+      "subject": "Trả lời: Dự thảo biên bản chọn VT-214",
+      "body": "Hoãn 20%, không phải 40%. Giải ngân ngay USD 200,000 trong ngân sách 250,000. Giữ ngày đánh giá 19 tháng 4 và vui lòng cập nhật ngân sách."
+    },
+    "A09": {
+      "subject": "Đã cập nhật ngân sách",
+      "body": "Ngân sách đính kèm hiện giải ngân 200k. Tôi để lại bản đề xuất trong thư mục của mình để có thể truy vết thay đổi.",
+      "bodyWithoutAttachment": "Ngân sách hiện giải ngân 200k. Tôi để lại bản đề xuất trong thư mục của mình để có thể truy vết thay đổi."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Đặt lịch phòng thí nghiệm {weekday}",
+      "body": "Máy đọc đĩa đã kín lịch vào {weekday}. Gửi yêu cầu muộn cho {colleague}."
+    },
+    "R02": {
+      "subject": "Biên lai hội nghị",
+      "body": "{colleague}, tôi còn thiếu một biên lai hội nghị. Bạn xem giúp khi rảnh một chút được không?"
+    },
+    "R03": {
+      "body": "Tôi sẽ đến buổi họp nhanh {weekday} muộn mười phút."
+    },
+    "R04": {
+      "body": "Phòng hội thảo có trống vào {weekday} không?"
+    },
+    "R05": {
+      "subject": "Ngân sách dự phòng VT-187",
+      "body": "Nhánh dự phòng VT-187 đã bị hoãn 40% trong quý trước và việc đó đã khép lại. Việc này tách biệt với VT-214."
+    },
+    "R06": {
+      "subject": "Trực thay ngày nghỉ",
+      "body": "Tôi sẽ vắng vào {weekday}. {colleague} giữ danh bạ liên hệ của nghiên cứu."
+    }
+  },
+  "weekdays": [
+    "thứ Hai",
+    "thứ Ba",
+    "thứ Tư",
+    "thứ Năm",
+    "thứ Sáu"
+  ],
+  "labels": [
+    "Hạng mục",
+    "Ngân sách",
+    "Hoãn",
+    "Giải ngân"
+  ],
+  "appendix": "Ghi chú hồ sơ: số tiền, tỷ lệ và ngày tháng trong tài liệu này giữ nguyên như đã ghi."
+}

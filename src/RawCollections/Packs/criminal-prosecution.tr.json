@@ -1,0 +1,81 @@
+{
+  "language": "tr",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Pellmont Paving soruşturmacı notu",
+    "register": "Pellmont delil kayıt defteri ve mutabakatı",
+    "briefing": "İddianame değerlendirme sunumu"
+  },
+  "revisions": {
+    "memo-r1": "Soruşturmacı notu, Orrinfield Parks Trust dosyası, Pellmont Paving'in USD 48,000 tutarındaki 2207 numaralı faturası. İddia, kanıtlanmadı: faturalanan asfalt yenileme işinin bir kısmı hiç yapılmadı. Hatırlanan bilgi: şantiye görevlisi önce faturanın 14 Şubat'ta ödendiğini söyledi, sonra telefonda bunu 21 Şubat olarak düzeltti. Tespit edilen: delil kayıt defterinde fatura ve altı imzalı teslimat fişi var. TASLAK, gizli çalışma belgesi.",
+    "memo-r2": "Soruşturmacı notu, Orrinfield Parks Trust dosyası, Pellmont Paving'in USD 48,000 tutarındaki 2207 numaralı faturası. İddia, kanıtlanmadı: faturalanan asfalt yenileme işinin bir kısmı hiç yapılmadı. Hatırlanan bilgi: şantiye görevlisi önce faturanın 14 Şubat'ta ödendiğini söyledi, sonra telefonda bunu 21 Şubat olarak düzeltti. Tespit edilen: delil kayıt defterinde fatura ve beş imzalı teslimat fişi var. TASLAK, gizli çalışma belgesi.",
+    "register-r1": "Pellmont faturası 2207. Faturalanan USD 48,000. Desteklenmeyen 50% (ilk inceleme). Desteklenen USD 24,000. Durum: incelenmedi.",
+    "register-r2": "Pellmont faturası 2207. Faturalanan USD 48,000. Desteklenmeyen 25% (12 Mart'ta incelendi). Desteklenen USD 36,000. İlk incelemedeki 50% oranının yerini alır.",
+    "briefing-r1": "Kayıtlar Pellmont'un 2207 numaralı faturasının USD 36,000 tutarını destekliyor; 25% desteksiz kalıyor. Dosyadaki ödeme tarihi 21 Şubat. Dava açma konusunda karar verilmiş değil."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Pellmont not taslağı",
+      "body": "Theo, ekteki notta iddia, hatırlananlar ve tespit edilenler ayrı tutuluyor. Ruth'a götürmeden önce teslimat fişlerini faturayla karşılaştırabilir misin?",
+      "bodyWithoutAttachment": "Theo, Pellmont notumda iddia, hatırlananlar ve tespit edilenler ayrı tutuluyor; fatura tutarı USD 48,000. Ruth'a götürmeden önce teslimat fişlerini faturayla karşılaştırabilir misin?"
+    },
+    "A11": {
+      "subject": "Pellmont ilk inceleme mutabakatı",
+      "body": "Dana, ekteki kayıt defteri faturanın 50% kısmını desteksiz gösteriyor, yani yalnızca USD 24,000 eşleşiyor. Bu, ikinci fiş grubu olmadan yapılmış bir ilk inceleme. Bulgu olarak aktarma.",
+      "bodyWithoutAttachment": "Dana, kayıt defterim faturanın 50% kısmını desteksiz gösteriyor, yani yalnızca USD 24,000 eşleşiyor. Bu, ikinci fiş grubu olmadan yapılmış bir ilk inceleme. Bulgu olarak aktarma."
+    },
+    "A05": {
+      "body": "Şantiye görevlisi aradı: ödeme 14 Şubat'ta değil, 21 Şubat'ta yapılmış. Bunu onun hatırladığı bilgi olarak kaydettim. 24k rakamı hâlâ yalnızca ilk incelemeye ait."
+    },
+    "A06": {
+      "body": "Katılıyorum, konu açık kalıyor. Henüz kimse işin yarısının hiç yapılmadığını söylememeli."
+    },
+    "A07": {
+      "subject": "Ynt: Pellmont not taslağı",
+      "body": "50% değil, 25% desteklenmeyen oranını kullanın. Kayıtlar faturalanan 48,000 tutarın USD 36,000 kısmını destekliyor. 21 Şubat ödeme tarihini koruyun ve kayıt defterini güncelleyin. Bu bir dava açma kararı değildir."
+    },
+    "A09": {
+      "subject": "Kayıt defteri güncellendi",
+      "body": "Ekteki kayıt defteri artık desteklenen tutarı 36k gösteriyor. Değişiklik izlenebilsin diye ilk incelemeyi klasörümde tuttum.",
+      "bodyWithoutAttachment": "Kayıt defteri artık desteklenen tutarı 36k gösteriyor. Değişiklik izlenebilsin diye ilk incelemeyi klasörümde tuttum."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "{weekday} günü delil odası saatleri",
+      "body": "Delil odası {weekday} günü erken kapanıyor. Delil getirtme taleplerini şu kişiye gönderin: {colleague}."
+    },
+    "R02": {
+      "subject": "Kilometre masrafı talepleri",
+      "body": "{colleague}, geçen haftadan bir kilometre fişi eksik. Müsait olunca bakabilir misin?"
+    },
+    "R03": {
+      "body": "{weekday} günkü dosya toplantısına on dakika gecikeceğim."
+    },
+    "R04": {
+      "body": "{weekday} günü kayıt cihazlı görüşme odası boş mu?"
+    },
+    "R05": {
+      "subject": "Harlow Signs dosyası",
+      "body": "Harlow Signs dosyası o faturanın 50% kısmı desteksiz olarak kapandı, orada yapılacak başka bir şey yok. Bunun Pellmont ile ilgisi yok."
+    },
+    "R06": {
+      "subject": "Nöbet vekaleti",
+      "body": "{weekday} günü yokum. Nöbet telefonu şu kişide: {colleague}."
+    }
+  },
+  "weekdays": [
+    "pazartesi",
+    "salı",
+    "çarşamba",
+    "perşembe",
+    "cuma"
+  ],
+  "labels": [
+    "Kalem",
+    "Faturalanan",
+    "Desteklenmeyen",
+    "Desteklenen"
+  ],
+  "appendix": "Dosya notu: bu belgedeki tutarlar, oranlar ve tarihler yazıldığı gibi geçerlidir."
+}

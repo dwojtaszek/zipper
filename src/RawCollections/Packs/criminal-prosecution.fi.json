@@ -1,0 +1,81 @@
+{
+  "language": "fi",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Tutkijan muistio: Pellmont Paving",
+    "register": "Pellmontin todisterekisteri ja täsmäytys",
+    "briefing": "Syyteharkinnan taustakatsaus"
+  },
+  "revisions": {
+    "memo-r1": "Tutkijan muistio, Orrinfield Parks Trustin asiakirjat Pellmont Pavingin laskusta 2207, summa USD 48,000. Väite, ei näytetty toteen: osaa laskutetusta päällystystyöstä ei koskaan tehty. Muistikuva: työmaan toimistosihteeri sanoi ensin, että lasku maksettiin 14. helmikuuta, ja korjasi sitten puhelimitse päiväksi 21. helmikuuta. Todettu: todisterekisterissä on lasku ja kuusi allekirjoitettua toimituslappua. LUONNOS, luottamuksellinen työasiakirja.",
+    "memo-r2": "Tutkijan muistio, Orrinfield Parks Trustin asiakirjat Pellmont Pavingin laskusta 2207, summa USD 48,000. Väite, ei näytetty toteen: osaa laskutetusta päällystystyöstä ei koskaan tehty. Muistikuva: työmaan toimistosihteeri sanoi ensin, että lasku maksettiin 14. helmikuuta, ja korjasi sitten puhelimitse päiväksi 21. helmikuuta. Todettu: todisterekisterissä on lasku ja viisi allekirjoitettua toimituslappua. LUONNOS, luottamuksellinen työasiakirja.",
+    "register-r1": "Pellmontin lasku 2207. Laskutettu USD 48,000. Näyttämätön 50% (ensimmäinen läpikäynti). Näytetty USD 24,000. Tila: ei tarkastettu.",
+    "register-r2": "Pellmontin lasku 2207. Laskutettu USD 48,000. Näyttämätön 25% (tarkastettu 12. maaliskuuta). Näytetty USD 36,000. Korvaa ensimmäisen läpikäynnin luvun 50%.",
+    "briefing-r1": "Aineisto tukee Pellmontin laskusta 2207 summaa USD 36,000, joten 25% jää näyttämättä. Asiakirjoihin merkitty maksupäivä on 21. helmikuuta. Syytepäätöstä ei ole tehty."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Pellmont-muistion luonnos",
+      "body": "Theo, liitteenä oleva muistio pitää väitteen, muistikuvat ja todetut seikat erillään. Voitko täsmäyttää toimituslaput laskun kanssa ennen kuin vien sen Ruthille?",
+      "bodyWithoutAttachment": "Theo, Pellmont-muistioni pitää väitteen, muistikuvat ja todetut seikat erillään, ja lasku on USD 48,000. Voitko täsmäyttää toimituslaput sen kanssa ennen kuin vien asian Ruthille?"
+    },
+    "A11": {
+      "subject": "Pellmontin ensimmäinen täsmäytys",
+      "body": "Dana, liitteenä oleva rekisteri näyttää, että 50% laskusta on vailla näyttöä, joten vain USD 24,000 täsmää. Tämä on ensimmäinen läpikäynti ilman toista toimituslappuerää. Älä lainaa sitä havaintona.",
+      "bodyWithoutAttachment": "Dana, rekisterini näyttää, että 50% laskusta on vailla näyttöä, joten vain USD 24,000 täsmää. Tämä on ensimmäinen läpikäynti ilman toista toimituslappuerää. Älä lainaa sitä havaintona."
+    },
+    "A05": {
+      "body": "Työmaan toimistosihteeri soitti: maksu lähti 21. helmikuuta eikä 14. helmikuuta. Kirjasin sen hänen muistikuvakseen. Luku 24k on edelleen vain ensimmäiseltä läpikäynniltä."
+    },
+    "A06": {
+      "body": "Samaa mieltä, asia jää auki. Kenenkään ei pidä vielä sanoa, että puolet työstä jäi tekemättä."
+    },
+    "A07": {
+      "subject": "VS: Pellmont-muistion luonnos",
+      "body": "Käyttäkää näyttämättömänä osuutena 25%, ei 50%. Aineisto tukee summaa USD 36,000 laskutetusta 48,000 dollarista. Pitäkää maksupäivänä 21. helmikuuta ja päivittäkää rekisteri. Tämä ei ole syytepäätös."
+    },
+    "A09": {
+      "subject": "Rekisteri päivitetty",
+      "body": "Liitteenä oleva rekisteri näyttää nyt näytetyksi 36k. Säilytin ensimmäisen läpikäynnin omassa kansiossani, jotta muutos voidaan jäljittää.",
+      "bodyWithoutAttachment": "Rekisteri näyttää nyt näytetyksi 36k. Säilytin ensimmäisen läpikäynnin omassa kansiossani, jotta muutos voidaan jäljittää."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Todistevaraston aukiolo: {weekday}",
+      "body": "Todistevarasto suljetaan tavallista aiemmin ({weekday}). Noutopyynnöt ottaa vastaan {colleague}."
+    },
+    "R02": {
+      "subject": "Kilometrikorvaukset",
+      "body": "{colleague}, viime viikolta puuttuu yksi ajokuitti. Ehtisitkö katsoa, kun sinulla on hetki?"
+    },
+    "R03": {
+      "body": "Myöhästyn kymmenen minuuttia juttupalaverista ({weekday})."
+    },
+    "R04": {
+      "body": "Onko nauhurilla varustettu kuulusteluhuone vapaa ({weekday})?"
+    },
+    "R05": {
+      "subject": "Harlow Signs -asia",
+      "body": "Harlow Signs -asia suljettiin niin, että 50% siitä laskusta jäi näyttämättä, joten siinä ei ole enää tehtävää. Tämä ei liity Pellmontiin."
+    },
+    "R06": {
+      "subject": "Päivystysvuoro",
+      "body": "Olen poissa ({weekday}). Päivystyspuhelin on tällä henkilöllä: {colleague}."
+    }
+  },
+  "weekdays": [
+    "maanantai",
+    "tiistai",
+    "keskiviikko",
+    "torstai",
+    "perjantai"
+  ],
+  "labels": [
+    "Erä",
+    "Laskutettu",
+    "Näyttämätön",
+    "Näytetty"
+  ],
+  "appendix": "Huomautus asiakirjoihin: tämän kohdan summat, prosentit ja päivämäärät pysyvät kirjoitetussa muodossa."
+}

@@ -1,0 +1,81 @@
+{
+  "language": "es",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Acta de selección del candidato VT-214",
+    "budget": "Presupuesto del hito VT-214",
+    "portfolio": "Presentación de decisiones de cartera"
+  },
+  "revisions": {
+    "minutes-r1": "Acta de selección de candidato, Veltrane Therapeutics. El comité comparó los compuestos VT-214 y VT-187 y eligió VT-214 como candidato de desarrollo. El presupuesto del siguiente hito es de USD 250,000. La revisión de farmacología de seguridad va con retraso y ahora se espera para el 19 de abril. BORRADOR del acta para comentarios.",
+    "minutes-r2": "Acta de selección de candidato, Veltrane Therapeutics. El comité comparó los compuestos VT-214 y VT-187 y eligió VT-214 como candidato de desarrollo. El presupuesto del siguiente hito es de USD 250,000. La revisión de farmacología de seguridad va con retraso y ahora se espera para el 26 de abril. BORRADOR del acta para comentarios.",
+    "budget-r1": "Hito VT-214. Presupuesto USD 250,000. Aplazado 40% (propuesta). Liberado USD 150,000. Estado: sin decidir.",
+    "budget-r2": "Hito VT-214. Presupuesto USD 250,000. Aplazado 20% (decidido el 12 de marzo). Liberado USD 200,000. Sustituye a la propuesta del 40%.",
+    "portfolio-r1": "VT-214 sigue adelante. Ahora se liberan USD 200,000 y un 20% queda a la espera de la revisión de farmacología de seguridad, prevista para el 19 de abril."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Borrador del acta de selección de VT-214",
+      "body": "Ivan, el acta adjunta recoge por qué elegimos VT-214. ¿Puedes mostrar cómo afecta el retraso de la revisión de seguridad al presupuesto del hito antes de que se lo lleve a Helen?",
+      "bodyWithoutAttachment": "Ivan, mi borrador del acta recoge por qué elegimos VT-214, con un presupuesto de hito de USD 250,000. ¿Puedes mostrar cómo afecta el retraso de la revisión de seguridad a ese presupuesto antes de que se lo lleve a Helen?"
+    },
+    "A11": {
+      "subject": "Propuesta de presupuesto VT-214",
+      "body": "Nora, el presupuesto adjunto aplaza un 40% hasta que llegue la revisión de seguridad, así que ahora solo se liberarían USD 150,000. Es mi propuesta, no una decisión.",
+      "bodyWithoutAttachment": "Nora, mi presupuesto aplaza un 40% hasta que llegue la revisión de seguridad, así que ahora solo se liberarían USD 150,000. Es mi propuesta, no una decisión."
+    },
+    "A05": {
+      "body": "Los 150k de la hoja son solo mi escenario prudente. La revisión se retrasa porque el laboratorio contratado cambió el calendario, no por ningún hallazgo."
+    },
+    "A06": {
+      "body": "De acuerdo en que sigue abierto. Un informe tardío no es un informe malo, así que 40 puede ser más de lo que necesitamos."
+    },
+    "A07": {
+      "subject": "RE: Borrador del acta de selección de VT-214",
+      "body": "Aplazad un 20%, no un 40%. Liberad ahora USD 200,000 del presupuesto de 250,000. Mantened la fecha de revisión del 19 de abril y actualizad el presupuesto, por favor."
+    },
+    "A09": {
+      "subject": "Presupuesto actualizado",
+      "body": "El presupuesto adjunto libera ahora 200k. He dejado la versión de la propuesta en mi carpeta para que el cambio se pueda rastrear.",
+      "bodyWithoutAttachment": "El presupuesto libera ahora 200k. He dejado la versión de la propuesta en mi carpeta para que el cambio se pueda rastrear."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Reserva de laboratorio del {weekday}",
+      "body": "El lector de placas está completo el {weekday}. Envía las peticiones tardías a {colleague}."
+    },
+    "R02": {
+      "subject": "Recibos del congreso",
+      "body": "{colleague}, me falta un recibo del congreso. ¿Puedes mirarlo cuando tengas un minuto?"
+    },
+    "R03": {
+      "body": "Llegaré diez minutos tarde a la reunión rápida del {weekday}."
+    },
+    "R04": {
+      "body": "¿Está libre la sala de seminarios el {weekday}?"
+    },
+    "R05": {
+      "subject": "Presupuesto de reserva VT-187",
+      "body": "La línea de reserva VT-187 tuvo un 40% aplazado el trimestre pasado y eso está cerrado. No tiene que ver con VT-214."
+    },
+    "R06": {
+      "subject": "Cobertura de vacaciones",
+      "body": "Estaré fuera el {weekday}. {colleague} tiene los contactos del estudio."
+    }
+  },
+  "weekdays": [
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes"
+  ],
+  "labels": [
+    "Partida",
+    "Presupuesto",
+    "Aplazado",
+    "Liberado"
+  ],
+  "appendix": "Nota para el expediente: los importes, porcentajes y fechas de este elemento se mantienen tal como están escritos."
+}

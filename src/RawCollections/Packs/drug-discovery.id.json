@@ -1,0 +1,70 @@
+{
+  "language": "id",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Notulen pemilihan kandidat VT-214",
+    "budget": "Anggaran tahap capaian VT-214",
+    "portfolio": "Materi presentasi keputusan portofolio"
+  },
+  "revisions": {
+    "minutes-r1": "Notulen pemilihan kandidat, Veltrane Therapeutics. Komite membandingkan senyawa VT-214 dan VT-187 lalu memilih VT-214 sebagai kandidat pengembangan. Anggaran tahap capaian berikutnya adalah USD 250,000. Tinjauan farmakologi keamanan terlambat dan kini diperkirakan selesai pada 19 April. DRAF notulen untuk ditanggapi.",
+    "minutes-r2": "Notulen pemilihan kandidat, Veltrane Therapeutics. Komite membandingkan senyawa VT-214 dan VT-187 lalu memilih VT-214 sebagai kandidat pengembangan. Anggaran tahap capaian berikutnya adalah USD 250,000. Tinjauan farmakologi keamanan terlambat dan kini diperkirakan selesai pada 26 April. DRAF notulen untuk ditanggapi.",
+    "budget-r1": "Tahap capaian VT-214. Anggaran USD 250,000. Ditangguhkan 40% (usulan). Dicairkan USD 150,000. Status: belum diputuskan.",
+    "budget-r2": "Tahap capaian VT-214. Anggaran USD 250,000. Ditangguhkan 20% (diputuskan 12 Maret). Dicairkan USD 200,000. Menggantikan usulan 40%.",
+    "portfolio-r1": "VT-214 dilanjutkan. USD 200,000 dicairkan sekarang dan 20% menunggu tinjauan farmakologi keamanan, yang diperkirakan selesai pada 19 April."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Draf notulen pemilihan VT-214",
+      "body": "Ivan, notulen terlampir mencatat alasan kita memilih VT-214. Bisakah kamu tunjukkan dampak keterlambatan tinjauan keamanan terhadap anggaran tahap capaian sebelum saya bawa ke Helen?",
+      "bodyWithoutAttachment": "Ivan, draf notulen saya mencatat alasan kita memilih VT-214, dengan anggaran tahap capaian USD 250,000. Bisakah kamu tunjukkan dampak keterlambatan tinjauan keamanan terhadap anggaran itu sebelum saya bawa ke Helen?"
+    },
+    "A11": {
+      "subject": "Usulan anggaran VT-214",
+      "body": "Nora, anggaran terlampir menangguhkan 40% sampai tinjauan keamanan masuk, jadi hanya USD 150,000 yang dicairkan sekarang. Itu usulan saya, bukan keputusan.",
+      "bodyWithoutAttachment": "Nora, anggaran saya menangguhkan 40% sampai tinjauan keamanan masuk, jadi hanya USD 150,000 yang dicairkan sekarang. Itu usulan saya, bukan keputusan."
+    },
+    "A05": {
+      "body": "Angka 150k di lembar itu cuma skenario hati-hati saya. Tinjauannya terlambat karena laboratorium kontrak menjadwal ulang, bukan karena ada temuan."
+    },
+    "A06": {
+      "body": "Setuju, ini masih terbuka. Laporan yang terlambat bukan berarti laporan buruk, jadi 40 mungkin lebih besar dari yang kita perlukan."
+    },
+    "A07": {
+      "subject": "Bls: Draf notulen pemilihan VT-214",
+      "body": "Tangguhkan 20%, bukan 40%. Cairkan sekarang USD 200,000 dari anggaran 250,000. Pertahankan tanggal tinjauan 19 April dan tolong perbarui anggarannya."
+    },
+    "A09": {
+      "subject": "Anggaran sudah diperbarui",
+      "body": "Anggaran terlampir sekarang mencairkan 200k. Versi usulan saya simpan di folder saya supaya perubahannya bisa ditelusuri.",
+      "bodyWithoutAttachment": "Anggarannya sekarang mencairkan 200k. Versi usulan saya simpan di folder saya supaya perubahannya bisa ditelusuri."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Pemesanan lab untuk hari {weekday}",
+      "body": "Alat pembaca pelat sudah penuh dipesan pada hari {weekday}. Kirim permintaan susulan ke {colleague}."
+    },
+    "R02": {
+      "subject": "Bukti pengeluaran konferensi",
+      "body": "{colleague}, ada satu kuitansi konferensi saya yang hilang. Bisa tolong dicek kalau sempat?"
+    },
+    "R03": {
+      "body": "Saya telat sepuluh menit untuk rapat singkat hari {weekday}."
+    },
+    "R04": {
+      "body": "Ruang seminar kosong hari {weekday}?"
+    },
+    "R05": {
+      "subject": "Anggaran cadangan VT-187",
+      "body": "Pos cadangan VT-187 ditangguhkan 40% pada kuartal lalu dan itu sudah ditutup. Ini terpisah dari VT-214."
+    },
+    "R06": {
+      "subject": "Pengganti selama cuti",
+      "body": "Saya tidak masuk hari {weekday}. Daftar kontak studi ada pada {colleague}."
+    }
+  },
+  "weekdays": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"],
+  "labels": ["Pos", "Anggaran", "Ditangguhkan", "Dicairkan"],
+  "appendix": "Catatan berkas: jumlah, persentase, dan tanggal dalam materi ini tetap sesuai yang tertulis."
+}

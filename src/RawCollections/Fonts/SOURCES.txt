@@ -1,11 +1,11 @@
 Built by tests/raw-pdf/build_fonts.py with HarfBuzz 15.0.0.
 Noto fonts, SIL Open Font License (OFL.txt).
 
-zh-Hans.ttf  55728 bytes  from Noto Sans CJK SC  sha256 b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a
-zh-Hant.ttf  60456 bytes  from Noto Sans CJK TC  sha256 b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a
-ja.ttf  51956 bytes  from Noto Sans CJK JP  sha256 b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a
-ko.ttf  25152 bytes  from Noto Sans CJK KR  sha256 b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a
-th.ttf  18044 bytes  from NotoSansThai  sha256 61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44
-hi.ttf  25528 bytes  from NotoSansDevanagari  sha256 4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313
-bn.ttf  26740 bytes  from NotoSansBengali  sha256 b55c62ee531e3214da6c0701daecea89a52ba42db7d8206b92e6b51f397a3193
-ta.ttf  23948 bytes  from NotoSansTamil  sha256 3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9
+zh-Hans.ttf  89208 bytes  from Noto Sans CJK SC  sha256 b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a
+zh-Hant.ttf  108428 bytes  from Noto Sans CJK TC  sha256 b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a
+ja.ttf  90936 bytes  from Noto Sans CJK JP  sha256 b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a
+ko.ttf  37464 bytes  from Noto Sans CJK KR  sha256 b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a
+th.ttf  19124 bytes  from NotoSansThai  sha256 61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44
+hi.ttf  29408 bytes  from NotoSansDevanagari  sha256 4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313
+bn.ttf  34480 bytes  from NotoSansBengali  sha256 b55c62ee531e3214da6c0701daecea89a52ba42db7d8206b92e6b51f397a3193
+ta.ttf  26228 bytes  from NotoSansTamil  sha256 3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9

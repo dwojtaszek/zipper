@@ -1,0 +1,81 @@
+{
+  "language": "cs",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Záznam vyšetřovatele k Pellmont Paving",
+    "register": "Evidence důkazů a odsouhlasení Pellmont",
+    "briefing": "Podklady k posouzení obvinění"
+  },
+  "revisions": {
+    "memo-r1": "Záznam vyšetřovatele, spis Orrinfield Parks Trust k faktuře 2207 společnosti Pellmont Paving na USD 48,000. Tvrzení, neprokázané: část vyfakturované obnovy povrchu nebyla nikdy provedena. Vzpomínka: úřednice na stavbě nejprve uvedla, že faktura byla uhrazena 14. února, a poté to po telefonu opravila na 21. února. Zjištěno: evidence důkazů obsahuje fakturu a šest podepsaných dodacích lístků. NÁVRH, důvěrný pracovní dokument.",
+    "memo-r2": "Záznam vyšetřovatele, spis Orrinfield Parks Trust k faktuře 2207 společnosti Pellmont Paving na USD 48,000. Tvrzení, neprokázané: část vyfakturované obnovy povrchu nebyla nikdy provedena. Vzpomínka: úřednice na stavbě nejprve uvedla, že faktura byla uhrazena 14. února, a poté to po telefonu opravila na 21. února. Zjištěno: evidence důkazů obsahuje fakturu a pět podepsaných dodacích lístků. NÁVRH, důvěrný pracovní dokument.",
+    "register-r1": "Faktura Pellmont 2207. Fakturováno USD 48,000. Nedoloženo 50% (první průchod). Doloženo USD 24,000. Stav: nezkontrolováno.",
+    "register-r2": "Faktura Pellmont 2207. Fakturováno USD 48,000. Nedoloženo 25% (zkontrolováno 12. března). Doloženo USD 36,000. Nahrazuje první průchod s 50%.",
+    "briefing-r1": "Záznamy dokládají USD 36,000 z faktury Pellmont 2207, přičemž 25% zůstává nedoloženo. Datum platby ve spisu je 21. února. O obvinění se nerozhoduje."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Návrh záznamu k Pellmont",
+      "body": "Theo, přiložený záznam odděluje tvrzení, vzpomínky a to, co je zjištěno. Můžeš odsouhlasit dodací lístky s fakturou, než to ponesu Ruth?",
+      "bodyWithoutAttachment": "Theo, můj záznam k Pellmont odděluje tvrzení, vzpomínky a to, co je zjištěno, a faktura je na USD 48,000. Můžeš s ní odsouhlasit dodací lístky, než to ponesu Ruth?"
+    },
+    "A11": {
+      "subject": "První odsouhlasení Pellmont",
+      "body": "Dano, přiložená evidence ukazuje 50% faktury jako nedoložené, takže spárováno je jen USD 24,000. Je to první průchod bez druhé dávky lístků. Necituj to jako zjištění.",
+      "bodyWithoutAttachment": "Dano, moje evidence ukazuje 50% faktury jako nedoložené, takže spárováno je jen USD 24,000. Je to první průchod bez druhé dávky lístků. Necituj to jako zjištění."
+    },
+    "A05": {
+      "body": "Volala úřednice ze stavby: platba odešla 21. února, ne 14. února. Zapsal jsem to jako její vzpomínku. Částka 24k je pořád jen z prvního průchodu."
+    },
+    "A06": {
+      "body": "Souhlasím, zůstává to otevřené. Nikdo by zatím neměl říkat, že polovina práce nebyla nikdy provedena."
+    },
+    "A07": {
+      "subject": "Re: Návrh záznamu k Pellmont",
+      "body": "Použijte 25% nedoložených, ne 50%. Záznamy dokládají USD 36,000 z fakturovaných 48,000. Datum platby 21. února ponechte a aktualizujte evidenci. Není to rozhodnutí o obvinění."
+    },
+    "A09": {
+      "subject": "Evidence aktualizována",
+      "body": "Přiložená evidence teď ukazuje 36k jako doložené. První průchod jsem si nechal ve složce, aby šlo změnu dohledat.",
+      "bodyWithoutAttachment": "Evidence teď ukazuje 36k jako doložené. První průchod jsem si nechal ve složce, aby šlo změnu dohledat."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Otevírací doba skladu důkazů na {weekday}",
+      "body": "Sklad důkazů na {weekday} zavírá dříve. Žádosti o vydání posílejte na: {colleague}."
+    },
+    "R02": {
+      "subject": "Cestovní náhrady",
+      "body": "{colleague}, z minulého týdne chybí jeden výkaz ujetých kilometrů. Podíváš se na to, až budeš mít chvilku?"
+    },
+    "R03": {
+      "body": "Na poradu k případu ({weekday}) dorazím o deset minut později."
+    },
+    "R04": {
+      "body": "Je výslechová místnost s nahrávacím zařízením na {weekday} volná?"
+    },
+    "R05": {
+      "subject": "Spis Harlow Signs",
+      "body": "Spis Harlow Signs se uzavřel s 50% té faktury nedoloženými, takže tam už není co dělat. S Pellmont to nesouvisí."
+    },
+    "R06": {
+      "subject": "Zástup ve službě",
+      "body": "Na {weekday} budu pryč. Služební telefon má {colleague}."
+    }
+  },
+  "weekdays": [
+    "pondělí",
+    "úterý",
+    "středa",
+    "čtvrtek",
+    "pátek"
+  ],
+  "labels": [
+    "Položka",
+    "Fakturováno",
+    "Nedoloženo",
+    "Doloženo"
+  ],
+  "appendix": "Poznámka do spisu: částky, sazby a data v tomto dokumentu zůstávají tak, jak jsou uvedeny."
+}

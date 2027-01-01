@@ -1,0 +1,81 @@
+{
+  "language": "pt",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Ata da seleção do candidato VT-214",
+    "budget": "Orçamento por marcos do VT-214",
+    "portfolio": "Apresentação da decisão de portefólio"
+  },
+  "revisions": {
+    "minutes-r1": "Ata da seleção de candidato, Veltrane Therapeutics. O comité comparou os compostos VT-214 e VT-187 e escolheu o VT-214 como candidato a desenvolvimento. O orçamento do próximo marco é de USD 250,000. A revisão de farmacologia de segurança está atrasada e é agora esperada a 19 de abril. MINUTA da ata para comentários.",
+    "minutes-r2": "Ata da seleção de candidato, Veltrane Therapeutics. O comité comparou os compostos VT-214 e VT-187 e escolheu o VT-214 como candidato a desenvolvimento. O orçamento do próximo marco é de USD 250,000. A revisão de farmacologia de segurança está atrasada e é agora esperada a 26 de abril. MINUTA da ata para comentários.",
+    "budget-r1": "Marco do VT-214. Orçamento USD 250,000. Diferido 40% (proposta). Libertado USD 150,000. Estado: por decidir.",
+    "budget-r2": "Marco do VT-214. Orçamento USD 250,000. Diferido 20% (decidido a 12 de março). Libertado USD 200,000. Substitui a proposta de 40%.",
+    "portfolio-r1": "O VT-214 avança. São libertados agora USD 200,000 e 20% aguardam a revisão de farmacologia de segurança, esperada a 19 de abril."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Minuta da ata de seleção do VT-214",
+      "body": "Ivan, a ata em anexo regista porque escolhemos o VT-214. Podes mostrar o que o atraso da revisão de segurança faz ao orçamento do marco antes de eu o levar à Helen?",
+      "bodyWithoutAttachment": "Ivan, a minha minuta da ata regista porque escolhemos o VT-214, com um orçamento do marco de USD 250,000. Podes mostrar o que o atraso da revisão de segurança faz a esse orçamento antes de eu o levar à Helen?"
+    },
+    "A11": {
+      "subject": "Proposta de orçamento do VT-214",
+      "body": "Nora, o orçamento em anexo difere 40% até chegar a revisão de segurança, pelo que só USD 150,000 seriam libertados agora. É a minha proposta, não uma decisão.",
+      "bodyWithoutAttachment": "Nora, o meu orçamento difere 40% até chegar a revisão de segurança, pelo que só USD 150,000 seriam libertados agora. É a minha proposta, não uma decisão."
+    },
+    "A05": {
+      "body": "Os 150k na folha são apenas o meu cenário prudente. A revisão está atrasada porque o laboratório contratado reagendou, não por causa de algum resultado."
+    },
+    "A06": {
+      "body": "De acordo, está em aberto. Um relatório atrasado não é um mau relatório, por isso 40 pode ser mais do que precisamos."
+    },
+    "A07": {
+      "subject": "RE: Minuta da ata de seleção do VT-214",
+      "body": "Difiram 20%, não 40%. Libertem agora USD 200,000 do orçamento de 250,000. Mantenham a data de revisão de 19 de abril e atualizem o orçamento, por favor."
+    },
+    "A09": {
+      "subject": "Orçamento atualizado",
+      "body": "O orçamento em anexo liberta agora 200k. Deixei a versão da proposta na minha pasta para a alteração ficar rastreável.",
+      "bodyWithoutAttachment": "O orçamento liberta agora 200k. Deixei a versão da proposta na minha pasta para a alteração ficar rastreável."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Reservas do laboratório: {weekday}",
+      "body": "O leitor de placas está totalmente reservado na {weekday}. Enviem pedidos tardios para {colleague}."
+    },
+    "R02": {
+      "subject": "Recibos da conferência",
+      "body": "{colleague}, falta-me um recibo da conferência. Podes ver quando tiveres um minuto?"
+    },
+    "R03": {
+      "body": "Vou chegar dez minutos depois à reunião rápida de {weekday}."
+    },
+    "R04": {
+      "body": "A sala de seminários está livre na {weekday}?"
+    },
+    "R05": {
+      "subject": "Orçamento de reserva do VT-187",
+      "body": "A linha de reserva VT-187 teve 40% diferidos no trimestre passado e isso está encerrado. Não tem relação com o VT-214."
+    },
+    "R06": {
+      "subject": "Substituição nas férias",
+      "body": "Não estarei na {weekday}. {colleague} tem os contactos do estudo."
+    }
+  },
+  "weekdays": [
+    "segunda-feira",
+    "terça-feira",
+    "quarta-feira",
+    "quinta-feira",
+    "sexta-feira"
+  ],
+  "labels": [
+    "Item",
+    "Orçamento",
+    "Diferido",
+    "Libertado"
+  ],
+  "appendix": "Nota para o processo: os montantes, taxas e datas deste elemento mantêm-se como estão escritos."
+}

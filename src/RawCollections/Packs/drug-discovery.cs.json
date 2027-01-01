@@ -1,0 +1,81 @@
+{
+  "language": "cs",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "Zápis z výběru kandidáta VT-214",
+    "budget": "Rozpočet milníku VT-214",
+    "portfolio": "Prezentace k rozhodnutí o portfoliu"
+  },
+  "revisions": {
+    "minutes-r1": "Zápis z výběru kandidáta, Veltrane Therapeutics. Komise porovnala sloučeniny VT-214 a VT-187 a jako vývojového kandidáta vybrala VT-214. Rozpočet na další milník je USD 250,000. Posouzení bezpečnostní farmakologie má zpoždění a nyní se očekává 19. dubna. NÁVRH zápisu k připomínkám.",
+    "minutes-r2": "Zápis z výběru kandidáta, Veltrane Therapeutics. Komise porovnala sloučeniny VT-214 a VT-187 a jako vývojového kandidáta vybrala VT-214. Rozpočet na další milník je USD 250,000. Posouzení bezpečnostní farmakologie má zpoždění a nyní se očekává 26. dubna. NÁVRH zápisu k připomínkám.",
+    "budget-r1": "Milník VT-214. Rozpočet USD 250,000. Odloženo 40% (návrh). Uvolněno USD 150,000. Stav: nerozhodnuto.",
+    "budget-r2": "Milník VT-214. Rozpočet USD 250,000. Odloženo 20% (rozhodnuto 12. března). Uvolněno USD 200,000. Nahrazuje návrh s 40%.",
+    "portfolio-r1": "VT-214 pokračuje. Nyní se uvolňuje USD 200,000 a 20% čeká na posouzení bezpečnostní farmakologie, očekávané 19. dubna."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Návrh zápisu o výběru VT-214",
+      "body": "Ivane, přiložený zápis uvádí, proč jsme vybrali VT-214. Můžeš ukázat, co opožděné posouzení bezpečnosti udělá s rozpočtem milníku, než to ponesu Helen?",
+      "bodyWithoutAttachment": "Ivane, můj návrh zápisu uvádí, proč jsme vybrali VT-214, s rozpočtem milníku USD 250,000. Můžeš ukázat, co opožděné posouzení bezpečnosti udělá s tímto rozpočtem, než to ponesu Helen?"
+    },
+    "A11": {
+      "subject": "Návrh rozpočtu VT-214",
+      "body": "Noro, přiložený rozpočet odkládá 40%, dokud nebude posouzení bezpečnosti, takže teď by se uvolnilo jen USD 150,000. Je to můj návrh, ne rozhodnutí.",
+      "bodyWithoutAttachment": "Noro, můj rozpočet odkládá 40%, dokud nebude posouzení bezpečnosti, takže teď by se uvolnilo jen USD 150,000. Je to můj návrh, ne rozhodnutí."
+    },
+    "A05": {
+      "body": "Těch 150k v tabulce je jen moje opatrná varianta. Posouzení má zpoždění, protože smluvní laboratoř přesunula termín, ne kvůli nějakému nálezu."
+    },
+    "A06": {
+      "body": "Souhlasím, že je to otevřené. Pozdní zpráva není špatná zpráva, takže 40 může být víc, než potřebujeme."
+    },
+    "A07": {
+      "subject": "Re: Návrh zápisu o výběru VT-214",
+      "body": "Odložte 20%, ne 40%. Z rozpočtu 250,000 teď uvolněte USD 200,000. Termín posouzení 19. dubna ponechte a aktualizujte prosím rozpočet."
+    },
+    "A09": {
+      "subject": "Rozpočet aktualizován",
+      "body": "Přiložený rozpočet teď uvolňuje 200k. Verzi s návrhem jsem si nechal ve složce, aby šlo změnu dohledat.",
+      "bodyWithoutAttachment": "Rozpočet teď uvolňuje 200k. Verzi s návrhem jsem si nechal ve složce, aby šlo změnu dohledat."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Rezervace v laboratoři na {weekday}",
+      "body": "Čtečka destiček je na {weekday} plně obsazená. Pozdní žádosti posílejte na: {colleague}."
+    },
+    "R02": {
+      "subject": "Účtenky z konference",
+      "body": "{colleague}, chybí mi jedna účtenka z konference. Podíváš se na to, až budeš mít chvilku?"
+    },
+    "R03": {
+      "body": "Na stand-up ({weekday}) dorazím o deset minut později."
+    },
+    "R04": {
+      "body": "Je seminární místnost na {weekday} volná?"
+    },
+    "R05": {
+      "subject": "Záložní rozpočet VT-187",
+      "body": "U záložní linie VT-187 bylo minulé čtvrtletí odloženo 40% a to je uzavřené. S VT-214 to nesouvisí."
+    },
+    "R06": {
+      "subject": "Zástup během dovolené",
+      "body": "Na {weekday} budu pryč. Kontakty ke studii má {colleague}."
+    }
+  },
+  "weekdays": [
+    "pondělí",
+    "úterý",
+    "středa",
+    "čtvrtek",
+    "pátek"
+  ],
+  "labels": [
+    "Položka",
+    "Rozpočet",
+    "Odloženo",
+    "Uvolněno"
+  ],
+  "appendix": "Poznámka do spisu: částky, sazby a data v tomto dokumentu zůstávají tak, jak jsou uvedeny."
+}

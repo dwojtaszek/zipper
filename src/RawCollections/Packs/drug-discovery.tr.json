@@ -1,0 +1,81 @@
+{
+  "language": "tr",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "minutes": "VT-214 aday seçimi toplantı tutanağı",
+    "budget": "VT-214 kilometre taşı bütçesi",
+    "portfolio": "Portföy karar sunumu"
+  },
+  "revisions": {
+    "minutes-r1": "Aday seçimi tutanağı, Veltrane Therapeutics. Komite VT-214 ve VT-187 bileşiklerini karşılaştırdı ve geliştirme adayı olarak VT-214'ü seçti. Sonraki kilometre taşı bütçesi USD 250,000. Güvenlilik farmakolojisi incelemesi gecikti ve şimdi 19 Nisan'da bekleniyor. Görüş için TASLAK tutanak.",
+    "minutes-r2": "Aday seçimi tutanağı, Veltrane Therapeutics. Komite VT-214 ve VT-187 bileşiklerini karşılaştırdı ve geliştirme adayı olarak VT-214'ü seçti. Sonraki kilometre taşı bütçesi USD 250,000. Güvenlilik farmakolojisi incelemesi gecikti ve şimdi 26 Nisan'da bekleniyor. Görüş için TASLAK tutanak.",
+    "budget-r1": "VT-214 kilometre taşı. Bütçe USD 250,000. Ertelenen 40% (öneri). Serbest bırakılan USD 150,000. Durum: karar verilmedi.",
+    "budget-r2": "VT-214 kilometre taşı. Bütçe USD 250,000. Ertelenen 20% (12 Mart'ta karar verildi). Serbest bırakılan USD 200,000. 40% önerisinin yerini alır.",
+    "portfolio-r1": "VT-214 devam ediyor. USD 200,000 şimdi serbest bırakılıyor; 20% ise 19 Nisan'da beklenen güvenlilik farmakolojisi incelemesini bekliyor."
+  },
+  "activities": {
+    "A02": {
+      "subject": "VT-214 seçim tutanağı taslağı",
+      "body": "Ivan, ekteki tutanakta VT-214'ü neden seçtiğimiz kayıtlı. Helen'e götürmeden önce geciken güvenlilik incelemesinin kilometre taşı bütçesine etkisini gösterebilir misin?",
+      "bodyWithoutAttachment": "Ivan, taslak tutanağımda VT-214'ü neden seçtiğimiz kayıtlı; kilometre taşı bütçesi USD 250,000. Helen'e götürmeden önce geciken güvenlilik incelemesinin bu bütçeye etkisini gösterebilir misin?"
+    },
+    "A11": {
+      "subject": "VT-214 bütçe önerisi",
+      "body": "Nora, ekteki bütçe güvenlilik incelemesi gelene kadar 40% kısmını erteliyor, yani şimdi yalnızca USD 150,000 serbest bırakılır. Bu benim önerim, karar değil.",
+      "bodyWithoutAttachment": "Nora, bütçem güvenlilik incelemesi gelene kadar 40% kısmını erteliyor, yani şimdi yalnızca USD 150,000 serbest bırakılır. Bu benim önerim, karar değil."
+    },
+    "A05": {
+      "body": "Tablodaki 150k yalnızca benim temkinli senaryom. İnceleme bir bulgu yüzünden değil, sözleşmeli laboratuvar tarihi değiştirdiği için gecikti."
+    },
+    "A06": {
+      "body": "Katılıyorum, konu açık. Geç gelen rapor kötü rapor değildir, yani 40 gerekenden fazla olabilir."
+    },
+    "A07": {
+      "subject": "Ynt: VT-214 seçim tutanağı taslağı",
+      "body": "40% değil, 20% erteleyin. 250,000 bütçenin USD 200,000 kısmını şimdi serbest bırakın. 19 Nisan inceleme tarihini koruyun ve lütfen bütçeyi güncelleyin."
+    },
+    "A09": {
+      "subject": "Bütçe güncellendi",
+      "body": "Ekteki bütçe artık 200k serbest bırakıyor. Değişiklik izlenebilsin diye öneri sürümünü klasörümde bıraktım.",
+      "bodyWithoutAttachment": "Bütçe artık 200k serbest bırakıyor. Değişiklik izlenebilsin diye öneri sürümünü klasörümde bıraktım."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "{weekday} günü laboratuvar rezervasyonu",
+      "body": "Plaka okuyucu {weekday} günü tamamen dolu. Geç talepleri şu kişiye gönderin: {colleague}."
+    },
+    "R02": {
+      "subject": "Konferans fişleri",
+      "body": "{colleague}, bir konferans fişim eksik. Müsait olunca bakabilir misin?"
+    },
+    "R03": {
+      "body": "{weekday} günkü ayaküstü toplantıya on dakika geç kalacağım."
+    },
+    "R04": {
+      "body": "{weekday} günü seminer salonu boş mu?"
+    },
+    "R05": {
+      "subject": "VT-187 yedek bütçesi",
+      "body": "VT-187 yedek hattında geçen çeyrek 40% ertelenmişti ve o konu kapandı. Bunun VT-214 ile ilgisi yok."
+    },
+    "R06": {
+      "subject": "İzin vekaleti",
+      "body": "{weekday} günü yokum. Çalışma irtibatları şu kişide: {colleague}."
+    }
+  },
+  "weekdays": [
+    "pazartesi",
+    "salı",
+    "çarşamba",
+    "perşembe",
+    "cuma"
+  ],
+  "labels": [
+    "Kalem",
+    "Bütçe",
+    "Ertelenen",
+    "Serbest bırakılan"
+  ],
+  "appendix": "Dosya notu: bu belgedeki tutarlar, oranlar ve tarihler yazıldığı gibi geçerlidir."
+}

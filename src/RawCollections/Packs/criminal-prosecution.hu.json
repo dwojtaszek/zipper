@@ -1,0 +1,70 @@
+{
+  "language": "hu",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Pellmont Paving – nyomozói feljegyzés",
+    "register": "Pellmont – bizonyítéknyilvántartás és egyeztetés",
+    "briefing": "Tájékoztató a vádemelési felülvizsgálathoz"
+  },
+  "revisions": {
+    "memo-r1": "Nyomozói feljegyzés, Orrinfield Parks Trust ügyirat a Pellmont Paving 2207. számú, USD 48,000 összegű számlájáról. Állítás, nem bizonyított: a kiszámlázott útburkolat-felújítás egy részét soha nem végezték el. Visszaemlékezés: a helyszíni adminisztrátor először azt mondta, hogy a számlát február 14-én fizették ki, majd telefonon február 21-re javította. Megállapítva: a bizonyítéknyilvántartásban megvan a számla és hat aláírt szállítójegy. TERVEZET, bizalmas, ügyvédi titok alá eső munkaanyag.",
+    "memo-r2": "Nyomozói feljegyzés, Orrinfield Parks Trust ügyirat a Pellmont Paving 2207. számú, USD 48,000 összegű számlájáról. Állítás, nem bizonyított: a kiszámlázott útburkolat-felújítás egy részét soha nem végezték el. Visszaemlékezés: a helyszíni adminisztrátor először azt mondta, hogy a számlát február 14-én fizették ki, majd telefonon február 21-re javította. Megállapítva: a bizonyítéknyilvántartásban megvan a számla és öt aláírt szállítójegy. TERVEZET, bizalmas, ügyvédi titok alá eső munkaanyag.",
+    "register-r1": "Pellmont 2207. számú számla. Számlázva USD 48,000. Nem alátámasztott 50% (első átnézés). Alátámasztott USD 24,000. Állapot: nincs felülvizsgálva.",
+    "register-r2": "Pellmont 2207. számú számla. Számlázva USD 48,000. Nem alátámasztott 25% (felülvizsgálva március 12-én). Alátámasztott USD 36,000. Az 50% szerinti első átnézést váltja fel.",
+    "briefing-r1": "Az iratok a Pellmont 2207. számú számlájából USD 36,000 összeget támasztanak alá, 25% alátámasztatlan marad. Az ügyirat szerinti fizetési dátum február 21. Vádemelési döntés nem született."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Pellmont-feljegyzés tervezete",
+      "body": "Theo, a csatolt feljegyzés külön kezeli az állítást, a visszaemlékezéseket és a megállapított tényeket. Egyeztetnéd a szállítójegyeket a számlával, mielőtt Ruth elé viszem?",
+      "bodyWithoutAttachment": "Theo, a Pellmontról szóló feljegyzésem külön kezeli az állítást, a visszaemlékezéseket és a megállapított tényeket, a számla pedig USD 48,000. Egyeztetnéd vele a szállítójegyeket, mielőtt Ruth elé viszem?"
+    },
+    "A11": {
+      "subject": "Pellmont – első körös egyeztetés",
+      "body": "Dana, a csatolt nyilvántartás szerint a számla 50% része nincs alátámasztva, így csak USD 24,000 van párosítva. Ez első átnézés a szállítójegyek második kötege nélkül. Ne idézd megállapításként.",
+      "bodyWithoutAttachment": "Dana, a nyilvántartásom szerint a számla 50% része nincs alátámasztva, így csak USD 24,000 van párosítva. Ez első átnézés a szállítójegyek második kötege nélkül. Ne idézd megállapításként."
+    },
+    "A05": {
+      "body": "A helyszíni adminisztrátor telefonált: a fizetés február 21-én ment ki, nem február 14-én. Az ő visszaemlékezéseként rögzítettem. A 24k még mindig csak az első átnézés száma."
+    },
+    "A06": {
+      "body": "Rendben, ez nyitott marad. Egyelőre senki ne mondja, hogy a munka felét el sem végezték."
+    },
+    "A07": {
+      "subject": "Vá: Pellmont-feljegyzés tervezete",
+      "body": "25% alátámasztatlannal számoljatok, ne 50% értékkel. Az iratok a kiszámlázott 48,000 összegből USD 36,000 összeget támasztanak alá. A február 21-i fizetési dátum maradjon, és frissítsétek a nyilvántartást. Ez nem vádemelési döntés."
+    },
+    "A09": {
+      "subject": "Frissült a nyilvántartás",
+      "body": "A csatolt nyilvántartás most 36k alátámasztott összeget mutat. Az első átnézést megtartottam a mappámban, hogy a módosítás visszakövethető legyen.",
+      "bodyWithoutAttachment": "A nyilvántartás most 36k alátámasztott összeget mutat. Az első átnézést megtartottam a mappámban, hogy a módosítás visszakövethető legyen."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "A bűnjelraktár nyitvatartása: {weekday}",
+      "body": "A bűnjelraktár korábban zár ({weekday}). A kikérési igényeket ide küldjétek: {colleague}."
+    },
+    "R02": {
+      "subject": "Kilométer-elszámolás",
+      "body": "{colleague}, hiányzik egy múlt heti kilométer-elszámoló lap. Ránéznél, ha lesz egy perced?"
+    },
+    "R03": {
+      "body": "Tíz percet kések az ügymegbeszélésről ({weekday})."
+    },
+    "R04": {
+      "body": "Szabad a felvevős kihallgatószoba ({weekday})?"
+    },
+    "R05": {
+      "subject": "Harlow Signs ügyirat",
+      "body": "A Harlow Signs ügyiratot lezárták, annál a számlánál 50% maradt alátámasztatlan, úgyhogy nincs vele több teendő. Ennek nincs köze a Pellmonthoz."
+    },
+    "R06": {
+      "subject": "Ügyeleti helyettesítés",
+      "body": "Nem leszek bent ({weekday}). Az ügyeleti telefon itt lesz: {colleague}."
+    }
+  },
+  "weekdays": ["hétfő", "kedd", "szerda", "csütörtök", "péntek"],
+  "labels": ["Tétel", "Számlázva", "Nem alátámasztott", "Alátámasztott"],
+  "appendix": "Irattári megjegyzés: az ebben az anyagban szereplő összegek, mértékek és dátumok a leírtak szerint érvényesek."
+}

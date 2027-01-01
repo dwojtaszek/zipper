@@ -1,0 +1,81 @@
+{
+  "language": "sv",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Utredarens PM om Pellmont Paving",
+    "register": "Bevisregister och avstämning för Pellmont",
+    "briefing": "Föredragning inför åtalsprövningen"
+  },
+  "revisions": {
+    "memo-r1": "Utredarens PM, Orrinfield Parks Trusts ärende om Pellmont Pavings faktura 2207 på USD 48,000. Påstående, inte bevisat: en del av den fakturerade omasfalteringen utfördes aldrig. Minnesuppgift: platskontoristen sade först att fakturan betalades den 14 februari och rättade sedan detta per telefon till den 21 februari. Fastställt: bevisregistret innehåller fakturan och sex undertecknade följesedlar. UTKAST, sekretessbelagt arbetsdokument.",
+    "memo-r2": "Utredarens PM, Orrinfield Parks Trusts ärende om Pellmont Pavings faktura 2207 på USD 48,000. Påstående, inte bevisat: en del av den fakturerade omasfalteringen utfördes aldrig. Minnesuppgift: platskontoristen sade först att fakturan betalades den 14 februari och rättade sedan detta per telefon till den 21 februari. Fastställt: bevisregistret innehåller fakturan och fem undertecknade följesedlar. UTKAST, sekretessbelagt arbetsdokument.",
+    "register-r1": "Pellmonts faktura 2207. Fakturerat USD 48,000. Utan stöd 50% (första genomgången). Styrkt USD 24,000. Status: inte granskad.",
+    "register-r2": "Pellmonts faktura 2207. Fakturerat USD 48,000. Utan stöd 25% (granskat 12 mars). Styrkt USD 36,000. Ersätter den första genomgången på 50%.",
+    "briefing-r1": "Underlagen styrker USD 36,000 av Pellmonts faktura 2207, vilket lämnar 25% utan stöd. Betalningsdatumet i akten är 21 februari. Inget åtalsbeslut fattas."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Utkast till PM om Pellmont",
+      "body": "Theo, i det bifogade PM:et hålls påståendet, minnesuppgifterna och det fastställda isär. Kan du stämma av följesedlarna mot fakturan innan jag tar det till Ruth?",
+      "bodyWithoutAttachment": "Theo, i mitt PM om Pellmont hålls påståendet, minnesuppgifterna och det fastställda isär, och fakturan är på USD 48,000. Kan du stämma av följesedlarna mot den innan jag tar det till Ruth?"
+    },
+    "A11": {
+      "subject": "Första avstämningen för Pellmont",
+      "body": "Dana, det bifogade registret visar att 50% av fakturan saknar stöd, så bara USD 24,000 går att matcha. Det är en första genomgång utan den andra omgången följesedlar. Citera den inte som ett resultat.",
+      "bodyWithoutAttachment": "Dana, mitt register visar att 50% av fakturan saknar stöd, så bara USD 24,000 går att matcha. Det är en första genomgång utan den andra omgången följesedlar. Citera den inte som ett resultat."
+    },
+    "A05": {
+      "body": "Platskontoristen ringde: betalningen gick ut den 21 februari, inte den 14 februari. Jag har noterat det som hennes minnesuppgift. Siffran 24k kommer fortfarande bara från första genomgången."
+    },
+    "A06": {
+      "body": "Överens, det är fortfarande öppet. Ingen ska ännu säga att hälften av arbetet aldrig gjordes."
+    },
+    "A07": {
+      "subject": "Re: Utkast till PM om Pellmont",
+      "body": "Använd 25% utan stöd, inte 50%. Underlagen styrker USD 36,000 av de fakturerade 48,000. Behåll betalningsdatumet 21 februari och uppdatera registret. Detta är inte ett åtalsbeslut."
+    },
+    "A09": {
+      "subject": "Registret uppdaterat",
+      "body": "Det bifogade registret visar nu 36k som styrkt. Jag har kvar den första genomgången i min mapp så att ändringen kan spåras.",
+      "bodyWithoutAttachment": "Registret visar nu 36k som styrkt. Jag har kvar den första genomgången i min mapp så att ändringen kan spåras."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Bevisrummets öppettider på {weekday}",
+      "body": "Bevisrummet stänger tidigt på {weekday}. Skicka begäran om uttag till {colleague}."
+    },
+    "R02": {
+      "subject": "Milersättning",
+      "body": "{colleague}, en körjournalslapp saknas från förra veckan. Kan du titta när du har en minut?"
+    },
+    "R03": {
+      "body": "Jag blir tio minuter sen till ärendemötet på {weekday}."
+    },
+    "R04": {
+      "body": "Är förhörsrummet med inspelaren ledigt på {weekday}?"
+    },
+    "R05": {
+      "subject": "Ärendet Harlow Signs",
+      "body": "Ärendet Harlow Signs avslutades med att 50% av den fakturan saknade stöd, så där finns inget mer att göra. Det har inget med Pellmont att göra."
+    },
+    "R06": {
+      "subject": "Jourtäckning",
+      "body": "Jag är borta på {weekday}. {colleague} har jourtelefonen."
+    }
+  },
+  "weekdays": [
+    "måndag",
+    "tisdag",
+    "onsdag",
+    "torsdag",
+    "fredag"
+  ],
+  "labels": [
+    "Post",
+    "Fakturerat",
+    "Utan stöd",
+    "Styrkt"
+  ],
+  "appendix": "Aktanteckning: belopp, procentsatser och datum i den här posten står kvar som de är skrivna."
+}

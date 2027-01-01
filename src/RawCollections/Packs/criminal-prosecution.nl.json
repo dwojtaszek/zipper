@@ -1,0 +1,81 @@
+{
+  "language": "nl",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Onderzoeksmemo Pellmont Paving",
+    "register": "Bewijsregister en aansluiting Pellmont",
+    "briefing": "Briefing beoordeling tenlastelegging"
+  },
+  "revisions": {
+    "memo-r1": "Memo van de onderzoeker, dossier Orrinfield Parks Trust over factuur 2207 van Pellmont Paving voor USD 48,000. Beschuldiging, niet bewezen: een deel van het gefactureerde asfalteringswerk is nooit uitgevoerd. Herinnering: de administratief medewerker op locatie zei eerst dat de factuur op 14 februari was betaald en corrigeerde dat daarna telefonisch naar 21 februari. Vastgesteld: het bewijsregister bevat de factuur en zes ondertekende afleverbonnen. CONCEPT, vertrouwelijk werkdocument.",
+    "memo-r2": "Memo van de onderzoeker, dossier Orrinfield Parks Trust over factuur 2207 van Pellmont Paving voor USD 48,000. Beschuldiging, niet bewezen: een deel van het gefactureerde asfalteringswerk is nooit uitgevoerd. Herinnering: de administratief medewerker op locatie zei eerst dat de factuur op 14 februari was betaald en corrigeerde dat daarna telefonisch naar 21 februari. Vastgesteld: het bewijsregister bevat de factuur en vijf ondertekende afleverbonnen. CONCEPT, vertrouwelijk werkdocument.",
+    "register-r1": "Factuur Pellmont 2207. Gefactureerd USD 48,000. Niet onderbouwd 50% (eerste ronde). Onderbouwd USD 24,000. Status: niet beoordeeld.",
+    "register-r2": "Factuur Pellmont 2207. Gefactureerd USD 48,000. Niet onderbouwd 25% (beoordeeld op 12 maart). Onderbouwd USD 36,000. Vervangt de eerste ronde van 50%.",
+    "briefing-r1": "De stukken onderbouwen USD 36,000 van factuur 2207 van Pellmont, waarmee 25% niet onderbouwd blijft. De betaaldatum in het dossier is 21 februari. Er is geen vervolgingsbeslissing genomen."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Concept memo Pellmont",
+      "body": "Theo, de bijgevoegde memo houdt de beschuldiging, de herinneringen en wat vaststaat uit elkaar. Kun je de afleverbonnen met de factuur aansluiten voordat ik het aan Ruth voorleg?",
+      "bodyWithoutAttachment": "Theo, mijn memo over Pellmont houdt de beschuldiging, de herinneringen en wat vaststaat uit elkaar, en de factuur is USD 48,000. Kun je de afleverbonnen daarmee aansluiten voordat ik het aan Ruth voorleg?"
+    },
+    "A11": {
+      "subject": "Aansluiting eerste ronde Pellmont",
+      "body": "Dana, het bijgevoegde register toont 50% van de factuur als niet onderbouwd, dus alleen USD 24,000 is gematcht. Dit is een eerste ronde zonder de tweede partij bonnen. Citeer het niet als bevinding.",
+      "bodyWithoutAttachment": "Dana, mijn register toont 50% van de factuur als niet onderbouwd, dus alleen USD 24,000 is gematcht. Dit is een eerste ronde zonder de tweede partij bonnen. Citeer het niet als bevinding."
+    },
+    "A05": {
+      "body": "De medewerker op locatie belde: de betaling is op 21 februari gedaan, niet op 14 februari. Ik heb het als haar herinnering genoteerd. Het bedrag van 24k is nog steeds alleen eerste ronde."
+    },
+    "A06": {
+      "body": "Akkoord, het blijft open. Niemand mag nu al zeggen dat de helft van het werk nooit is gedaan."
+    },
+    "A07": {
+      "subject": "Antw.: Concept memo Pellmont",
+      "body": "Gebruik 25% niet onderbouwd, niet 50%. De stukken onderbouwen USD 36,000 van de gefactureerde 48,000. Houd de betaaldatum van 21 februari aan en werk het register bij. Dit is geen vervolgingsbeslissing."
+    },
+    "A09": {
+      "subject": "Register bijgewerkt",
+      "body": "Het bijgevoegde register toont nu 36k als onderbouwd. De eerste ronde heb ik in mijn map bewaard, zodat de wijziging te volgen is.",
+      "bodyWithoutAttachment": "Het register toont nu 36k als onderbouwd. De eerste ronde heb ik in mijn map bewaard, zodat de wijziging te volgen is."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Openingstijden bewijskamer voor {weekday}",
+      "body": "De bewijskamer sluit {weekday} vroeg. Stuur opvraagverzoeken naar {colleague}."
+    },
+    "R02": {
+      "subject": "Kilometerdeclaraties",
+      "body": "{colleague}, er ontbreekt een kilometerbriefje van vorige week. Kun je even kijken als je tijd hebt?"
+    },
+    "R03": {
+      "body": "Ik ben {weekday} tien minuten te laat bij het zaakoverleg."
+    },
+    "R04": {
+      "body": "Is de verhoorkamer met de recorder {weekday} vrij?"
+    },
+    "R05": {
+      "subject": "Dossier Harlow Signs",
+      "body": "Het dossier Harlow Signs is gesloten met 50% van die factuur niet onderbouwd, dus daar valt niets meer te doen. Dit staat los van Pellmont."
+    },
+    "R06": {
+      "subject": "Vervanging piketdienst",
+      "body": "Ik ben {weekday} afwezig. {colleague} heeft de pikettelefoon."
+    }
+  },
+  "weekdays": [
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag"
+  ],
+  "labels": [
+    "Post",
+    "Gefactureerd",
+    "Niet onderbouwd",
+    "Onderbouwd"
+  ],
+  "appendix": "Dossiernotitie: bedragen, percentages en datums in dit stuk blijven zoals ze zijn geschreven."
+}

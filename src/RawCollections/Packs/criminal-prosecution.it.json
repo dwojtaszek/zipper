@@ -1,0 +1,70 @@
+{
+  "language": "it",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Promemoria investigativo Pellmont Paving",
+    "register": "Registro delle prove e riconciliazione Pellmont",
+    "briefing": "Presentazione per il riesame delle imputazioni"
+  },
+  "revisions": {
+    "memo-r1": "Promemoria investigativo, fascicolo Orrinfield Parks Trust sulla fattura 2207 di Pellmont Paving per USD 48,000. Ipotesi d'accusa, non provata: parte della riasfaltatura fatturata non è mai stata eseguita. Ricordo: l'addetta amministrativa del cantiere aveva detto in un primo momento che la fattura era stata pagata il 14 febbraio, poi al telefono si è corretta indicando il 21 febbraio. Accertato: il registro delle prove contiene la fattura e sei bolle di consegna firmate. BOZZA, documento di lavoro riservato e coperto da segreto professionale.",
+    "memo-r2": "Promemoria investigativo, fascicolo Orrinfield Parks Trust sulla fattura 2207 di Pellmont Paving per USD 48,000. Ipotesi d'accusa, non provata: parte della riasfaltatura fatturata non è mai stata eseguita. Ricordo: l'addetta amministrativa del cantiere aveva detto in un primo momento che la fattura era stata pagata il 14 febbraio, poi al telefono si è corretta indicando il 21 febbraio. Accertato: il registro delle prove contiene la fattura e cinque bolle di consegna firmate. BOZZA, documento di lavoro riservato e coperto da segreto professionale.",
+    "register-r1": "Fattura Pellmont 2207. Fatturato USD 48,000. Non documentato 50% (primo esame). Documentato USD 24,000. Stato: non riesaminato.",
+    "register-r2": "Fattura Pellmont 2207. Fatturato USD 48,000. Non documentato 25% (riesaminato il 12 marzo). Documentato USD 36,000. Sostituisce il primo esame al 50%.",
+    "briefing-r1": "Gli atti documentano USD 36,000 della fattura Pellmont 2207 e lasciano il 25% non documentato. La data di pagamento agli atti è il 21 febbraio. Non è stata presa alcuna decisione sulle imputazioni."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Bozza del promemoria Pellmont",
+      "body": "Theo, il promemoria allegato tiene distinti l'ipotesi d'accusa, i ricordi e ciò che è accertato. Puoi riconciliare le bolle di consegna con la fattura prima che lo porti a Ruth?",
+      "bodyWithoutAttachment": "Theo, il mio promemoria su Pellmont tiene distinti l'ipotesi d'accusa, i ricordi e ciò che è accertato, e la fattura è di USD 48,000. Puoi riconciliare le bolle di consegna con la fattura prima che lo porti a Ruth?"
+    },
+    "A11": {
+      "subject": "Pellmont, prima riconciliazione",
+      "body": "Dana, dal registro allegato risulta non documentato il 50% della fattura, quindi sono abbinati solo USD 24,000. È un primo esame senza il secondo lotto di bolle. Non citarlo come risultanza.",
+      "bodyWithoutAttachment": "Dana, dal mio registro risulta non documentato il 50% della fattura, quindi sono abbinati solo USD 24,000. È un primo esame senza il secondo lotto di bolle. Non citarlo come risultanza."
+    },
+    "A05": {
+      "body": "Ha telefonato l'addetta del cantiere: il pagamento è partito il 21 febbraio, non il 14 febbraio. L'ho annotato come suo ricordo. La cifra di 24k resta solo quella del primo esame."
+    },
+    "A06": {
+      "body": "D'accordo, resta aperto. Per ora nessuno dica che metà dei lavori non è mai stata fatta."
+    },
+    "A07": {
+      "subject": "R: Bozza del promemoria Pellmont",
+      "body": "Usate il 25% non documentato, non il 50%. Gli atti documentano USD 36,000 dei 48,000 fatturati. Mantenete la data di pagamento del 21 febbraio e aggiornate il registro. Questa non è una decisione sulle imputazioni."
+    },
+    "A09": {
+      "subject": "Registro aggiornato",
+      "body": "Il registro allegato ora riporta 36k come documentati. Ho tenuto il primo esame nella mia cartella, così la modifica resta tracciabile.",
+      "bodyWithoutAttachment": "Il registro ora riporta 36k come documentati. Ho tenuto il primo esame nella mia cartella, così la modifica resta tracciabile."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Orario del deposito reperti di {weekday}",
+      "body": "Il deposito reperti chiude in anticipo {weekday}. Le richieste di prelievo vanno a {colleague}."
+    },
+    "R02": {
+      "subject": "Rimborsi chilometrici",
+      "body": "{colleague}, manca una nota chilometrica della settimana scorsa. Ci dai un'occhiata quando hai un minuto?"
+    },
+    "R03": {
+      "body": "Arrivo con dieci minuti di ritardo alla riunione sul caso di {weekday}."
+    },
+    "R04": {
+      "body": "La sala interrogatori con il registratore è libera {weekday}?"
+    },
+    "R05": {
+      "subject": "Fascicolo Harlow Signs",
+      "body": "Il fascicolo Harlow Signs si è chiuso con il 50% di quella fattura non documentato, quindi non c'è altro da fare. Non c'entra con Pellmont."
+    },
+    "R06": {
+      "subject": "Copertura reperibilità",
+      "body": "{weekday} non ci sono. Il telefono di reperibilità ce l'ha {colleague}."
+    }
+  },
+  "weekdays": ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì"],
+  "labels": ["Voce", "Fatturato", "Non documentato", "Documentato"],
+  "appendix": "Nota per il fascicolo: importi, percentuali e date di questo elemento restano come scritti."
+}

@@ -1,0 +1,70 @@
+{
+  "language": "id",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Memo penyidik Pellmont Paving",
+    "register": "Register barang bukti dan rekonsiliasi Pellmont",
+    "briefing": "Paparan tinjauan penuntutan"
+  },
+  "revisions": {
+    "memo-r1": "Memo penyidik, berkas Orrinfield Parks Trust mengenai faktur Pellmont Paving 2207 senilai USD 48,000. Dugaan, belum terbukti: sebagian pekerjaan pelapisan ulang yang ditagihkan tidak pernah dikerjakan. Ingatan saksi: petugas administrasi lapangan semula mengatakan faktur dibayar pada 14 Februari, lalu mengoreksinya lewat telepon menjadi 21 Februari. Sudah dipastikan: register barang bukti memuat faktur tersebut dan enam surat jalan bertanda tangan. DRAF, kertas kerja rahasia yang dilindungi hak istimewa.",
+    "memo-r2": "Memo penyidik, berkas Orrinfield Parks Trust mengenai faktur Pellmont Paving 2207 senilai USD 48,000. Dugaan, belum terbukti: sebagian pekerjaan pelapisan ulang yang ditagihkan tidak pernah dikerjakan. Ingatan saksi: petugas administrasi lapangan semula mengatakan faktur dibayar pada 14 Februari, lalu mengoreksinya lewat telepon menjadi 21 Februari. Sudah dipastikan: register barang bukti memuat faktur tersebut dan lima surat jalan bertanda tangan. DRAF, kertas kerja rahasia yang dilindungi hak istimewa.",
+    "register-r1": "Faktur Pellmont 2207. Ditagihkan USD 48,000. Tidak didukung bukti 50% (pemeriksaan awal). Didukung bukti USD 24,000. Status: belum ditinjau.",
+    "register-r2": "Faktur Pellmont 2207. Ditagihkan USD 48,000. Tidak didukung bukti 25% (ditinjau 12 Maret). Didukung bukti USD 36,000. Menggantikan pemeriksaan awal 50%.",
+    "briefing-r1": "Catatan yang ada mendukung USD 36,000 dari faktur Pellmont 2207, sehingga 25% belum didukung bukti. Tanggal pembayaran dalam berkas adalah 21 Februari. Belum ada keputusan penuntutan."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Draf memo Pellmont",
+      "body": "Theo, memo terlampir memisahkan dugaan, ingatan saksi, dan hal yang sudah dipastikan. Bisakah kamu mencocokkan surat jalan dengan faktur sebelum saya bawa ke Ruth?",
+      "bodyWithoutAttachment": "Theo, memo saya soal Pellmont memisahkan dugaan, ingatan saksi, dan hal yang sudah dipastikan, dan nilai fakturnya USD 48,000. Bisakah kamu mencocokkan surat jalan dengan faktur itu sebelum saya bawa ke Ruth?"
+    },
+    "A11": {
+      "subject": "Rekonsiliasi awal Pellmont",
+      "body": "Dana, register terlampir menunjukkan 50% dari faktur tidak didukung bukti, jadi hanya USD 24,000 yang cocok. Itu pemeriksaan awal tanpa kumpulan surat jalan kedua. Jangan dikutip sebagai temuan.",
+      "bodyWithoutAttachment": "Dana, register saya menunjukkan 50% dari faktur tidak didukung bukti, jadi hanya USD 24,000 yang cocok. Itu pemeriksaan awal tanpa kumpulan surat jalan kedua. Jangan dikutip sebagai temuan."
+    },
+    "A05": {
+      "body": "Petugas administrasi lapangan menelepon: pembayaran keluar tanggal 21 Februari, bukan 14 Februari. Sudah saya catat sebagai ingatannya. Angka 24k itu masih hasil pemeriksaan awal saja."
+    },
+    "A06": {
+      "body": "Setuju, itu masih terbuka. Jangan dulu ada yang bilang separuh pekerjaannya tidak pernah dikerjakan."
+    },
+    "A07": {
+      "subject": "Bls: Draf memo Pellmont",
+      "body": "Pakai 25% tidak didukung bukti, bukan 50%. Catatan yang ada mendukung USD 36,000 dari 48,000 yang ditagihkan. Pertahankan tanggal pembayaran 21 Februari dan perbarui registernya. Ini bukan keputusan penuntutan."
+    },
+    "A09": {
+      "subject": "Register sudah diperbarui",
+      "body": "Register terlampir sekarang menunjukkan 36k didukung bukti. Hasil pemeriksaan awal saya simpan di folder saya supaya perubahannya bisa ditelusuri.",
+      "bodyWithoutAttachment": "Register sekarang menunjukkan 36k didukung bukti. Hasil pemeriksaan awal saya simpan di folder saya supaya perubahannya bisa ditelusuri."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Jam buka ruang barang bukti hari {weekday}",
+      "body": "Ruang barang bukti tutup lebih awal pada hari {weekday}. Kirim permintaan pengambilan ke {colleague}."
+    },
+    "R02": {
+      "subject": "Klaim jarak tempuh",
+      "body": "{colleague}, ada satu slip jarak tempuh minggu lalu yang belum masuk. Bisa tolong dicek kalau sempat?"
+    },
+    "R03": {
+      "body": "Saya telat sepuluh menit untuk rapat kasus hari {weekday}."
+    },
+    "R04": {
+      "body": "Ruang wawancara yang ada alat perekamnya kosong hari {weekday}?"
+    },
+    "R05": {
+      "subject": "Berkas Harlow Signs",
+      "body": "Berkas Harlow Signs ditutup dengan 50% dari faktur itu tidak didukung bukti, jadi tidak ada lagi yang perlu dilakukan. Ini terpisah dari Pellmont."
+    },
+    "R06": {
+      "subject": "Pengganti piket",
+      "body": "Saya tidak masuk hari {weekday}. Telepon piket dipegang {colleague}."
+    }
+  },
+  "weekdays": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"],
+  "labels": ["Pos", "Ditagihkan", "Tidak didukung", "Didukung"],
+  "appendix": "Catatan berkas: jumlah, persentase, dan tanggal dalam materi ini tetap sesuai yang tertulis."
+}

@@ -142,7 +142,26 @@ public class RawReadbackTests
         Assert.Throws<InvalidDataException>(() => Read(corrupt));
     }
 
-    private static byte[] Generate(string arguments)
+    [SkippableTheory]
+    [InlineData("corporate-discovery", "halvard.example", "lena.ortiz,maya.chen,omar.bell,priya.nair")]
+    [InlineData("criminal-prosecution", "orrinfield.example", "dana.reyes,ruth.adeyemi,sam.ilic,theo.marsh")]
+    [InlineData("drug-discovery", "veltrane.example", "helen.duarte,ivan.rao,kofi.mensah,nora.lindqvist")]
+    public void FiftySixFileExample_HoldsEveryTypeForEveryMatter(string matter, string domain, string cast)
+    {
+        Skip.If(RawLegacyConverter.Find() is null, "LibreOffice is not installed.");
+        ArgumentNullException.ThrowIfNull(cast);
+        string[] once = ["pst", "odt", "ods", "odp", "doc", "docx", "pdf", "ppt", "pptx", "xls", "xlsx"];
+        var members = Read(Generate(
+            "--count 56 --folders 4 --languages de:25%,ja:15%,zh-Hans:10% --mixed-language-rate 25 --timezones auto"
+            + $" --types {string.Join(',', once.Select(type => type + ":1"))},rsmf:3",
+            matter));
+        var counts = once.ToDictionary(type => type, _ => 4, StringComparer.Ordinal);
+        counts["rsmf"] = 12;
+
+        Verify(members, [.. cast.Split(',').Select(name => $"{name}@{domain}")], counts);
+    }
+
+    private static byte[] Generate(string arguments, string matter = "corporate-discovery")
     {
         string target = $"raw-readback-{Guid.NewGuid():N}";
         try
@@ -150,11 +169,11 @@ public class RawReadbackTests
             var (exit, _, errors) = ConsoleOutputCapture.RunWithCapturedOutput(() =>
             {
                 var modules = CliModules.Create();
-                Assert.True(modules.Parse($"--raw-matter corporate-discovery --seed 42 --output-path {target} {arguments}".Split(' ')));
+                Assert.True(modules.Parse($"--raw-matter {matter} --seed 42 --output-path {target} {arguments}".Split(' ')));
                 return RawCollectionCliWorkflow.Run(modules);
             });
             Assert.True(exit == 0, errors);
-            return File.ReadAllBytes(Path.Combine(target, "raw_corporate-discovery_42.zip"));
+            return File.ReadAllBytes(Path.Combine(target, $"raw_{matter}_42.zip"));
         }
         finally
         {
@@ -265,6 +284,7 @@ public class RawReadbackTests
             "eml" => head.Contains("Message-ID:", StringComparison.Ordinal) && !head.StartsWith("X-RSMF", StringComparison.Ordinal),
             "rsmf" => head.StartsWith("X-RSMF-Version: 2.0.0\r\n", StringComparison.Ordinal),
             "pdf" => head.StartsWith("%PDF-", StringComparison.Ordinal),
+            "pst" => head.StartsWith("!BDN", StringComparison.Ordinal),
             "docx" => Parts(content).Contains("word/document.xml"),
             "xlsx" => Parts(content).Contains("xl/workbook.xml"),
             "pptx" => Parts(content).Contains("ppt/presentation.xml"),

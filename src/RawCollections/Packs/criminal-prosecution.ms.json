@@ -1,0 +1,81 @@
+{
+  "language": "ms",
+  "review": "draft: AI-assisted, no fluent reviewer yet",
+  "documents": {
+    "memo": "Memo penyiasat Pellmont Paving",
+    "register": "Daftar bukti dan penyesuaian Pellmont",
+    "briefing": "Taklimat semakan pertuduhan"
+  },
+  "revisions": {
+    "memo-r1": "Memo penyiasat, fail Orrinfield Parks Trust mengenai invois Pellmont Paving 2207 berjumlah USD 48,000. Dakwaan, belum dibuktikan: sebahagian kerja turapan semula yang dibilkan tidak pernah dilakukan. Ingatan saksi: kerani tapak mula-mula berkata invois itu dibayar pada 14 Februari, kemudian membetulkannya melalui telefon kepada 21 Februari. Disahkan: daftar bukti mengandungi invois tersebut dan enam nota serahan yang ditandatangani. DRAF, kertas kerja istimewa.",
+    "memo-r2": "Memo penyiasat, fail Orrinfield Parks Trust mengenai invois Pellmont Paving 2207 berjumlah USD 48,000. Dakwaan, belum dibuktikan: sebahagian kerja turapan semula yang dibilkan tidak pernah dilakukan. Ingatan saksi: kerani tapak mula-mula berkata invois itu dibayar pada 14 Februari, kemudian membetulkannya melalui telefon kepada 21 Februari. Disahkan: daftar bukti mengandungi invois tersebut dan lima nota serahan yang ditandatangani. DRAF, kertas kerja istimewa.",
+    "register-r1": "Invois Pellmont 2207. Diinvois USD 48,000. Tidak disokong 50% (semakan pertama). Disokong USD 24,000. Status: belum disemak.",
+    "register-r2": "Invois Pellmont 2207. Diinvois USD 48,000. Tidak disokong 25% (disemak 12 Mac). Disokong USD 36,000. Menggantikan semakan pertama 50%.",
+    "briefing-r1": "Rekod menyokong USD 36,000 daripada invois Pellmont 2207, dengan 25% tidak disokong. Tarikh bayaran dalam fail ialah 21 Februari. Tiada keputusan pertuduhan dibuat."
+  },
+  "activities": {
+    "A02": {
+      "subject": "Draf memo Pellmont",
+      "body": "Theo, memo yang dilampirkan memisahkan dakwaan, ingatan saksi dan perkara yang telah disahkan. Boleh awak sesuaikan nota serahan dengan invois sebelum saya bawa kepada Ruth?",
+      "bodyWithoutAttachment": "Theo, memo saya tentang Pellmont memisahkan dakwaan, ingatan saksi dan perkara yang telah disahkan, dan invoisnya USD 48,000. Boleh awak sesuaikan nota serahan dengan invois itu sebelum saya bawa kepada Ruth?"
+    },
+    "A11": {
+      "subject": "Penyesuaian semakan pertama Pellmont",
+      "body": "Dana, daftar yang dilampirkan menunjukkan 50% daripada invois tidak disokong, jadi hanya USD 24,000 yang dipadankan. Ini semakan pertama tanpa kumpulan nota serahan kedua. Jangan petik sebagai penemuan.",
+      "bodyWithoutAttachment": "Dana, daftar saya menunjukkan 50% daripada invois tidak disokong, jadi hanya USD 24,000 yang dipadankan. Ini semakan pertama tanpa kumpulan nota serahan kedua. Jangan petik sebagai penemuan."
+    },
+    "A05": {
+      "body": "Kerani tapak menelefon: bayaran dibuat pada 21 Februari, bukan 14 Februari. Saya sudah rekodkan sebagai ingatannya. Angka 24k itu masih semakan pertama sahaja."
+    },
+    "A06": {
+      "body": "Setuju, perkara ini masih terbuka. Jangan sesiapa kata lagi bahawa separuh kerja tidak pernah dilakukan."
+    },
+    "A07": {
+      "subject": "Balas: Draf memo Pellmont",
+      "body": "Gunakan 25% tidak disokong, bukan 50%. Rekod menyokong USD 36,000 daripada 48,000 yang diinvois. Kekalkan tarikh bayaran 21 Februari dan kemas kini daftar. Ini bukan keputusan pertuduhan."
+    },
+    "A09": {
+      "subject": "Daftar dikemas kini",
+      "body": "Daftar yang dilampirkan kini menunjukkan 36k sebagai disokong. Semakan pertama saya simpan dalam folder saya supaya perubahan boleh dijejaki.",
+      "bodyWithoutAttachment": "Daftar kini menunjukkan 36k sebagai disokong. Semakan pertama saya simpan dalam folder saya supaya perubahan boleh dijejaki."
+    }
+  },
+  "routine": {
+    "R01": {
+      "subject": "Waktu bilik bukti pada hari {weekday}",
+      "body": "Bilik bukti ditutup awal pada hari {weekday}. Hantar permintaan pengambilan kepada {colleague}."
+    },
+    "R02": {
+      "subject": "Tuntutan perbatuan",
+      "body": "{colleague}, satu slip perbatuan minggu lepas tiada. Boleh tengok bila ada masa?"
+    },
+    "R03": {
+      "body": "Saya lewat sepuluh minit untuk mesyuarat kes hari {weekday}."
+    },
+    "R04": {
+      "body": "Adakah bilik temu bual yang ada perakam kosong pada hari {weekday}?"
+    },
+    "R05": {
+      "subject": "Fail Harlow Signs",
+      "body": "Fail Harlow Signs ditutup dengan 50% daripada invois itu tidak disokong, jadi tiada apa lagi perlu dibuat. Ini berasingan daripada Pellmont."
+    },
+    "R06": {
+      "subject": "Pengganti bertugas",
+      "body": "Saya tiada pada hari {weekday}. Telefon bertugas ada pada {colleague}."
+    }
+  },
+  "weekdays": [
+    "Isnin",
+    "Selasa",
+    "Rabu",
+    "Khamis",
+    "Jumaat"
+  ],
+  "labels": [
+    "Perkara",
+    "Diinvois",
+    "Tidak disokong",
+    "Disokong"
+  ],
+  "appendix": "Nota fail: jumlah, kadar dan tarikh dalam bahan ini terpakai seperti yang ditulis."
+}
