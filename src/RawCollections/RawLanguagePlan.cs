@@ -13,9 +13,6 @@ internal readonly record struct RawTongue(string Primary, string? Secondary);
 /// </summary>
 internal sealed class RawLanguagePlan
 {
-    // The vendored font has no glyphs or shaping for these, so a PDF cannot hold them yet.
-    internal static readonly string[] NotInPdf = ["zh-Hans", "zh-Hant", "ja", "ko", "th", "hi", "bn", "ta"];
-
     private readonly Dictionary<(int Owner, string Type, int File), RawTongue> _files;
 
     private RawLanguagePlan(RawStory story, Dictionary<(int, string, int), RawTongue> files)
@@ -129,17 +126,6 @@ internal sealed class RawLanguagePlan
         }
 
         var tongues = files.ToDictionary(file => file, file => new RawTongue(primary[file], secondary.GetValueOrDefault(file)));
-        var unshaped = tongues.Where(pair => string.Equals(pair.Key.Type, "pdf", StringComparison.Ordinal))
-            .SelectMany(pair => new[] { pair.Value.Primary, pair.Value.Secondary })
-            .Where(tag => NotInPdf.Contains(tag, StringComparer.Ordinal))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        if (unshaped.Count > 0)
-        {
-            error = $"PDF cannot render {string.Join(", ", unshaped.Order(StringComparer.Ordinal))} yet. Remove pdf from --types for this language mix.";
-            return false;
-        }
-
         plan = new RawLanguagePlan(story.Without(omitted), tongues);
         error = null;
         return true;

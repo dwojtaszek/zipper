@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Text;
 
 namespace Zipper.RawCollections;
@@ -7,6 +8,8 @@ namespace Zipper.RawCollections;
 internal sealed class RawFont
 {
     private static readonly Lazy<RawFont> NotoSans = new(() => new RawFont("raw-fonts/NotoSans-LGC.ttf"));
+
+    private static readonly ConcurrentDictionary<string, RawFont> Scripts = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, byte[]> _tables = new(StringComparer.Ordinal);
     private readonly Dictionary<int, ushort> _glyphs = [];
@@ -35,6 +38,10 @@ internal sealed class RawFont
 
     internal static RawFont Default => NotoSans.Value;
 
+    /// <summary>The subset for one shaped language.</summary>
+    internal static RawFont Script(string tag)
+        => Scripts.GetOrAdd(tag, static key => new RawFont($"raw-fonts/{key}.ttf"));
+
     internal int UnitsPerEm { get; }
 
     internal int Ascent => Scale((short)U16(_tables["hhea"], 4));
@@ -42,6 +49,8 @@ internal sealed class RawFont
     internal int Descent => Scale((short)U16(_tables["hhea"], 6));
 
     internal IEnumerable<int> BoundingBox => new[] { 36, 38, 40, 42 }.Select(at => Scale((short)U16(_tables["head"], at)));
+
+    internal bool Covers(Rune rune) => _glyphs.ContainsKey(rune.Value);
 
     /// <summary>Fails rather than drawing a missing glyph: wrong evidence is worse than none.</summary>
     internal ushort Glyph(Rune rune)

@@ -85,3 +85,10 @@ wrong glyph differed in at least 356 pixels. The first run found U+3033
 shifted by 190 pixels because the conversion kept CFF side bearings. MuPDF
 drew the CID-keyed CFF subset blank, so it is not used as the reference. No
 native-language review or rendering inside a PDF has been done.
+
+## Shipped shaped fonts
+
+`build_fonts.py` shapes every CJK, Thai and Indic run of the localization packs with HarfBuzz, splits
+Thai by dictionary word, and writes the subset fonts and `shaped.json` to `src/RawCollections/Fonts`.
+The product runtime stays managed and looks runs up in that table. Rerun the script after any pack
+change. `RawLanguageTests.EverySupportedLanguage_HasAPack_ThatPdfCanDraw` fails until you do.

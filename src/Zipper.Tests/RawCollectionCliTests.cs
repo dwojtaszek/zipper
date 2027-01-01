@@ -114,19 +114,6 @@ public class RawCollectionCliTests
         Assert.Contains("File Types: docx:1, eml:1, pdf:1", output, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("--languages ja:1 --types pdf:3", "PDF cannot render ja")]
-    public void Generation_OfUnsupportedContent_FailsClosed(string extra, string expected)
-    {
-        string target = $"raw-cli-{Guid.NewGuid():N}";
-
-        var (exit, output) = Run($"--raw-matter corporate-discovery --count 3 --seed 5 --output-path {target} {extra}");
-
-        Assert.Equal(1, exit);
-        Assert.Contains(expected, output, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(target));
-    }
-
     [Fact]
     public void Generation_WritesExactLooseFilesUnderCustodianRoots_AndReplays()
     {
