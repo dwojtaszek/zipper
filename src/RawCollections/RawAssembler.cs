@@ -246,7 +246,27 @@ internal sealed class RawAssembler
 
         var message = _renderer.Message(placement.Item, Attached(placement.Item), _languages.Of(slot).Primary, _languages.Of(slot).Secondary);
         var activity = _request.Matter.Activities.Single(a => a.Id == placement.Item);
-        return (message, message.Attachment is null ? [] : [Revision(activity.Attaches!, _languages.Of(slot))]);
+        if (message.Attachment is not { } enclosure)
+        {
+            return (message, []);
+        }
+
+        var revision = Revision(activity.Attaches!, _languages.Of(slot));
+        if (!_request.Matter.Exhibits.TryGetValue(activity.Attaches!, out var exhibits))
+        {
+            return (message, [revision]);
+        }
+
+        // Source transcriptions keep their original language and the register's capture time.
+        var files = new List<(string, byte[])> { revision };
+        foreach (var exhibit in exhibits)
+        {
+            var copy = new RawDocument(exhibit.Kind, exhibit.Title, exhibit.Text.Split('\n'), [],
+                enclosure.LastModifiedBy, enclosure.LastModifiedBy, enclosure.Modified, enclosure.Modified, _request.Matter.Language);
+            files.Add(($"{Name(copy.Title)}.docx", Render(copy, "docx")));
+        }
+
+        return (message, files);
     }
 
     // Filler mail honours the attachment rate too. Its enclosure is the note the mail is about.

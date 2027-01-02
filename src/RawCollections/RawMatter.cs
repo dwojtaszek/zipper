@@ -39,6 +39,8 @@ internal sealed record RawMatter(
     IReadOnlyList<string> Labels,
     string Appendix)
 {
+    internal IReadOnlyDictionary<string, RawRevision[]> Exhibits { get; private init; } = new Dictionary<string, RawRevision[]>(StringComparer.Ordinal);
+
     private static readonly string[] FirstNames =
     [
         "Ada", "Ben", "Cara", "Dev", "Elin", "Finn", "Gita", "Hugo", "Ines", "Jonas", "Kira", "Luis", "Mira", "Noor", "Otto",
@@ -124,7 +126,16 @@ internal sealed record RawMatter(
             Strings(root.GetProperty("placement")),
             Strings(root.GetProperty("weekdays")),
             Strings(root.GetProperty("labels")),
-            Text(root, "appendix"));
+            Text(root, "appendix"))
+        {
+            Exhibits = root.TryGetProperty("exhibits", out var exhibits)
+                ? exhibits.EnumerateObject().ToDictionary(
+                    group => group.Name,
+                    group => group.Value.EnumerateObject().Select(file =>
+                        new RawRevision(file.Name, "document", file.Name, file.Value.GetString()!, null)).ToArray(),
+                    StringComparer.Ordinal)
+                : new Dictionary<string, RawRevision[]>(StringComparer.Ordinal),
+        };
     }
 
     internal static bool HasLanguage(string matterId, string language)

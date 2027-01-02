@@ -1291,3 +1291,7 @@ These rules cover civil-day planning only. Time zone boundaries, evidence capaci
 - **REQ-350**: Routine filler mail honors the attachment rate, decided once per message.
 - **REQ-351**: In a large Raw Collection, no single routine mail or document text exceeds 5% of that File Type.
 - **REQ-352**: A Raw Collection is built on all processors, and its members, order and bytes do not depend on their number.
+
+### FR-68: Raw Collection invoice reconciliation
+
+- **REQ-353**: When the criminal matter forwards the revised register as an attachment, each copy shall include the fictional invoice and six delivery tickets as separate enclosures. These source records shall not increase the Loose File count or appear when attachments are suppressed.

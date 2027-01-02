@@ -107,7 +107,9 @@ Open:
 
 - Needs people: #1845 human blind trial; fluent and legal review of the AI-drafted matters, packs and filler.
 - Needs other hosts or applications: Windows, macOS, the changed `.bat` scripts, desktop Outlook and PowerPoint, processing platforms, an RSMF viewer, libpff (not installed here).
-- Unbuilt: criminal matter has no source invoice or delivery tickets (rehearsal finding; changes planned counts and needs legal review); #1847 invoice-timing and committee pairs, 1M pair replay and an opt-in CLI (optional ticket); external-reader CI lane; real disk-full and flush fault injection; M2 per-topic ten-file run; PDF, PST and legacy body checks in tests (PDF and `.doc` read by hand with poppler and LibreOffice); CI size gate (maintainer: none).
+- Unbuilt: #1847 opt-in CLI (optional ticket); external-reader CI lane; real disk-full and flush fault injection; PDF, PST and legacy body checks in tests. No CI size gate by maintainer decision.
+
+2027-01-02: #1847 timing and committee pairs passed, plus 1M EML per ZIP across 1,000 roots (five planned changes). REQ-353 adds fictional source enclosures to the revised register. Python MIME and XML readback verified both copies, attachment rates 0 and 100, and 100 Loose Files. Replay and source notes in docs/raw-collections/trial.md.
 
 ## Maintainer decisions (2027-01-01)
 

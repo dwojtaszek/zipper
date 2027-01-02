@@ -1307,3 +1307,4 @@ REQ-349	unit	RawOfficeWriterTests.MixedLanguageDocuments_TagTheSecondaryParagrap
 REQ-350	unit	RawCollectionCliTests.AttachmentRate_AppliesToRoutineMail	Routine mail enclosures
 REQ-351	unit	RawRendererTests.Routine_DoesNotRepeatOneTextAcrossALargeSet	Bounded filler repetition
 REQ-352	unit	RawWorkerTests.OneAndManyWorkers_BuildTheSameFilesInTheSameOrder	Worker independence
+REQ-353	unit	RawMatterInterventionTests.RegisterSources_ReconcileTheInvoiceInBothMailboxes	Invoice and six accepted deliveries

@@ -1,5 +1,16 @@
 {
   "matterId": "criminal-prosecution",
+  "exhibits": {
+    "register-r2": {
+      "Pellmont invoice 2207": "Pellmont Paving | Invoice 2207 | 2024-02-09 | Net 30\nBill to: Orrinfield Parks Trust | PO OP-71 | North path resurfacing\nHot mix asphalt, delivered | 400 t at USD 120/t | USD 48,000\nTotal due USD 48,000 | Quote OP-71 on remittance.",
+      "Delivery 7101": "Pellmont Paving | Ticket 7101 | OP-71 | 2024-02-05 08:15\nOrrinfield Parks Trust | North path | Hot mix asphalt | Net 48 t\nReceived and accepted /s/ J. Vale",
+      "Delivery 7102": "Pellmont Paving | Ticket 7102 | OP-71 | 2024-02-05 11:40\nOrrinfield Parks Trust | North path | Hot mix asphalt | Net 52 t\nReceived and accepted /s/ J. Vale",
+      "Delivery 7103": "Pellmont Paving | Ticket 7103 | OP-71 | 2024-02-06 09:10\nOrrinfield Parks Trust | North path | Hot mix asphalt | Net 49 t\nReceived and accepted /s/ J. Vale",
+      "Delivery 7104": "Pellmont Paving | Ticket 7104 | OP-71 | 2024-02-06 13:20\nOrrinfield Parks Trust | North path | Hot mix asphalt | Net 51 t\nReceived and accepted /s/ J. Vale",
+      "Delivery 7105": "Pellmont Paving | Ticket 7105 | OP-71 | 2024-02-07 08:30\nOrrinfield Parks Trust | North path | Hot mix asphalt | Net 53 t\nReceived and accepted /s/ J. Vale",
+      "Delivery 7106": "Pellmont Paving | Ticket 7106 | OP-71 | 2024-02-07 12:55\nOrrinfield Parks Trust | North path | Hot mix asphalt | Net 47 t\nReceived and accepted /s/ J. Vale"
+    }
+  },
   "revision": 1,
   "language": "en",
   "weekdays": [
