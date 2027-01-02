@@ -106,10 +106,12 @@ All work that can be done and checked on this Linux host is landed and committed
 Open:
 
 - Needs people: #1845 human blind trial; fluent and legal review of the AI-drafted matters, packs and filler.
-- Needs other hosts or applications: Windows, macOS, the changed `.bat` scripts, desktop Outlook and PowerPoint, processing platforms, an RSMF viewer.
+- Needs other hosts or applications: desktop Outlook and PowerPoint, processing platforms, an RSMF viewer, the changed `.bat` scripts. Unit and raw tests now pass on Windows and macOS runners (run 53314077567, branch pushed for CI only).
 - Unbuilt: #1847 opt-in CLI (optional ticket); actual volume exhaustion and device flush failure. No CI size gate by maintainer decision.
 
 2027-01-02: #1841 stages and counts ZIP before report publication. #1842/#1844 external readers and both default million-file readbacks passed on Linux. See docs/raw-collections/guide.md for totals, scope and replay. Manual raw_only acceptance dispatch requires the branch on GitHub.
+
+2027-01-02: three-OS raw CI green (run 53314077567) after fixing a macOS-only false redirect: destination checks compare against the real path captured at validation, not GetFullPath, because macOS temp paths sit under the /var symlink. Branch is on origin for CI only; no PR, no merge.
 
 2027-01-02: #1847 timing and committee pairs passed, plus 1M EML per ZIP across 1,000 roots (five planned changes). REQ-353 adds fictional source enclosures to the revised register. Python MIME and XML readback verified both copies, attachment rates 0 and 100, and 100 Loose Files. Replay and source notes in docs/raw-collections/trial.md.
 

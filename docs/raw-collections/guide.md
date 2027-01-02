@@ -90,4 +90,4 @@ For the smaller external-reader lane, dispatch `acceptance-weekly.yml` with `raw
 
 ## Not verified
 
-No external processing platform, desktop mail client, Windows or macOS host has opened these collections yet.
+The Raw Collection test suite passes on Windows and macOS CI runners (Linux also runs the external-reader lane), but no external processing platform or desktop mail client has opened these collections yet.
