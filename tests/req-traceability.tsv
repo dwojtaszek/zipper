@@ -1306,3 +1306,4 @@ REQ-348	unit	RawOfficeWriterTests.Figures_AreTypedAsMoneyAndDate_AndSlidesHoldRe
 REQ-349	unit	RawOfficeWriterTests.MixedLanguageDocuments_TagTheSecondaryParagraph	Secondary language marks
 REQ-350	unit	RawCollectionCliTests.AttachmentRate_AppliesToRoutineMail	Routine mail enclosures
 REQ-351	unit	RawRendererTests.Routine_DoesNotRepeatOneTextAcrossALargeSet	Bounded filler repetition
+REQ-352	unit	RawWorkerTests.OneAndManyWorkers_BuildTheSameFilesInTheSameOrder	Worker independence

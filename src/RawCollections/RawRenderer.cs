@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using NodaTime;
 
 namespace Zipper.RawCollections;
@@ -53,8 +54,8 @@ internal sealed class RawRenderer
     private readonly RawMatter _matter;
     private readonly long _seed;
     private readonly IReadOnlyList<string> _ownerZones;
-    private readonly Dictionary<string, RawChatPack> _chat = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RawMatter> _localized = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, RawChatPack> _chat = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, RawMatter> _localized = new(StringComparer.Ordinal);
 
     /// <param name="ownerZones">Display zone per Custodian Root, in owner order.</param>
     internal RawRenderer(RawMatter matter, long seed, IReadOnlyList<string> ownerZones)
@@ -239,7 +240,7 @@ internal sealed class RawRenderer
 
     private RawMatter In(string language, string item)
         => _localized.TryGetValue(language, out var matter) ? matter
-            : RawMatter.HasLanguage(_matter.Id, language) ? _localized[language] = _matter.In(language)
+            : RawMatter.HasLanguage(_matter.Id, language) ? _localized.GetOrAdd(language, _matter.In)
             : throw new InvalidOperationException($"Raw Matter '{_matter.Id}' has no '{language}' text for '{item}'.");
 
     /// <summary>One line of an assistant conversation. Even lines are prompts, odd lines answer them.</summary>
@@ -253,7 +254,7 @@ internal sealed class RawRenderer
     }
 
     internal RawChatPack Chat(string language)
-        => _chat.TryGetValue(language, out var pack) ? pack : _chat[language] = RawChatPack.Load(language);
+        => _chat.GetOrAdd(language, RawChatPack.Load);
 
     // The secondary passage comes from the other language's pack, so it never changes a fact.
     private string Appended(string body, string? secondary)

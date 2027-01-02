@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text;
 using NodaTime;
 
@@ -54,50 +55,107 @@ internal sealed class RawAssembler
 
     internal DateTimeOffset RootTime => _calendar?.Start ?? MatterStart;
 
+    /// <summary>How many files are built at once. The output does not depend on it.</summary>
+    internal int Workers { get; init; } = Environment.ProcessorCount;
+
+    /// <summary>The files in their one order. Gap days and the office converter are sequential.</summary>
     internal IEnumerable<RawZipItem> Items()
+        => Workers > 1 && _calendar is null && !_request.Owners.Any(owner => owner.Any(pair => pair.Value > 0 && RawLegacyConverter.IsLegacy(pair.Key)))
+            ? InParallel()
+            : InOrder();
+
+    private IEnumerable<(RawSlot Slot, long Chat)> Slots()
     {
-        var legacy = new List<(RawDocument Document, string Type, string Root, string Path)>();
         long chats = 0;
         for (int owner = 1; owner <= _request.Owners.Count; owner++)
         {
-            var person = _request.Matter.Person(owner);
             foreach (var (type, count) in _request.Owners[owner - 1].OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
                 for (int file = 0; file < count; file++)
                 {
                     _cancellationToken.ThrowIfCancellationRequested();
-                    var slot = new RawSlot(owner, type, file, 0);
-                    switch (type)
-                    {
-                        case "eml":
-                            yield return Mail(person, slot);
-                            break;
-                        case "pst":
-                            yield return Mailbox(person, slot);
-                            break;
-                        case "rsmf":
-                            yield return Chat(person, slot, chats++);
-                            break;
-                        default:
-                            var document = Loose(slot);
-                            string path = $"Documents/{Name(document.Title)}.{type}";
-                            if (!RawLegacyConverter.IsLegacy(type))
-                            {
-                                yield return new RawZipItem(person.Address, path, document.Modified, Render(document, type));
-                                break;
-                            }
+                    yield return (new RawSlot(owner, type, file, 0), string.Equals(type, "rsmf", StringComparison.Ordinal) ? chats++ : 0);
+                }
+            }
+        }
+    }
 
-                            legacy.Add((document, type, person.Address, path));
-                            if (legacy.Count == RawLegacyConverter.MaxBatch)
-                            {
-                                foreach (var item in Flush(legacy))
-                                {
-                                    yield return item;
-                                }
-                            }
+    private RawZipItem Build(RawSlot slot, long chat)
+    {
+        var person = _request.Matter.Person(slot.Owner);
+        switch (slot.Type)
+        {
+            case "eml":
+                return Mail(person, slot);
+            case "pst":
+                return Mailbox(person, slot);
+            case "rsmf":
+                return Chat(person, slot, chat);
+            default:
+                var document = Loose(slot);
+                return new RawZipItem(person.Address, LoosePath(document, slot.Type), document.Modified, Render(document, slot.Type));
+        }
+    }
 
-                            break;
-                    }
+    // A few files per worker at a time: memory stays bounded and a slow first file cannot be overtaken.
+    private IEnumerable<RawZipItem> InParallel()
+    {
+        RenderRevisions();
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Workers, CancellationToken = _cancellationToken };
+        foreach (var batch in Slots().Chunk(Workers * 4))
+        {
+            var built = new RawZipItem[batch.Length];
+            try
+            {
+                Parallel.For(0, batch.Length, options, i => built[i] = Build(batch[i].Slot, batch[i].Chat));
+            }
+            catch (AggregateException ex)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw();
+            }
+
+            foreach (var item in built)
+            {
+                yield return item;
+            }
+        }
+    }
+
+    // A revision takes the language of its first copy, so they are rendered in file order before any
+    // worker starts. Workers then only read them.
+    private void RenderRevisions()
+    {
+        var copies = _placed.Values
+            .OrderBy(p => p.Slot.Owner).ThenBy(p => p.Slot.Type, StringComparer.Ordinal).ThenBy(p => p.Slot.File).ThenBy(p => p.Slot.Record);
+        foreach (var copy in copies)
+        {
+            if (copy.Slot.Type is "eml" or "pst"
+                && _request.Matter.Activities.SingleOrDefault(a => a.Id == copy.Item) is { Attaches: { } revision }
+                && Attached(copy.Item))
+            {
+                Revision(revision, _languages.Of(copy.Slot));
+            }
+        }
+    }
+
+    private IEnumerable<RawZipItem> InOrder()
+    {
+        var legacy = new List<(RawDocument Document, string Type, string Root, string Path)>();
+        foreach (var (slot, chat) in Slots())
+        {
+            if (!RawLegacyConverter.IsLegacy(slot.Type))
+            {
+                yield return Build(slot, chat);
+                continue;
+            }
+
+            var document = Loose(slot);
+            legacy.Add((document, slot.Type, _request.Matter.Person(slot.Owner).Address, LoosePath(document, slot.Type)));
+            if (legacy.Count == RawLegacyConverter.MaxBatch)
+            {
+                foreach (var item in Flush(legacy))
+                {
+                    yield return item;
                 }
             }
         }
@@ -107,6 +165,8 @@ internal sealed class RawAssembler
             yield return item;
         }
     }
+
+    private static string LoosePath(RawDocument document, string type) => $"Documents/{Name(document.Title)}.{type}";
 
     private RawContent Routine(RawSlot slot)
     {

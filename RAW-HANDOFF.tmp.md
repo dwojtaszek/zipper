@@ -141,3 +141,4 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 - Done: #1850 leftovers (PST/RSMF gap readback, must-collect negative variant via internal RawCalendar seam, range edge cases, union readback); pack how-to in contract.md.
 - Done: #1842/#1841 test gaps (RawVerificationTests and additions). Open: parallel workers, external readers, real fault injection, M2 per-topic run, PDF/PST/legacy body checks.
 - Done: filler variety (REQ-351): a second remark per mail and document.
+- Done: parallel rendering (REQ-352). Gap and legacy runs stay sequential; ZIP compression is still one thread. 100k files 20 s -> 15 s.
