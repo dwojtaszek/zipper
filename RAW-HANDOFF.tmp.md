@@ -99,12 +99,13 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 
 ## Current state (read this first)
 
-Implementation that can be done and checked on this Linux host is landed. Older "Pending" and "NEXT" lines above are history. Keep this file and the AGENTS.md section until these are closed:
+All work that can be done and checked on this Linux host is landed and committed locally, except the items under "Open". Older "Pending" and "NEXT" lines above are history. Keep this file and the AGENTS.md section until the maintainer closes the open items.
 
-- Needs people: #1845 blind trial; fluent and legal review of the AI-drafted matters and packs.
-- Needs other hosts: Windows, macOS, desktop Outlook and PowerPoint, processing platforms, RSMF viewer, run-e2e-basic.bat.
-- Needs a maintainer decision: PST writer library (#1848 never approved it); RawEmlWriter separate from EmailSerializer; CI size tolerance; how to ship OFL.txt.
-- Unbuilt: #1857 phone/chat knowledge routes and per-claim sealed chronology; #1850 approval-blocking negative variant (no "must be collected" rule) and PST/RSMF gap readback; #1842 external-reader lane and per-language body checks; #1843 milestone test-ID mapping; #1841 parallel workers.
+Open:
+
+- Needs people: #1845 human blind trial; fluent and legal review of the AI-drafted matters, packs and filler.
+- Needs other hosts or applications: Windows, macOS, the changed `.bat` scripts, desktop Outlook and PowerPoint, processing platforms, an RSMF viewer, libpff (not installed here).
+- Unbuilt: criminal matter has no source invoice or delivery tickets (rehearsal finding; changes planned counts and needs legal review); #1847 invoice-timing and committee pairs, 1M pair replay and an opt-in CLI (optional ticket); external-reader CI lane; real disk-full and flush fault injection; M2 per-topic ten-file run; PDF, PST and legacy body checks in tests (PDF and `.doc` read by hand with poppler and LibreOffice); CI size gate (maintainer: none).
 
 ## Maintainer decisions (2027-01-01)
 
@@ -117,15 +118,8 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 7. #1845: prepare the blind-trial kit and run an AI rehearsal (it does not count as the human trial).
 8. Build #1847 (optional paired matters) after all other work.
 
-## Work order
+## Log since the decisions
 
-1. EML merge.
-2. Behaviour gaps: explain runs language planning; per-paragraph secondary language tags; date and currency cells; slide tables; forward quotes a parent; correcting reply attaches the draft; PST received-by; --thread-realism; PST-only --mime-realism warning; period-based PST names; legacy shared revision converted once, macros and remote access off.
-3. Routine-mail attachments.
-4. Tests and CI: PR CLI smoke (run-tests), M1-M3 test IDs, Stryker scope, product readback of PST (libpff), PDF, Office, RSMF; #1857 phone route and chronology; #1850 rejected-gap and PST/RSMF gap readback; parallel workers; contract.md updates.
-5. Content: per-format routine text, more variants, repetition checks, pack how-to, expected offsets in keys.
-6. #1845 kit, then #1847.
-#1841 and #1842 acceptance lists are not audited yet.
 - Done (work order 1): raw EML written by EmailSerializer (EmailSerializer.Raw.cs); 8 output hashes identical before/after (~/.cache/raw-eml/hash.py).
 - Done (work order 2, part): explain plans languages; PST-only --mime-realism warning; PST received-by; period PST names.
 - Done: typed money/date cells, slide tables, secondary language marks (REQ-348/349), font builder fix.
@@ -133,7 +127,6 @@ Implementation that can be done and checked on this Linux host is landed. Older 
 - Done: routine mail honours --attachment-rate (REQ-350). 1M re-measure with rate 100 next.
 - #1841/#1842 audit done. Fixed (committed): Unix directory attributes, file/folder name clash, UTF-8 name length. Added ZIP range/compression tests, rate asserts, raw cases in test-cli-coverage-gaps, Stryker shard 3, contract "Focused checks", trial kit (docs/raw-collections/trial.md), docs/raw-intake-compatibility.md.
 - Audit left open (test gaps): fault injection variants, report publish before ZIP staged (intentional), #1842 verifier depth (PST walk, limits, host-timezone compare, March per owner-day), SharpZipLib local records.
-- Next: build + raw tests, AI rehearsal of trial, M1-M3 case IDs, then large content work, then #1847.
 - 1M at --attachment-rate 100, 1,000 owners: 315 s, 611 MB, 4.47 GB, all unique (~/.cache/raw-scale/result-attach.log).
 - M1-M3 test IDs added to the required list (91 cases).
 - Done: AI rehearsal (docs/raw-collections/trial.md, collections ~/.cache/raw-trial) and fixes: colleagues write in chats, office hours and matching weekdays, join/leave order, typo edits, third-person names, approver copied on A11, office-neutral filler in 31 chat packs (fluent review open).
