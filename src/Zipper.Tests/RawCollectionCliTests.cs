@@ -17,6 +17,17 @@ public class RawCollectionCliTests
         return (request, error);
     }
 
+    [Fact]
+    public void RawFlagsWithoutAValueOrFromAnotherModule_AreNotApplied()
+    {
+        var module = new RawCollectionModule();
+        Assert.False(module.TryApply("--raw-matter", null));
+        Assert.False(module.TryApply("--count", "57"));
+        Assert.False(module.IsRequested);
+        Assert.Empty(module.Gaps);
+
+    }
+
     [Theory]
     [InlineData("--target-zip-size 1MB", "--target-zip-size")]
     [InlineData("--time-zone-spread", "--timezones")]
