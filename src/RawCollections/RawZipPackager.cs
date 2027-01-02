@@ -30,7 +30,9 @@ internal static class RawZipPackager
         DateTimeOffset rootTime,
         IEnumerable<RawZipItem> items,
         ZipEntryCompression compression,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? expectedFiles = null,
+        Func<Func<long>, long>? publish = null)
     {
         // One set of used names per root keeps collision checks small and roots independent.
         var folders = new Dictionary<string, (string Name, HashSet<string> Used, Dictionary<string, int> Next)>(StringComparer.Ordinal);
@@ -53,11 +55,13 @@ internal static class RawZipPackager
 
         string staging = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         long count = 0;
+        bool staged = false;
         try
         {
             using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (var zip = new FastZipWriter(stream, leaveOpen: true))
             {
+                staged = true;
+                using var zip = new FastZipWriter(stream, leaveOpen: true);
                 foreach (var item in items)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -77,12 +81,32 @@ internal static class RawZipPackager
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(staging, destination, overwrite: false);
-            return count;
+            if (expectedFiles.HasValue && count != expectedFiles.Value)
+            {
+                throw new InvalidOperationException($"Expected {expectedFiles} Loose Files, staged {count}.");
+            }
+
+            long Commit()
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (publish is not null)
+                {
+                    RawCollectionCliWorkflow.CheckDestination(destination);
+                }
+
+                File.Move(staging, destination, overwrite: false);
+                staged = false;
+                return count;
+            }
+
+            return publish is null ? Commit() : publish(Commit);
         }
         finally
         {
-            File.Delete(staging);
+            if (staged)
+            {
+                File.Delete(staging);
+            }
         }
     }
 

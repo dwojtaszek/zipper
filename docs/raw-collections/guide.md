@@ -73,6 +73,21 @@ Options that belong to processed deliveries are rejected, for example `--target-
 
 One million files for 1,000 Custodians took 348 seconds, used 598 MB of memory and gave a 3.8 GB archive on a 12-core Linux host (default types, English). The same for one Custodian took 238 seconds, 528 MB and 3.3 GB. With `--attachment-rate 100` and 1,000 Custodians it took 315 seconds, 611 MB and 4.5 GB. Allow free disk space for the whole archive.
 
+### Independent readback
+
+Build `dotnet build src/Zipper.csproj -c Release` first. On Linux with libarchive and uv, run `uv run tests/raw-collections/readback.py pilot` for 30,000 files or replace `pilot` with `million` for both full runs. Allow at least 6 GB free. Each run creates a temporary collection and disk-backed path index under the current directory, reads every member and removes both afterward.
+
+Seed 42, corporate matter, default mix on Linux, 2027-01-02:
+
+| Custodians | Loose Files | PST messages | Chat events | Generate | Generate and verify |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1,000,000 | 500 | 6,456,450 | 162.1 s | 391.0 s |
+| 1,000 | 1,000,000 | 500,000 | 6,450,000 | 210.8 s | 456.9 s |
+
+The scale check reads PST bodies with libpff, checks chat relationships and media, and checks mail headers, Office archive integrity and PDF boundaries. It does not render a million documents.
+
+For the smaller external-reader lane, dispatch `acceptance-weekly.yml` with `raw_only` enabled on the desired ref. It runs Raw Collection and path tests on Linux, Windows and macOS, without publishing a release. Linux also exercises a file-size limit and retry, then generates 56 files for each matter. It uses LibreOffice, Poppler, Apache Tika, libpff and the [RSMF 2.0.0 schema](https://github.com/relativitydev/rsmf-validator-samples/blob/c717cd322264b46115d27d034a6107c8c91043d8/RSMFManifestSchema/rsmf_schema_2_0_0.json). Text checks detect empty extraction and replacement characters, not semantic translation errors.
+
 ## Not verified
 
 No external processing platform, desktop mail client, Windows or macOS host has opened these collections yet.

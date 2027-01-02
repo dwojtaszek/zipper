@@ -19,6 +19,36 @@ public sealed class RawZipPackagerTests : IDisposable
         => RawZipPackager.Write(Path.Combine(_folder, name), ["maya@example.test", "omar@example.test"], At, items, CompressionLevel.Optimal, token);
 
     [Fact]
+    public void ReportPublication_SeesOnlyAClosedCompleteArchive()
+    {
+        string path = Path.Combine(_folder, "stage.zip");
+        using var cancellation = new CancellationTokenSource();
+        bool reached = false;
+        long WritePair(int count) => RawZipPackager.Write(
+            path, ["maya@example.test"], At, [Item("Mail/a.eml")], CompressionLevel.Optimal, cancellation.Token, count, commit =>
+            {
+                reached = true;
+                Assert.False(File.Exists(path));
+                using (var archive = ZipFile.OpenRead(Assert.Single(Directory.GetFiles(_folder, "*.tmp"))))
+                {
+                    Assert.Equal("maya@example.test/Mail/a.eml", Assert.Single(archive.Entries).FullName);
+                }
+
+                return RawCollectionCliWorkflow.Publish(Path.Combine(_folder, "report.json"), () => [1], () =>
+                {
+                    cancellation.Cancel();
+                    return commit();
+                });
+            });
+
+        Assert.Throws<InvalidOperationException>(() => WritePair(2));
+        Assert.False(reached);
+        Assert.Throws<OperationCanceledException>(() => WritePair(1));
+        Assert.True(reached);
+        Assert.Empty(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
     public void Archive_HoldsRootsEventTimesAndEmptyDirectory()
     {
         Assert.Equal(1, Write("a.zip", [Item("Documents/Łódź 東京.docx")]));

@@ -289,6 +289,31 @@ public class RawCalendarTests
         }
     }
 
+    [SkippableFact]
+    public void RedirectedReportParent_NeverReceivesThePrediction()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Creating a symbolic link needs a privilege on Windows.");
+        string parent = Path.GetFullPath($"raw-parent-{Guid.NewGuid():N}");
+        string intake = parent + "-intake";
+        Directory.CreateDirectory(parent);
+        Directory.CreateDirectory(intake);
+        try
+        {
+            Assert.Throws<IOException>(() => RawCollectionCliWorkflow.Publish(Path.Combine(parent, "report.json"), () =>
+            {
+                Directory.Delete(parent);
+                Directory.CreateSymbolicLink(parent, intake);
+                return [1];
+            }, () => 1));
+            Assert.Empty(Directory.GetFileSystemEntries(intake));
+        }
+        finally
+        {
+            Directory.Delete(parent);
+            Directory.Delete(intake);
+        }
+    }
+
     private static string Header(string mail, string name)
         => Regex.Match(mail, $"^{name}: (.*(?:\r\n[ \t].*)*)", RegexOptions.Multiline, TimeSpan.FromSeconds(1)).Groups[1].Value;
 }

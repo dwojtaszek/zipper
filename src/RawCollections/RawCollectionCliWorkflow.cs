@@ -76,11 +76,10 @@ internal static class RawCollectionCliWorkflow
                 Console.Error.WriteLine($"Warning: this request has no slot for evidence {string.Join(", ", assembler.Omitted)}.");
             }
 
-            long files = Publish(
-                request.GapReportPath,
-                () => System.Text.Encoding.UTF8.GetBytes(calendar!.Report()),
-                () => RawZipPackager.Write(
-                    zip, assembler.Roots, assembler.RootTime, assembler.Items(), request.Compression, cancellation.Token));
+            long files = RawZipPackager.Write(
+                zip, assembler.Roots, assembler.RootTime, assembler.Items(), request.Compression, cancellation.Token,
+                request.Files.LooseFiles,
+                commit => Publish(request.GapReportPath, () => System.Text.Encoding.UTF8.GetBytes(calendar!.Report()), commit));
             Console.WriteLine(FormattableString.Invariant($"Raw Collection: {zip} ({files} Loose Files)"));
             return 0;
         }
@@ -89,7 +88,8 @@ internal static class RawCollectionCliWorkflow
             Console.Error.WriteLine("Error: cancelled. No archive was written.");
             return 1;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
+            or ArgumentOutOfRangeException { ParamName: "value" })
         {
             Console.Error.WriteLine($"Error: {ex.Message}");
             return 1;
@@ -108,8 +108,9 @@ internal static class RawCollectionCliWorkflow
             return deliver();
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
         byte[] bytes = report();
+        CheckDestination(reportPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
         string staging = reportPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         using var writer = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete);
         FileStream original;
@@ -130,6 +131,7 @@ internal static class RawCollectionCliWorkflow
         bool published = false;
         try
         {
+            CheckDestination(reportPath);
             File.Move(staging, reportPath, overwrite: false);
             published = true;
             return deliver();
@@ -146,6 +148,15 @@ internal static class RawCollectionCliWorkflow
             }
 
             throw;
+        }
+    }
+
+    internal static void CheckDestination(string path)
+    {
+        if (new FileInfo(path).LinkTarget is not null
+            || !string.Equals(PathValidator.ResolveRealPath(path), Path.GetFullPath(path), StringComparison.Ordinal))
+        {
+            throw new IOException($"Destination '{path}' is no longer its validated path.");
         }
     }
 

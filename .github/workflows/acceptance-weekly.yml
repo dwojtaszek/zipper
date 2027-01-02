@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '24 6 * * 1'
   workflow_dispatch:
+    inputs:
+      raw_only:
+        description: Test Raw Collections on the selected ref instead of comparing main artifacts
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -12,7 +17,50 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
+  raw:
+    if: inputs.raw_only
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-version: '10.0.x'
+      - name: Install external readers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress poppler-utils libarchive13t64
+          python3 -m venv "$RUNNER_TEMP/reader"
+          "$RUNNER_TEMP/reader/bin/pip" install uv==0.13.7
+          mvn -B dependency:get -Dartifact=org.apache.tika:tika-app:3.4.0 -Dtransitive=false
+      - name: Run raw and path tests
+        run: dotnet test src/Zipper.Tests/Zipper.Tests.csproj -c Release --filter "FullyQualifiedName~Zipper.Tests.Raw|FullyQualifiedName~PathValidator" --logger "console;verbosity=normal"
+      - name: Get the RSMF 2.0.0 schema
+        if: runner.os == 'Linux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: relativitydev/rsmf-validator-samples
+          ref: c717cd322264b46115d27d034a6107c8c91043d8
+          path: rsmf-reference
+          sparse-checkout: RSMFManifestSchema
+          persist-credentials: false
+      - name: Verify all three collections with external readers
+        if: runner.os == 'Linux'
+        run: |
+          "$RUNNER_TEMP/reader/bin/uv" run tests/raw-collections/readback.py office \
+            --schema rsmf-reference/RSMFManifestSchema/rsmf_schema_2_0_0.json \
+            --tika "$HOME/.m2/repository/org/apache/tika/tika-app/3.4.0/tika-app-3.4.0.jar"
+
   compare:
+    if: ${{ !inputs.raw_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

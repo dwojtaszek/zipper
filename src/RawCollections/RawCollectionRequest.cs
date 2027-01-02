@@ -117,7 +117,8 @@ internal sealed record RawCollectionRequest
             return false;
         }
 
-        if (PathValidator.ResolveSecurePath(output.RawOutputPath, Directory.GetCurrentDirectory()) is not { } outputPath
+        if (!PathValidator.ResolvePathDetails(output.RawOutputPath).IsUsable
+            || PathValidator.ResolveSecurePath(output.RawOutputPath, Directory.GetCurrentDirectory()) is not { } outputPath
             || File.Exists(outputPath.FullName))
         {
             error = $"--output-path '{output.RawOutputPath}' must be a directory inside the working directory.";
@@ -326,7 +327,8 @@ internal sealed record RawCollectionRequest
             return false;
         }
 
-        if (PathValidator.ResolveSecurePath(path, Directory.GetCurrentDirectory()) is not { } resolved
+        if (!PathValidator.ResolvePathDetails(path).IsUsable || new FileInfo(path).LinkTarget is not null
+            || PathValidator.ResolveSecurePath(path, Directory.GetCurrentDirectory()) is not { } resolved
             || File.Exists(resolved.FullName) || Directory.Exists(resolved.FullName))
         {
             error = $"--expected-gap-report '{path}' must be a new file inside the working directory.";
