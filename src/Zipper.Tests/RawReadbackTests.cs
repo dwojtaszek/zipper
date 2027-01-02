@@ -204,6 +204,20 @@ public class RawReadbackTests
         Assert.Throws<InvalidDataException>(() => Read(corrupt));
     }
 
+    [Theory]
+    [InlineData("corporate-discovery", "halvard.example", "lena.ortiz,maya.chen,omar.bell,priya.nair")]
+    [InlineData("criminal-prosecution", "orrinfield.example", "dana.reyes,ruth.adeyemi,sam.ilic,theo.marsh")]
+    [InlineData("drug-discovery", "veltrane.example", "helen.duarte,ivan.rao,kofi.mensah,nora.lindqvist")]
+    public void TenFileMix_IncludesOneMailboxForEveryMatter(string matter, string domain, string cast)
+    {
+        ArgumentNullException.ThrowIfNull(cast);
+        var types = NineTypes.Append("pst").ToArray();
+        var members = Read(Generate("--count 10 --custodian-count 4 --types " + string.Join(',', types.Select(type => type + ":1")), matter));
+        Verify(members, [.. cast.Split(',').Select(name => $"{name}@{domain}")], types.ToDictionary(type => type, _ => 1, StringComparer.Ordinal));
+        var store = Assert.Single(members, member => member.Name.EndsWith(".pst", StringComparison.Ordinal));
+        Assert.Equal(500, RawContainerWalk.Walk(store.Name, store.Content, 4, 200_000_000).Count(item => item.Kind == "message"));
+    }
+
     [SkippableTheory]
     [InlineData("corporate-discovery", "halvard.example", "lena.ortiz,maya.chen,omar.bell,priya.nair")]
     [InlineData("criminal-prosecution", "orrinfield.example", "dana.reyes,ruth.adeyemi,sam.ilic,theo.marsh")]

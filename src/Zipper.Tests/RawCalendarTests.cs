@@ -259,7 +259,8 @@ public class RawCalendarTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void FailedDelivery_RemovesOnlyItsOwnReport(bool replaced)
+    [InlineData(true, true)]
+    public void FailedDelivery_RemovesOnlyItsOwnReport(bool replaced, bool identical = false)
     {
         string report = Path.GetFullPath($"raw-report-{Guid.NewGuid():N}.json");
         try
@@ -268,7 +269,12 @@ public class RawCalendarTests
             {
                 if (replaced)
                 {
-                    File.WriteAllBytes(report, [3]);
+                    if (identical)
+                    {
+                        File.Delete(report);
+                    }
+
+                    File.WriteAllBytes(report, identical ? [1, 2] : [3]);
                 }
 
                 throw new IOException("disk full");

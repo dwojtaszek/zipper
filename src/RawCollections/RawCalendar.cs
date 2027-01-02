@@ -237,6 +237,7 @@ internal sealed class RawCalendar
         var sources = slots.Keys
             .Select(source => (Source: source, Open: period.Where(day => !Missed(owner, source, day)).ToList()))
             .OrderBy(pair => pair.Open.Count)
+            .ThenBy(pair => slots[pair.Source])
             .ThenBy(pair => pair.Source)
             .ToList();
         foreach (var (source, open) in sources)

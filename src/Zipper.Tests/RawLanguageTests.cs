@@ -11,6 +11,18 @@ namespace Zipper.Tests;
 [Collection("ConsoleTests")]
 public class RawLanguageTests
 {
+    [Fact]
+    public void TwoMixedFiles_CanUseTheLinkedPairInsteadOfTheSingleton()
+    {
+        var modules = CliModules.Create();
+        const string line = "--raw-matter corporate-discovery --count 3 --custodian-count 2 --types eml:2,xlsx:1 --languages en:2,de:1 --mixed-language-rate 67 --attachment-rate 0 --seed 42 --output-path raw-check";
+        Assert.True(modules.Parse(line.Split(' ')));
+        Assert.True(RawCollectionRequest.TryCreate(modules, out var request, out var error), error);
+        var story = RawStory.Plan(request.Matter, request.Owners, false);
+        Assert.True(RawLanguagePlan.TryCreate(request, story, out var plan, out error), error);
+        Assert.Equal(2, story.Placements.Count(p => plan.Of(p.Slot).Secondary is not null));
+    }
+
     private const string Arguments =
         "--raw-matter corporate-discovery --seed 42 --count 56 --custodian-count 4 --attachment-rate 100 --with-threading "
         + "--types eml:4,rsmf:3,docx:2,odt:2,ods:2,odp:2,pptx:2,xlsx:2 --languages de:25%,ja:15%,zh-Hans:10%";

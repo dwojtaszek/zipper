@@ -97,7 +97,7 @@ internal sealed class RawRenderer
         var sent = At(activity.At, activity.Actor);
 
         // A quote keeps the original words, language and offset.
-        var quoted = activity.ReplyTo is { } parent ? Message(parent, attachments, language) with { Attachment = null } : null;
+        var quoted = activity.ReplyTo is { } parent ? Message(parent, attachments, language, secondary) with { Attachment = null } : null;
         return new RawMessage(
             MessageId(activity.Id),
             Person(activity.Actor),

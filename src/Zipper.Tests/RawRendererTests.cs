@@ -36,6 +36,7 @@ public class RawRendererTests
         var reply = renderer.Message("A07", true, "en");
 
         Assert.Equal(sent.Body, reply.Quoted!.Body);
+        Assert.Equal(renderer.Message("A02", true, "en", "de").Body, renderer.Message("A07", true, "en", "de").Quoted!.Body);
         Assert.Equal(sent.Id, reply.Quoted.Id);
         Assert.Equal(TimeSpan.FromHours(-5), reply.Quoted.Sent.Offset);
         Assert.Equal(TimeSpan.Zero, reply.Sent.Offset);

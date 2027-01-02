@@ -44,8 +44,7 @@ public class RawGapReadbackTests
         Assert.Equal(Enumerable.Range(1, 10), Absent(observations.Where(o => o.Type == "rsmf")));
         Assert.Equal(Enumerable.Range(1, 10), Absent(observations));
         var documents = Absent(observations.Where(o => o.Type == "docx"));
-        Assert.Equal(Enumerable.Range(1, 10), documents.Take(10));
-        Assert.Equal(25, documents.Count);
+        Assert.Equal(Enumerable.Range(1, 10).Concat(Enumerable.Range(16, 15)), documents);
     }
 
     // 3 November 2024 lasts 25 hours in New York.

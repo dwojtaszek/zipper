@@ -523,6 +523,29 @@ public static class PathValidator
         return finalPath;
     }
 
+    internal static string? OpenFilePath(SafeFileHandle handle)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return GetWindowsFinalPath(handle, FileNameNormalized);
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            const int GetPath = 50;
+            byte[] buffer = new byte[1024];
+            // Darwin arm64 passes variadic arguments on the stack, after eight argument registers.
+            int result = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+                ? MacArmFileControl(handle, GetPath, 0, 0, 0, 0, 0, 0, buffer)
+                : MacFileControl(handle, GetPath, buffer);
+            return result == 0
+                ? System.Text.Encoding.UTF8.GetString(buffer).TrimEnd('\0')
+                : null;
+        }
+
+        return OperatingSystem.IsLinux() ? new FileInfo($"/proc/self/fd/{handle.DangerousGetHandle()}").LinkTarget : null;
+    }
+
     private static string? GetWindowsFinalPath(SafeFileHandle handle, uint flags)
     {
         var buffer = ArrayPool<char>.Shared.Rent(InitialWindowsFinalPathLength);
@@ -1580,6 +1603,14 @@ public static class PathValidator
         char[] filePath,
         uint filePathLength,
         uint flags);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("libSystem.dylib", EntryPoint = "fcntl")]
+    private static extern int MacFileControl(SafeFileHandle handle, int command, [Out] byte[] buffer);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DllImport("libSystem.dylib", EntryPoint = "fcntl")]
+    private static extern int MacArmFileControl(SafeFileHandle handle, int command, int a, int b, int c, int d, int e, int f, [Out] byte[] buffer);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     [DllImport("libSystem.dylib", EntryPoint = "realpath", SetLastError = true)]

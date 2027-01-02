@@ -98,24 +98,40 @@ internal sealed class RawLanguagePlan
             primary.Add(file, left.Dequeue());
         }
 
-        // Single files first: they reach any exact target that linked evidence would overshoot.
+        // Only authored groups need subset sums. Routine files can fill any remainder.
         var secondary = new Dictionary<(int, string, int), string>();
         int wanted = request.MixedFiles;
         ulong Key((int Owner, string Type, int File) file, string purpose) => RawKey.Of(
             FormattableString.Invariant($"{purpose}|{request.Seed}|{file.Owner}|{file.Type}|{file.File}"));
-        var units = rest.OrderBy(file => Key(file, "raw-mixed")).Select(file => new List<(int Owner, string Type, int File)> { file })
-            .Concat(groups.OrderBy(group => Key(group[0], "raw-mixed")));
-        foreach (var unit in units)
+        var reachable = new Dictionary<int, int> { [0] = -1 };
+        foreach (int index in Enumerable.Range(0, groups.Count).OrderBy(i => Key(groups[i][0], "raw-mixed")))
         {
-            if (unit.Count > wanted)
+            foreach (int prior in reachable.Keys.ToArray())
             {
-                continue;
+                int total = prior + groups[index].Count;
+                if (total <= wanted)
+                {
+                    reachable.TryAdd(total, index);
+                }
             }
+        }
 
+        int linked = reachable.Keys.Where(total => wanted - total <= rest.Count).DefaultIfEmpty(0).Min();
+        while (linked > 0)
+        {
+            var unit = groups[reachable[linked]];
             var others = used.Where(tag => !string.Equals(tag, primary[unit[0]], StringComparison.Ordinal)).ToList();
             var second = others[(int)(Key(unit[0], "raw-second") % (ulong)others.Count)];
             unit.ForEach(file => secondary.Add(file, second));
+            linked -= unit.Count;
             wanted -= unit.Count;
+        }
+
+        foreach (var file in rest.OrderBy(file => Key(file, "raw-mixed")).Take(wanted))
+        {
+            var others = used.Where(tag => !string.Equals(tag, primary[file], StringComparison.Ordinal)).ToList();
+            secondary.Add(file, others[(int)(Key(file, "raw-second") % (ulong)others.Count)]);
+            wanted--;
         }
 
         if (wanted > 0)

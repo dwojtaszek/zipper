@@ -99,6 +99,8 @@ Not started: #1841, #1844, #1845, #1846, #1847, #1857.
 
 ## Current state (read this first)
 
+2027-01-02: fixed exact mixed-language selection and nested quotes. Added ten-file inventories for all topics and exact March 11–15 document checks. Report rollback checks the open file after a private rename; Windows and macOS still need native runs.
+
 All work that can be done and checked on this Linux host is landed and committed locally, except the items under "Open". Older "Pending" and "NEXT" lines above are history. Keep this file and the AGENTS.md section until the maintainer closes the open items.
 
 Open:

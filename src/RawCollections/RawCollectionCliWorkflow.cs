@@ -111,36 +111,73 @@ internal static class RawCollectionCliWorkflow
         Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
         byte[] bytes = report();
         string staging = reportPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        bool published = false;
-        bool delivered = false;
+        using var writer = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        FileStream original;
         try
         {
-            using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write))
-            {
-                stream.Write(bytes);
-            }
+            writer.Write(bytes);
+            writer.Flush();
+            original = new FileStream(staging, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        }
+        catch
+        {
+            File.Delete(staging);
+            throw;
+        }
 
+        using var stream = original;
+        writer.Dispose();
+        bool published = false;
+        try
+        {
             File.Move(staging, reportPath, overwrite: false);
             published = true;
-            long files = deliver();
-            delivered = true;
-            return files;
+            return deliver();
+        }
+        catch
+        {
+            if (!published)
+            {
+                File.Delete(staging);
+            }
+            else if (File.Exists(reportPath))
+            {
+                Rollback(reportPath, stream, bytes);
+            }
+
+            throw;
+        }
+    }
+
+    private static void Rollback(string report, FileStream original, byte[] bytes)
+    {
+        // Move first: never unlink a public name after checking it.
+        string candidate = report + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        File.Move(report, candidate, overwrite: false);
+        bool owned = false;
+        try
+        {
+            string? path = PathValidator.OpenFilePath(original.SafeFileHandle);
+            owned = Path.GetFileName(path) == Path.GetFileName(candidate)
+                && original.Length == bytes.Length && File.ReadAllBytes(candidate).AsSpan().SequenceEqual(bytes);
         }
         finally
         {
-            File.Delete(staging);
-
-            // A file that someone else put there in the meantime stays.
-            if (published && !delivered && File.Exists(reportPath))
+            if (owned)
             {
-                if (File.ReadAllBytes(reportPath).AsSpan().SequenceEqual(bytes))
+                File.Delete(candidate);
+            }
+            else
+            {
+                try
                 {
-                    File.Delete(reportPath);
+                    File.Move(candidate, report, overwrite: false);
                 }
-                else
+                catch (IOException ex)
                 {
-                    Console.Error.WriteLine($"Warning: '{reportPath}' changed during the run and was left in place.");
+                    throw new IOException($"Could not restore '{report}'. Retained '{candidate}'.", ex);
                 }
+                Console.Error.WriteLine($"Warning: could not verify ownership of '{report}'; left in place.");
             }
         }
     }
