@@ -54,6 +54,7 @@ internal static class RawZipPackager
         }
 
         string staging = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        string? validated = publish is null ? null : PathValidator.ResolveRealPath(destination);
         long count = 0;
         bool staged = false;
         try
@@ -91,7 +92,7 @@ internal static class RawZipPackager
                 cancellationToken.ThrowIfCancellationRequested();
                 if (publish is not null)
                 {
-                    RawCollectionCliWorkflow.CheckDestination(destination);
+                    RawCollectionCliWorkflow.CheckDestination(destination, validated);
                 }
 
                 File.Move(staging, destination, overwrite: false);

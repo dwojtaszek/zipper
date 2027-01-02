@@ -108,8 +108,10 @@ internal static class RawCollectionCliWorkflow
             return deliver();
         }
 
+        // The real path the request validated, captured before any callback runs.
+        string? validated = PathValidator.ResolveRealPath(reportPath);
         byte[] bytes = report();
-        CheckDestination(reportPath);
+        CheckDestination(reportPath, validated);
         Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
         string staging = reportPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         using var writer = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete);
@@ -131,7 +133,7 @@ internal static class RawCollectionCliWorkflow
         bool published = false;
         try
         {
-            CheckDestination(reportPath);
+            CheckDestination(reportPath, validated);
             File.Move(staging, reportPath, overwrite: false);
             published = true;
             return deliver();
@@ -151,10 +153,13 @@ internal static class RawCollectionCliWorkflow
         }
     }
 
-    internal static void CheckDestination(string path)
+    internal static void CheckDestination(string path, string? validated)
     {
-        if (new FileInfo(path).LinkTarget is not null
-            || !string.Equals(PathValidator.ResolveRealPath(path), Path.GetFullPath(path), StringComparison.Ordinal))
+        // GetFullPath never resolves symlinks, so a macOS /var temp path always differs from its
+        // real /private/var spelling; only a change against the validated real path is a redirect.
+        if (validated is null
+            || new FileInfo(path).LinkTarget is not null
+            || !string.Equals(PathValidator.ResolveRealPath(path), validated, StringComparison.Ordinal))
         {
             throw new IOException($"Destination '{path}' is no longer its validated path.");
         }
